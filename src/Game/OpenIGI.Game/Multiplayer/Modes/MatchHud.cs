@@ -376,8 +376,7 @@ public sealed record MatchHud
         {
             foreach (MpPoint site in layout.Points)
             {
-                if (site.Kind == MpPointKind.BombSite
-                    && Vector3d.Distance(new Vector3d(site.Position[0], site.Position[1], site.Position[2]), where) <= site.Radius)
+                if (site.Kind == MpPointKind.BombSite && site.Contains(where))
                 {
                     return bombInHand
                         ? new ModeHint("HOLD", $"OR FIRE TO PLANT THE BOMB AT {site.Id}")

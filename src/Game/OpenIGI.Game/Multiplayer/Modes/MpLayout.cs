@@ -69,7 +69,28 @@ public sealed record MpLoadout(string Weapon, int Rounds = 0);
 /// <param name="Position">Where, in world units.</param>
 /// <param name="Radius">How near counts as at it, in world units.</param>
 /// <param name="Team">The team it belongs to, or -1.</param>
-public sealed record MpPoint(string Id, MpPointKind Kind, double[] Position, double Radius, int Team = -1);
+/// <param name="Box">
+/// The ground it covers when that is a box rather than a circle -- a bomb site or a buy zone drawn as a room -- in world
+/// units; <see langword="null"/> for the circle of <paramref name="Radius"/> about <paramref name="Position"/>.
+/// </param>
+public sealed record MpPoint(
+    string Id,
+    MpPointKind Kind,
+    double[] Position,
+    double Radius,
+    int Team = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MpBox? Box = null)
+{
+    /// <summary>Gets the point's place.</summary>
+    [JsonIgnore]
+    public Vector3d At => new(Position[0], Position[1], Position[2]);
+
+    /// <summary>Gets whether a place counts as at the point: inside its box when it has one, else within its radius.</summary>
+    /// <param name="position">The place, in world units.</param>
+    /// <returns><see langword="true"/> when it is at the point.</returns>
+    public bool Contains(Vector3d position) =>
+        Box is { } box ? box.Contains(position) : Vector3d.Distance(At, position) <= Radius;
+}
 
 /// <summary>
 /// A multiplayer map: which part of a level is played, where the players start, and the points the modes play for -- data
@@ -187,6 +208,7 @@ public sealed record MpLayout
             { Spawns.Length: 0 } => "no spawns",
             _ when layout.Spawns.Any(s => s.Position.Length != 3) || layout.Points.Any(p => p.Position.Length != 3) => "a position is not x, y, z",
             _ when layout.Bounds.Any(b => b.Min.Length != 3 || b.Max.Length != 3) => "a bound is not two corners of x, y, z",
+            _ when layout.Points.Any(p => p.Box is { } box && (box.Min.Length != 3 || box.Max.Length != 3)) => "a point's box is not two corners of x, y, z",
             _ => null,
         };
         return problem is null ? layout : null;

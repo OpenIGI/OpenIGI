@@ -188,7 +188,7 @@ public abstract class RoundMode(int tickRate, RoundSettings? settings) : IGameMo
         MpPoint[] zones = [.. (host.Layout?.Points ?? []).Where(p => p.Kind == MpPointKind.BuyZone && (p.Team < 0 || p.Team == team))];
         if (zones.Length > 0)
         {
-            return zones.Any(z => Core.Numerics.Vector3d.Distance(new Core.Numerics.Vector3d(z.Position[0], z.Position[1], z.Position[2]), at) <= z.Radius);
+            return zones.Any(z => z.Contains(at));
         }
 
         return !_startedAt.TryGetValue(slot, out Core.Numerics.Vector3d start)

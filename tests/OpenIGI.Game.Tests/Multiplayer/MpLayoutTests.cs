@@ -116,4 +116,38 @@ public sealed class MpLayoutTests
         Assert.False(layout.InBounds(new(40 * M, 0, -800 * M)));
         Assert.Null(ArenaLevel.Generated("igi1", "3", [At(0, 0, 0, 1), At(500, 0, 0, 1)]));
     }
+
+    [Fact]
+    public void A_point_with_a_box_counts_the_whole_room_and_reads_back_with_it()
+    {
+        // A site drawn as a long room: 20 m by 4 m, 3 m tall, its circle far smaller than its length.
+        const double M = OpenIGI.Core.Numerics.WorldUnits.PerMetre;
+        MpPoint site = new("A", MpPointKind.BombSite, [10 * M, 2 * M, 0], 2 * M, TeamRoster.Bad,
+            new MpBox([0, 0, -0.5 * M], [20 * M, 4 * M, 3 * M]));
+        MpLayout layout = new() { Title = "igi1", Map = "101", Spawns = [new MpSpawn([0, 0, 0])], Points = [site] };
+
+        MpLayout read = MpLayout.Parse(layout.ToJson(), out string? problem)!;
+
+        Assert.Null(problem);
+        MpPoint back = Assert.Single(read.Points);
+        Assert.NotNull(back.Box);
+        Assert.True(back.Contains(new(19 * M, 1 * M, 0)));
+        Assert.False(back.Contains(new(10 * M, 6 * M, 0)));
+        Assert.False(back.Contains(new(10 * M, 2 * M, 4 * M)));
+    }
+
+    [Fact]
+    public void A_point_without_a_box_is_its_circle_and_writes_no_box()
+    {
+        const double M = OpenIGI.Core.Numerics.WorldUnits.PerMetre;
+        MpPoint zone = new("T", MpPointKind.BuyZone, [0, 0, 0], 5 * M, TeamRoster.Good);
+        MpLayout layout = new() { Title = "igi1", Map = "1", Spawns = [new MpSpawn([0, 0, 0])], Points = [zone] };
+
+        string json = layout.ToJson();
+
+        Assert.DoesNotContain("\"box\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"at\"", json, StringComparison.Ordinal);
+        Assert.True(zone.Contains(new(3 * M, 3 * M, 0)));
+        Assert.False(zone.Contains(new(4 * M, 4 * M, 0)));
+    }
 }

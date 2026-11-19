@@ -23,6 +23,9 @@
     <Project Path="src/Editor/OpenIGI.Editor/OpenIGI.Editor.csproj" />
     <Project Path="src/Editor/OpenIGI.Editor.Core/OpenIGI.Editor.Core.csproj" />
   </Folder>
+  <Folder Name="/src/Import/">
+    <Project Path="src/Import/OpenIGI.Import/OpenIGI.Import.csproj" />
+  </Folder>
   <Folder Name="/src/Engine/">
     <Project Path="src/Engine/OpenIGI.Engine/OpenIGI.Engine.csproj" />
     <Project Path="src/Engine/OpenIGI.Host/OpenIGI.Host.csproj" />
@@ -85,6 +88,7 @@
     <Project Path="tests/OpenIGI.Editor.Tests/OpenIGI.Editor.Tests.csproj" />
     <Project Path="tests/OpenIGI.Engine.Tests/OpenIGI.Engine.Tests.csproj" />
     <Project Path="tests/OpenIGI.Formats.Tests/OpenIGI.Formats.Tests.csproj" />
+    <Project Path="tests/OpenIGI.Import.Tests/OpenIGI.Import.Tests.csproj" />
     <Project Path="tests/OpenIGI.Frontend.Tests/OpenIGI.Frontend.Tests.csproj" />
     <Project Path="tests/OpenIGI.Game.Igi1.Tests/OpenIGI.Game.Igi1.Tests.csproj" />
     <Project Path="tests/OpenIGI.Game.Igi2.Tests/OpenIGI.Game.Igi2.Tests.csproj" />

@@ -1,5 +1,6 @@
 using System.Globalization;
 using OpenIGI.Scripting.Qsc;
+using static OpenIGI.Editor.Core.Missions.MissionTaskValues;
 
 namespace OpenIGI.Editor.Core.Missions;
 
@@ -230,31 +231,5 @@ public static class BlankMission
         MissionTask container = new("Container", "Mission");
         document.Insert(container, new TaskLocation(null, document.RootTasks.Count()));
         return container;
-    }
-
-    private static MissionTask New(MissionDocument document, string type, string label, int id)
-    {
-        MissionTask task = new(type, label, id);
-        document.ApplyDeclaration(task);
-        return task;
-    }
-
-    private static double[]? Numbers(MissionTask task, string parameter) =>
-        task.FindParameter(parameter) is { } found && found.TryGetNumbers(out double[] values) ? values : null;
-
-    private static void Set(MissionDocument document, MissionTask task, string parameter, params double[] values)
-    {
-        if (task.FindParameter(parameter) is { } found)
-        {
-            document.SetArguments(task, parameter, found.WithNumbers(values));
-        }
-    }
-
-    private static void Text(MissionDocument document, MissionTask task, string parameter, string text)
-    {
-        if (task.FindParameter(parameter) is not null)
-        {
-            document.SetArguments(task, parameter, [new QscStringLiteral(text)]);
-        }
     }
 }

@@ -636,7 +636,7 @@ public sealed class SearchAndDestroyMode(int tickRate, RoundSettings? settings =
     }
 
     private static MpPoint? SiteAt(MpPoint[] sites, Vector3d at) =>
-        sites.FirstOrDefault(s => Vector3d.Distance(new Vector3d(s.Position[0], s.Position[1], s.Position[2]), at) <= s.Radius);
+        sites.FirstOrDefault(s => s.Contains(at));
 
     private double Ticks(double seconds) => Math.Max(1, Math.Ceiling(seconds * TickRate));
 }
