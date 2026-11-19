@@ -178,6 +178,12 @@ public sealed class ImportedScene
     /// <summary>Gets or sets the source game, as <c>cs16</c> or <c>css</c>.</summary>
     public required string SourceGame { get; init; }
 
+    /// <summary>
+    /// Gets or sets what the map was read from, hashed: the same on two machines exactly when both read the same files with
+    /// the same reader, which is how a server and a player agree they imported the same map.
+    /// </summary>
+    public string Fingerprint { get; init; } = string.Empty;
+
     /// <summary>Gets the pictures.</summary>
     public List<ImportedTexture> Textures { get; } = [];
 

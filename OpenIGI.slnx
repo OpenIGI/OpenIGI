@@ -25,6 +25,7 @@
   </Folder>
   <Folder Name="/src/Import/">
     <Project Path="src/Import/OpenIGI.Import/OpenIGI.Import.csproj" />
+    <Project Path="src/Import/OpenIGI.Import.GoldSrc/OpenIGI.Import.GoldSrc.csproj" />
   </Folder>
   <Folder Name="/src/Engine/">
     <Project Path="src/Engine/OpenIGI.Engine/OpenIGI.Engine.csproj" />
