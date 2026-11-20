@@ -109,6 +109,7 @@ public static class Igi1LevelBuilder
         string pack = PackName(baseLevel);
         ReadOnlyMemory<byte> objects = Find(baseLevel, LevelLoader.ObjectsScriptName);
         MissionDocument document = BlankMission.Make(objects);
+        RemoveGround(document);
         MissionTask player = document.EnumerateTasks().First(static t => t.TypeName == "HumanPlayer");
         double[] start = Numbers(player, "Position") ?? [0, 0, 0];
 
@@ -147,7 +148,7 @@ public static class Igi1LevelBuilder
         };
 
         IEnumerable<(string RelativePath, ReadOnlyMemory<byte> Bytes)> level = baseLevel.Files
-            .Where(static f => BlankMission.Keeps(f.RelativePath))
+            .Where(static f => BlankMission.Keeps(f.RelativePath) && !BlankMission.IsGroundFile(f.RelativePath))
             .Select(f => replaced.TryGetValue(Normalised(f.RelativePath), out ReadOnlyMemory<byte> bytes) ? (f.RelativePath, bytes) : f)
             .Concat(scene.Sounds.Select(static s => ($"sounds/{s.Key}.wav", (ReadOnlyMemory<byte>)s.Value)));
         List<(string GamePath, byte[] Bytes)> files =
@@ -164,6 +165,21 @@ public static class Igi1LevelBuilder
             packer.Models.Sum(static m => m.Source.Collision?.Triangles.Count ?? 0),
             missing);
         return new Igi1ImportResult(files, layout, report);
+    }
+
+    // A map brings no ground of its own, and stands far above the base level's: none of the base's is kept, so none is
+    // loaded, drawn, lit or collided with (SceneEdges gives the map its sky and a floor that ends a fall).
+    private static void RemoveGround(MissionDocument document)
+    {
+        foreach (MissionTask task in document.EnumerateTasks().Where(static t => t.Label == "TerrainModifiers").ToList())
+        {
+            document.Remove(task);
+        }
+
+        foreach (MissionTask task in document.EnumerateTasks().Where(BlankMission.IsGround).ToList())
+        {
+            document.Remove(task);
+        }
     }
 
     // The level pack a level's folder holds: the name of the one pack at its root (level1 for level1.mtp).

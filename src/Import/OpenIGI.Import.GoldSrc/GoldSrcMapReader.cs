@@ -135,6 +135,7 @@ public static partial class GoldSrcMapReader
         scene.SettleSpawns();
         scene.FitLadders();
         scene.PadWalls();
+        scene.AddSkyAndFloor();
         return scene;
     }
 

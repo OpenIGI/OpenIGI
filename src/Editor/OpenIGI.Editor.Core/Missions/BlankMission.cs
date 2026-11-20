@@ -210,8 +210,23 @@ public static class BlankMission
             && !path.StartsWith("graphs/", StringComparison.OrdinalIgnoreCase);
     }
 
-    // The tasks that make the ground what it is: its height maps, texturing and lightmaps.
-    private static bool IsGround(MissionTask task) => task.TypeName is "HeightMap" or "TerrainLightMap" or "TextureModifier";
+    /// <summary>Gets whether a task is one that makes the ground what it is: its height maps, texturing and lightmaps.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsGround(MissionTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        return task.TypeName is "HeightMap" or "TerrainLightMap" or "TextureModifier";
+    }
+
+    /// <summary>Gets whether a level file is one of its ground's: the <c>terrain</c> folder's.</summary>
+    /// <param name="relativePath">The file's path in the level's folder.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsGroundFile(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return relativePath.Replace('\\', '/').StartsWith("terrain/", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool Within(MissionTask task, MissionTask? container)
     {

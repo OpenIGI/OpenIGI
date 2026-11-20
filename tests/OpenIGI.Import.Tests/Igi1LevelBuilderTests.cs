@@ -132,6 +132,17 @@ public sealed class Igi1LevelBuilderTests
         Assert.Equal(3 * Igi1WorldFrame.UnitsPerMetre, head[2] - foot[2], 1);
     }
 
+    [RequiresGameDataFact]
+    public void An_imported_map_brings_no_ground_its_base_levels_terrain_files_and_ground_tasks_left_behind()
+    {
+        Igi1ImportResult result = Build();
+
+        Assert.DoesNotContain(result.Files, static f => f.GamePath.Contains("/terrain/", StringComparison.OrdinalIgnoreCase));
+        MissionDocument document = MissionDocument.Read(File(result, $"{Folder}/objects.qvm"));
+        Assert.DoesNotContain(document.EnumerateTasks(), BlankMission.IsGround);
+        Assert.DoesNotContain(document.EnumerateTasks(), static t => t.Label == "TerrainModifiers");
+    }
+
     private static string Text(MissionTask task, string parameter) =>
         task.FindParameter(parameter)?.Arguments is [Scripting.Qsc.QscStringLiteral literal] ? literal.Value : string.Empty;
 

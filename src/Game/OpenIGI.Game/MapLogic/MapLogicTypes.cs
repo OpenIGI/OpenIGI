@@ -49,6 +49,9 @@ public static class MapLogicTypes
     /// <summary>A point of a mover's path.</summary>
     public const string PathPoint = "MapPathPoint";
 
+    /// <summary>The type that says the level is open to the sky, and lit by its sun though it has no ground of its own.</summary>
+    public const string Sky = "MapSky";
+
     /// <summary>Where the task stands, in level units.</summary>
     public const string PositionParameter = "Position";
 
@@ -121,6 +124,7 @@ public static class MapLogicTypes
             new("Landing sounds", ScriptParamType.VarString)),
         [Ladder] = With(new("Foot", ScriptParamType.Real32x3), new("Head", ScriptParamType.Real32x3), new("Width", ScriptParamType.Real32)),
         [PathPoint] = With(new("Next", ScriptParamType.VarString), new("Speed", ScriptParamType.Real32), new("Wait", ScriptParamType.Real32)),
+        [Sky] = With(),
     };
 
     private static TaskParameter Volume => new(VolumeParameter, ScriptParamType.VarString);
@@ -144,6 +148,7 @@ public static class MapLogicTypes
         Add<MapBreakableTask>(types, Breakable);
         Add<MapLadderTask>(types, Ladder);
         Add<MapPathPointTask>(types, PathPoint);
+        Add<MapSkyTask>(types, Sky);
     }
 
     /// <summary>Gets whether a type is one of these.</summary>

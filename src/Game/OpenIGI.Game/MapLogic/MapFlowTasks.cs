@@ -78,6 +78,18 @@ public sealed class MapTimerTask : MapTask
     protected override bool OnInput(string input, string parameter, int activator) => MapHurtTask.Switch(this, input);
 }
 
+/// <summary>
+/// Says the level is open to the sky: it is lit by its sun though it brings no ground of its own, as a map made for another
+/// game is. A level with no ground and none of these is underground, and lit without a sun.
+/// </summary>
+public sealed class MapSkyTask : MapTask
+{
+    /// <inheritdoc/>
+    protected override void Advance(MapLogicLevel logic)
+    {
+    }
+}
+
 /// <summary>A point of a mover's path: the mover travels to it, waits, fires its outputs as <c>OnPass</c>, and goes on to <c>Next</c>.</summary>
 public sealed class MapPathPointTask : MapTask
 {

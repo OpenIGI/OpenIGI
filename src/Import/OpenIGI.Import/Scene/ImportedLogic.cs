@@ -34,6 +34,9 @@ public enum LogicKind
 
     /// <summary>A point of a mover's path.</summary>
     PathPoint,
+
+    /// <summary>The sky the map is open to, which lights it with its sun though it brings no ground.</summary>
+    Sky,
 }
 
 /// <summary>One thing a working part sends when something happens to it.</summary>

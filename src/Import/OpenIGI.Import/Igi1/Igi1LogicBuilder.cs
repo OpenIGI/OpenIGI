@@ -32,6 +32,7 @@ public static class Igi1LogicBuilder
         [LogicKind.Breakable] = MapLogicTypes.Breakable,
         [LogicKind.Ladder] = MapLogicTypes.Ladder,
         [LogicKind.PathPoint] = MapLogicTypes.PathPoint,
+        [LogicKind.Sky] = MapLogicTypes.Sky,
     };
 
     /// <summary>Writes the parts.</summary>

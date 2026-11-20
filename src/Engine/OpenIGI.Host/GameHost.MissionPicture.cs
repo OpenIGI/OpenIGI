@@ -246,9 +246,11 @@ public sealed partial class GameHost
         }
 
         // A level with no ground at all -- the last mission is only buildings and tunnels -- has no outdoors for a sun to shine
-        // into; its Dirlight is there for the original's object lighting. Decided after either route built the ground, and before
-        // the surface cache is lit, so the cache converges sunless too.
-        _timeOfDay.Sunless = _terrain is null;
+        // into; its Dirlight is there for the original's object lighting. A map made for another game brings no ground but is
+        // open to the sky, and says so (MapSky). Decided after either route built the ground, and before the surface cache is
+        // lit, so the cache converges sunless too.
+        _timeOfDay.Sunless = _terrain is null
+            && !levelRoot.DescendantsAndSelf().Any(static t => t.Type.Name == Game.MapLogic.MapLogicTypes.Sky);
         if (_timeOfDay.Sunless)
         {
             _logger.Information("Light", "The level has no ground; it is lit without a sun.");

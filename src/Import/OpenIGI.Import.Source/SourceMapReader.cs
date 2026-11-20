@@ -120,6 +120,7 @@ public static partial class SourceMapReader
         scene.SettleSpawns();
         scene.FitLadders();
         scene.PadWalls();
+        scene.AddSkyAndFloor();
         return scene;
     }
 
