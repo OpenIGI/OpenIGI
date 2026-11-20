@@ -29,7 +29,7 @@ namespace OpenIGI.Editor;
 /// </remarks>
 internal sealed partial class EditorSession
 {
-    private static readonly IReadOnlyList<IMapReader> MapReaders = [GoldSrcReader.Instance];
+    private static readonly IReadOnlyList<IMapReader> MapReaders = [Import.Source.SourceReader.Instance, GoldSrcReader.Instance];
 
     private Task<MapImportResult>? _importing;
     private CancellationTokenSource? _importCancel;
@@ -52,7 +52,8 @@ internal sealed partial class EditorSession
     // The import wizard, in a dialog in the middle of the editor; a map or folder to start on, as one dropped on it is.
     private void OpenImportMap(string? path = null) => ImportMapWizard.Open(_root, _host, MapReaders, StartImport, path);
 
-    // editor import <map name or path> [original|igi|mixed] [base <n>] [id <n>]: an import with no wizard, for scripted runs.
+    // editor import <[game:]map name or path> [original|igi|mixed] [base <n>] [id <n>] [clear <m>]: an import with no wizard, for
+    // scripted runs.
     private string? RunImportCommand(IReadOnlyList<string> arguments)
     {
         if (arguments is not [string verb, string what, ..] || !verb.Equals("import", StringComparison.OrdinalIgnoreCase))
@@ -92,8 +93,15 @@ internal sealed partial class EditorSession
                 return false;
             }
 
+            // A game's prefix (css:de_dust2, cs16:de_dust2) picks its install; a bare name takes the first install holding it.
+            int colon = what.IndexOf(':', StringComparison.Ordinal);
+            string? game = colon > 1 && !File.Exists(what) ? what[..colon] : null;
+            string map = game is null ? what : what[(colon + 1)..];
             string? path = File.Exists(what) ? what
-                : MapSources.Installed(MapReaders).Select(i => Path.Combine(i.MapsFolder, what.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase) ? what : what + ".bsp")).FirstOrDefault(File.Exists);
+                : MapSources.Installed(MapReaders)
+                    .Where(i => game is null || i.Reader.Game.Equals(game, StringComparison.OrdinalIgnoreCase))
+                    .Select(i => Path.Combine(i.MapsFolder, map.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase) ? map : map + ".bsp"))
+                    .FirstOrDefault(File.Exists);
             IMapReader? reader = path is null ? null : MapSources.ReaderFor(path, MapReaders);
             MapSummary? summary = path is null ? null : reader?.Summarize(path);
             MissionDescriptor? level = _host.Missions.FirstOrDefault(m => m.Id == baseId);

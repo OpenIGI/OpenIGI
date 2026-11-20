@@ -10,6 +10,7 @@
     <ProjectReference Include="..\OpenIGI.Editor.Core\OpenIGI.Editor.Core.csproj" />
     <ProjectReference Include="..\..\Import\OpenIGI.Import\OpenIGI.Import.csproj" />
     <ProjectReference Include="..\..\Import\OpenIGI.Import.GoldSrc\OpenIGI.Import.GoldSrc.csproj" />
+    <ProjectReference Include="..\..\Import\OpenIGI.Import.Source\OpenIGI.Import.Source.csproj" />
     <ProjectReference Include="..\..\Engine\OpenIGI.Host\OpenIGI.Host.csproj" />
     <ProjectReference Include="..\..\UI\OpenIGI.UI.Editor\OpenIGI.UI.Editor.csproj" />
     <ProjectReference Include="..\..\UI\OpenIGI.UI.Rhi\OpenIGI.UI.Rhi.csproj" />

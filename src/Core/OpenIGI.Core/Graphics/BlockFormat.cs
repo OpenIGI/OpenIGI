@@ -22,6 +22,12 @@ public enum BlockFormat
     /// <summary>BC1: eight bytes a block, colour with at most one bit of alpha.</summary>
     Bc1 = 1,
 
+    /// <summary>BC2 (DXT3): sixteen bytes a block, colour and four-bit alpha. Read from other games' textures, never written.</summary>
+    Bc2 = 2,
+
+    /// <summary>BC3 (DXT5): sixteen bytes a block, colour and interpolated alpha. Read from other games' textures, never written.</summary>
+    Bc3 = 3,
+
     /// <summary>BC7: sixteen bytes a block, colour and alpha.</summary>
     Bc7 = 7,
 }
@@ -39,7 +45,7 @@ public static class BlockCompression
     public static int BlockBytes(BlockFormat format) => format switch
     {
         BlockFormat.Bc1 => 8,
-        BlockFormat.Bc7 => 16,
+        BlockFormat.Bc2 or BlockFormat.Bc3 or BlockFormat.Bc7 => 16,
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Not a block format."),
     };
 

@@ -23,6 +23,30 @@ internal static class InstalledMaps
     /// <summary>Gets the installed Counter-Strike 1.6 maps.</summary>
     public static IReadOnlyList<string> Cs16Files =>
         Cs16Maps is { } folder ? [.. Directory.EnumerateFiles(folder, "*.bsp").Order(StringComparer.OrdinalIgnoreCase)] : [];
+
+    private static readonly Lazy<string?> Css = new(static () =>
+        SteamLibraries.FindGame("counter-strike source", SteamLibraries.Find()) is { } game && Path.Combine(game, "cstrike", "maps") is { } maps && Directory.Exists(maps)
+            ? maps
+            : null);
+
+    /// <summary>Gets the Counter-Strike: Source maps folder, or <see langword="null"/>.</summary>
+    public static string? CssMaps => Css.Value;
+
+    /// <summary>Gets the installed Counter-Strike: Source maps.</summary>
+    public static IReadOnlyList<string> CssFiles =>
+        CssMaps is { } folder ? [.. Directory.EnumerateFiles(folder, "*.bsp").Order(StringComparer.OrdinalIgnoreCase)] : [];
+}
+
+/// <summary>A fact that needs Counter-Strike: Source installed.</summary>
+internal sealed class RequiresCssFactAttribute : FactAttribute
+{
+    public RequiresCssFactAttribute()
+    {
+        if (InstalledMaps.CssMaps is null)
+        {
+            Skip = "Counter-Strike: Source is not installed here.";
+        }
+    }
 }
 
 /// <summary>A fact that needs Counter-Strike 1.6 installed.</summary>

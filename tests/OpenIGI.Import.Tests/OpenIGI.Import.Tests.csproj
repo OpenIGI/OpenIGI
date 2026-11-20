@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Import\OpenIGI.Import\OpenIGI.Import.csproj" />
     <ProjectReference Include="..\..\src\Import\OpenIGI.Import.GoldSrc\OpenIGI.Import.GoldSrc.csproj" />
+    <ProjectReference Include="..\..\src\Import\OpenIGI.Import.Source\OpenIGI.Import.Source.csproj" />
     <ProjectReference Include="..\OpenIGI.TestSupport\OpenIGI.TestSupport.csproj" />
   </ItemGroup>
 
