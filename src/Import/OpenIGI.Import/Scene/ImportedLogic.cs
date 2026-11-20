@@ -86,6 +86,9 @@ public sealed class ImportedLogic
     /// <summary>Gets what it sends.</summary>
     public List<LogicOutput> Outputs { get; } = [];
 
+    /// <summary>Gets the pieces it throws when it breaks, by their names in <see cref="ImportedScene.Shards"/>.</summary>
+    public List<string> Shards { get; } = [];
+
     /// <summary>Gets its settings, by the names the map-logic tasks declare.</summary>
     public Dictionary<string, object> Values { get; } = new(StringComparer.Ordinal);
 }

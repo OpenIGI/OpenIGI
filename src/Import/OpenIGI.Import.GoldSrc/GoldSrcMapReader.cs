@@ -129,6 +129,7 @@ public static partial class GoldSrcMapReader
         // The parts' own shapes add their pictures too: the scene takes them all once every shape is built.
         scene.Textures.AddRange(builder.Textures);
         scene.Materials.AddRange(builder.Materials);
+        GoldSrcShards.Attach(scene, files);
         scene.World.Add(builder.Mesh);
         AddPlay(scene, map, entities);
         scene.SettleSpawns();

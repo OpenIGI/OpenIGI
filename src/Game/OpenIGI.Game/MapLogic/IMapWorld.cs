@@ -83,4 +83,27 @@ public interface IMapWorld
     /// <summary>Puts back what a task placed, as the level began with it.</summary>
     /// <param name="owner">The task.</param>
     void Restore(GameTask owner);
+
+    /// <summary>Follows a line through the level's solids as a thrown piece meets them: walls and floors, not bodies.</summary>
+    /// <param name="start">Where it starts, in level units.</param>
+    /// <param name="finish">Where it ends.</param>
+    /// <param name="point">Receives where it meets one.</param>
+    /// <param name="normal">Receives the face's normal there, unit length.</param>
+    /// <returns><see langword="true"/> when it meets one before its end.</returns>
+    bool Trace(Vector3d start, Vector3d finish, out Vector3d point, out Vector3d normal)
+    {
+        point = finish;
+        normal = default;
+        return false;
+    }
+
+    /// <summary>Plays a sound the level brought, at a place.</summary>
+    /// <param name="name">The sound's name.</param>
+    /// <param name="at">Where, in level units.</param>
+    /// <param name="volume">How loud, nought to one.</param>
+    /// <param name="pitch">How fast, one for as recorded.</param>
+    /// <param name="silentAt">How far off it is no longer heard, in level units; it fades evenly to there.</param>
+    void Sound(string name, Vector3d at, float volume, float pitch, double silentAt)
+    {
+    }
 }

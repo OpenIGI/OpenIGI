@@ -40,8 +40,15 @@ public static class Igi1LogicBuilder
     /// <param name="frame">Where the map stands in the level.</param>
     /// <param name="models">The model each part with a shape of its own places, by its index in the scene's logic.</param>
     /// <returns>How many tasks were written.</returns>
-    public static int Write(MissionDocument document, ImportedScene scene, Igi1WorldFrame frame, IReadOnlyDictionary<int, string> models)
+    /// <param name="shards">The model of each piece a breakable throws, by the piece's name in the scene; none for no pieces.</param>
+    public static int Write(
+        MissionDocument document,
+        ImportedScene scene,
+        Igi1WorldFrame frame,
+        IReadOnlyDictionary<int, string> models,
+        IReadOnlyDictionary<string, string>? shards = null)
     {
+        shards ??= new Dictionary<string, string>();
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(models);
@@ -70,6 +77,11 @@ public static class Igi1LogicBuilder
             if (models.TryGetValue(i, out string? model))
             {
                 Text(document, task, MapLogicTypes.ModelParameter, model);
+            }
+
+            if (part.Shards.Count > 0)
+            {
+                Text(document, task, "Shard models", string.Join(' ', part.Shards.Where(shards.ContainsKey).Select(s => shards[s])));
             }
 
             if (part.Volume.Count > 0)
@@ -110,7 +122,7 @@ public static class Igi1LogicBuilder
         bool length = name switch
         {
             "Distance" or "Speed" => slides || part.Kind is LogicKind.PathPoint,
-            "Travel" or "Travel speed" or "Velocity" or "Foot" or "Head" or "Width" => true,
+            "Travel" or "Travel speed" or "Velocity" or "Foot" or "Head" or "Width" or "Size" or "Middle" => true,
             _ => false,
         };
 

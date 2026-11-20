@@ -1,5 +1,7 @@
+using OpenIGI.Audio;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Level;
 using OpenIGI.Game.MapLogic;
 using OpenIGI.Game.World;
@@ -19,7 +21,13 @@ namespace OpenIGI.Game.Igi1.World;
 /// <param name="solids">The level's collision.</param>
 /// <param name="placements">The level's placements, which a part's solids are found among.</param>
 /// <param name="harm">The players' harm, which a part's damage goes through so that a lethal one kills.</param>
-public sealed class Igi1MapWorld(MissionWorld mission, ObjectCollisionIndex solids, IReadOnlyList<WorldPlacement> placements, Igi1PlayerHarm harm) : IMapWorld
+/// <param name="sounds">Where the level's own sounds play: a break's, its pieces' landing.</param>
+public sealed class Igi1MapWorld(
+    MissionWorld mission,
+    ObjectCollisionIndex solids,
+    IReadOnlyList<WorldPlacement> placements,
+    Igi1PlayerHarm harm,
+    IMissionSoundHost sounds) : IMapWorld
 {
     private const int PlayerBody = 0;
     private const double RadiusMetres = 0.3;
@@ -114,6 +122,30 @@ public sealed class Igi1MapWorld(MissionWorld mission, ObjectCollisionIndex soli
         {
             _solids.SetPassable(owner, passable: true);
         }
+    }
+
+    /// <inheritdoc/>
+    public bool Trace(Vector3d start, Vector3d finish, out Vector3d point, out Vector3d normal)
+    {
+        // As a round meets the level: walls and floors, not the bodies-only clips.
+        if (_solids.TryCast(start, finish, out WorldRayHit hit) && !hit.IsExit)
+        {
+            point = hit.Position;
+            normal = new Vector3d(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+            return true;
+        }
+
+        point = finish;
+        normal = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public void Sound(string name, Vector3d at, float volume, float pitch, double silentAt)
+    {
+        // The level's own wave files, by name: the original fades a sound evenly from where it plays to where it is lost.
+        sounds.SoundOutput?.Play(name, (VoiceParameters.Default with { Gain = volume, Pitch = pitch, Priority = 60 })
+            .At(at / UnitsPerMetre, 0f, (float)(silentAt / UnitsPerMetre)));
     }
 
     /// <inheritdoc/>

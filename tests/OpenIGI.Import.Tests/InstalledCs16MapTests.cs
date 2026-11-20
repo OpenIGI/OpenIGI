@@ -54,6 +54,40 @@ public sealed class InstalledCs16MapTests(ITestOutputHelper output)
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
+    [RequiresCs16Fact]
+    public void Every_installed_breakable_throws_its_materials_pieces_and_makes_its_sounds()
+    {
+        List<string> problems = [];
+        int breakables = 0;
+        foreach (string path in InstalledMaps.Cs16Files)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            ImportedScene scene = GoldSrcMapReader.Read(path);
+            foreach (ImportedLogic part in scene.Logic.Where(static p => p.Kind == LogicKind.Breakable))
+            {
+                breakables++;
+                int material = (int)part.Values["Material"];
+                if (material == 9)
+                {
+                    continue;
+                }
+
+                if (part.Shards.Count == 0 || part.Shards.Any(s => !scene.Shards.TryGetValue(s, out ImportedMesh? piece) || piece.Triangles.Count == 0))
+                {
+                    problems.Add($"{name} {part.Name}: material {material} has no pieces");
+                }
+
+                if (material != 7 && ((string)part.Values["Break sounds"]).Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(s => !scene.Sounds.ContainsKey(s)))
+                {
+                    problems.Add($"{name} {part.Name}: a break sound is missing");
+                }
+            }
+        }
+
+        output.WriteLine($"{breakables} breakable(s)");
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
     // Whether a solid floor is under a point, within two metres: a straight drop against every solid triangle.
     private static bool GroundUnder(ImportedMesh world, Vector3d feet)
     {

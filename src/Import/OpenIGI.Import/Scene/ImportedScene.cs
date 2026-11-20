@@ -217,6 +217,15 @@ public sealed class ImportedScene
     /// <summary>Gets the map's working parts: doors, traps, buttons, triggers, ladders.</summary>
     public List<ImportedLogic> Logic { get; } = [];
 
+    /// <summary>
+    /// Gets the pieces a breakable part throws when it breaks, by a name of the source game's model and piece (such as
+    /// <c>metalplategibs#3</c>): each in its own frame about its middle, in metres, drawn and never solid.
+    /// </summary>
+    public SortedDictionary<string, ImportedMesh> Shards { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Gets the sounds the map's parts play, by the name the level plays them by, as the source game's wave files.</summary>
+    public SortedDictionary<string, byte[]> Sounds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets the classes of the map's working parts that are not carried over, with how many of each.</summary>
     public SortedDictionary<string, int> Unsupported { get; } = new(StringComparer.OrdinalIgnoreCase);
 

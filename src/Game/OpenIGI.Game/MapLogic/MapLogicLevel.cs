@@ -21,6 +21,9 @@ namespace OpenIGI.Game.MapLogic;
 /// </remarks>
 public sealed class MapLogicLevel : IPlacementMotion
 {
+    // How far off a landing piece is still heard, in inches: the engine plays it at attenuation one, silent at a thousand.
+    private const double LandingSilentInches = 1000;
+
     private readonly Dictionary<string, List<MapTask>> _byName = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MapTask> _tasks = [];
     private readonly List<Pending> _queue = [];
@@ -35,6 +38,9 @@ public sealed class MapLogicLevel : IPlacementMotion
 
     /// <summary>Gets the title's side of it.</summary>
     public IMapWorld World { get; }
+
+    /// <summary>Gets the pieces the level's breakables have thrown.</summary>
+    public MapShards Shards { get; } = new();
 
     /// <summary>Gets or sets where what the logic sends is told, for a level's log; <see langword="null"/> for nowhere.</summary>
     public Action<string>? Trace { get; set; }
@@ -119,6 +125,8 @@ public sealed class MapLogicLevel : IPlacementMotion
             }
 
             World.BeginTick();
+            Shards.Step(DeltaSeconds, World, (shard, sound, volume, pitch) =>
+                World.Sound(sound, shard.Position, volume, pitch, LandingSilentInches * World.UnitsPerMetre * 0.0254));
             if (first)
             {
                 Trace?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Running: {World.Bodies.Count} body(ies) on its first tick."));
@@ -233,6 +241,7 @@ public sealed class MapLogicLevel : IPlacementMotion
     {
         _queue.Clear();
         _sent = 0;
+        Shards.Clear();
         foreach (MapTask task in _tasks)
         {
             task.Start();

@@ -47,6 +47,9 @@ public sealed class Igi1ModelPacker
     /// <summary>The prefix of the models a working part (a door, a button, a breakable) places itself.</summary>
     public const string LogicPrefix = "cs_e";
 
+    /// <summary>The prefix of the models of the pieces a breakable part throws.</summary>
+    public const string ShardPrefix = "cs_g";
+
     private const int MaxRunIndices = 65535 - 2;
 
     private readonly ImportedScene _scene;
@@ -56,6 +59,7 @@ public sealed class Igi1ModelPacker
     private readonly List<Igi1PackedModel> _models = [];
     private readonly List<Igi1Placement> _placements = [];
     private readonly Dictionary<int, string> _logicModels = [];
+    private readonly Dictionary<string, string> _shardModels = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<int, UvTransform> _uv;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1ModelPacker"/> class.</summary>
@@ -87,6 +91,9 @@ public sealed class Igi1ModelPacker
     /// <summary>Gets the model each working part with a shape of its own places, by its index in the scene's logic.</summary>
     public IReadOnlyDictionary<int, string> LogicModels => _logicModels;
 
+    /// <summary>Gets the model of each piece a breakable throws, by the piece's name in the scene.</summary>
+    public IReadOnlyDictionary<string, string> ShardModels => _shardModels;
+
     /// <summary>Packs the whole scene.</summary>
     /// <returns>This packer, its models and placements filled.</returns>
     public Igi1ModelPacker Pack()
@@ -94,6 +101,7 @@ public sealed class Igi1ModelPacker
         PackWorld();
         PackProps();
         PackLogic();
+        PackShards();
         return this;
     }
 
@@ -197,6 +205,20 @@ public sealed class Igi1ModelPacker
             Igi1PackedModel model = Build(column, Vector3d.Zero, () => $"{LogicPrefix}{++next:0000}").First();
             _models.Add(model);
             _logicModels[i] = model.Name;
+        }
+    }
+
+    // A piece is one drawn model in its own frame, never solid: nobody stands on what a break throws.
+    private void PackShards()
+    {
+        int next = 0;
+        foreach ((string name, ImportedMesh mesh) in _scene.Shards)
+        {
+            Column column = new();
+            column.Drawn.AddRange(mesh.Triangles.Select(t => (mesh.Vertices[t.A], mesh.Vertices[t.B], mesh.Vertices[t.C], t.Material)));
+            Igi1PackedModel model = Build(column, Vector3d.Zero, () => $"{ShardPrefix}{++next:0000}").First();
+            _models.Add(model);
+            _shardModels[name] = model.Name;
         }
     }
 

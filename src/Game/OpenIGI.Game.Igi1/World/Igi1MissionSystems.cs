@@ -28,12 +28,14 @@ public static class Igi1MissionSystems
     /// <param name="systems">The host's systems, the game's to be set among them.</param>
     /// <param name="game">The game the steps bring up.</param>
     /// <param name="host">What the host tells the steps.</param>
+    /// <param name="sounds">Where the level's own sounds play.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    public static void AddTo(LevelSystems<MissionLevelBuild> systems, Igi1Gameplay game, IMissionSetupHost host)
+    public static void AddTo(LevelSystems<MissionLevelBuild> systems, Igi1Gameplay game, IMissionSetupHost host, IMissionSoundHost sounds)
     {
         ArgumentNullException.ThrowIfNull(systems);
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(sounds);
 
         systems
             .InsertBefore(MissionSystemNames.TestCaptures, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Cutscenes, b =>
@@ -74,7 +76,7 @@ public static class Igi1MissionSystems
                 game.World.MapLogic = null;
                 if (b.Scene is { } scene && b.Solids is { } solids)
                 {
-                    Igi1MapWorld world = new(game.World, solids, scene.Placements, game.Harm);
+                    Igi1MapWorld world = new(game.World, solids, scene.Placements, game.Harm, sounds);
                     game.World.MapLogic = OpenIGI.Game.MapLogic.MapLogicLevel.Build(b.LevelRoot, world);
                     game.World.MapWorld = game.World.MapLogic is null ? null : world;
                     if (game.World.MapLogic is { } logic)

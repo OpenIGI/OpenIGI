@@ -135,7 +135,7 @@ public static class Igi1LevelBuilder
 
         MpLayout layout = Igi1LayoutBuilder.Build(scene, frame, id.ToString(CultureInfo.InvariantCulture), options);
         PlaceObjects(document, packer.Placements);
-        Igi1LogicBuilder.Write(document, scene, frame, packer.LogicModels);
+        Igi1LogicBuilder.Write(document, scene, frame, packer.LogicModels, packer.ShardModels);
         StartAndExit(document, player, layout);
 
         Dictionary<string, ReadOnlyMemory<byte>> replaced = new(StringComparer.OrdinalIgnoreCase)
@@ -148,7 +148,8 @@ public static class Igi1LevelBuilder
 
         IEnumerable<(string RelativePath, ReadOnlyMemory<byte> Bytes)> level = baseLevel.Files
             .Where(static f => BlankMission.Keeps(f.RelativePath))
-            .Select(f => replaced.TryGetValue(Normalised(f.RelativePath), out ReadOnlyMemory<byte> bytes) ? (f.RelativePath, bytes) : f);
+            .Select(f => replaced.TryGetValue(Normalised(f.RelativePath), out ReadOnlyMemory<byte> bytes) ? (f.RelativePath, bytes) : f)
+            .Concat(scene.Sounds.Select(static s => ($"sounds/{s.Key}.wav", (ReadOnlyMemory<byte>)s.Value)));
         List<(string GamePath, byte[] Bytes)> files =
         [
             .. NewMission.Build(baseLevel.Directory, baseLevel.Script, level, id, name, previous: null, missionTexts),

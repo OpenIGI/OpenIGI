@@ -1,3 +1,4 @@
+using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Weapons;
 
 namespace OpenIGI.Game.MapLogic;
@@ -58,10 +59,25 @@ public enum MapMaterial
 /// As the original game's breakable takes damage: a blow (a knife's) counts twice, and breaks one flagged to break at a blow
 /// outright; poison counts a tenth; glass that does not break takes nothing. Blasts reach it as they reach a body, by how far
 /// it stands from them. Damage is in points of a hundred, a body's whole health.
+/// <para>
+/// Breaking, it sounds and throws its pieces as the original's <c>CBreakable::Die</c> does: one of its material's break sounds,
+/// at a pitch of 95 to 124 (or just 100, five times in thirty) and a little louder the harder it was struck, heard to 1250
+/// inches; and its <c>Shard models</c> thrown from anywhere in its box (<see cref="MapShards"/>), toward whoever broke it at
+/// 200 inches a second when its break is <c>Directed</c>.
+/// </para>
 /// </remarks>
 public sealed class MapBreakableTask : MapTask, IExplosionHitTarget
 {
+    private const double MetresPerInch = 0.0254;
+
+    // How far off its break is heard, in inches: attenuation 0.8, silent at a thousand over that.
+    private const double BreakSilentInches = 1250;
+
+    // How fast a directed break throws its pieces toward whoever broke it, in inches a second.
+    private const double DirectedInchesPerSecond = 200;
+
     private float _health;
+    private Vector3d? _from;
 
     /// <summary>Gets what it is made of.</summary>
     public MapMaterial Material => (MapMaterial)Whole("Material");
@@ -95,12 +111,15 @@ public sealed class MapBreakableTask : MapTask, IExplosionHitTarget
     /// <param name="amount">How much, in points of a hundred.</param>
     /// <param name="activator">The body that struck it, or <c>-1</c>.</param>
     /// <param name="hit">What struck it.</param>
-    public void TakeDamage(float amount, int activator, MapHit hit = MapHit.Round)
+    /// <param name="from">Where the blow came from, in level units; or <see langword="null"/> for the body that struck it.</param>
+    public void TakeDamage(float amount, int activator, MapHit hit = MapHit.Round, Vector3d? from = null)
     {
         if (IsBroken || IsKilled || Health <= 0 || Material == MapMaterial.UnbreakableGlass || amount <= 0)
         {
             return;
         }
+
+        _from = from ?? Logic?.World.Bodies.Where(b => b.Id == activator).Select(static b => (Vector3d?)b.Eye).FirstOrDefault();
 
         amount = hit switch
         {
@@ -121,7 +140,7 @@ public sealed class MapBreakableTask : MapTask, IExplosionHitTarget
     public void ExplosionHit(in ExplosionHit hit)
     {
         float dose = ExplosionDamage.Dose((float)(Position - hit.Position).Length, 0f, hit.FullRange, hit.FalloffRange, hit.Damage);
-        TakeDamage(dose * 100f, -1, MapHit.Blast);
+        TakeDamage(dose * 100f, -1, MapHit.Blast, hit.Position);
     }
 
     /// <inheritdoc/>
@@ -159,7 +178,40 @@ public sealed class MapBreakableTask : MapTask, IExplosionHitTarget
         }
 
         IsBroken = true;
+        if (Logic is { } logic)
+        {
+            Scatter(logic);
+        }
+
         Fire("OnBreak", activator);
         Logic?.World.Remove(this, shatters: Material == MapMaterial.Glass);
     }
+
+    // Its break sound, and its pieces thrown from its box.
+    private void Scatter(MapLogicLevel logic)
+    {
+        Random random = logic.Shards.Random;
+        double inch = logic.World.UnitsPerMetre * MetresPerInch;
+        Vector3d middle = Position + Triple("Middle");
+        string[] sounds = Words("Break sounds");
+        if (sounds.Length > 0)
+        {
+            int roll = random.Next(30);
+            int pitch = roll is >= 3 and <= 7 ? 100 : roll + 95;
+            float volume = (float)Math.Min(1.0, 0.85 + (random.NextDouble() * 0.15) + (Math.Abs((int)_health) / 100.0));
+            logic.World.Sound(sounds[random.Next(sounds.Length)], middle, volume, pitch / 100f, BreakSilentInches * inch);
+        }
+
+        string[] models = Words("Shard models");
+        if (models.Length == 0)
+        {
+            return;
+        }
+
+        Vector3d away = _from is { } from ? from - middle : default;
+        Vector3d velocity = Flag("Directed") && away.Length > 1e-9 ? away.Normalized() * (DirectedInchesPerSecond * inch) : default;
+        logic.Shards.Burst(models, middle, Triple("Size"), velocity, (MapShardKind)Whole("Shard kind"), Words("Landing sounds"), logic.World.UnitsPerMetre);
+    }
+
+    private string[] Words(string name) => Declared(name, string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 }

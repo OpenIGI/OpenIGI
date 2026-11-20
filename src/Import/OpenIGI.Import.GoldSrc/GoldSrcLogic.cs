@@ -185,8 +185,23 @@ internal static class GoldSrcLogic
         ImportedLogic part = Part(LogicKind.Breakable, entity, pivot);
         part.Mesh = meshOf(model, originKey, pivot, entity);
         part.Values["Health"] = (flags & 1) != 0 ? 0.0 : Math.Max(0, entity.Number("health"));
-        part.Values["Material"] = entity.Int("material") is var material and >= 0 and <= 8 ? material : 1;
+        // As CBreakable::KeyValue reads it: no material is glass, one past the last is wood.
+        part.Values["Material"] = entity.Int("material") is var material and >= 0 and <= 9 ? material : 1;
         part.Values["Breaks at a blow"] = (flags & 256) != 0;
+        part.Values["Directed"] = string.Equals(entity.Get("explosion"), "directed", StringComparison.OrdinalIgnoreCase);
+        if (entity.Get("gibmodel") is { Length: > 0 } gibs)
+        {
+            part.Values[GoldSrcShards.GibModelValue] = gibs;
+        }
+
+        // Where its pieces fly from: anywhere in its box (TE_BREAKMODEL's middle and size).
+        if (part.Mesh.Vertices.Count > 0)
+        {
+            Vector3d low = new(part.Mesh.Vertices.Min(static v => v.Position.X), part.Mesh.Vertices.Min(static v => v.Position.Y), part.Mesh.Vertices.Min(static v => v.Position.Z));
+            Vector3d high = new(part.Mesh.Vertices.Max(static v => v.Position.X), part.Mesh.Vertices.Max(static v => v.Position.Y), part.Mesh.Vertices.Max(static v => v.Position.Z));
+            part.Values["Size"] = high - low;
+            part.Values["Middle"] = (low + high) * 0.5;
+        }
         Fires(part, entity, "OnBreak");
         return part;
     }

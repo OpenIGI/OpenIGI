@@ -14,6 +14,7 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
     // Made for the level being played, from the title's own presenters (which a mod may have replaced).
     private IGunPickupPresenter? _pickups;
     private IGrenadePresenter? _grenades;
+    private IMapShardPresenter? _shards;
     private IMissilePresenter? _missiles;
     private IBulletMarkPresenter? _marks;
     private ICameraStatusLightPresenter? _lamps;
@@ -52,6 +53,11 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
         _missiles?.Dispose();
         _missiles = request.Presenters.Create<ViewModelPresentationRequest, IMissilePresenter>(request.Models);
         _missiles?.Load(request.Mission);
+
+        // What the level's breakables throw, drawn with the pieces' models the level packs.
+        _shards?.Dispose();
+        _shards = request.Presenters.Create<ViewModelPresentationRequest, IMapShardPresenter>(request.Models);
+        _shards?.Load(request.Mission);
     }
 
     /// <inheritdoc/>
@@ -92,6 +98,8 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
         _grenades = null;
         _missiles?.Dispose();
         _missiles = null;
+        _shards?.Dispose();
+        _shards = null;
     }
 
     /// <inheritdoc/>
@@ -114,6 +122,11 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
         {
             missiles.Sun = sun;
         }
+
+        if (_shards is { } shards)
+        {
+            shards.Sun = sun;
+        }
     }
 
     /// <inheritdoc/>
@@ -134,6 +147,11 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
         IGrenadePresenter? grenades = _grenades;
         IMissilePresenter? missiles = _missiles;
         MissionWorld mission = gameplay.World;
+        if (mission.MapLogic is { Shards.Shards.Count: > 0 } logic)
+        {
+            _shards?.Draw(logic.Shards.Shards, eye, projection, tickBlend);
+        }
+
         if (mission.Player is not { } player)
         {
             return;
