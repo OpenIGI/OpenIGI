@@ -16,7 +16,11 @@ namespace OpenIGI.Game.Igi1.World;
 public sealed class MissionWorld : MissionState, IInspectableMission
 {
     /// <summary>Initializes a new instance of the <see cref="MissionWorld"/> class.</summary>
-    public MissionWorld() => _mineWaits = new MineFieldWaits(this);
+    public MissionWorld()
+    {
+        _mineWaits = new MineFieldWaits(this);
+        _mapLogicReset = new MapLogicReset(this);
+    }
 
     /// <inheritdoc/>
     IReadOnlyList<PlacedDoor>? IInspectableMission.Doors => Doors?.Doors;
@@ -150,6 +154,12 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <summary>Gets or sets the level's smoke plumes.</summary>
     public Igi1SmokePlumes? SmokePlumes { get; set; }
 
+    /// <summary>Gets or sets the level's map logic, or <see langword="null"/> for a level with none.</summary>
+    public OpenIGI.Game.MapLogic.MapLogicLevel? MapLogic { get; set; }
+
+    /// <summary>Gets or sets the game's side of the level's map logic.</summary>
+    public Igi1MapWorld? MapWorld { get; set; }
+
     /// <summary>Gets or sets the level's minefields.</summary>
     public IReadOnlyList<Igi1MineFieldTask> MineFields { get; set; } = [];
 
@@ -159,10 +169,22 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     protected override IEnumerable<ILevelReset?> LevelParts =>
     [
         Elevators, Doors, Interactions, GunPickups, GenericPickups, AlarmSpeakers, Destructibles, SecurityCameras, RotatingObjects,
-        Objectives, RetailWorld as ILevelReset, _mineWaits,
+        Objectives, RetailWorld as ILevelReset, _mineWaits, _mapLogicReset,
     ];
 
     private readonly MineFieldWaits _mineWaits;
+
+    private readonly MapLogicReset _mapLogicReset;
+
+    // The map logic as the level began: every part back where it started, unbroken, its sends forgotten.
+    private sealed class MapLogicReset(MissionWorld world) : ILevelReset
+    {
+        public void MarkLevelStart()
+        {
+        }
+
+        public void ResetToLevelStart(ObjectCollisionIndex? solids) => world.MapLogic?.Reset();
+    }
 
     // Each minefield's wait between its blasts, as the match began.
     private sealed class MineFieldWaits(MissionWorld world) : ILevelReset

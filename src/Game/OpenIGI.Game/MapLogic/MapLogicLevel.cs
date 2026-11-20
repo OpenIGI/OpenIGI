@@ -115,6 +115,8 @@ public sealed class MapLogicLevel : IPlacementMotion
                 pose.Settle();
             }
 
+            World.BeginTick();
+
         }
 
         // The queue delivers at the end of every tick the level runs: work added to a run stays added.

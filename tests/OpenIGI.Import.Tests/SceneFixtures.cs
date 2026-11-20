@@ -41,6 +41,36 @@ internal static class SceneFixtures
         return scene;
     }
 
+    /// <summary>The L yard with working parts: a trap plate that fires a door swinging about X, and a ladder up the yard's wall.</summary>
+    /// <returns>The scene.</returns>
+    public static ImportedScene LYardWithParts()
+    {
+        ImportedScene scene = LYard();
+        ImportedMesh lid = new("trap");
+        Quad(lid, new(-0.5, -0.5, 0), new(0.5, -0.5, 0), new(0.5, 0.5, 0), new(-0.5, 0.5, 0), 0);
+        ImportedLogic trap = new() { Kind = LogicKind.Mover, ClassName = "func_door_rotating", Name = "mousetrap", Origin = new(8, 2, 0.1), Mesh = lid };
+        trap.Values["Kind"] = 1;
+        trap.Values["Axis"] = new Vector3d(1, 0, 0);
+        trap.Values["Distance"] = 180.0;
+        trap.Values["Speed"] = 500.0;
+        trap.Values["Wait"] = 4.0;
+        trap.Values["Crush damage"] = 99.0;
+        scene.Logic.Add(trap);
+
+        ImportedLogic plate = new() { Kind = LogicKind.Trigger, ClassName = "trigger_multiple", Origin = new(8, 2, 0) };
+        plate.Volume.Add((new Vector3d(-0.5, -0.5, 0), new Vector3d(0.5, 0.5, 0.3)));
+        plate.Values["Wait"] = 6.0;
+        plate.Outputs.Add(new LogicOutput("OnTrigger", "mousetrap", "Use"));
+        scene.Logic.Add(plate);
+
+        // A ladder volume against the wall at y = 0, a quarter of a metre deep: it faces +Y, into the yard.
+        ImportedLogic ladder = new() { Kind = LogicKind.Ladder, ClassName = "func_ladder", Origin = new(14, 0.125, 1.5) };
+        ladder.Volume.Add((new Vector3d(-0.4, -0.125, -1.5), new Vector3d(0.4, 0.125, 1.5)));
+        scene.Logic.Add(ladder);
+        scene.FitLadders();
+        return scene;
+    }
+
     /// <summary>A flat field of many small quads in one column: more vertices than one model holds.</summary>
     /// <param name="side">Quads along each side.</param>
     public static ImportedScene Field(int side)

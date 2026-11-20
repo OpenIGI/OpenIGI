@@ -98,7 +98,10 @@ public static partial class GoldSrcMapReader
         foreach (MapEntity entity in entities)
         {
             cancel.ThrowIfCancellationRequested();
-            if (Drawn.Contains(entity.ClassName) && ModelOf(entity) is int model and > 0 && model < map.Models.Length)
+
+            // A part that moves or breaks keeps its model to itself (GoldSrcLogic); the rest join the world.
+            if (Drawn.Contains(entity.ClassName) && !GoldSrcLogic.OwnModels.Contains(entity.ClassName)
+                && ModelOf(entity) is int model and > 0 && model < map.Models.Length)
             {
                 builder.AddModel(model, entity.Point("origin") ?? Vector3d.Zero, BlendOf(entity), !NotSolid.Contains(entity.ClassName),
                     entity.ClassName.Equals("func_breakable", StringComparison.OrdinalIgnoreCase) ? entity.Int("material") : null);
@@ -115,11 +118,21 @@ public static partial class GoldSrcMapReader
             Fingerprint = Fingerprint(bytes, files.Read),
             Sky = world.Get("skyname"),
         };
+        GoldSrcLogic.Read(map, entities, scene, (model, origin, pivot, entity) => builder.PartMesh(
+            model,
+            origin,
+            pivot,
+            BlendOf(entity),
+            entity.ClassName.Equals("func_breakable", StringComparison.OrdinalIgnoreCase) ? entity.Int("material") : null,
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{entity.ClassName} *{model}")));
+
+        // The parts' own shapes add their pictures too: the scene takes them all once every shape is built.
         scene.Textures.AddRange(builder.Textures);
         scene.Materials.AddRange(builder.Materials);
         scene.World.Add(builder.Mesh);
         AddPlay(scene, map, entities);
         scene.SettleSpawns();
+        scene.FitLadders();
         return scene;
     }
 
@@ -261,12 +274,31 @@ public static partial class GoldSrcMapReader
 
         public ImportedMesh Mesh { get; } = new("world");
 
-        public void AddModel(int index, Vector3d origin, MaterialBlend entityBlend, bool solid, int? breakable)
+        public void AddModel(int index, Vector3d origin, MaterialBlend entityBlend, bool solid, int? breakable) =>
+            AddModel(index, origin, entityBlend, solid, breakable, Mesh, Vector3d.Zero);
+
+        // A part's own shape: its model drawn and solid, in a frame about its pivot.
+        public ImportedMesh PartMesh(int index, Vector3d origin, Vector3d pivot, MaterialBlend entityBlend, int? breakable, string name)
+        {
+            ImportedMesh mesh = new(name);
+            AddModel(index, origin, entityBlend, solid: true, breakable, mesh, pivot);
+            return mesh;
+        }
+
+        public void AddClips()
+        {
+            foreach (Vector3d[] face in _hulls.ClipFaces(map.Models[0]))
+            {
+                AddSolid(face, SurfaceKind.Default, CollisionRole.PlayerClip, Mesh, Vector3d.Zero);
+            }
+        }
+
+        private void AddModel(int index, Vector3d origin, MaterialBlend entityBlend, bool solid, int? breakable, ImportedMesh into, Vector3d pivot)
         {
             BspModel model = map.Models[index];
             for (int f = model.FirstFace; f < model.FirstFace + model.FaceCount && f < map.Faces.Length; f++)
             {
-                AddFace(map.Faces[f], origin, entityBlend, breakable);
+                AddFace(map.Faces[f], origin, entityBlend, breakable, into, pivot);
             }
 
             if (!solid)
@@ -278,19 +310,11 @@ public static partial class GoldSrcMapReader
             {
                 Vector3d[] placed = [.. face.Select(p => p + origin)];
                 SurfaceKind surface = breakable is int material ? BreakableSurface(material) : _surfaces.At(placed);
-                AddSolid(placed, surface, CollisionRole.Solid);
+                AddSolid(placed, surface, CollisionRole.Solid, into, pivot);
             }
         }
 
-        public void AddClips()
-        {
-            foreach (Vector3d[] face in _hulls.ClipFaces(map.Models[0]))
-            {
-                AddSolid(face, SurfaceKind.Default, CollisionRole.PlayerClip);
-            }
-        }
-
-        private void AddFace(BspFace face, Vector3d origin, MaterialBlend entityBlend, int? breakable)
+        private void AddFace(BspFace face, Vector3d origin, MaterialBlend entityBlend, int? breakable, ImportedMesh into, Vector3d pivot)
         {
             if (face.TexInfo < 0 || face.TexInfo >= map.TexInfo.Length || face.EdgeCount < 3)
             {
@@ -326,7 +350,7 @@ public static partial class GoldSrcMapReader
             _surfaces.Add(corners, normal, surface);
 
             Vector3f n = Metres(normal).Normalized().ToVector3f();
-            int first = Mesh.Vertices.Count;
+            int first = into.Vertices.Count;
             double width = Math.Max(1, texture.Width), height = Math.Max(1, texture.Height);
             foreach (Vector3d corner in corners)
             {
@@ -334,20 +358,20 @@ public static partial class GoldSrcMapReader
                 Vector3d local = corner - origin;
                 double s = Vector3d.Dot(local, info.S) + info.SOffset;
                 double t = Vector3d.Dot(local, info.T) + info.TOffset;
-                Mesh.Vertices.Add(new ImportedVertex(Metres(corner), n, (float)(s / width), (float)(t / height)));
+                into.Vertices.Add(new ImportedVertex(Metres(corner - pivot), n, (float)(s / width), (float)(t / height)));
             }
 
             for (int i = 1; i + 1 < corners.Length; i++)
             {
-                Mesh.Triangles.Add(new ImportedTriangle(first, first + i, first + i + 1, materialIndex));
+                into.Triangles.Add(new ImportedTriangle(first, first + i, first + i + 1, materialIndex));
             }
         }
 
-        private void AddSolid(Vector3d[] face, SurfaceKind surface, CollisionRole role)
+        private static void AddSolid(Vector3d[] face, SurfaceKind surface, CollisionRole role, ImportedMesh into, Vector3d pivot)
         {
             for (int i = 1; i + 1 < face.Length; i++)
             {
-                Mesh.Collision.Add(new CollisionTriangle(Metres(face[0]), Metres(face[i]), Metres(face[i + 1]), surface, role));
+                into.Collision.Add(new CollisionTriangle(Metres(face[0] - pivot), Metres(face[i] - pivot), Metres(face[i + 1] - pivot), surface, role));
             }
         }
 

@@ -237,6 +237,26 @@ public sealed partial class PlayerBody
     /// </remarks>
     public Vector3f InheritedVelocity { get; set; }
 
+    /// <summary>Carries the body this tick as a map's push volume does.</summary>
+    /// <param name="perTick">The velocity it is given, in world units a tick.</param>
+    /// <remarks>
+    /// Not retail: Project I.G.I. has nothing that pushes. Upward, or in the air, the body flies as a jump's take-off sends it
+    /// and the airborne integrator carries it on; along the ground the push goes into the decaying shove a hit leaves, which
+    /// moves the body through the same wall sweep as its steps -- fed every tick, it settles at a steady carry.
+    /// </remarks>
+    public void Push(Vector3f perTick)
+    {
+        const float Lift = 0.5f;
+        if (perTick.Z > Lift || !IsGrounded)
+        {
+            Velocity = new Vector3f(perTick.X, perTick.Y, perTick.Z > Lift || perTick.Z < 0f ? perTick.Z : Velocity.Z);
+            IsGrounded = false;
+            return;
+        }
+
+        AddHitShove(perTick.X, perTick.Y);
+    }
+
     /// <summary>Gets or sets the ray cast the wall sweep uses, or <see langword="null"/> for terrain only.</summary>
     /// <remarks>
     /// Build one with <see cref="ObjectCollisionIndex.Build"/> and hand over its

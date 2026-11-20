@@ -135,6 +135,7 @@ public static class Igi1LevelBuilder
 
         MpLayout layout = Igi1LayoutBuilder.Build(scene, frame, id.ToString(CultureInfo.InvariantCulture), options);
         PlaceObjects(document, packer.Placements);
+        Igi1LogicBuilder.Write(document, scene, frame, packer.LogicModels);
         StartAndExit(document, player, layout);
 
         Dictionary<string, ReadOnlyMemory<byte>> replaced = new(StringComparer.OrdinalIgnoreCase)
@@ -231,7 +232,7 @@ public static class Igi1LevelBuilder
     {
         string type = document.Declarations.ContainsKey(ObjectType) ? ObjectType : FallbackObjectType;
         MissionTask container = new("Container", ContainerLabel);
-        document.Insert(container, new TaskLocation(null, document.RootTasks.Count()));
+        document.Insert(container, new TaskLocation(null, document.Statements.Count));
         foreach (Igi1Placement placement in placements)
         {
             MissionTask task = New(document, type, string.Empty, -1);

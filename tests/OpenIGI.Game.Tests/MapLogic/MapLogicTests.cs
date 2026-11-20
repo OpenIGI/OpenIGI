@@ -284,6 +284,10 @@ public sealed class MapLogicTests
 
         public List<GameTask> Restored { get; } = [];
 
+        public void BeginTick()
+        {
+        }
+
         public void Damage(int body, float amount, MapDamageKind kind) => Hurt.Add((body, amount));
 
         public void Push(int body, Vector3d velocity) => Pushes.Add((body, velocity));

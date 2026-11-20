@@ -46,12 +46,15 @@ public interface IMapWorld
     /// <summary>Gets how many level units make a metre.</summary>
     double UnitsPerMetre { get; }
 
+    /// <summary>Takes in where the bodies stand for a new tick, before any map-logic task looks at them.</summary>
+    void BeginTick();
+
     /// <summary>Gets the bodies alive this tick.</summary>
     IReadOnlyList<MapBody> Bodies { get; }
 
     /// <summary>Hurts a body.</summary>
     /// <param name="body">The body's id.</param>
-    /// <param name="amount">How much, in the title's health points.</param>
+    /// <param name="amount">How much, in points of a hundred: a hundred kills a body at full health.</param>
     /// <param name="kind">How.</param>
     void Damage(int body, float amount, MapDamageKind kind);
 

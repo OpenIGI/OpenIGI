@@ -23,6 +23,12 @@ public sealed record MapEntity(IReadOnlyDictionary<string, string> Keys)
     public int Int(string key, int fallback = 0) =>
         Get(key) is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? (int)value : fallback;
 
+    /// <summary>Gets a key's number.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="fallback">What an absent or unreadable value gives.</param>
+    /// <returns>The number.</returns>
+    public double Number(string key, double fallback = 0) => Numbers(key) is [double value, ..] ? value : fallback;
+
     /// <summary>Gets a key's numbers, separated by spaces.</summary>
     /// <param name="key">The key.</param>
     /// <returns>The numbers; empty when absent.</returns>

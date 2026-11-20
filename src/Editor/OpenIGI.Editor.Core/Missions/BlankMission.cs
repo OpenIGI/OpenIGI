@@ -229,7 +229,7 @@ public static class BlankMission
     private static MissionTask AddContainer(MissionDocument document)
     {
         MissionTask container = new("Container", "Mission");
-        document.Insert(container, new TaskLocation(null, document.RootTasks.Count()));
+        document.Insert(container, new TaskLocation(null, document.Statements.Count));
         return container;
     }
 }

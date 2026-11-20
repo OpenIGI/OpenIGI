@@ -3,6 +3,7 @@ using OpenIGI.Editor.Core.Missions;
 using OpenIGI.Formats.Ilff;
 using OpenIGI.Formats.Textures;
 using OpenIGI.Formats.World;
+using OpenIGI.Game.MapLogic;
 using OpenIGI.Game.Multiplayer;
 using OpenIGI.Game.Multiplayer.Modes;
 using OpenIGI.Import.Igi1;
@@ -95,14 +96,57 @@ public sealed class Igi1LevelBuilderTests
         }
     }
 
-    private static Igi1ImportResult Build()
+    [RequiresGameDataFact]
+    public void A_maps_working_parts_are_tasks_declared_as_the_game_reads_them_with_their_own_models()
+    {
+        Igi1ImportResult result = Build(SceneFixtures.LYardWithParts());
+        MissionDocument document = MissionDocument.Read(File(result, $"{Folder}/objects.qvm"));
+
+        foreach (string type in new[] { MapLogicTypes.Mover, MapLogicTypes.Trigger, MapLogicTypes.Ladder })
+        {
+            Assert.Equal(
+                MapLogicTypes.Parameters[type].Select(static p => p.Name),
+                document.Declarations[type].Parameters.Select(static p => p.Name));
+        }
+
+        MissionTask trap = Assert.Single(document.EnumerateTasks(), static t => t.TypeName == MapLogicTypes.Mover);
+        Assert.Equal("mousetrap", Text(trap, MapLogicTypes.NameParameter));
+        Assert.Equal(180, Number(trap, "Distance"), 6);
+        string model = Text(trap, MapLogicTypes.ModelParameter);
+        Assert.StartsWith(Igi1ModelPacker.LogicPrefix, model, StringComparison.Ordinal);
+        Assert.Contains(model, MtpPack.Read(File(result, $"{Folder}/level1.mtp")).ModelNames);
+
+        MissionTask plate = Assert.Single(document.EnumerateTasks(), static t => t.TypeName == MapLogicTypes.Trigger);
+        Assert.Equal("OnTrigger > mousetrap.Use", Text(plate, MapLogicTypes.OutputsParameter));
+        MapVolume volume = MapVolume.Parse(Text(plate, MapLogicTypes.VolumeParameter));
+        Assert.Equal(1.0 * Igi1WorldFrame.UnitsPerMetre, volume.Boxes[0].Max.X - volume.Boxes[0].Min.X, 3);
+
+        // The ladder faces into the yard (+Y) with its foot on the wall, three metres of climb in level units.
+        MissionTask ladder = Assert.Single(document.EnumerateTasks(), static t => t.TypeName == MapLogicTypes.Ladder);
+        Assert.True(ladder.FindParameter(MapLogicTypes.OrientationParameter)!.TryGetNumbers(out double[] turn));
+        Assert.Equal(0, turn[2], 6);
+        Assert.True(ladder.FindParameter("Foot")!.TryGetNumbers(out double[] foot));
+        Assert.True(ladder.FindParameter("Head")!.TryGetNumbers(out double[] head));
+        Assert.Equal(-0.125 * Igi1WorldFrame.UnitsPerMetre, foot[1], 1);
+        Assert.Equal(3 * Igi1WorldFrame.UnitsPerMetre, head[2] - foot[2], 1);
+    }
+
+    private static string Text(MissionTask task, string parameter) =>
+        task.FindParameter(parameter)?.Arguments is [Scripting.Qsc.QscStringLiteral literal] ? literal.Value : string.Empty;
+
+    private static double Number(MissionTask task, string parameter) =>
+        Assert.Single(task.FindParameter(parameter) is { } found && found.TryGetNumbers(out double[] values) ? values : []);
+
+    private static Igi1ImportResult Build() => Build(SceneFixtures.LYard());
+
+    private static Igi1ImportResult Build(Import.Scene.ImportedScene scene)
     {
         string root = GameData.Resolve("missions/location0/level1");
         List<(string, ReadOnlyMemory<byte>)> files = [.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal)
             .Select(p => (Path.GetRelativePath(root, p).Replace('\\', '/'), (ReadOnlyMemory<byte>)System.IO.File.ReadAllBytes(p)))];
         Igi1ImportBase level = new("missions/location0/level1", System.IO.File.ReadAllBytes(Path.Combine(root, "mission.qvm")), files);
-        return Igi1LevelBuilder.Build(SceneFixtures.LYard(), level, Id, "L Yard", null, Igi1SurfaceMaterials.Retail, new Igi1ImportOptions());
+        return Igi1LevelBuilder.Build(scene, level, Id, "L Yard", null, Igi1SurfaceMaterials.Retail, new Igi1ImportOptions());
     }
 
     private static ReadOnlyMemory<byte> File(Igi1ImportResult result, string gamePath) =>

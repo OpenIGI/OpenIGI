@@ -66,6 +66,18 @@ public static class Igi1MissionSystems
                     b.Loaded, b.LevelRoot, b.Solids ?? throw Missing(MissionSystemNames.Scene), b.Scene?.Placements);
                 game.Impacts.ConnectSoldiers();
             }))
+            .InsertAfter(MissionSystemNames.Interactions, new LevelSystem<MissionLevelBuild>(MissionSystemNames.MapLogic, b =>
+            {
+                // The map's working parts (an imported map's doors, traps and buttons) run where the level's walk reaches them.
+                game.World.MapWorld = null;
+                game.World.MapLogic = null;
+                if (b.Scene is { } scene && b.Solids is { } solids)
+                {
+                    Igi1MapWorld world = new(game.World, solids, scene.Placements);
+                    game.World.MapLogic = OpenIGI.Game.MapLogic.MapLogicLevel.Build(b.LevelRoot, world);
+                    game.World.MapWorld = game.World.MapLogic is null ? null : world;
+                }
+            }))
             .InsertBefore(MissionSystemNames.CamerasView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Cameras, b =>
             {
                 game.Audio.ForgetCameras();

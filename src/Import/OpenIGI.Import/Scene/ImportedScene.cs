@@ -214,6 +214,12 @@ public sealed class ImportedScene
     /// <summary>Gets or sets the source map's sky name, or <see langword="null"/>.</summary>
     public string? Sky { get; set; }
 
+    /// <summary>Gets the map's working parts: doors, traps, buttons, triggers, ladders.</summary>
+    public List<ImportedLogic> Logic { get; } = [];
+
+    /// <summary>Gets the classes of the map's working parts that are not carried over, with how many of each.</summary>
+    public SortedDictionary<string, int> Unsupported { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Sets every player start down on what stands under it: the highest surface a body stands on, world or prop, within
     /// <paramref name="maxDrop"/> metres below its feet.
@@ -296,6 +302,11 @@ public sealed class ImportedScene
             {
                 Take(prop.Place(v.Position));
             }
+        }
+
+        foreach (ImportedLogic part in Logic)
+        {
+            part.Mesh?.Vertices.ForEach(v => Take(part.Origin + v.Position));
         }
 
         return any ? (min, max) : (default, default);

@@ -44,6 +44,9 @@ public sealed class Igi1ModelPacker
     /// <summary>The prefix of a prop model's name.</summary>
     public const string PropPrefix = "cs_p";
 
+    /// <summary>The prefix of the models a working part (a door, a button, a breakable) places itself.</summary>
+    public const string LogicPrefix = "cs_e";
+
     private const int MaxRunIndices = 65535 - 2;
 
     private readonly ImportedScene _scene;
@@ -52,6 +55,7 @@ public sealed class Igi1ModelPacker
     private readonly Igi1ImportOptions _options;
     private readonly List<Igi1PackedModel> _models = [];
     private readonly List<Igi1Placement> _placements = [];
+    private readonly Dictionary<int, string> _logicModels = [];
     private readonly IReadOnlyDictionary<int, UvTransform> _uv;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1ModelPacker"/> class.</summary>
@@ -80,12 +84,16 @@ public sealed class Igi1ModelPacker
     /// <summary>Gets where they are placed.</summary>
     public IReadOnlyList<Igi1Placement> Placements => _placements;
 
+    /// <summary>Gets the model each working part with a shape of its own places, by its index in the scene's logic.</summary>
+    public IReadOnlyDictionary<int, string> LogicModels => _logicModels;
+
     /// <summary>Packs the whole scene.</summary>
     /// <returns>This packer, its models and placements filled.</returns>
     public Igi1ModelPacker Pack()
     {
         PackWorld();
         PackProps();
+        PackLogic();
         return this;
     }
 
@@ -168,6 +176,27 @@ public sealed class Igi1ModelPacker
             {
                 _placements.Add(new Igi1Placement(model.Name, at, angles));
             }
+        }
+    }
+
+    // A part's shape is one model in its own frame, placed by the part's task rather than by an object of its own. A shape
+    // too big for one model keeps its first: parts are doors and buttons, never that big.
+    private void PackLogic()
+    {
+        int next = 0;
+        for (int i = 0; i < _scene.Logic.Count; i++)
+        {
+            if (_scene.Logic[i].Mesh is not { } mesh || (mesh.Triangles.Count == 0 && mesh.Collision.Count == 0))
+            {
+                continue;
+            }
+
+            Column column = new();
+            column.Drawn.AddRange(mesh.Triangles.Select(t => (mesh.Vertices[t.A], mesh.Vertices[t.B], mesh.Vertices[t.C], t.Material)));
+            column.Solid.AddRange(mesh.Collision);
+            Igi1PackedModel model = Build(column, Vector3d.Zero, () => $"{LogicPrefix}{++next:0000}").First();
+            _models.Add(model);
+            _logicModels[i] = model.Name;
         }
     }
 

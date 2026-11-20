@@ -157,6 +157,9 @@ public static class MissionSystemNames
     /// <summary>The doors, elevators, pickups and interactions handed to the world renderer.</summary>
     public const string InteractionsView = "InteractionsView";
 
+    /// <summary>The level's map logic: its triggers, movers, buttons and the rest, joined and bound to the title.</summary>
+    public const string MapLogic = "MapLogic";
+
     /// <summary>The security cameras, their sight, and the rotating objects.</summary>
     public const string Cameras = "Cameras";
 
