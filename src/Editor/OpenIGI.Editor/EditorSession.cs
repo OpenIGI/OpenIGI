@@ -563,6 +563,7 @@ internal sealed partial class EditorSession : IEditorSession
         RegisterReinforcementActions(actions);
         RegisterPrefabActions(actions);
         RegisterPublishActions(actions);
+        RegisterImportActions(actions);
         RegisterFenceActions(actions);
         StartAutosave();
         RegisterMissionActions(actions);
