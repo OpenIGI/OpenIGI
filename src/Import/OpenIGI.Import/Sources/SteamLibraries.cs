@@ -46,6 +46,11 @@ public static partial class SteamLibraries
         return libraries.Select(l => Path.Combine(l, "steamapps", "common", folder)).FirstOrDefault(Directory.Exists);
     }
 
+    /// <summary>Gets an installed game's folder in this machine's Steam libraries.</summary>
+    /// <param name="folder">The game's folder under <c>steamapps/common</c>, as <c>Half-Life</c>.</param>
+    /// <returns>The folder, or <see langword="null"/> when it is not installed.</returns>
+    public static string? Installed(string folder) => FindGame(folder, Find());
+
     /// <summary>Reads the library paths out of a <c>libraryfolders.vdf</c>.</summary>
     /// <param name="vdf">The file's text.</param>
     /// <returns>Each library's path.</returns>

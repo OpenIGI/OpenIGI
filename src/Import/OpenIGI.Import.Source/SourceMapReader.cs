@@ -60,19 +60,24 @@ public static partial class SourceMapReader
     public static ImportedScene Read(string path, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Read(Path.GetFileNameWithoutExtension(path), File.ReadAllBytes(path), SourceFiles.RootFor(path), cancel);
+        // A map downloaded anywhere reads with its package's own files first, then the installed game's.
+        string? root = SourceFiles.RootFor(path);
+        string? package = root is null && Path.GetDirectoryName(Path.GetFullPath(path)) is { } maps
+            && Path.GetFileName(maps).Equals("maps", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(maps) : null;
+        return Read(Path.GetFileNameWithoutExtension(path), File.ReadAllBytes(path), root ?? SteamLibraries.Installed("counter-strike source"), package, cancel);
     }
 
     /// <summary>Reads a map from its bytes.</summary>
     /// <param name="name">The map's name.</param>
     /// <param name="bytes">The <c>.bsp</c>.</param>
     /// <param name="root">The game's install folder, or <see langword="null"/> for the map's packed files alone.</param>
+    /// <param name="package">A downloaded map's own folder (holding <c>maps</c>, <c>materials</c>, <c>models</c>), searched before the game's, or <see langword="null"/>.</param>
     /// <param name="cancel">Stops it.</param>
     /// <returns>The scene.</returns>
-    public static ImportedScene Read(string name, byte[] bytes, string? root, CancellationToken cancel = default)
+    public static ImportedScene Read(string name, byte[] bytes, string? root, string? package = null, CancellationToken cancel = default)
     {
         Vbsp map = Vbsp.Read(bytes);
-        using SourceFiles files = new(map.PakFile, root);
+        using SourceFiles files = new(map.PakFile, root, package);
         IReadOnlyList<MapEntity> entities = MapEntityText.Read(map.Entities.Span);
         MapEntity world = entities.FirstOrDefault(static e => e.ClassName.Equals("worldspawn", StringComparison.OrdinalIgnoreCase))
             ?? new MapEntity(new Dictionary<string, string>());

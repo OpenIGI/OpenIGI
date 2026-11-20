@@ -72,7 +72,7 @@ public static partial class GoldSrcMapReader
     {
         ArgumentNullException.ThrowIfNull(path);
         byte[] bytes = File.ReadAllBytes(path);
-        return Read(Path.GetFileNameWithoutExtension(path), bytes, new GoldSrcFiles(GoldSrcFiles.FoldersFor(path)), cancel);
+        return Read(Path.GetFileNameWithoutExtension(path), bytes, new GoldSrcFiles(GoldSrcFiles.FoldersFor(path, SteamLibraries.Installed("Half-Life"))), cancel);
     }
 
     /// <summary>Reads a map from its bytes, finding its textures in the given folders.</summary>

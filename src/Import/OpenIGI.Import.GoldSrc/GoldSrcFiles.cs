@@ -15,6 +15,8 @@ namespace OpenIGI.Import.GoldSrc;
 /// </remarks>
 internal sealed class GoldSrcFiles
 {
+    private static readonly string[] InstalledFolders = ["cstrike", "cstrike_downloads", "valve", "valve_downloads"];
+
     private readonly IReadOnlyList<string> _folders;
     private readonly List<(string Name, byte[] Hash)> _read = [];
     private readonly Dictionary<string, Wad3?> _wads = new(StringComparer.OrdinalIgnoreCase);
@@ -23,10 +25,14 @@ internal sealed class GoldSrcFiles
     /// <param name="folders">The folders, searched in order.</param>
     public GoldSrcFiles(IReadOnlyList<string> folders) => _folders = folders ?? throw new ArgumentNullException(nameof(folders));
 
-    /// <summary>Gets the folders a map is read with: the map's own folder, its game, its game's downloads, the base game.</summary>
+    /// <summary>
+    /// Gets the folders a map is read with: the map's own folder, its game, its game's downloads, the base game; then the
+    /// installed game's, so a map downloaded anywhere reads as one dropped into <c>cstrike</c> would.
+    /// </summary>
     /// <param name="mapPath">The map file.</param>
+    /// <param name="installed">The installed Half-Life folder (holding <c>cstrike</c> and <c>valve</c>), or <see langword="null"/> for none.</param>
     /// <returns>The folders that exist, in search order.</returns>
-    public static IReadOnlyList<string> FoldersFor(string mapPath)
+    public static IReadOnlyList<string> FoldersFor(string mapPath, string? installed)
     {
         string mapFolder = Path.GetDirectoryName(Path.GetFullPath(mapPath)) ?? ".";
         List<string> folders = [mapFolder];
@@ -39,6 +45,11 @@ internal sealed class GoldSrcFiles
             {
                 folders.Add(Path.Combine(root, "cstrike"));
             }
+        }
+
+        if (installed is not null)
+        {
+            folders.AddRange(InstalledFolders.Select(f => Path.Combine(installed, f)));
         }
 
         return [.. folders.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];

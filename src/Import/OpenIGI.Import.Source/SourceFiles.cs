@@ -36,7 +36,8 @@ internal sealed class SourceFiles : IDisposable
     /// <summary>Initializes a new instance of the <see cref="SourceFiles"/> class.</summary>
     /// <param name="pakFile">The map's packed files, a zip archive, or empty.</param>
     /// <param name="root">The game's install folder (holding <c>cstrike</c> and <c>hl2</c>), or <see langword="null"/> for the map's packed files alone.</param>
-    public SourceFiles(ReadOnlyMemory<byte> pakFile, string? root)
+    /// <param name="downloaded">A downloaded map's own folder, searched after its packed files and before the game's, or <see langword="null"/>.</param>
+    public SourceFiles(ReadOnlyMemory<byte> pakFile, string? root, string? downloaded = null)
     {
         if (pakFile.Length > 0)
         {
@@ -50,7 +51,7 @@ internal sealed class SourceFiles : IDisposable
             }
         }
 
-        List<string> folders = [];
+        List<string> folders = downloaded is not null && Directory.Exists(downloaded) ? [downloaded] : [];
         if (root is not null)
         {
             folders.AddRange(GameFolders.Select(f => Path.Combine(root, f)).Where(Directory.Exists));
