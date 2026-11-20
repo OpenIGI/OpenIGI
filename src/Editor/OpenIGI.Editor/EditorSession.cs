@@ -158,6 +158,7 @@ internal sealed partial class EditorSession : IEditorSession
         _problems = new ProblemsPanel(_theme, _workspace, new EditorMissionFacts(host, _workspace));
         _problems.GoTo += _viewport.Frame;
         _dock.Register(new DockPanel("problems", "Problems", _problems) { Icon = KitIcon.Search });
+        _assets = RegisterAssetsPanel(host);
         _logic = new GraphPanel(_theme, host, _workspace, () => _problems.Issues, (message, isError) => Notify(message, isError));
         _dock.Register(new DockPanel("logic", "Logic Graph", _logic) { Icon = KitIcon.Graph });
         _rules = new RulesPanel(_theme, host, _workspace, (message, isError) => Notify(message, isError));
@@ -275,6 +276,7 @@ internal sealed partial class EditorSession : IEditorSession
         }
 
         _workspace.Sync();
+        UpdateAssets();
         Autosave(elapsedSeconds);
         _live.Update();
         if (!_pendingPick && _workspace.Document is not null && _host.View.Width > 0f
@@ -357,6 +359,7 @@ internal sealed partial class EditorSession : IEditorSession
             _host.UnmountContent(_workspace.Project.LayerId);
         }
         _content.Release();
+        _assets.Release();
         _host.CursorLocked = false;
         _surfaces.Dispose();
         _fonts.Dispose();
@@ -948,23 +951,6 @@ internal sealed partial class EditorSession : IEditorSession
 
         return false;
     }
-
-    // A notification in the corner; errors also stay in the status bar a while, where they can be read again.
-    private void Notify(string message, bool isError = false)
-    {
-        _root.Toasts.BottomInset = _theme.StatusBarHeight;
-        _root.Toasts.Show(message, isError ? ToastKind.Error : ToastKind.Info, isError ? 8f : 5f);
-        if (isError)
-        {
-            _notice = message;
-            _noticeIsError = true;
-            _noticeSeconds = 8f;
-        }
-    }
-
-    private string? _notice;
-    private bool _noticeIsError;
-    private float _noticeSeconds;
 
     private void UpdateStatus()
     {
