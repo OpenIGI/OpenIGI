@@ -36,6 +36,9 @@ public sealed class MapLogicLevel : IPlacementMotion
     /// <summary>Gets the title's side of it.</summary>
     public IMapWorld World { get; }
 
+    /// <summary>Gets or sets where what the logic sends is told, for a level's log; <see langword="null"/> for nowhere.</summary>
+    public Action<string>? Trace { get; set; }
+
     /// <summary>Gets the tasks, in the level's order.</summary>
     public IReadOnlyList<MapTask> Tasks => _tasks;
 
@@ -116,6 +119,10 @@ public sealed class MapLogicLevel : IPlacementMotion
             }
 
             World.BeginTick();
+            if (first)
+            {
+                Trace?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Running: {World.Bodies.Count} body(ies) on its first tick."));
+            }
 
         }
 
@@ -146,6 +153,7 @@ public sealed class MapLogicLevel : IPlacementMotion
             }
 
             long due = Now + (long)Math.Round(output.DelaySeconds * 1000.0);
+            Trace?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{from.Label} ({from.TargetName}) sends {output} by body {activator} at {Now} ms."));
             _queue.Add(new Pending(due, _sent++, output.Target, output.Input, output.Parameter, activator));
         }
     }

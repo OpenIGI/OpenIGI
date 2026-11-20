@@ -1,3 +1,4 @@
+using System.Globalization;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Events;
@@ -76,6 +77,11 @@ public static class Igi1MissionSystems
                     Igi1MapWorld world = new(game.World, solids, scene.Placements);
                     game.World.MapLogic = OpenIGI.Game.MapLogic.MapLogicLevel.Build(b.LevelRoot, world);
                     game.World.MapWorld = game.World.MapLogic is null ? null : world;
+                    if (game.World.MapLogic is { } logic)
+                    {
+                        logic.Trace = said => host.Logger.Debug("MapLogic", said);
+                        host.Logger.Information("MapLogic", string.Create(CultureInfo.InvariantCulture, $"{logic.Tasks.Count} working part(s): {string.Join(", ", logic.Tasks.GroupBy(static t => t.Type.Name).Select(static g => $"{g.Count()} {g.Key}"))}."));
+                    }
                 }
             }))
             .InsertBefore(MissionSystemNames.CamerasView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Cameras, b =>

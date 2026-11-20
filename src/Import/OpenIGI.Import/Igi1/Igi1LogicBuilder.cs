@@ -77,6 +77,12 @@ public static class Igi1LogicBuilder
                 Text(document, task, MapLogicTypes.VolumeParameter, new MapVolume(part.Volume.Select(static b => (Units(b.Min), Units(b.Max)))).Format());
             }
 
+            // A declared parameter no value is written for starts at nought: a part works unless the map says it starts off.
+            if (!part.Values.ContainsKey(MapLogicTypes.EnabledParameter))
+            {
+                SetValue(document, task, MapLogicTypes.EnabledParameter, true);
+            }
+
             foreach ((string name, object value) in part.Values)
             {
                 SetValue(document, task, name, InLevelUnits(part, name, value));

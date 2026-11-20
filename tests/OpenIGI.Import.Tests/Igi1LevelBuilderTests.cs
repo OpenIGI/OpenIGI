@@ -118,6 +118,7 @@ public sealed class Igi1LevelBuilderTests
 
         MissionTask plate = Assert.Single(document.EnumerateTasks(), static t => t.TypeName == MapLogicTypes.Trigger);
         Assert.Equal("OnTrigger > mousetrap.Use", Text(plate, MapLogicTypes.OutputsParameter));
+        Assert.True(Editor.Core.Missions.ScriptValues.TryGetBool(plate.FindParameter(MapLogicTypes.EnabledParameter)!.Arguments[0], out bool enabled) && enabled);
         MapVolume volume = MapVolume.Parse(Text(plate, MapLogicTypes.VolumeParameter));
         Assert.Equal(1.0 * Igi1WorldFrame.UnitsPerMetre, volume.Boxes[0].Max.X - volume.Boxes[0].Min.X, 3);
 
