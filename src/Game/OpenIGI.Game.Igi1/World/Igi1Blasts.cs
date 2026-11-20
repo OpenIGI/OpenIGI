@@ -474,12 +474,30 @@ public sealed partial class Igi1Blasts(
     /// however close one stands. The placement is essential for windows and barrels: their Owner is the
     /// enclosing Building task, while retail destroys only the exact attached magic object touched.
     /// </remarks>
+    public void ApplyRoundContact(Vector3d impactUnits, GameTask? owner, WorldPlacement? placement, float destructibleDamage) =>
+        ApplyRoundContact(impactUnits, owner, placement, destructibleDamage, blow: false, activator: -1);
+
+    /// <summary>Hands one round's contact to the exact object it struck, knowing whether it was a blow and whose.</summary>
+    /// <param name="impactUnits">Where the round landed, in world units.</param>
+    /// <param name="owner">The exact placed task struck.</param>
+    /// <param name="placement">The exact rendered placement struck.</param>
+    /// <param name="destructibleDamage">The firing weapon row's native damage factor.</param>
+    /// <param name="blow">Whether it was a knife's blow, not a round.</param>
+    /// <param name="activator">The map-logic body that fired it, or <c>-1</c> for a guard's.</param>
     public void ApplyRoundContact(
         Vector3d impactUnits,
         GameTask? owner,
         WorldPlacement? placement,
-        float destructibleDamage = 1f)
+        float destructibleDamage,
+        bool blow,
+        int activator)
     {
+        // A map's breakable takes the round as its own game's did: the weapon's damage, a body's whole health being a hundred.
+        if (owner is OpenIGI.Game.MapLogic.MapBreakableTask breakable)
+        {
+            breakable.TakeDamage(destructibleDamage * 100f, activator, blow ? OpenIGI.Game.MapLogic.MapHit.Blow : OpenIGI.Game.MapLogic.MapHit.Round);
+        }
+
         if (mission.Destructibles?.TryDestroy(owner, placement, destructibleDamage) is { } destructible)
         {
             HandleDestructibleImpact(destructible, impactUnits);
@@ -813,7 +831,9 @@ public sealed partial class Igi1Blasts(
                     playerImpact.Position,
                     playerImpact.Owner,
                     playerImpact.Placement,
-                    player.HeldWeaponType?.DamageFactor ?? 1f);
+                    player.HeldWeaponType?.DamageFactor ?? 1f,
+                    blow: player.HeldWeaponType?.Category == WeaponCategory.Knife,
+                    activator: ReferenceEquals(player, mission.Player) ? 0 : -1);
             }
         }
     }

@@ -185,7 +185,8 @@ internal static class GoldSrcLogic
         ImportedLogic part = Part(LogicKind.Breakable, entity, pivot);
         part.Mesh = meshOf(model, originKey, pivot, entity);
         part.Values["Health"] = (flags & 1) != 0 ? 0.0 : Math.Max(0, entity.Number("health"));
-        part.Values["Material"] = entity.Int("material");
+        part.Values["Material"] = entity.Int("material") is var material and >= 0 and <= 8 ? material : 1;
+        part.Values["Breaks at a blow"] = (flags & 256) != 0;
         Fires(part, entity, "OnBreak");
         return part;
     }

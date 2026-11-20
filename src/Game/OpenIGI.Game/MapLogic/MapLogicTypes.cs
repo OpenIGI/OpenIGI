@@ -107,7 +107,7 @@ public static class MapLogicTypes
             new("Toggle", ScriptParamType.Bool8),
             new("Crush damage", ScriptParamType.Real32),
             new("Path", ScriptParamType.VarString)),
-        [Breakable] = With(Model, new("Health", ScriptParamType.Real32), new("Material", ScriptParamType.Int32)),
+        [Breakable] = With(Model, new("Health", ScriptParamType.Real32), new("Material", ScriptParamType.Int32), new("Breaks at a blow", ScriptParamType.Bool8)),
         [Ladder] = With(new("Foot", ScriptParamType.Real32x3), new("Head", ScriptParamType.Real32x3), new("Width", ScriptParamType.Real32)),
         [PathPoint] = With(new("Next", ScriptParamType.VarString), new("Speed", ScriptParamType.Real32), new("Wait", ScriptParamType.Real32)),
     };

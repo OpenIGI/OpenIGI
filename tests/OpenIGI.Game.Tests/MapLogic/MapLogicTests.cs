@@ -217,6 +217,39 @@ public sealed class MapLogicTests
     }
 
     [Fact]
+    public void A_breakable_takes_rounds_whole_a_knifes_blow_twice_or_outright_when_flagged_and_a_blast_by_its_distance()
+    {
+        Level level = new();
+        MapBreakableTask vent = (MapBreakableTask)level.Add(MapLogicTypes.Breakable, ("Name", "vent"), ("Health", 40f), ("Material", (int)MapMaterial.Metal));
+        MapBreakableTask crate = (MapBreakableTask)level.Add(MapLogicTypes.Breakable, ("Name", "crate"), ("Health", 500f), ("Material", (int)MapMaterial.Wood), ("Breaks at a blow", true));
+        MapBreakableTask far = (MapBreakableTask)level.Add(MapLogicTypes.Breakable, ("Name", "far"), ("Health", 30f), ("Material", (int)MapMaterial.Wood), ("Position", new Vector3d(1000, 0, 0)));
+        MapBreakableTask pane = (MapBreakableTask)level.Add(MapLogicTypes.Breakable, ("Name", "pane"), ("Health", 1f), ("Material", (int)MapMaterial.UnbreakableGlass));
+        level.Start();
+
+        vent.TakeDamage(15, 0);
+        Assert.Equal(25, vent.HealthLeft, 4);
+        vent.TakeDamage(12, 0, MapHit.Blow);
+        Assert.Equal(1, vent.HealthLeft, 4);
+        vent.TakeDamage(1, 0);
+        Assert.True(vent.IsBroken);
+
+        // A guard's knife is a blow like any other; only a body's knife breaks the flagged crate outright.
+        crate.TakeDamage(10, -1, MapHit.Blow);
+        Assert.Equal(480, crate.HealthLeft, 4);
+        crate.TakeDamage(10, 0, MapHit.Blow);
+        Assert.True(crate.IsBroken);
+
+        // Beyond a blast's reach nothing arrives; at its heart all of it does.
+        far.ExplosionHit(new Weapons.ExplosionHit(Vector3d.Zero, -1, 1f, 100f, 100f, null, null));
+        Assert.Equal(30, far.HealthLeft, 4);
+        far.ExplosionHit(new Weapons.ExplosionHit(far.Position, -1, 1f, 100f, 100f, null, null));
+        Assert.True(far.IsBroken);
+
+        pane.TakeDamage(100, 0);
+        Assert.False(pane.IsBroken);
+    }
+
+    [Fact]
     public void An_output_sent_a_limited_number_of_times_stops_after_them_and_a_once_trigger_fires_once()
     {
         Level level = new();
