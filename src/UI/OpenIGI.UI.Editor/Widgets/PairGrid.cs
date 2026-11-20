@@ -300,13 +300,16 @@ public sealed class PairGrid<T> : EditorElement
     private UiRect CardRect(int index) =>
         new(Bounds.X + Gap, Bounds.Y + Gap + (index * (CardHeight + Gap)) - _scroll.Offset, Bounds.Width - (Gap * 2f) - Theme.Px(8f), CardHeight);
 
-    // The toggle's two halves, at the card's right end.
+    // Narrow, as a panel docked at the side is: the toggle goes under the text rather than beside it.
+    private bool Narrow => Bounds.Width < Theme.Px(460f);
+
+    // The toggle's two halves: at the card's right end, or its bottom right corner when narrow.
     private (UiRect Left, UiRect Right) ToggleRect(int index)
     {
         UiRect card = CardRect(index);
-        float half = Theme.Px(52f), height = Theme.ControlHeight;
-        float y = card.Y + ((card.Height - height) * 0.5f);
-        float x = card.Right - Theme.Px(8f) - (half * 2f);
+        float half = Theme.Px(Narrow ? 44f : 52f), height = Narrow ? Theme.Px(20f) : Theme.ControlHeight;
+        float y = Narrow ? card.Bottom - Theme.Px(6f) - height : card.Y + ((card.Height - height) * 0.5f);
+        float x = card.Right - Theme.Px(Narrow ? 6f : 8f) - (half * 2f);
         return (new UiRect(x, y, half, height), new UiRect(x + half, y, half, height));
     }
 
@@ -348,13 +351,14 @@ public sealed class PairGrid<T> : EditorElement
         UiRect arrow = new(leftPicture.Right, card.Y, Theme.Px(22f), card.Height);
         UiRect rightPicture = new(arrow.Right, card.Y + pad, Picture, Picture);
         DrawPicture(painter, _source.Left?.Invoke(item), leftPicture, dim: right);
-        EditorDraw.Label(painter, Theme, "→", new UiRect(arrow.X + Theme.Px(6f), arrow.Y + ((arrow.Height - Theme.RowHeight) * 0.5f), arrow.Width, Theme.RowHeight), Theme.TextMuted);
+        EditorDraw.Icon(painter, Theme, Kit.KitIcon.ArrowRight, arrow, Theme.TextMuted, Theme.Px(12f));
         DrawPicture(painter, _source.CanUseRight?.Invoke(item) == false ? null : _source.Right?.Invoke(item), rightPicture, dim: !right);
 
         // Name and why, over the share bar.
         (UiRect toggleLeft, UiRect toggleRight) = ToggleRect(index);
         float textX = rightPicture.Right + Theme.Px(10f);
-        float textWidth = MathF.Max(0f, toggleLeft.X - textX - Theme.Px(24f));
+        float textWidth = MathF.Max(0f, (Narrow ? card.Right - Theme.Px(8f) : toggleLeft.X - Theme.Px(24f)) - textX);
+        float barWidth = MathF.Max(0f, toggleLeft.X - textX - Theme.Px(24f));
         string label = Theme.Font.Fit(_source.Label(item), Theme.TextSize, textWidth);
         painter.DrawText(Theme.Font, label, new UiVec2(textX, card.Y + Theme.Px(8f)), Theme.TextSize, Theme.Text);
         if (_source.Detail?.Invoke(item) is { Length: > 0 } detail)
@@ -365,7 +369,7 @@ public sealed class PairGrid<T> : EditorElement
 
         if (_source.Share?.Invoke(item) is { } share)
         {
-            UiRect bar = new(textX, card.Bottom - Theme.Px(12f), textWidth, Theme.Px(4f));
+            UiRect bar = new(textX, Narrow ? toggleLeft.Center.Y - Theme.Px(2f) : card.Bottom - Theme.Px(12f), barWidth, Theme.Px(4f));
             EditorDraw.Fill(painter, Theme, bar, Theme.Border, Theme.Px(2f));
             EditorDraw.Fill(painter, Theme, bar with { Width = MathF.Max(Theme.Px(2f), bar.Width * (float)Math.Clamp(share, 0, 1)) }, Theme.Accent, Theme.Px(2f));
         }
@@ -374,7 +378,7 @@ public sealed class PairGrid<T> : EditorElement
         {
             Bgra32 colour = sure >= 0.75 ? Theme.Success : sure >= 0.55 ? Theme.Warning : Theme.Error;
             float dot = Theme.Px(8f);
-            EditorDraw.Fill(painter, Theme, new UiRect(toggleLeft.X - Theme.Px(16f), card.Y + ((card.Height - dot) * 0.5f), dot, dot), colour, dot * 0.5f);
+            EditorDraw.Fill(painter, Theme, new UiRect(toggleLeft.X - Theme.Px(16f), toggleLeft.Center.Y - (dot * 0.5f), dot, dot), colour, dot * 0.5f);
         }
 
         // The toggle: the half in use filled with the accent.

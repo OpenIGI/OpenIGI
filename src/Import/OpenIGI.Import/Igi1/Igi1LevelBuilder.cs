@@ -127,7 +127,7 @@ public static class Igi1LevelBuilder
 
         Igi1ModelPacker packer = new Igi1ModelPacker(scene, frame, surfaces, options, uv).Pack();
         (IReadOnlyList<Igi1PackedTexture> packed, IReadOnlyDictionary<int, string> textureOf, IReadOnlyList<string> missing) =
-            Igi1TexturePacker.Pack(scene, packer.Models.SelectMany(static m => m.SlotMaterials), options.TextureLimit, standIns);
+            Igi1TexturePacker.Pack(scene, packer.Models.SelectMany(static m => m.SlotMaterials), options.TextureLimit, standIns, options.UpscaleTo);
 
         // A stand-in the base level already carries is drawn from its own copy.
         HashSet<string> carried = new(MtpPack.Read(Find(baseLevel, $"{pack}.mtp")).TextureNames, StringComparer.OrdinalIgnoreCase);

@@ -39,12 +39,14 @@ public static class Igi1TexturePacker
     /// <param name="materials">The materials drawn.</param>
     /// <param name="limit">The widest or tallest a texture is kept, in pixels.</param>
     /// <param name="standIns">The game's textures standing in for scene textures, by scene texture; none to draw every one as it is.</param>
+    /// <param name="upscaleTo">The side a smaller picture is enlarged towards (<see cref="TextureUpscale"/>); nought for none.</param>
     /// <returns>The textures, each material's texture name, and the names of the pictures that were missing (and not stood in for).</returns>
     public static (IReadOnlyList<Igi1PackedTexture> Textures, IReadOnlyDictionary<int, string> ByMaterial, IReadOnlyList<string> Missing) Pack(
         ImportedScene scene,
         IEnumerable<int> materials,
         int limit,
-        IReadOnlyDictionary<int, Igi1StandIn>? standIns = null)
+        IReadOnlyDictionary<int, Igi1StandIn>? standIns = null,
+        int upscaleTo = 0)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(materials);
@@ -86,7 +88,7 @@ public static class Igi1TexturePacker
             {
                 name = $"{Prefix}{byTexture.Count + 1:0000}";
                 byTexture.Add(material.Texture, name);
-                textures.Add(new Igi1PackedTexture(name, Encode(texture, limit)));
+                textures.Add(new Igi1PackedTexture(name, Encode(texture, limit, upscaleTo)));
             }
 
             byMaterial[index] = name;
@@ -98,11 +100,13 @@ public static class Igi1TexturePacker
     /// <summary>Encodes one picture.</summary>
     /// <param name="texture">The picture.</param>
     /// <param name="limit">The widest or tallest it is kept, in pixels.</param>
+    /// <param name="upscaleTo">The side a smaller picture is enlarged towards; nought for none.</param>
     /// <returns>The file bytes.</returns>
-    public static byte[] Encode(ImportedTexture texture, int limit)
+    public static byte[] Encode(ImportedTexture texture, int limit, int upscaleTo = 0)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        TextureImage image = Fit(texture.Image ?? throw new ArgumentException("The picture is missing.", nameof(texture)), limit);
+        TextureImage source = texture.Image ?? throw new ArgumentException("The picture is missing.", nameof(texture));
+        TextureImage image = Fit(TextureUpscale.Enlarge(source, TextureUpscale.FactorFor(source.Width, source.Height, Math.Min(upscaleTo, limit))), limit);
         TextureImage? surface = texture.Normal is { } normal ? Surface(normal, image.Width, image.Height) : null;
         PackPicture.Frame frame = new(image, image.Width, image.Height, Surface: surface);
         return PackPicture.Write(new PackPicture.Content([frame], image.Width, image.Height, 0, 0, ReadOnlyMemory<byte>.Empty));

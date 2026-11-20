@@ -75,6 +75,7 @@ internal sealed partial class EditorSession
             else if (_board.Counts.Review > 0)
             {
                 _dock.Show("assets", beside: "inspector");
+                _assets.SelectFirst();
                 Notify(string.Create(CultureInfo.InvariantCulture, $"{_board.Counts.Review} surface match{(_board.Counts.Review == 1 ? string.Empty : "es")} need a look: Assets > Review."));
             }
         }

@@ -6,6 +6,12 @@ public sealed record Igi1ImportOptions
     /// <summary>Gets the widest or tallest a texture is kept, in pixels; a larger one is halved until it fits.</summary>
     public int TextureLimit { get; init; } = 2048;
 
+    /// <summary>
+    /// Gets the side a smaller picture is enlarged towards (by doubling, at most four times) so the remastered look derives its
+    /// relief from shapes rather than texels; nought for none.
+    /// </summary>
+    public int UpscaleTo { get; init; } = 512;
+
     /// <summary>Gets the side of the square columns the world's geometry is cut into, in metres: what the renderer culls by.</summary>
     public double CellMetres { get; init; } = 32;
 

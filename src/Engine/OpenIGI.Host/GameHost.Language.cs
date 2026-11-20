@@ -47,9 +47,9 @@ public sealed partial class GameHost
         _sessionArchives.Clear();
         foreach (string archive in LanguageArchives(language))
         {
-            if (_fileSystem.Exists(archive))
+            if (ReadLanguageArchive(archive) is { } bytes)
             {
-                _sessionArchives[archive] = _fileSystem.ReadAllBytes(archive);
+                _sessionArchives[archive] = bytes;
             }
         }
 
@@ -101,6 +101,20 @@ public sealed partial class GameHost
         }
 
         _logger.Information(TitleLogCategory, $"Text is now read in '{_menuStrings?.LanguageDirectory}'.");
+    }
+
+    // A language archive whole: a content layer's copy first (an editor project's or a mod's, which adds the names of the
+    // missions it makes), else the installation's. Its entries are context strings, which the overrides' per-entry index does
+    // not carry, so the archive is taken as one file.
+    private byte[]? ReadLanguageArchive(string archive)
+    {
+        string relative = archive[(archive.IndexOf(':', StringComparison.Ordinal) + 1)..].TrimStart('/');
+        if (!_overrides.Bypassed && _overrides.TryReadFile(relative, out ReadOnlyMemory<byte> layered))
+        {
+            return layered.ToArray();
+        }
+
+        return _fileSystem.Exists(archive) ? _fileSystem.ReadAllBytes(archive) : null;
     }
 
     // The archives a language's text is in, for the title running now.

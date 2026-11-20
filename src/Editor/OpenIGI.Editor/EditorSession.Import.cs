@@ -60,9 +60,10 @@ internal sealed partial class EditorSession
             return null;
         }
 
-        AssetLook look = AssetLook.Mixed;
+        AssetLook look = AssetLook.Original;
         int baseId = 1;
         int? id = null;
+        double? clearance = null;
         for (int i = 2; i < arguments.Count; i++)
         {
             string word = arguments[i];
@@ -73,6 +74,10 @@ internal sealed partial class EditorSession
             else if (word.Equals("base", StringComparison.OrdinalIgnoreCase) && i + 1 < arguments.Count && int.TryParse(arguments[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int b))
             {
                 baseId = b;
+            }
+            else if (word.Equals("clear", StringComparison.OrdinalIgnoreCase) && i + 1 < arguments.Count && double.TryParse(arguments[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out double c))
+            {
+                clearance = c;
             }
             else if (word.Equals("id", StringComparison.OrdinalIgnoreCase) && i + 1 < arguments.Count && int.TryParse(arguments[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
             {
@@ -99,7 +104,7 @@ internal sealed partial class EditorSession
             }
 
             int number = id ?? Math.Max(ImportMapWizard.FirstNumber, _host.Missions.Max(static m => m.Id) + 1);
-            _ = StartImport(new ImportMapRequest(summary, reader, look, summary.Name, number, level));
+            _ = StartImport(new ImportMapRequest(summary, reader, look, summary.Name, number, level) { ClearanceMetres = clearance });
             return true;
         });
         return $"Importing {what} once the editor is up.";
@@ -132,6 +137,7 @@ internal sealed partial class EditorSession
         {
             Library = ReadLibrary(),
             MissionTexts = [.. MissionTexts()],
+            Options = request.ClearanceMetres is { } lift ? new Igi1ImportOptions { ClearanceMetres = lift } : new Igi1ImportOptions(),
         };
 
         // The surfaces are only matched for a look that uses the game's own; the packs are read here, measured on the worker.
@@ -196,13 +202,19 @@ internal sealed partial class EditorSession
         _workspace.Project.SetTarget(request.Id, MissionTarget.OpenIgi);
         _host.MountContent(_workspace.Project.LayerId, _workspace.Project.Name, _workspace.Project.FilesDirectory);
         _host.RescanMissions();
-        _host.OpenMission(request.Id);
+
+        // Opened a frame on, once the language archives holding its name have been read again.
+        _pendingSteps.Enqueue(() =>
+        {
+            _host.OpenMission(request.Id);
+            return true;
+        });
 
         Igi1ImportReport report = result.Built.Report;
         int review = result.Plans.Count(static p => p.NeedsReview);
         int standing = result.Plans.Count(static p => !p.Choice.KeepsSource);
         _host.Logger.Information("Editor", string.Create(CultureInfo.InvariantCulture,
-            $"Imported {result.Manifest.Key} as mission {request.Id}: {report.Models} models, {report.Placements} placed, {report.Triangles} triangles, {report.CollisionTriangles} solid, {report.Textures} textures ({standing} I.G.I.'s), {report.MissingTextures.Count} missing, {review} to review."));
+            $"Imported {result.Manifest.Key} as mission {request.Id}: {report.Models} models, {report.Placements} placed, {report.Triangles} triangles, {report.CollisionTriangles} solid; {result.Plans.Count} source textures ({standing} drawn as I.G.I.'s, {result.Plans.Count - standing} their own, {report.MissingTextures.Count} missing, {review} to review), {report.Textures} texture files added."));
         Notify(string.Create(CultureInfo.InvariantCulture,
             $"Imported {request.Map.Name} as mission {request.Id}. {(review > 0 ? $"{review} surface match{(review == 1 ? string.Empty : "es")} need a look." : "Opening it.")}"));
     }

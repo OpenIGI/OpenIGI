@@ -16,7 +16,11 @@ namespace OpenIGI.Editor.Panels;
 /// <param name="Name">The mission's name.</param>
 /// <param name="Id">Its number.</param>
 /// <param name="Base">The game's own mission it is built on.</param>
-internal sealed record ImportMapRequest(MapSummary Map, IMapReader Reader, AssetLook Look, string Name, int Id, MissionDescriptor Base);
+internal sealed record ImportMapRequest(MapSummary Map, IMapReader Reader, AssetLook Look, string Name, int Id, MissionDescriptor Base)
+{
+    /// <summary>Gets how far above the base level's player start the map stands, in metres; <see langword="null"/> for the importer's own.</summary>
+    public double? ClearanceMetres { get; init; }
+}
 
 /// <summary>
 /// Importing a map, one decision at a time: where the maps are, which one, how it should look, what it is called and whose
@@ -84,11 +88,11 @@ internal static class ImportMapWizard
         {
             Cards =
             [
-                new OptionCard("Original", "Every surface as the map's own game drew it."),
-                new OptionCard("I.G.I.", "Every surface one of I.G.I.'s own, matched by colour and what it is made of, laid at I.G.I.'s size.", "matched for you"),
+                new OptionCard("Original", "Every surface as the map's own game drew it: the map as you know it.", "recommended"),
+                new OptionCard("I.G.I.", "Every surface one of I.G.I.'s own, matched by colour and what it is made of, laid at I.G.I.'s size."),
                 new OptionCard("Mixed", "I.G.I.'s surfaces, but the map's own signs, decals, stencils and fences: what tells you where you are."),
             ],
-            SelectedIndex = 2,
+            SelectedIndex = 0,
         };
 
         // 4. Details.
