@@ -201,6 +201,22 @@ internal sealed partial class EditorSession
     }
 
     // Whether a mission is one an earlier import made, which a new import may write over.
+    // Every file in the written mission's folder that the import does not write again.
+    private void RemoveStale(IEnumerable<string> written)
+    {
+        HashSet<string> keep = new(written.Select(static p => p.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
+        string? objects = keep.FirstOrDefault(static p => p.EndsWith("/" + OpenIGI.Engine.Level.LevelLoader.ObjectsScriptName, StringComparison.OrdinalIgnoreCase));
+        if (objects is null)
+        {
+            return;
+        }
+
+        foreach (string stale in _workspace.Project.FilesUnder(objects[..objects.LastIndexOf('/')]).Where(p => !keep.Contains(p)))
+        {
+            _workspace.Project.Revert(stale);
+        }
+    }
+
     private bool IsImported(int id) => _workspace.Project.Has($"{MapImport.FolderFor(id)}/{MapImport.ManifestName}");
 
     // An import's own steps: watching its job and opening what it made. They run every frame, whether or not a mission is
@@ -218,6 +234,13 @@ internal sealed partial class EditorSession
     // The mission written into the project, found by the game, and opened with its surfaces beside it.
     private void FinishImport(ImportMapRequest request, MapImportResult result)
     {
+        // Over an earlier import of its own, nothing of that one is left behind that this one does not write again: an old
+        // build's files (the base level's terrain, a piece no longer thrown) would otherwise go on being loaded with it.
+        if (IsImported(request.Id))
+        {
+            RemoveStale(result.Files.Select(static f => f.Item1));
+        }
+
         foreach ((string path, byte[] bytes) in result.Files)
         {
             _workspace.Project.Write(path, bytes);
