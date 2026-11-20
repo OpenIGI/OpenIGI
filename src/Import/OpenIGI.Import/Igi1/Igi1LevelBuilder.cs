@@ -6,6 +6,7 @@ using OpenIGI.Engine.Level;
 using OpenIGI.Formats.Ilff;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Multiplayer.Modes;
+using OpenIGI.Import.Equivalents;
 using OpenIGI.Import.Scene;
 using static OpenIGI.Editor.Core.Missions.MissionTaskValues;
 
@@ -83,6 +84,7 @@ public static class Igi1LevelBuilder
     /// <param name="missionTexts">Each language's <c>missions.res</c>, for the name; none to write it into the script.</param>
     /// <param name="surfaces">The game materials surfaces are built as.</param>
     /// <param name="options">How it is built.</param>
+    /// <param name="standIns">The game's textures standing in for the map's, by scene texture (<see cref="SurfacePlanner.StandIns"/>); none for the map's own.</param>
     /// <returns>The mission's files, its layout and a report.</returns>
     /// <exception cref="ArgumentException">The scene has nothing to stand on, or the base level lacks what a blank mission keeps.</exception>
     public static Igi1ImportResult Build(
@@ -92,7 +94,8 @@ public static class Igi1LevelBuilder
         string name,
         IEnumerable<(string GamePath, ReadOnlyMemory<byte> Bytes)>? missionTexts,
         Igi1SurfaceMaterials surfaces,
-        Igi1ImportOptions options)
+        Igi1ImportOptions options,
+        IReadOnlyDictionary<int, Igi1StandIn>? standIns = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(baseLevel);
@@ -112,9 +115,23 @@ public static class Igi1LevelBuilder
         (Vector3d min, Vector3d max) = scene.Bounds();
         Igi1WorldFrame frame = Igi1WorldFrame.Above(new Vector3d(start[0], start[1], start[2]), min, max, options.ClearanceMetres);
 
-        Igi1ModelPacker packer = new Igi1ModelPacker(scene, frame, surfaces, options).Pack();
-        (IReadOnlyList<Igi1PackedTexture> textures, IReadOnlyDictionary<int, string> textureOf, IReadOnlyList<string> missing) =
-            Igi1TexturePacker.Pack(scene, packer.Models.SelectMany(static m => m.SlotMaterials), options.TextureLimit);
+        standIns ??= new Dictionary<int, Igi1StandIn>();
+        Dictionary<int, UvTransform> uv = [];
+        for (int m = 0; m < scene.Materials.Count; m++)
+        {
+            if (standIns.TryGetValue(scene.Materials[m].Texture, out Igi1StandIn? standIn))
+            {
+                uv[m] = standIn.Uv;
+            }
+        }
+
+        Igi1ModelPacker packer = new Igi1ModelPacker(scene, frame, surfaces, options, uv).Pack();
+        (IReadOnlyList<Igi1PackedTexture> packed, IReadOnlyDictionary<int, string> textureOf, IReadOnlyList<string> missing) =
+            Igi1TexturePacker.Pack(scene, packer.Models.SelectMany(static m => m.SlotMaterials), options.TextureLimit, standIns);
+
+        // A stand-in the base level already carries is drawn from its own copy.
+        HashSet<string> carried = new(MtpPack.Read(Find(baseLevel, $"{pack}.mtp")).TextureNames, StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<Igi1PackedTexture> textures = [.. packed.Where(t => !carried.Contains(t.Name))];
 
         MpLayout layout = Igi1LayoutBuilder.Build(scene, frame, id.ToString(CultureInfo.InvariantCulture), options);
         PlaceObjects(document, packer.Placements);
@@ -173,10 +190,11 @@ public static class Igi1LevelBuilder
     {
         MtpContents own = MtpContents.From(MtpPack.Read(basePack));
         List<string> textureNames = [.. own.Textures, .. textures.Select(static t => t.Name)];
-        Dictionary<string, int> textureIndex = textureNames
-            .Select(static (n, i) => (n, i))
-            .Where(e => e.i >= own.Textures.Count)
-            .ToDictionary(static e => e.n, static e => e.i, StringComparer.Ordinal);
+        Dictionary<string, int> textureIndex = new(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < textureNames.Count; i++)
+        {
+            textureIndex.TryAdd(textureNames[i], i);
+        }
         List<MtpMaterial> materials = [.. own.Materials];
         for (int i = own.Materials.Count; i < textureNames.Count; i++)
         {

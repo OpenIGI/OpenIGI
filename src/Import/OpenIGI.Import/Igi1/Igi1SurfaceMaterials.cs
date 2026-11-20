@@ -45,7 +45,33 @@ public sealed class Igi1SurfaceMaterials
         [SurfaceKind.Ladder] = "MetalLadder",
     };
 
+    // What the game's materials are, as surfaces: the other way round, for reading what the shipped models are made of.
+    private static readonly Dictionary<string, SurfaceKind> Kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ground"] = SurfaceKind.Dirt,
+        ["Water"] = SurfaceKind.Water,
+        ["Wood"] = SurfaceKind.Wood,
+        ["Carton"] = SurfaceKind.Cardboard,
+        ["StrongMetal"] = SurfaceKind.Metal,
+        ["NormalMetal"] = SurfaceKind.MetalSheet,
+        ["SoftMetal"] = SurfaceKind.MetalSheet,
+        ["Textiles"] = SurfaceKind.Fabric,
+        ["Concrete"] = SurfaceKind.Concrete,
+        ["Runway"] = SurfaceKind.Concrete,
+        ["Rug"] = SurfaceKind.Carpet,
+        ["Glass"] = SurfaceKind.Glass,
+        ["Plastic"] = SurfaceKind.Plastic,
+        ["Porcelain"] = SurfaceKind.Tile,
+        ["Rubber"] = SurfaceKind.Rubber,
+        ["Fence"] = SurfaceKind.MetalGrate,
+        ["MetalFence"] = SurfaceKind.MetalGrate,
+        ["Gravel"] = SurfaceKind.Gravel,
+        ["Snow"] = SurfaceKind.Snow,
+        ["MetalLadder"] = SurfaceKind.Ladder,
+    };
+
     private readonly Dictionary<string, int> _rows;
+    private readonly Dictionary<int, string> _names;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1SurfaceMaterials"/> class from a table's rows by name.</summary>
     /// <param name="rowsByName">Each material's row, by its name.</param>
@@ -53,7 +79,18 @@ public sealed class Igi1SurfaceMaterials
     {
         ArgumentNullException.ThrowIfNull(rowsByName);
         _rows = new Dictionary<string, int>(rowsByName, StringComparer.OrdinalIgnoreCase);
+        _names = [];
+        foreach ((string name, int row) in _rows.OrderBy(static e => e.Key, StringComparer.Ordinal))
+        {
+            _names.TryAdd(row, name);
+        }
     }
+
+    /// <summary>Gets what kind of surface a game-material row is.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The surface, or <see langword="null"/> for a row that is no surface (air, flesh, a body) or that the table lacks.</returns>
+    public SurfaceKind? KindOf(int row) =>
+        _names.TryGetValue(row, out string? name) && Kinds.TryGetValue(name, out SurfaceKind kind) ? kind : null;
 
     /// <summary>Gets the materials of the shipped table.</summary>
     public static Igi1SurfaceMaterials Retail { get; } =

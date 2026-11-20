@@ -1,5 +1,6 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Formats.Textures;
+using OpenIGI.Import.Equivalents;
 using OpenIGI.Import.Scene;
 
 namespace OpenIGI.Import.Igi1;
@@ -37,11 +38,13 @@ public static class Igi1TexturePacker
     /// <param name="scene">The scene.</param>
     /// <param name="materials">The materials drawn.</param>
     /// <param name="limit">The widest or tallest a texture is kept, in pixels.</param>
-    /// <returns>The textures, each material's texture name, and the names of the pictures that were missing.</returns>
+    /// <param name="standIns">The game's textures standing in for scene textures, by scene texture; none to draw every one as it is.</param>
+    /// <returns>The textures, each material's texture name, and the names of the pictures that were missing (and not stood in for).</returns>
     public static (IReadOnlyList<Igi1PackedTexture> Textures, IReadOnlyDictionary<int, string> ByMaterial, IReadOnlyList<string> Missing) Pack(
         ImportedScene scene,
         IEnumerable<int> materials,
-        int limit)
+        int limit,
+        IReadOnlyDictionary<int, Igi1StandIn>? standIns = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(materials);
@@ -57,6 +60,17 @@ public static class Igi1TexturePacker
             if (material.Texture < 0)
             {
                 byMaterial[index] = Placeholder(textures, PlainName, Plain);
+                continue;
+            }
+
+            if (standIns is not null && standIns.TryGetValue(material.Texture, out Igi1StandIn? standIn))
+            {
+                if (!textures.Any(t => t.Name == standIn.Name))
+                {
+                    textures.Add(new Igi1PackedTexture(standIn.Name, standIn.Bytes.ToArray()));
+                }
+
+                byMaterial[index] = standIn.Name;
                 continue;
             }
 

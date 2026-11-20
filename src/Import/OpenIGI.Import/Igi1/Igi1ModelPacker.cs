@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.World;
+using OpenIGI.Import.Equivalents;
 using OpenIGI.Import.Scene;
 
 namespace OpenIGI.Import.Igi1;
@@ -51,14 +52,22 @@ public sealed class Igi1ModelPacker
     private readonly Igi1ImportOptions _options;
     private readonly List<Igi1PackedModel> _models = [];
     private readonly List<Igi1Placement> _placements = [];
+    private readonly IReadOnlyDictionary<int, UvTransform> _uv;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1ModelPacker"/> class.</summary>
     /// <param name="scene">The scene.</param>
     /// <param name="frame">Where it stands in the level.</param>
     /// <param name="surfaces">The game materials surfaces are built as.</param>
     /// <param name="options">How it is built.</param>
-    public Igi1ModelPacker(ImportedScene scene, Igi1WorldFrame frame, Igi1SurfaceMaterials surfaces, Igi1ImportOptions options)
+    /// <param name="uv">How each material's texture coordinates are turned (a stand-in laid at its own size), by material; none for as they are.</param>
+    public Igi1ModelPacker(
+        ImportedScene scene,
+        Igi1WorldFrame frame,
+        Igi1SurfaceMaterials surfaces,
+        Igi1ImportOptions options,
+        IReadOnlyDictionary<int, UvTransform>? uv = null)
     {
+        _uv = uv ?? new Dictionary<int, UvTransform>();
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
         _frame = frame;
         _surfaces = surfaces ?? throw new ArgumentNullException(nameof(surfaces));
@@ -227,7 +236,8 @@ public sealed class Igi1ModelPacker
                     run = current.Open(group.Key);
                 }
 
-                run.Add(current, Local(a, originMetres), Local(b, originMetres), Local(c, originMetres));
+                UvTransform turn = _uv.GetValueOrDefault(group.Key, UvTransform.Identity);
+                run.Add(current, Local(a, originMetres, turn), Local(b, originMetres, turn), Local(c, originMetres, turn));
             }
         }
 
@@ -239,10 +249,11 @@ public sealed class Igi1ModelPacker
         return chunks;
     }
 
-    private static MefVertex Local(ImportedVertex v, Vector3d originMetres)
+    private static MefVertex Local(ImportedVertex v, Vector3d originMetres, UvTransform turn)
     {
         Vector3d local = (v.Position - originMetres) * Igi1WorldFrame.UnitsPerMetre;
-        return new MefVertex(local.ToVector3f(), v.Normal, v.U, v.V, 0f, 0f);
+        (float u, float t) = turn == UvTransform.Identity ? (v.U, v.V) : turn.Apply(v.U, v.V);
+        return new MefVertex(local.ToVector3f(), v.Normal, u, t, 0f, 0f);
     }
 
     private List<MefCollisionLevel> CollisionChunks(IEnumerable<CollisionTriangle> triangles, Vector3d originMetres)
