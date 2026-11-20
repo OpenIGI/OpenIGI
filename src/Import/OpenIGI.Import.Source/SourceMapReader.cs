@@ -80,18 +80,23 @@ public static partial class SourceMapReader
 
         Builder builder = new(map, files, playMin, playMax);
         builder.AddModel(0, Vector3d.Zero);
+        builder.AddBrushes(map.BrushesOf(0), Vector3d.Zero, cancel);
         foreach (MapEntity entity in entities)
         {
             cancel.ThrowIfCancellationRequested();
             if (Drawn.Contains(entity.ClassName) && ModelOf(entity) is int model and > 0 && model < map.Models.Length)
             {
-                builder.AddModel(model, entity.Point("origin") ?? Vector3d.Zero);
+                Vector3d origin = entity.Point("origin") ?? Vector3d.Zero;
+                builder.AddModel(model, origin);
+                if (IsSolid(entity))
+                {
+                    builder.AddBrushes(map.BrushesOf(model), origin, cancel);
+                }
             }
         }
 
         cancel.ThrowIfCancellationRequested();
         builder.AddDisplacements();
-        builder.AddBrushes(cancel);
         builder.AddProps(files, StaticProps(map).Concat(EntityProps(entities)), cancel);
 
         ImportedScene scene = new()
@@ -107,6 +112,7 @@ public static partial class SourceMapReader
         scene.PropMeshes.AddRange(builder.PropMeshes);
         scene.Props.AddRange(builder.Props);
         AddPlay(scene, map, entities);
+        scene.SettleSpawns();
         return scene;
     }
 
@@ -118,6 +124,12 @@ public static partial class SourceMapReader
             ? (min - margin, max + margin)
             : (map.Models[0].Min - margin, map.Models[0].Max + margin);
     }
+
+    // A seen brush entity stops players and rounds unless it is only for show. Triggers, zones and dust are neither drawn
+    // nor solid: their brushes sit in the map's one brush list beside the world's, and only the model trees tell them apart.
+    private static bool IsSolid(MapEntity entity) =>
+        !entity.ClassName.Equals("func_illusionary", StringComparison.OrdinalIgnoreCase)
+        && !(entity.ClassName.Equals("func_brush", StringComparison.OrdinalIgnoreCase) && entity.Int("Solidity") == 1);
 
     private static int? ModelOf(MapEntity entity) =>
         entity.Get("model") is ['*', .. string digits] && int.TryParse(digits, System.Globalization.CultureInfo.InvariantCulture, out int model) ? model : null;
@@ -319,11 +331,17 @@ public static partial class SourceMapReader
             }
         }
 
-        public void AddBrushes(CancellationToken cancel)
+        public void AddBrushes(IEnumerable<int> brushes, Vector3d origin, CancellationToken cancel)
         {
-            foreach (VbspBrush brush in map.Brushes)
+            foreach (int index in brushes.Order())
             {
                 cancel.ThrowIfCancellationRequested();
+                if ((uint)index >= (uint)map.Brushes.Length)
+                {
+                    continue;
+                }
+
+                VbspBrush brush = map.Brushes[index];
                 CollisionRole? role = (brush.Contents & (Vbsp.ContentsSolid | Vbsp.ContentsWindow | Vbsp.ContentsGrate)) != 0 ? CollisionRole.Solid
                     : (brush.Contents & Vbsp.ContentsPlayerClip) != 0 ? CollisionRole.PlayerClip
                     : null;
@@ -337,7 +355,7 @@ public static partial class SourceMapReader
                 {
                     VbspBrushSide side = map.BrushSides[s];
                     VbspPlane plane = map.Planes[side.Plane];
-                    sides.Add((new Plane3(plane.Normal, plane.Distance), side.TexInfo));
+                    sides.Add((new Plane3(plane.Normal, plane.Distance + Vector3d.Dot(plane.Normal, origin)), side.TexInfo));
                 }
 
                 ConvexCell cell = ConvexCell.Behind(sides.Select(static s => s.Plane), playMin - new Vector3d(4096), playMax + new Vector3d(4096));

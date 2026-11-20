@@ -119,6 +119,7 @@ public static partial class GoldSrcMapReader
         scene.Materials.AddRange(builder.Materials);
         scene.World.Add(builder.Mesh);
         AddPlay(scene, map, entities);
+        scene.SettleSpawns();
         return scene;
     }
 

@@ -38,9 +38,10 @@ internal readonly record struct VbspFace(int Plane, bool Back, int FirstEdge, in
 /// <param name="Min">Its lowest corner.</param>
 /// <param name="Max">Its highest corner.</param>
 /// <param name="Origin">Its origin.</param>
+/// <param name="HeadNode">The node its tree starts at.</param>
 /// <param name="FirstFace">Its first face.</param>
 /// <param name="FaceCount">How many.</param>
-internal readonly record struct VbspModel(Vector3d Min, Vector3d Max, Vector3d Origin, int FirstFace, int FaceCount);
+internal readonly record struct VbspModel(Vector3d Min, Vector3d Max, Vector3d Origin, int HeadNode, int FirstFace, int FaceCount);
 
 /// <summary>A brush: a convex solid, its sides, and what it holds.</summary>
 /// <param name="FirstSide">Its first side.</param>
@@ -151,6 +152,15 @@ internal sealed class Vbsp
     /// <summary>Gets the brushes.</summary>
     public VbspBrush[] Brushes { get; private init; } = [];
 
+    /// <summary>Gets each node's two children: a node's index, or a leaf's as <c>-(leaf + 1)</c>.</summary>
+    public (int Front, int Back)[] Nodes { get; private init; } = [];
+
+    /// <summary>Gets each leaf's run of brushes in <see cref="LeafBrushes"/>.</summary>
+    public (int First, int Count)[] Leaves { get; private init; } = [];
+
+    /// <summary>Gets the brushes the leaves list.</summary>
+    public int[] LeafBrushes { get; private init; } = [];
+
     /// <summary>Gets the brush sides.</summary>
     public VbspBrushSide[] BrushSides { get; private init; } = [];
 
@@ -204,6 +214,8 @@ internal sealed class Vbsp
             return lump;
         }
 
+        // Leaves are 32 bytes, or 56 in lump version 0 (with ambient light cubes after the same start).
+        int LumpVersion(int index) => BinaryPrimitives.ReadInt32LittleEndian(data.Span[(8 + (index * 16) + 8)..]);
         string[] strings = Strings(Lump(43).Span, Lump(44).Span);
         return new Vbsp
         {
@@ -220,7 +232,10 @@ internal sealed class Vbsp
             Faces = Records(Lump(7), 56, static r => new VbspFace(U(r), r[2] != 0, I(r[4..]), S(r[8..]), S(r[10..]), S(r[12..]))),
             Edges = Records(Lump(12), 4, static r => ((int)U(r), (int)U(r[2..]))),
             SurfEdges = Records(Lump(13), 4, static r => I(r)),
-            Models = Records(Lump(14), 48, static r => new VbspModel(V(r), V(r[12..]), V(r[24..]), I(r[40..]), I(r[44..]))),
+            Models = Records(Lump(14), 48, static r => new VbspModel(V(r), V(r[12..]), V(r[24..]), I(r[36..]), I(r[40..]), I(r[44..]))),
+            Nodes = Records(Lump(5), 32, static r => (I(r[4..]), I(r[8..]))),
+            Leaves = Records(Lump(10), LumpVersion(10) == 0 ? 56 : 32, static r => ((int)U(r[24..]), (int)U(r[26..]))),
+            LeafBrushes = Records(Lump(17), 2, static r => (int)U(r)),
             Brushes = Records(Lump(18), 12, static r => new VbspBrush(I(r), I(r[4..]), I(r[8..]))),
             BrushSides = Records(Lump(19), 8, static r => new VbspBrushSide(U(r), S(r[2..]), r[6] != 0)),
             DispInfo = Records(Lump(26), 176, static r => new VbspDispInfo(V(r), I(r[12..]), I(r[20..]), U(r[36..]))),
@@ -228,6 +243,45 @@ internal sealed class Vbsp
             GameLumps = ReadGameLumps(data, Lump(35)),
             PakFile = Lump(40),
         };
+    }
+
+    /// <summary>Gets the brushes a model is made of: those its tree's leaves list.</summary>
+    /// <param name="model">The model: 0 for the world, else a brush entity's.</param>
+    /// <returns>The brushes' indices.</returns>
+    /// <remarks>Every brush of the map is in one list, a trigger's beside the world's; only the tree tells them apart.</remarks>
+    public HashSet<int> BrushesOf(int model)
+    {
+        HashSet<int> brushes = [];
+        if ((uint)model >= (uint)Models.Length)
+        {
+            return brushes;
+        }
+
+        Stack<int> open = new([Models[model].HeadNode]);
+        HashSet<int> seen = [];
+        while (open.Count > 0)
+        {
+            int node = open.Pop();
+            if (node < 0)
+            {
+                int leaf = -(node + 1);
+                if ((uint)leaf < (uint)Leaves.Length)
+                {
+                    (int first, int count) = Leaves[leaf];
+                    for (int i = first; i < first + count && i < LeafBrushes.Length; i++)
+                    {
+                        brushes.Add(LeafBrushes[i]);
+                    }
+                }
+            }
+            else if ((uint)node < (uint)Nodes.Length && seen.Add(node))
+            {
+                open.Push(Nodes[node].Front);
+                open.Push(Nodes[node].Back);
+            }
+        }
+
+        return brushes;
     }
 
     /// <summary>Gets a face's corners in the order its edges walk them.</summary>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Import.Scene;
 using OpenIGI.Import.Source;
+using OpenIGI.Import.Sources;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -226,6 +227,111 @@ public sealed class InstalledCssMapTests(ITestOutputHelper output)
         }
 
         Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [RequiresCssFact]
+    public void No_trigger_or_zone_is_solid()
+    {
+        // Their brushes sit in the map's one brush list beside the world's: a sound zone across a tunnel must not wall it off.
+        string[] solidClasses = ["func_wall", "func_wall_toggle", "func_breakable", "func_breakable_surf", "func_door", "func_door_rotating", "func_brush",
+            "func_movelinear", "func_rotating", "func_physbox", "func_physbox_multiplayer", "func_lod", "func_tracktrain", "func_train", "func_button",
+            "func_rot_button", "func_conveyor"];
+        List<string> problems = [];
+        foreach (string path in InstalledMaps.CssFiles.Where(static p => !Path.GetFileName(p).StartsWith("test_", StringComparison.OrdinalIgnoreCase)))
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            Vbsp map = Vbsp.Read(File.ReadAllBytes(path));
+            HashSet<int> world = map.BrushesOf(0);
+            HashSet<int> triggers = [];
+            foreach (MapEntity entity in MapEntityText.Read(map.Entities.Span))
+            {
+                if (entity.Get("model") is ['*', .. string digits] && !solidClasses.Contains(entity.ClassName, StringComparer.OrdinalIgnoreCase))
+                {
+                    triggers.UnionWith(map.BrushesOf(int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture)));
+                }
+            }
+
+            triggers.ExceptWith(world);
+            ImportedMesh mesh = SourceMapReader.Read(path).World[0];
+            // A zone may lie flush on a floor or wall, so parts of its sides meet real collision; a solid one is tiled with it on
+            // every side. Zones are boxes, so each side's area is the product of the box's other two sizes.
+            int walled = 0;
+            foreach (int index in triggers)
+            {
+                VbspBrush brush = map.Brushes[index];
+                bool everySide = brush.SideCount == 6;
+                for (int s = brush.FirstSide; s < brush.FirstSide + brush.SideCount && everySide; s++)
+                {
+                    VbspPlane plane = map.Planes[map.BrushSides[s].Plane];
+                    double covered = mesh.Collision
+                        .Where(t => Math.Abs(Vector3d.Dot(plane.Normal, t.A / SourceMapReader.MetresPerUnit) - plane.Distance) < 0.05
+                            && Math.Abs(Vector3d.Dot(plane.Normal, t.B / SourceMapReader.MetresPerUnit) - plane.Distance) < 0.05
+                            && Math.Abs(Vector3d.Dot(plane.Normal, t.C / SourceMapReader.MetresPerUnit) - plane.Distance) < 0.05
+                            && InsideBrush(map, brush, ((t.A + t.B + t.C) / 3) / SourceMapReader.MetresPerUnit, s))
+                        .Sum(static t => Vector3d.Cross(t.B - t.A, t.C - t.A).Length / 2);
+                    everySide = covered >= SideArea(map, brush, plane.Normal) * 0.95;
+                }
+
+                walled += everySide ? 1 : 0;
+            }
+
+            output.WriteLine($"{name,-14} world brushes {world.Count,5}  trigger/zone brushes {triggers.Count,4}  of {map.Brushes.Length,5}  solid triggers {walled}");
+            if (walled > 0)
+            {
+                problems.Add($"{name}: {walled} trigger or zone brush(es) are solid");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    // A box brush's side area in square metres: the product of its sizes along the two axes the side does not face.
+    private static double SideArea(Vbsp map, VbspBrush brush, Vector3d facing)
+    {
+        double[] size = new double[3];
+        for (int axis = 0; axis < 3; axis++)
+        {
+            double low = double.NaN, high = double.NaN;
+            for (int s = brush.FirstSide; s < brush.FirstSide + brush.SideCount; s++)
+            {
+                VbspPlane plane = map.Planes[map.BrushSides[s].Plane];
+                double along = axis == 0 ? plane.Normal.X : axis == 1 ? plane.Normal.Y : plane.Normal.Z;
+                if (along > 0.999)
+                {
+                    high = plane.Distance;
+                }
+                else if (along < -0.999)
+                {
+                    low = -plane.Distance;
+                }
+            }
+
+            size[axis] = (high - low) * SourceMapReader.MetresPerUnit;
+        }
+
+        int faced = Math.Abs(facing.X) > 0.999 ? 0 : Math.Abs(facing.Y) > 0.999 ? 1 : 2;
+        double area = 1;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            area *= axis == faced ? 1 : size[axis];
+        }
+
+        return double.IsNaN(area) ? double.PositiveInfinity : area;
+    }
+
+    // Whether a point on one side of a brush lies within all its other sides.
+    private static bool InsideBrush(Vbsp map, VbspBrush brush, Vector3d point, int onSide)
+    {
+        for (int s = brush.FirstSide; s < brush.FirstSide + brush.SideCount; s++)
+        {
+            VbspPlane plane = map.Planes[map.BrushSides[s].Plane];
+            if (s != onSide && Vector3d.Dot(plane.Normal, point) - plane.Distance > 0.05)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int? Nearest(ImportedMesh mesh, Vector3d from, Vector3d dir)

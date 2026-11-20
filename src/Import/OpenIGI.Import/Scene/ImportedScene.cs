@@ -214,6 +214,62 @@ public sealed class ImportedScene
     /// <summary>Gets or sets the source map's sky name, or <see langword="null"/>.</summary>
     public string? Sky { get; set; }
 
+    /// <summary>
+    /// Sets every player start down on what stands under it: the highest surface a body stands on, world or prop, within
+    /// <paramref name="maxDrop"/> metres below its feet.
+    /// </summary>
+    /// <param name="maxDrop">How far a start may be lowered; a start with nothing that near below is left where it is.</param>
+    /// <remarks>
+    /// Counter-Strike drops a player to the floor as it spawns, so maps place some starts a little in the air (de_cbble's
+    /// up to 2.4 m over its slope); a start is played where it is put, so it is put on the ground.
+    /// </remarks>
+    public void SettleSpawns(double maxDrop = 4)
+    {
+        List<(Vector3d A, Vector3d B, Vector3d C)> floors = [];
+        foreach (ImportedMesh mesh in World)
+        {
+            floors.AddRange(mesh.Collision.Where(static t => t.Role is CollisionRole.Solid or CollisionRole.PlayerClip).Select(static t => (t.A, t.B, t.C)));
+        }
+
+        foreach (ImportedProp prop in Props)
+        {
+            floors.AddRange(PropMeshes[prop.Mesh].Collision.Select(t => (prop.Place(t.A), prop.Place(t.B), prop.Place(t.C))));
+        }
+
+        for (int i = 0; i < Spawns.Count; i++)
+        {
+            Vector3d feet = Spawns[i].Feet;
+            double? ground = null;
+            foreach ((Vector3d a, Vector3d b, Vector3d c) in floors)
+            {
+                if (HeightAt(a, b, c, feet.X, feet.Y) is double z && z <= feet.Z + 0.05 && z >= feet.Z - maxDrop && (ground is null || z > ground))
+                {
+                    ground = z;
+                }
+            }
+
+            if (ground is double floor)
+            {
+                Spawns[i] = Spawns[i] with { Feet = new Vector3d(feet.X, feet.Y, floor) };
+            }
+        }
+    }
+
+    // The height of a triangle over a point, or null when the point is outside it seen from above (or it stands upright).
+    private static double? HeightAt(Vector3d a, Vector3d b, Vector3d c, double x, double y)
+    {
+        double det = ((b.Y - c.Y) * (a.X - c.X)) + ((c.X - b.X) * (a.Y - c.Y));
+        if (Math.Abs(det) < 1e-12)
+        {
+            return null;
+        }
+
+        double l1 = (((b.Y - c.Y) * (x - c.X)) + ((c.X - b.X) * (y - c.Y))) / det;
+        double l2 = (((c.Y - a.Y) * (x - c.X)) + ((a.X - c.X) * (y - c.Y))) / det;
+        double l3 = 1 - l1 - l2;
+        return l1 < 0 || l2 < 0 || l3 < 0 ? null : (l1 * a.Z) + (l2 * b.Z) + (l3 * c.Z);
+    }
+
     /// <summary>Gets the box every drawn and solid triangle of the world and its props fits in, in metres.</summary>
     /// <returns>The lowest and highest corners; nought for an empty map.</returns>
     public (Vector3d Min, Vector3d Max) Bounds()
