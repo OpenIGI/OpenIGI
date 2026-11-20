@@ -92,6 +92,7 @@ public static partial class SourceMapReader
         cancel.ThrowIfCancellationRequested();
         builder.AddDisplacements();
         builder.AddBrushes(cancel);
+        builder.AddProps(files, StaticProps(map).Concat(EntityProps(entities)), cancel);
 
         ImportedScene scene = new()
         {
@@ -103,6 +104,8 @@ public static partial class SourceMapReader
         scene.Textures.AddRange(builder.Textures);
         scene.Materials.AddRange(builder.Materials);
         scene.World.Add(builder.Mesh);
+        scene.PropMeshes.AddRange(builder.PropMeshes);
+        scene.Props.AddRange(builder.Props);
         AddPlay(scene, map, entities);
         return scene;
     }
@@ -223,7 +226,7 @@ public static partial class SourceMapReader
     private static partial Regex Letter();
 
     // What the map's faces, displacements and brushes become.
-    private sealed class Builder(Vbsp map, SourceFiles files, Vector3d playMin, Vector3d playMax)
+    private sealed partial class Builder(Vbsp map, SourceFiles files, Vector3d playMin, Vector3d playMax)
     {
         private readonly Dictionary<string, int> _textureOf = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<(int Texture, MaterialBlend Blend, SurfaceKind Surface, bool TwoSided), int> _materialOf = [];

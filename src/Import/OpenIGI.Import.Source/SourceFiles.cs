@@ -80,12 +80,24 @@ internal sealed class SourceFiles : IDisposable
         return game is not null && Path.GetFileName(maps)!.Equals("maps", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(game) : null;
     }
 
+    // A path as the game compares them: forward slashes, none doubled or leading, lower case.
+    private static string Normal(string path)
+    {
+        string key = path.Replace('\\', '/');
+        while (key.Contains("//", StringComparison.Ordinal))
+        {
+            key = key.Replace("//", "/", StringComparison.Ordinal);
+        }
+
+        return key.TrimStart('/').ToLowerInvariant();
+    }
+
     /// <summary>Reads a file from the first place that holds it.</summary>
     /// <param name="path">The file, relative to a game folder.</param>
     /// <returns>Its bytes, or <see langword="null"/>.</returns>
     public byte[]? Find(string path)
     {
-        string key = path.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+        string key = Normal(path);
         byte[]? bytes = null;
         if (_pak?.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(key, StringComparison.OrdinalIgnoreCase)) is { } packed)
         {
@@ -110,7 +122,7 @@ internal sealed class SourceFiles : IDisposable
     /// <returns>It, or <see langword="null"/> when no file holds it.</returns>
     public SourceMaterial? Material(string name)
     {
-        string key = name.Replace('\\', '/').ToLowerInvariant();
+        string key = Normal(name);
         if (_materials.TryGetValue(key, out SourceMaterial? known))
         {
             return known;
@@ -185,7 +197,7 @@ internal sealed class SourceFiles : IDisposable
     /// <returns>The picture, or <see langword="null"/>.</returns>
     public TextureImage? Texture(string name)
     {
-        string key = name.Replace('\\', '/').ToLowerInvariant();
+        string key = Normal(name);
         key = key.EndsWith(".vtf", StringComparison.Ordinal) ? key[..^4] : key;
         return Find($"materials/{key}.vtf") is { } bytes ? Vtf.Decode(bytes) : null;
     }

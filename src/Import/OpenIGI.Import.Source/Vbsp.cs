@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using OpenIGI.Core.Numerics;
+using static OpenIGI.Import.Source.LittleEndian;
 
 namespace OpenIGI.Import.Source;
 
@@ -275,15 +276,7 @@ internal sealed class Vbsp
         string[] strings = new string[table.Length / 4];
         for (int i = 0; i < strings.Length; i++)
         {
-            int at = I(table[(i * 4)..]);
-            if (at < 0 || at >= data.Length)
-            {
-                strings[i] = string.Empty;
-                continue;
-            }
-
-            int end = data[at..].IndexOf((byte)0);
-            strings[i] = Encoding.ASCII.GetString(end < 0 ? data[at..] : data.Slice(at, end));
+            strings[i] = Text(data, I(table[(i * 4)..]));
         }
 
         return strings;
@@ -300,14 +293,4 @@ internal sealed class Vbsp
 
         return records;
     }
-
-    private static Vector3d V(ReadOnlySpan<byte> r) => new(F(r), F(r[4..]), F(r[8..]));
-
-    private static float F(ReadOnlySpan<byte> r) => BinaryPrimitives.ReadSingleLittleEndian(r);
-
-    private static int I(ReadOnlySpan<byte> r) => BinaryPrimitives.ReadInt32LittleEndian(r);
-
-    private static short S(ReadOnlySpan<byte> r) => BinaryPrimitives.ReadInt16LittleEndian(r);
-
-    private static ushort U(ReadOnlySpan<byte> r) => BinaryPrimitives.ReadUInt16LittleEndian(r);
 }

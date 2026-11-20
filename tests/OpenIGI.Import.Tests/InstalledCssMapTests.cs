@@ -10,6 +10,9 @@ namespace OpenIGI.Import.Tests;
 /// <summary>Every Counter-Strike: Source map installed here, read and checked.</summary>
 public sealed class InstalledCssMapTests(ITestOutputHelper output)
 {
+    // Materials a model names that the game itself does not ship: it draws them as missing too.
+    private static readonly HashSet<string> GameLacks = new(StringComparer.OrdinalIgnoreCase) { "models/props_lab/monitor_lost" };
+
     [RequiresCssFact]
     public void Every_installed_map_reads_with_both_sides_starts_its_pictures_and_ground_under_every_start()
     {
@@ -33,7 +36,7 @@ public sealed class InstalledCssMapTests(ITestOutputHelper output)
             ImportedMesh world = scene.World[0];
             int sites = scene.Zones.Count(static z => z.Kind == ZoneKind.BombSite);
             int clips = world.Collision.Count(static c => c.Role == CollisionRole.PlayerClip);
-            string[] missing = [.. scene.Textures.Where(static t => t.IsMissing).Select(static t => t.Name)];
+            string[] missing = [.. scene.Textures.Where(static t => t.IsMissing && !GameLacks.Contains(t.Name)).Select(static t => t.Name)];
             string labels = string.Join(",", scene.Zones.Where(static z => z.Kind == ZoneKind.BombSite).Select(static z => z.Label ?? "?"));
             output.WriteLine($"{name,-14} {clock.ElapsedMilliseconds,6} ms  tris {world.Triangles.Count,6}  solid {world.Collision.Count - clips,6}  clip {clips,5}  "
                 + $"tex {scene.Textures.Count,3} (missing {missing.Length})  T {scene.Spawns.Count(static s => s.Side == TeamSide.Attackers),2}  "
@@ -130,6 +133,60 @@ public sealed class InstalledCssMapTests(ITestOutputHelper output)
         Assert.True(shared > border.Count * 0.5, $"{shared} of {border.Count} border points meet a neighbour");
 
         static (long, long, long) Cell(Vector3d p) => ((long)Math.Floor(p.X / 4), (long)Math.Floor(p.Y / 4), (long)Math.Floor(p.Z / 4));
+    }
+
+    [RequiresCssFact]
+    public void Every_installed_maps_props_are_found_and_their_solids_lie_over_what_is_drawn()
+    {
+        List<string> problems = [];
+        foreach (string path in InstalledMaps.CssFiles.Where(static p => !Path.GetFileName(p).StartsWith("test_", StringComparison.OrdinalIgnoreCase)))
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            ImportedScene scene = SourceMapReader.Read(path);
+            int solid = scene.PropMeshes.Count(static m => m.Collision.Count > 0);
+            int drawn = scene.PropMeshes.Sum(static m => m.Triangles.Count);
+            int placed = SourceMapReader.StaticProps(Vbsp.Read(File.ReadAllBytes(path))).Count;
+            output.WriteLine($"{name,-14} static {placed,4}  placed {scene.Props.Count,4}  meshes {scene.PropMeshes.Count,3} ({solid} solid)  drawn tris {drawn,6}");
+
+            // A solid that strays far outside what is drawn is read in the wrong frame or units.
+            foreach (ImportedMesh mesh in scene.PropMeshes.Where(static m => m.Collision.Count > 0 && m.Vertices.Count > 0))
+            {
+                (Vector3d min, Vector3d max) = Bounds(mesh.Vertices.Select(static v => v.Position));
+                (Vector3d cmin, Vector3d cmax) = Bounds(mesh.Collision.SelectMany(static c => new[] { c.A, c.B, c.C }));
+                double slack = Math.Max(0.15, (max - min).Length * 0.1);
+                if (cmin.X < min.X - slack || cmin.Y < min.Y - slack || cmin.Z < min.Z - slack
+                    || cmax.X > max.X + slack || cmax.Y > max.Y + slack || cmax.Z > max.Z + slack)
+                {
+                    problems.Add($"{name}: {mesh.Name} solid {cmin}..{cmax} outside drawn {min}..{max}");
+                }
+            }
+
+            int unseen = scene.Props.Count(p => scene.PropMeshes[p.Mesh].Triangles.Count == 0);
+            if (unseen > 0)
+            {
+                problems.Add($"{name}: {unseen} placed prop(s) with nothing drawn");
+            }
+
+            string[] missing = [.. scene.Textures.Where(static t => t.IsMissing && !GameLacks.Contains(t.Name)).Select(static t => t.Name)];
+            if (missing.Length > 0)
+            {
+                problems.Add($"{name}: missing {string.Join(", ", missing.Take(8))}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join("\n", problems.Take(40)));
+    }
+
+    private static (Vector3d Min, Vector3d Max) Bounds(IEnumerable<Vector3d> points)
+    {
+        Vector3d min = new(double.MaxValue), max = new(double.MinValue);
+        foreach (Vector3d p in points)
+        {
+            min = new Vector3d(Math.Min(min.X, p.X), Math.Min(min.Y, p.Y), Math.Min(min.Z, p.Z));
+            max = new Vector3d(Math.Max(max.X, p.X), Math.Max(max.Y, p.Y), Math.Max(max.Z, p.Z));
+        }
+
+        return (min, max);
     }
 
     private static bool GroundUnder(ImportedMesh world, Vector3d feet)
