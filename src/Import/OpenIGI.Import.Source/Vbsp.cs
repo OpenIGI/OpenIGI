@@ -27,7 +27,7 @@ internal readonly record struct VbspTexData(string Material, int Width, int Heig
 
 /// <summary>A drawn face.</summary>
 /// <param name="Plane">Its plane.</param>
-/// <param name="Back">Whether it faces the plane's back.</param>
+/// <param name="Back">Which of a pair of planes it names: the odd one, facing the other way. The plane named already faces the way the face does.</param>
 /// <param name="FirstEdge">Its first surface edge.</param>
 /// <param name="EdgeCount">How many.</param>
 /// <param name="TexInfo">How it is textured.</param>

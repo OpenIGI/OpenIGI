@@ -262,7 +262,8 @@ public static partial class SourceMapReader
                 }
 
                 VbspPlane plane = map.Planes[face.Plane];
-                Vector3d normal = face.Back ? -plane.Normal : plane.Normal;
+                // Planes come in pairs and a face names the one it faces along; its side flag only says which of the pair that is.
+                Vector3d normal = plane.Normal;
                 if (Vector3d.Dot(Polygons.Normal(corners), normal) < 0)
                 {
                     Array.Reverse(corners);
@@ -291,7 +292,7 @@ public static partial class SourceMapReader
                 (int material, SourceMaterial? source, bool drawn) = MaterialOf(face.TexInfo);
                 Displacement grid = Displacement.Build(disp, corners, map.DispVertices);
                 VbspPlane plane = map.Planes[face.Plane];
-                Vector3d up = face.Back ? -plane.Normal : plane.Normal;
+                Vector3d up = plane.Normal;
                 (int A, int B, int C)[] triangles = grid.Triangles(up);
                 if (drawn)
                 {
