@@ -250,6 +250,7 @@ internal sealed partial class EditorSession : IEditorSession
     /// <inheritdoc/>
     public void WhilePlaying()
     {
+        RunImportSteps();
         if (_pendingSteps.TryPeek(out Func<bool>? step) && step())
         {
             _pendingSteps.Dequeue();
@@ -260,6 +261,7 @@ internal sealed partial class EditorSession : IEditorSession
     public void Frame(float elapsedSeconds, bool hasInput)
     {
         TakePickedExports();
+        RunImportSteps();
 
         // The screen or the setting can change while the editor is open: a switch to full screen, ed_ui_scale typed in.
         _theme.Scale = _host.UiScale;

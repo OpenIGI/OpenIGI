@@ -169,7 +169,7 @@ internal sealed partial class EditorSession
         Notify($"Importing {request.Map.Name}…");
         _host.Logger.Information("Editor", $"Importing {request.Map.Path} as mission {request.Id} on mission {request.Base.Id}, look {request.Look}.");
         string shown = string.Empty;
-        _pendingSteps.Enqueue(() =>
+        _importSteps.Enqueue(() =>
         {
             if (progress.Stage is { } stage && stage != shown && _importing is { IsCompleted: false })
             {
@@ -199,6 +199,18 @@ internal sealed partial class EditorSession
         return true;
     }
 
+    // An import's own steps: watching its job and opening what it made. They run every frame, whether or not a mission is
+    // open -- an import is mostly started with none -- and apart from the scripted steps, which wait for an open mission.
+    private readonly Queue<Func<bool>> _importSteps = new();
+
+    private void RunImportSteps()
+    {
+        if (_importSteps.TryPeek(out Func<bool>? step) && step())
+        {
+            _importSteps.Dequeue();
+        }
+    }
+
     // The mission written into the project, found by the game, and opened with its surfaces beside it.
     private void FinishImport(ImportMapRequest request, MapImportResult result)
     {
@@ -212,7 +224,7 @@ internal sealed partial class EditorSession
         _host.RescanMissions();
 
         // Opened a frame on, once the language archives holding its name have been read again.
-        _pendingSteps.Enqueue(() =>
+        _importSteps.Enqueue(() =>
         {
             _host.OpenMission(request.Id);
             return true;
