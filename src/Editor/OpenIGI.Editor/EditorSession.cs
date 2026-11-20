@@ -615,6 +615,7 @@ internal sealed partial class EditorSession : IEditorSession
                 MenuItem.Submenu("Open Mission", missions),
                 MenuItem.Separator,
                 MenuItem.For(actions["file.newmission"]),
+                MenuItem.For(actions["file.importmap"]),
                 MenuItem.For(actions["file.missionsettings"]),
                 MenuItem.Separator,
                 MenuItem.For(actions["file.save"]),
