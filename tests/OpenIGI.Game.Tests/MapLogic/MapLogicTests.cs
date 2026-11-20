@@ -26,13 +26,67 @@ public sealed class MapLogicTests
     }
 
     [Fact]
-    public void Stepping_into_the_trap_snaps_it_shut_over_the_body_and_it_opens_again_after_its_wait()
+    public void Stepping_into_the_trap_snaps_it_shut_over_the_body_which_it_hurts_and_turns_back_from()
     {
-        // de_rats: a floor trigger fires the trap, a door turning 180 degrees about X at 500 a second, crushing for 99, back
-        // after four seconds.
+        // As the original's doors: a door with a wait that meets a body hurts it by its dmg and turns back.
+        Level level = Trap(out MapMoverTask trap);
+        level.World.Bodies.Add(new MapBody(7, new Vector3d(0, 0, 0), 180, 20, new Vector3d(0, 0, 170), new Vector3d(1, 0, 0), true, false));
+        level.World.Touching.Add((trap, 7));
+        level.Ticks(3);
+        Assert.Equal([(7, 99f)], level.World.Hurt);
+
+        // Turned back before it got far; shut again within a few ticks.
+        level.Ticks(10);
+        Assert.Equal(0, trap.Phase);
+        Assert.False(trap.IsMoving);
+    }
+
+    [Fact]
+    public void Stepping_into_the_trap_snaps_it_shut_and_it_opens_again_after_its_wait()
+    {
+        // de_rats: a floor trigger fires the trap, a door turning 180 degrees about X at 500 a second, back after four seconds.
+        Level level = Trap(out MapMoverTask trap);
+        level.Ticks(5);
+        Assert.Equal(0, trap.Phase);
+
+        level.World.Bodies.Add(new MapBody(7, new Vector3d(0, 0, 0), 180, 20, new Vector3d(0, 0, 170), new Vector3d(1, 0, 0), true, false));
+        level.Ticks(1);
+        Assert.True(trap.IsMoving);
+
+        level.Ticks(12);
+        Assert.Equal(1, trap.Phase);
+        Assert.Empty(level.World.Hurt);
+        (_, Matrix3f shut) = trap.Pose();
+        Assert.True(Vector3d.Distance(shut.Transposed().Transform(new Vector3d(0, 1, 0)), new Vector3d(0, -1, 0)) < 1e-4, "turned half round about X");
+
+        // It waits four seconds open, then swings back.
+        level.Ticks(115);
+        Assert.Equal(1, trap.Phase);
+        level.Ticks(20);
+        Assert.Equal(0, trap.Phase);
+    }
+
+    [Fact]
+    public void A_door_that_begins_open_rests_open_and_opening_sends_it_the_other_way()
+    {
+        Level level = new();
+        MapMoverTask door = (MapMoverTask)level.Add(
+            MapLogicTypes.Mover, ("Name", "door"), ("Kind", (int)MapMoverKind.Slide), ("Axis", new Vector3f(0, 0, 1)), ("Distance", 100f), ("Speed", 100f), ("Wait", 1f), ("Start open", true));
+        level.Start();
+        Assert.Equal(1, door.Phase);
+
+        door.Receive("Use", string.Empty, -1);
+        level.Ticks(40);
+        Assert.Equal(0, door.Phase);
+        level.Ticks(70);
+        Assert.Equal(1, door.Phase);
+    }
+
+    private static Level Trap(out MapMoverTask trap)
+    {
         Level level = new();
         level.Add(MapLogicTypes.Trigger, ("Name", "plate"), ("Outputs", "OnTrigger > mousetrap.Use"), ("Volume", "-50 -50 0 50 50 20"), ("Wait", 6f));
-        MapMoverTask trap = (MapMoverTask)level.Add(
+        trap = (MapMoverTask)level.Add(
             MapLogicTypes.Mover,
             ("Name", "mousetrap"),
             ("Kind", (int)MapMoverKind.Swing),
@@ -42,28 +96,7 @@ public sealed class MapLogicTests
             ("Wait", 4f),
             ("Crush damage", 99f));
         level.Start();
-
-        level.Ticks(5);
-        Assert.Equal(0, trap.Phase);
-
-        level.World.Bodies.Add(new MapBody(7, new Vector3d(0, 0, 0), 180, 20, new Vector3d(0, 0, 170), new Vector3d(1, 0, 0), true, false));
-        level.World.Touching.Add((trap, 7));
-        level.Ticks(1);
-        Assert.True(trap.IsMoving);
-
-        level.Ticks(12);
-        Assert.Equal(1, trap.Phase);
-        Assert.Equal([(7, 99f)], level.World.Hurt);
-        (_, Matrix3f shut) = trap.Pose();
-        Assert.True(Vector3d.Distance(shut.Transposed().Transform(new Vector3d(0, 1, 0)), new Vector3d(0, -1, 0)) < 1e-4, "turned half round about X");
-
-        // It waits four seconds open, then swings back.
-        level.World.Touching.Clear();
-        level.Ticks(115);
-        Assert.Equal(1, trap.Phase);
-        level.Ticks(20);
-        Assert.Equal(0, trap.Phase);
-        Assert.Single(level.World.Hurt);
+        return level;
     }
 
     [Fact]

@@ -38,7 +38,7 @@ internal static class GoldSrcLogic
         "func_conveyor", "func_detail",
     };
 
-    private const double DefaultDoorWait = 4;
+    private const double DefaultDoorWait = 0;
 
     /// <summary>Reads the parts.</summary>
     /// <param name="map">The map.</param>
@@ -144,11 +144,11 @@ internal static class GoldSrcLogic
         Vector3d axis = (flags & 4) != 0 ? new Vector3d(1, 0, 0) : (flags & 8) != 0 ? new Vector3d(0, 1, 0) : new Vector3d(0, 0, 1);
         fan.Values["Axis"] = (flags & 2) != 0 ? -axis : axis;
         fan.Values["Speed"] = Speed(entity, 0);
-        fan.Values["Spin-up time"] = (flags & 16) != 0 ? Math.Clamp(entity.Number("fanfriction", 20) / 20.0, 0.25, 5) : 0.0;
+        fan.Values["Spin-up time"] = (flags & 16) != 0 ? Math.Clamp(10.0 / Math.Max(1, entity.Number("fanfriction", 100)), 0.1, 10) : 0.0;
         fan.Values["Start open"] = (flags & 1) != 0;
 
-        // A fan that hurts does so by touch, every half second.
-        fan.Values["Crush damage"] = (flags & 32) != 0 ? Math.Max(1, entity.Number("dmg", 2)) : 0.0;
+        // A fan that hurts does so on touch, by a tenth of how fast it turns.
+        fan.Values["Crush damage"] = (flags & 32) != 0 ? Speed(entity, 0) / 10.0 : 0.0;
         return fan;
     }
 
@@ -169,7 +169,7 @@ internal static class GoldSrcLogic
         button.Values["Travel speed"] = Metres(Speed(entity, 40));
         button.Values["Wait"] = entity.Number("wait", 1);
         button.Values["Toggle"] = (flags & 32) != 0;
-        button.Values["Pressed by"] = (flags & 256) != 0 ? 3 : 1;
+        button.Values["Pressed by"] = (flags & 256) != 0 ? 2 : 1;
         Fires(button, entity, "OnPressed");
         return button;
     }
@@ -222,7 +222,8 @@ internal static class GoldSrcLogic
         ImportedLogic trigger = Part(LogicKind.Trigger, entity, pivot);
         trigger.Volume.Add(Box(min - pivot, max - pivot, 0));
         bool once = entity.ClassName.Equals("trigger_once", StringComparison.OrdinalIgnoreCase);
-        trigger.Values["Wait"] = once ? -1.0 : Math.Max(0.2, entity.Number("wait", 0.2));
+        double wait = entity.Number("wait");
+        trigger.Values["Wait"] = once || wait < 0 ? -1.0 : wait == 0 ? 0.2 : wait;
         trigger.Values["Activators"] = ((flags & 2) != 0 ? 0 : 1) | ((flags & 1) != 0 ? 2 : 0);
         Fires(trigger, entity, "OnTrigger");
         return trigger;
@@ -239,8 +240,8 @@ internal static class GoldSrcLogic
         ImportedLogic hurt = Part(LogicKind.Hurt, entity, pivot);
         hurt.Volume.Add(Box(min - pivot, max - pivot, 0));
 
-        // The game hurts every half second by its dmg.
-        hurt.Values["Damage per second"] = entity.Number("dmg", 10) * 2;
+        // The game hurts every half second by half its dmg: dmg a second. A dmg below nought heals, which a task does not.
+        hurt.Values["Damage per second"] = Math.Max(0, entity.Number("dmg", 10));
         hurt.Values["Kind"] = DamageKind(entity.Int("damagetype"));
         hurt.Values["Enabled"] = (flags & 2) == 0;
         return hurt;
@@ -317,11 +318,11 @@ internal static class GoldSrcLogic
         return ladder;
     }
 
-    // A door no one names opens as a body walks into it (unless only the use key opens it): a trigger round it, 16 units
-    // larger, tells it to open. The door takes a name for it, from its model.
+    // A door no one names opens as a body walks into it -- or, flagged "use only", as a body looking at it presses the use key:
+    // a trigger, or a button with no model, round it 16 units larger tells it to. The door takes a name for it, from its model.
     private static ImportedLogic? TouchTrigger(Bsp30 map, MapEntity entity, ImportedLogic door)
     {
-        if (door.Kind != LogicKind.Mover || door.Name.Length > 0 || (entity.Int("spawnflags") & 256) != 0
+        if (door.Kind != LogicKind.Mover || door.Name.Length > 0
             || !entity.ClassName.StartsWith("func_door", StringComparison.OrdinalIgnoreCase)
             || Model(map, entity) is not (int model, Vector3d min, Vector3d max, _, Vector3d pivot))
         {
@@ -329,12 +330,28 @@ internal static class GoldSrcLogic
         }
 
         door.Name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{entity.ClassName}_{model}");
-        ImportedLogic trigger = new() { Kind = LogicKind.Trigger, ClassName = "trigger_multiple", Origin = Metres(pivot) };
-        trigger.Volume.Add(Box(min - pivot, max - pivot, 16));
-        trigger.Values["Wait"] = 1.0;
-        trigger.Values["Activators"] = 3;
-        trigger.Outputs.Add(new LogicOutput("OnTrigger", door.Name, "Open"));
-        return trigger;
+        bool useOnly = (entity.Int("spawnflags") & 256) != 0;
+        ImportedLogic opener = new()
+        {
+            Kind = useOnly ? LogicKind.Button : LogicKind.Trigger,
+            ClassName = useOnly ? "func_door (use)" : "func_door (touch)",
+            Origin = Metres(pivot),
+        };
+        opener.Volume.Add(Box(min - pivot, max - pivot, 16));
+        if (useOnly)
+        {
+            opener.Values["Pressed by"] = 1;
+            opener.Values["Wait"] = 0.5;
+            opener.Outputs.Add(new LogicOutput("OnPressed", door.Name, "Use"));
+        }
+        else
+        {
+            opener.Values["Wait"] = 1.0;
+            opener.Values["Activators"] = 3;
+            opener.Outputs.Add(new LogicOutput("OnTrigger", door.Name, "Use"));
+        }
+
+        return opener;
     }
 
     // A part of an entity, standing at a point in map units.

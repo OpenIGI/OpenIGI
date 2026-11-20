@@ -50,7 +50,7 @@ internal sealed partial class EditorSession
     }
 
     // The import wizard, in a dialog in the middle of the editor; a map or folder to start on, as one dropped on it is.
-    private void OpenImportMap(string? path = null) => ImportMapWizard.Open(_root, _host, MapReaders, StartImport, path);
+    private void OpenImportMap(string? path = null) => ImportMapWizard.Open(_root, _host, MapReaders, StartImport, IsImported, path);
 
     // editor import <[game:]map name or path> [original|igi|mixed] [base <n>] [id <n>] [clear <m>]: an import with no wizard, for
     // scripted runs.
@@ -127,7 +127,8 @@ internal sealed partial class EditorSession
             return false;
         }
 
-        if (_host.Missions.Any(m => m.Id == request.Id))
+        // A mission an earlier import made is imported over: its files are all the import's, and all written again.
+        if (_host.Missions.Any(m => m.Id == request.Id) && !IsImported(request.Id))
         {
             Notify(string.Create(CultureInfo.InvariantCulture, $"Mission {request.Id} is taken already."), isError: true);
             return false;
@@ -198,6 +199,9 @@ internal sealed partial class EditorSession
         });
         return true;
     }
+
+    // Whether a mission is one an earlier import made, which a new import may write over.
+    private bool IsImported(int id) => _workspace.Project.Has($"{MapImport.FolderFor(id)}/{MapImport.ManifestName}");
 
     // An import's own steps: watching its job and opening what it made. They run every frame, whether or not a mission is
     // open -- an import is mostly started with none -- and apart from the scripted steps, which wait for an open mission.

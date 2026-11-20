@@ -41,9 +41,10 @@ internal static class ImportMapWizard
     /// <param name="host">The running game.</param>
     /// <param name="readers">The map readers.</param>
     /// <param name="start">Starts the import; whether it started.</param>
+    /// <param name="imported">Whether a mission is one an earlier import made, which a new import may write over.</param>
     /// <param name="path">A map or folder to start on, as one dropped on the editor is.</param>
     /// <returns>The dialog the wizard is in.</returns>
-    public static Dialog Open(EditorRoot root, IEditorHost host, IReadOnlyList<IMapReader> readers, Func<ImportMapRequest, bool> start, string? path = null)
+    public static Dialog Open(EditorRoot root, IEditorHost host, IReadOnlyList<IMapReader> readers, Func<ImportMapRequest, bool> start, Func<int, bool> imported, string? path = null)
     {
         UI.Editor.Theme.EditorTheme theme = root.Theme;
         IReadOnlyList<MapInstall> installs = MapSources.Installed(readers);
@@ -141,7 +142,7 @@ internal static class ImportMapWizard
                         }
                     },
                     Problem = () => Name().Length == 0 ? "Give the mission a name."
-                        : host.Missions.FirstOrDefault(m => m.Id == Id()) is { } taken ? string.Create(CultureInfo.InvariantCulture, $"Mission {Id()} is {host.MissionName(taken)} already.")
+                        : host.Missions.FirstOrDefault(m => m.Id == Id()) is { } taken && !imported(Id()) ? string.Create(CultureInfo.InvariantCulture, $"Mission {Id()} is {host.MissionName(taken)} already.")
                         : Base() is null ? "Pick the level whose sky it is under."
                         : null,
                 },
@@ -168,6 +169,11 @@ internal static class ImportMapWizard
                 ("Modes", map.Kind == MapKind.BombDefusal ? "Team deathmatch, free for all, elimination, search and destroy" : "Team deathmatch, free for all, elimination", false),
                 ("Runs in", "OpenIGI only", false),
             ];
+            if (host.Missions.FirstOrDefault(m => m.Id == Id()) is { } replaced && imported(Id()))
+            {
+                lines.Add(("Replaces", string.Create(CultureInfo.InvariantCulture, $"{replaced.Id}. {host.MissionName(replaced)}, imported before: its files are written again"), true));
+            }
+
             lines.Add(("Note", "Each player imports the map from their own copy of the game; it is never sent or published.", true));
             return lines;
         }

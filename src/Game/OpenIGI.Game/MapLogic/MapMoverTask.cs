@@ -35,17 +35,21 @@ public enum MapMoverKind
 /// spinner takes <c>Spin-up time</c> seconds to reach its speed and as long to stop.
 /// </para>
 /// <para>
-/// A body it runs into as it moves is hurt by <c>Crush damage</c>, once each way it moves; a spinner hurts it every half
-/// second it touches.
+/// A body in its way as it moves is hurt by <c>Crush damage</c> -- at most every quarter second -- and a door that shuts by
+/// itself turns back from it, as the original games' do; a spinner hurts what touches it every tenth of a second. One that
+/// begins open rests open, and opening sends it the other way.
 /// </para>
 /// </remarks>
 public sealed class MapMoverTask : MapTask
 {
-    private const long SpinHurtInterval = 500;
+    // A spinner that hurts does so on every touch; a door is blocked at most every quarter second.
+    private const long SpinHurtInterval = 100;
+    private const long BlockedInterval = 250;
 
     private readonly Dictionary<int, long> _hurt = [];
     private double _phase;
     private int _heading;
+    private double _target;
     private long _closeAt = -1;
     private double _angle;
     private double _rate;
@@ -102,6 +106,7 @@ public sealed class MapMoverTask : MapTask
         base.Start();
         _hurt.Clear();
         _phase = StartsOpen && Kind is MapMoverKind.Slide or MapMoverKind.Swing ? 1 : 0;
+        _target = _phase;
         _heading = 0;
         _closeAt = -1;
         _angle = 0;
@@ -174,29 +179,35 @@ public sealed class MapMoverTask : MapTask
             return true;
         }
 
+        double rest = Rest, far = 1 - rest;
+        bool openingOrOpen = (_heading != 0 && _target == far) || (_heading == 0 && _phase == far);
         switch (what)
         {
             case "use" when Toggles || Wait < 0:
             case "toggle":
-                Head(_heading > 0 || (_heading == 0 && _phase >= 1) ? -1 : 1, activator);
+                Head(openingOrOpen ? rest : far, activator);
                 return true;
             case "use":
-                if (_heading <= 0 && _phase < 1)
+                // One that shuts by itself only opens: told again while open or opening, it carries on.
+                if (!openingOrOpen)
                 {
-                    Head(1, activator);
+                    Head(far, activator);
                 }
 
                 return true;
             case "open":
-                Head(1, activator);
+                Head(far, activator);
                 return true;
             case "close":
-                Head(-1, activator);
+                Head(rest, activator);
                 return true;
             default:
                 return false;
         }
     }
+
+    // The end it rests at: shut, or, for one that begins open, open -- which it moves away from as others open.
+    private double Rest => StartsOpen ? 1 : 0;
 
     private void StepOpening(MapLogicLevel logic, double dt)
     {
@@ -205,28 +216,32 @@ public sealed class MapMoverTask : MapTask
             if (_closeAt >= 0 && logic.Now >= _closeAt)
             {
                 _closeAt = -1;
-                Head(-1, -1);
+                Head(Rest, -1);
             }
 
             return;
         }
 
         double travel = Math.Abs(Distance) / Speed;
-        _phase = travel <= 0 ? (_heading > 0 ? 1 : 0) : Math.Clamp(_phase + (_heading * dt / travel), 0, 1);
-        if (_heading > 0 && _phase >= 1)
+        _phase = travel <= 0 ? _target : Math.Clamp(_phase + (_heading * dt / travel), 0, 1);
+        if ((_heading > 0 && _phase < _target) || (_heading < 0 && _phase > _target))
         {
-            _heading = 0;
-            Publish();
+            return;
+        }
+
+        _phase = _target;
+        _heading = 0;
+        Publish();
+        if (_target != Rest)
+        {
             Fire("OnFullyOpen", -1);
             if (Wait >= 0 && !Toggles)
             {
                 _closeAt = logic.Now + (long)Math.Round(Wait * 1000.0);
             }
         }
-        else if (_heading < 0 && _phase <= 0)
+        else
         {
-            _heading = 0;
-            Publish();
             Fire("OnFullyClosed", -1);
         }
     }
@@ -289,17 +304,19 @@ public sealed class MapMoverTask : MapTask
     private static MapPathPointTask? Point(MapLogicLevel logic, string name) =>
         name.Length == 0 ? null : logic.Named(name).OfType<MapPathPointTask>().FirstOrDefault();
 
-    private void Head(int heading, int activator)
+    // Sets it moving toward an end: sending OnOpen as it leaves its rest, OnClose as it heads back.
+    private void Head(double target, int activator)
     {
-        if (heading == _heading || (heading > 0 && _phase >= 1) || (heading < 0 && _phase <= 0))
+        int heading = Math.Sign(target - _phase);
+        if (heading == 0 || (heading == _heading && target == _target))
         {
             return;
         }
 
+        _target = target;
         _heading = heading;
         _closeAt = -1;
-        _hurt.Clear();
-        Fire(heading > 0 ? "OnOpen" : "OnClose", activator);
+        Fire(target != Rest ? "OnOpen" : "OnClose", activator);
     }
 
     private Matrix3f PoseOrientation()
@@ -322,26 +339,26 @@ public sealed class MapMoverTask : MapTask
 
     private void Crush(MapLogicLevel logic)
     {
-        if (CrushDamage <= 0)
-        {
-            return;
-        }
-
+        bool spins = Kind == MapMoverKind.Spin;
+        long interval = spins ? SpinHurtInterval : BlockedInterval;
         foreach (MapBody body in logic.World.Bodies)
         {
-            if (!logic.World.Touches(this, body))
-            {
-                continue;
-            }
-
-            bool spins = Kind == MapMoverKind.Spin;
-            if (_hurt.TryGetValue(body.Id, out long last) && (!spins || logic.Now - last < SpinHurtInterval))
+            if (!logic.World.Touches(this, body)
+                || (_hurt.TryGetValue(body.Id, out long last) && logic.Now - last < interval))
             {
                 continue;
             }
 
             _hurt[body.Id] = logic.Now;
-            logic.World.Damage(body.Id, CrushDamage, MapDamageKind.Generic);
+            if (CrushDamage > 0)
+            {
+                logic.World.Damage(body.Id, CrushDamage, MapDamageKind.Generic);
+            }
+
+            if (!spins && Kind != MapMoverKind.Path && _heading != 0 && Wait >= 0)
+            {
+                Head(_target == Rest ? 1 - Rest : Rest, body.Id);
+            }
         }
     }
 }
