@@ -333,6 +333,45 @@ public sealed class Igi1PlayerRules(IIgi1PlayerSurroundings surroundings)
         }
     }
 
+    /// <summary>
+    /// A map's working part hurting a player -- a trap's blow, a hot stove, a cloud of gas: the damage, and on a kill the death.
+    /// </summary>
+    /// <param name="target">The player.</param>
+    /// <param name="damage">The damage, in health (the player's maximum is a whole health).</param>
+    /// <param name="from">Where it came from, which way a killed body is thrown.</param>
+    /// <remarks>
+    /// Not retail: Project I.G.I. has no such parts. The damage goes straight into zone 13 as a fall's does, unscaled by
+    /// difficulty, and a lethal one starts the death a fall's does; a blow of a twentieth of a health or more flashes and is
+    /// grunted at, so a burning floor's trickle does not flash every tick.
+    /// </remarks>
+    public void Hazard(IHarmedPlayer target, float damage, Vector3d from)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (target.Rig is null || target.IsDead || damage <= 0f)
+        {
+            return;
+        }
+
+        float dealt = target.Health.ApplyDirect(HumanDamage.FrontZone, damage);
+        if (dealt <= 0f)
+        {
+            return;
+        }
+
+        HarmTaken?.Invoke(target, PlayerHarmNote.Level(KillCause.World));
+        if (target.Health.IsDead)
+        {
+            Die(target, from, HumanDamage.FrontZone, bone: -1, WeaponCategory.Gun);
+            return;
+        }
+
+        if (dealt >= target.Health.MaximumHealth / 20f)
+        {
+            target.Senses.FlashCorners();
+            target.Senses.Grunt();
+        }
+    }
+
     /// <summary>A powered fence's shock (<c>0x412F80</c>): the dose, the shake, the flash, its spark, and the death.</summary>
     /// <param name="target">The player that touched it.</param>
     /// <param name="fence">The fence.</param>

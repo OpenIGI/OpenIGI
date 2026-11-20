@@ -74,7 +74,7 @@ public static class Igi1MissionSystems
                 game.World.MapLogic = null;
                 if (b.Scene is { } scene && b.Solids is { } solids)
                 {
-                    Igi1MapWorld world = new(game.World, solids, scene.Placements);
+                    Igi1MapWorld world = new(game.World, solids, scene.Placements, game.Harm);
                     game.World.MapLogic = OpenIGI.Game.MapLogic.MapLogicLevel.Build(b.LevelRoot, world);
                     game.World.MapWorld = game.World.MapLogic is null ? null : world;
                     if (game.World.MapLogic is { } logic)

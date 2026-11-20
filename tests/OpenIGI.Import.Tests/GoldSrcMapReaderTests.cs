@@ -93,7 +93,9 @@ public sealed class GoldSrcMapReaderTests : IDisposable
     {
         ImportedMesh world = Assert.Single(Read().World);
 
-        CollisionTriangle[] clip = [.. world.Collision.Where(static c => c.Role == CollisionRole.PlayerClip)];
+        // Leaving out the walls' padding: copies of solid walls a pad's width off them, which are for bodies too.
+        CollisionTriangle[] solid = [.. world.Collision.Where(static c => c.Role == CollisionRole.Solid)];
+        CollisionTriangle[] clip = [.. world.Collision.Where(c => c.Role == CollisionRole.PlayerClip && !IsPad(c, solid))];
         Assert.NotEmpty(clip);
         double minX = clip.Min(static t => Math.Min(t.A.X, Math.Min(t.B.X, t.C.X))) / M;
         double maxX = clip.Max(static t => Math.Max(t.A.X, Math.Max(t.B.X, t.C.X))) / M;
@@ -154,4 +156,8 @@ public sealed class GoldSrcMapReaderTests : IDisposable
     private ImportedScene Read() => GoldSrcMapReader.Read("room", GoldSrcFixture.Room(), [_game]);
 
     private static bool Near(Vector3d a, Vector3d b) => Vector3d.Distance(a, b) < 1e-6;
+
+    private static bool IsPad(CollisionTriangle clip, CollisionTriangle[] solid) =>
+        solid.Any(s => Math.Abs(Vector3d.Distance(clip.A, s.A) - WallPadding.PadMetres) < 1e-6
+            && Near(clip.B - clip.A, s.B - s.A) && Near(clip.C - clip.A, s.C - s.A));
 }

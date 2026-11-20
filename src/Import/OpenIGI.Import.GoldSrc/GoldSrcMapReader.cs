@@ -133,6 +133,7 @@ public static partial class GoldSrcMapReader
         AddPlay(scene, map, entities);
         scene.SettleSpawns();
         scene.FitLadders();
+        scene.PadWalls();
         return scene;
     }
 

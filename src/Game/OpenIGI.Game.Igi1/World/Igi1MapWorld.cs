@@ -2,7 +2,6 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Level;
 using OpenIGI.Game.MapLogic;
-using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.World;
@@ -19,7 +18,8 @@ namespace OpenIGI.Game.Igi1.World;
 /// <param name="mission">The mission.</param>
 /// <param name="solids">The level's collision.</param>
 /// <param name="placements">The level's placements, which a part's solids are found among.</param>
-public sealed class Igi1MapWorld(MissionWorld mission, ObjectCollisionIndex solids, IReadOnlyList<WorldPlacement> placements) : IMapWorld
+/// <param name="harm">The players' harm, which a part's damage goes through so that a lethal one kills.</param>
+public sealed class Igi1MapWorld(MissionWorld mission, ObjectCollisionIndex solids, IReadOnlyList<WorldPlacement> placements, Igi1PlayerHarm harm) : IMapWorld
 {
     private const int PlayerBody = 0;
     private const double RadiusMetres = 0.3;
@@ -69,7 +69,8 @@ public sealed class Igi1MapWorld(MissionWorld mission, ObjectCollisionIndex soli
         }
 
         Game.Player.HumanHealth health = _mission.PlayerLife.Health;
-        health.ApplyDirect(ExplosionDamage.Zone, amount / 100f * health.MaximumHealth);
+        Vector3d from = _bodies.Count > 0 ? _bodies[0].Feet : default;
+        harm.HazardPlayer(harm.Own, amount / 100f * health.MaximumHealth, from);
     }
 
     /// <inheritdoc/>

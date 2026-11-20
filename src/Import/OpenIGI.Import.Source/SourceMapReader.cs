@@ -118,6 +118,8 @@ public static partial class SourceMapReader
         scene.Props.AddRange(builder.Props);
         AddPlay(scene, map, entities);
         scene.SettleSpawns();
+        scene.FitLadders();
+        scene.PadWalls();
         return scene;
     }
 
