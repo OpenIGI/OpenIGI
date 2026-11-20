@@ -82,6 +82,23 @@ public sealed class MapLogicTests
         Assert.Equal(1, door.Phase);
     }
 
+    [Fact]
+    public void A_standing_body_facing_a_tall_ladder_mounts_it_without_jumping()
+    {
+        // A 4 m ladder whose task stands at its middle (2 m, above the eye), as a map's ladder volume does; a body 0.6 m out, eye at 1.6 m.
+        const float U = (float)OpenIGI.Game.World.WorldScene.UnitsPerMetre;
+        Level level = new();
+        MapLadderTask ladder = (MapLadderTask)level.Add(
+            MapLogicTypes.Ladder,
+            ("Position", new Vector3d(0, 0, 2 * U)),
+            ("Foot", new Vector3f(0, 0, -2f * U)),
+            ("Head", new Vector3f(0, 0, 2f * U)));
+
+        OpenIGI.Game.World.LadderPlacement placement = ladder.Placement();
+        Assert.True(placement.CanActivate(new Vector3d(0, 0.6 * U, 1.6 * U), MathF.PI, out bool atTop));
+        Assert.False(atTop);
+    }
+
     private static Level Trap(out MapMoverTask trap)
     {
         Level level = new();

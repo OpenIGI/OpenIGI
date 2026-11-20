@@ -115,6 +115,18 @@ public sealed class MapLadderTask : MapTask
     /// <summary>Gets how wide it is, in level units.</summary>
     public float Width => Real("Width", 40f);
 
+    /// <summary>Gets the ladder as the title climbs one: its climb line from foot to head, turned as the task is.</summary>
+    /// <returns>The placement, in level units.</returns>
+    /// <remarks>
+    /// The placement's origin is the foot, as a level's own ladder has it at its base: a body below the head and above the
+    /// origin mounts it from the bottom, so an origin any higher would let a standing body mount it only as it jumped.
+    /// </remarks>
+    public World.LadderPlacement Placement()
+    {
+        Vector3d foot = Position + Foot, head = Position + Head;
+        return new World.LadderPlacement(foot, head, foot, head, Orientation);
+    }
+
     /// <inheritdoc/>
     protected override void Advance(MapLogicLevel logic)
     {

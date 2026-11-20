@@ -789,9 +789,7 @@ public sealed class WorldScene
     {
         if (task is MapLogic.MapLadderTask ladder)
         {
-            Vector3d origin = ladder.Position;
-            Vector3d head = origin + ladder.Head;
-            ladders.Add(new LadderPlacement(origin, head, origin + ladder.Foot, head, ladder.Orientation));
+            ladders.Add(ladder.Placement());
         }
 
         foreach (GameTask child in task.Children)
