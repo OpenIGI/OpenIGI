@@ -33,7 +33,7 @@ internal static class Igi2ScriptSystems
         if (b.Services.TryGet(out Igi2LevelNatives? levelNatives))
         {
             Dictionary<int, object> placed = b.PlacedById;
-            levelNatives.Bind(b.Player.Human, id => placed.GetValueOrDefault(id), b.Root.Children.OfType<Igi2LevelFlowTask>().FirstOrDefault());
+            levelNatives.Bind(b.Player.Human, id => placed.GetValueOrDefault(id), Igi2LevelFlowTask.Find(b.Root));
 
             levelNatives.StandIn = b.Player.StandIn as OpenIGI.Game.Player.IScriptedHuman;
 
