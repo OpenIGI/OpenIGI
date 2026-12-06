@@ -160,7 +160,8 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
     var _S7 : vec3<f32> = vec3<f32>(push_0.markerExposure_0.z);
     var localPosition_0 : vec3<f32> = _S5.position_1 + _S7 * (_S5.previousPosition_0 - _S5.position_1);
     var localNormal_0 : vec3<f32> = _S5.normal_1 + _S7 * (_S5.previousNormal_0 - _S5.normal_1);
-    output_0.reflection_0 = vec3<f32>(0.0f, 0.0f, 0.0f);
+    const _S8 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    output_0.reflection_0 = _S8;
     if(cReflective_0 != i32(0))
     {
         var toEye_0 : vec3<f32> = normalize((vec3<f32>(0) - localPosition_0));
@@ -177,16 +178,16 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
     {
         terrain_0 = 0.0f;
     }
-    var _S8 : bool = terrain_0 > 0.5f;
+    var _S9 : bool = terrain_0 > 0.5f;
     var fogDensity_0 : f32;
     var localPosition_1 : vec3<f32>;
     var diffuseUv_2 : vec2<f32>;
-    if(_S8)
+    if(_S9)
     {
         var ramp_0 : vec3<f32> = push_0.normalKey0_0.xyz;
         var target_0 : vec3<f32> = _S5.position_1 + push_0.normalKey1_0.xyz + _S5.normal_1;
         var morph_1 : f32 = clamp((max(abs(target_0.x), max(abs(target_0.y), abs(target_0.z))) * ramp_0.x - ramp_0.y) * ramp_0.z, 0.0f, 1.0f);
-        var _S9 : vec3<f32> = _S5.position_1 + _S5.normal_1 * vec3<f32>(morph_1);
+        var _S10 : vec3<f32> = _S5.position_1 + _S5.normal_1 * vec3<f32>(morph_1);
         var diffuseUv_3 : vec2<f32> = _S5.diffuseUv_1 + _S5.lightmapUv_1 * vec2<f32>(morph_1);
         var material_0 : f32 = TerrainPassWeight_0(_S5.colorBgra_1, morph_1);
         if(terrain_0 > 2.5f)
@@ -206,7 +207,7 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
             fogDensity_0 = material_0 * fogDensity_0;
         }
         output_0.fade_0 = fogDensity_0;
-        localPosition_1 = _S9;
+        localPosition_1 = _S10;
         diffuseUv_2 = diffuseUv_3;
     }
     else
@@ -215,16 +216,16 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
         diffuseUv_2 = _S5.diffuseUv_1;
     }
     var clip_0 : vec4<f32> = (((vec4<f32>(localPosition_1, 1.0f)) * (push_0.modelViewProjection_0)));
-    var _S10 : bool;
+    var _S11 : bool;
     if((abs(push_0.markerExposure_0.x)) > 0.5f)
     {
-        _S10 = (push_0.markerExposure_0.x) < 1.5f;
+        _S11 = (push_0.markerExposure_0.x) < 1.5f;
     }
     else
     {
-        _S10 = false;
+        _S11 = false;
     }
-    if(_S10)
+    if(_S11)
     {
         fogDensity_0 = push_0.normalKey2_0.w;
     }
@@ -232,34 +233,34 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
     {
         fogDensity_0 = 0.0f;
     }
-    var _S11 : bool = fogDensity_0 > 0.0f;
-    var facing_0 : f32;
+    var _S12 : bool = fogDensity_0 > 0.0f;
+    var handed_0 : f32;
+    if(_S12)
+    {
+        handed_0 = clamp(exp(- fogDensity_0 * max(clip_0.w, 0.0f)), 0.0f, 1.0f);
+    }
+    else
+    {
+        handed_0 = 1.0f;
+    }
+    output_0.fog_0 = handed_0;
+    if(_S12)
+    {
+        _S11 = terrain_0 < 0.5f;
+    }
+    else
+    {
+        _S11 = false;
+    }
     if(_S11)
     {
-        facing_0 = clamp(exp(- fogDensity_0 * max(clip_0.w, 0.0f)), 0.0f, 1.0f);
+        _S11 = (push_0.normalKey1_0.w) > 0.0f;
     }
     else
     {
-        facing_0 = 1.0f;
+        _S11 = false;
     }
-    output_0.fog_0 = facing_0;
     if(_S11)
-    {
-        _S10 = terrain_0 < 0.5f;
-    }
-    else
-    {
-        _S10 = false;
-    }
-    if(_S10)
-    {
-        _S10 = (push_0.normalKey1_0.w) > 0.0f;
-    }
-    else
-    {
-        _S10 = false;
-    }
-    if(_S10)
     {
         output_0.fog_0 = clamp(push_0.normalKey1_0.w - fogDensity_0 * clip_0.w, 0.0f, 1.0f);
     }
@@ -268,58 +269,86 @@ fn vertexMain( _S5 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
     output_0.position_0 = clip_0;
     output_0.diffuseUv_0 = diffuseUv_2;
     output_0.lightmapUv_0 = _S5.lightmapUv_1;
-    var _S12 : vec4<f32>;
-    if(_S8)
+    var _S13 : vec4<f32>;
+    if(_S9)
     {
-        _S12 = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f);
+        _S13 = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f);
     }
     else
     {
-        _S12 = _S5.colorBgra_1.zyxw;
+        _S13 = _S5.colorBgra_1.zyxw;
     }
-    output_0.color_0 = _S12;
+    output_0.color_0 = _S13;
     var sunModel_0 : vec3<f32> = push_0.normalKey0_0.xyz;
     if((abs(push_0.markerExposure_0.x)) > 0.5f)
     {
-        _S10 = terrain_0 < 0.5f;
+        _S11 = terrain_0 < 0.5f;
     }
     else
     {
-        _S10 = false;
+        _S11 = false;
     }
-    if(_S10)
+    if(_S11)
     {
-        _S10 = (push_0.normalKey0_0.w) >= 0.0f;
+        _S11 = (push_0.normalKey0_0.w) >= 0.0f;
     }
     else
     {
-        _S10 = false;
+        _S11 = false;
     }
-    if(_S10)
+    if(_S11)
     {
-        _S10 = (dot(sunModel_0, sunModel_0)) > 9.99999993922529029e-09f;
+        _S11 = (dot(sunModel_0, sunModel_0)) > 9.99999993922529029e-09f;
     }
     else
     {
-        _S10 = false;
+        _S11 = false;
     }
-    if(_S10)
+    if(_S11)
     {
         var normalLength_0 : f32 = length(localNormal_0);
         if(normalLength_0 > 0.0f)
         {
-            facing_0 = dot(localNormal_0 / vec3<f32>(normalLength_0), sunModel_0);
+            handed_0 = dot(localNormal_0 / vec3<f32>(normalLength_0), sunModel_0);
         }
         else
         {
-            facing_0 = 0.0f;
+            handed_0 = 0.0f;
         }
-        var _S13 : vec3<f32> = output_0.color_0.xyz * clamp(vec3<f32>(cSunAmbientRed_0, cSunAmbientGreen_0, cSunAmbientBlue_0) + vec3<f32>(cSunRed_0, cSunGreen_0, cSunBlue_0) * vec3<f32>(max(facing_0, 0.0f)), vec3<f32>(0.0f), vec3<f32>(1.0f));
-        output_0.color_0.x = _S13.x;
-        output_0.color_0.y = _S13.y;
-        output_0.color_0.z = _S13.z;
+        var _S14 : vec3<f32> = output_0.color_0.xyz * clamp(vec3<f32>(cSunAmbientRed_0, cSunAmbientGreen_0, cSunAmbientBlue_0) + vec3<f32>(cSunRed_0, cSunGreen_0, cSunBlue_0) * vec3<f32>(max(handed_0, 0.0f)), vec3<f32>(0.0f), vec3<f32>(1.0f));
+        output_0.color_0.x = _S14.x;
+        output_0.color_0.y = _S14.y;
+        output_0.color_0.z = _S14.z;
     }
-    output_0.normal_0 = vec3<f32>(dot(push_0.normalKey0_0.xyz, localNormal_0), dot(push_0.normalKey1_0.xyz, localNormal_0), dot(push_0.normalKey2_0.xyz, localNormal_0));
+    var thirdRow_0 : vec3<f32> = push_0.normalKey2_0.xyz;
+    var thirdRow_1 : vec3<f32>;
+    if((abs(push_0.markerExposure_0.x)) < 0.5f)
+    {
+        var crossed_0 : vec3<f32> = cross(push_0.normalKey0_0.xyz, push_0.normalKey1_0.xyz);
+        if((dot(thirdRow_0, thirdRow_0)) > 2.0f)
+        {
+            handed_0 = -1.0f;
+        }
+        else
+        {
+            handed_0 = 1.0f;
+        }
+        var crossedLength_0 : f32 = length(crossed_0);
+        if(crossedLength_0 > 0.0f)
+        {
+            localPosition_1 = crossed_0 * vec3<f32>((handed_0 * length(push_0.normalKey0_0.xyz) / crossedLength_0));
+        }
+        else
+        {
+            localPosition_1 = _S8;
+        }
+        thirdRow_1 = localPosition_1;
+    }
+    else
+    {
+        thirdRow_1 = thirdRow_0;
+    }
+    output_0.normal_0 = vec3<f32>(dot(push_0.normalKey0_0.xyz, localNormal_0), dot(push_0.normalKey1_0.xyz, localNormal_0), dot(thirdRow_1, localNormal_0));
     return output_0;
 }
 
@@ -332,16 +361,16 @@ fn EncodeSrgb_0( c_0 : vec3<f32>) -> vec3<f32>
 
 fn SampledDisplay_0( sampled_0 : vec3<f32>) -> vec3<f32>
 {
-    var _S14 : vec3<f32>;
+    var _S15 : vec3<f32>;
     if(cSamplerDecodes_0 != i32(0))
     {
-        _S14 = EncodeSrgb_0(sampled_0);
+        _S15 = EncodeSrgb_0(sampled_0);
     }
     else
     {
-        _S14 = sampled_0;
+        _S15 = sampled_0;
     }
-    return _S14;
+    return _S15;
 }
 
 fn DecodeSrgb_0( c_1 : vec3<f32>) -> vec3<f32>
@@ -367,41 +396,41 @@ struct pixelInput_0
 };
 
 @fragment
-fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_2 : vec4<f32>) -> pixelOutput_0
+fn fragmentMain( _S16 : pixelInput_0, @builtin(position) position_2 : vec4<f32>) -> pixelOutput_0
 {
-    var _S16 : MeshPush_std430_0 = pushBlocks_0[_S15.pushIndex_1];
-    push_0.modelViewProjection_0 = mat4x4<f32>(_S16.modelViewProjection_0.data_0[i32(0)][i32(0)], _S16.modelViewProjection_0.data_0[i32(1)][i32(0)], _S16.modelViewProjection_0.data_0[i32(2)][i32(0)], _S16.modelViewProjection_0.data_0[i32(3)][i32(0)], _S16.modelViewProjection_0.data_0[i32(0)][i32(1)], _S16.modelViewProjection_0.data_0[i32(1)][i32(1)], _S16.modelViewProjection_0.data_0[i32(2)][i32(1)], _S16.modelViewProjection_0.data_0[i32(3)][i32(1)], _S16.modelViewProjection_0.data_0[i32(0)][i32(2)], _S16.modelViewProjection_0.data_0[i32(1)][i32(2)], _S16.modelViewProjection_0.data_0[i32(2)][i32(2)], _S16.modelViewProjection_0.data_0[i32(3)][i32(2)], _S16.modelViewProjection_0.data_0[i32(0)][i32(3)], _S16.modelViewProjection_0.data_0[i32(1)][i32(3)], _S16.modelViewProjection_0.data_0[i32(2)][i32(3)], _S16.modelViewProjection_0.data_0[i32(3)][i32(3)]);
-    push_0.markerExposure_0 = _S16.markerExposure_0;
-    push_0.normalKey0_0 = _S16.normalKey0_0;
-    push_0.normalKey1_0 = _S16.normalKey1_0;
-    push_0.normalKey2_0 = _S16.normalKey2_0;
-    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S15.diffuseUv_4)));
+    var _S17 : MeshPush_std430_0 = pushBlocks_0[_S16.pushIndex_1];
+    push_0.modelViewProjection_0 = mat4x4<f32>(_S17.modelViewProjection_0.data_0[i32(0)][i32(0)], _S17.modelViewProjection_0.data_0[i32(1)][i32(0)], _S17.modelViewProjection_0.data_0[i32(2)][i32(0)], _S17.modelViewProjection_0.data_0[i32(3)][i32(0)], _S17.modelViewProjection_0.data_0[i32(0)][i32(1)], _S17.modelViewProjection_0.data_0[i32(1)][i32(1)], _S17.modelViewProjection_0.data_0[i32(2)][i32(1)], _S17.modelViewProjection_0.data_0[i32(3)][i32(1)], _S17.modelViewProjection_0.data_0[i32(0)][i32(2)], _S17.modelViewProjection_0.data_0[i32(1)][i32(2)], _S17.modelViewProjection_0.data_0[i32(2)][i32(2)], _S17.modelViewProjection_0.data_0[i32(3)][i32(2)], _S17.modelViewProjection_0.data_0[i32(0)][i32(3)], _S17.modelViewProjection_0.data_0[i32(1)][i32(3)], _S17.modelViewProjection_0.data_0[i32(2)][i32(3)], _S17.modelViewProjection_0.data_0[i32(3)][i32(3)]);
+    push_0.markerExposure_0 = _S17.markerExposure_0;
+    push_0.normalKey0_0 = _S17.normalKey0_0;
+    push_0.normalKey1_0 = _S17.normalKey1_0;
+    push_0.normalKey2_0 = _S17.normalKey2_0;
+    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S16.diffuseUv_4)));
     var marker_0 : f32 = push_0.markerExposure_0.x;
     var translucent_0 : bool = marker_0 < 0.0f;
-    var _S17 : bool;
+    var _S18 : bool;
     if(!translucent_0)
     {
-        _S17 = (diffuse_0.w) < cAlphaReference_0;
+        _S18 = (diffuse_0.w) < cAlphaReference_0;
     }
     else
     {
-        _S17 = false;
+        _S18 = false;
     }
-    if(_S17)
+    if(_S18)
     {
         discard;
     }
-    var lightmap_0 : vec3<f32> = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S15.lightmapUv_2))).xyz);
+    var lightmap_0 : vec3<f32> = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S16.lightmapUv_2))).xyz);
     if((abs(push_0.normalKey0_0.w)) > 0.5f)
     {
-        _S17 = true;
+        _S18 = true;
     }
     else
     {
-        _S17 = marker_0 < 0.5f;
+        _S18 = marker_0 < 0.5f;
     }
     var modelTint_0 : vec3<f32>;
-    if(_S17)
+    if(_S18)
     {
         modelTint_0 = vec3<f32>(1.0f, 1.0f, 1.0f);
     }
@@ -409,17 +438,17 @@ fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_2 : vec4<f32>)
     {
         modelTint_0 = push_0.normalKey1_0.xyz;
     }
-    var _S18 : bool = (abs(marker_0)) > 0.5f;
-    if(_S18)
+    var _S19 : bool = (abs(marker_0)) > 0.5f;
+    if(_S19)
     {
-        _S17 = cLinearScene_0 == i32(0);
+        _S18 = cLinearScene_0 == i32(0);
     }
     else
     {
-        _S17 = false;
+        _S18 = false;
     }
     var lightmapGain_0 : f32;
-    if(_S17)
+    if(_S18)
     {
         lightmapGain_0 = push_0.markerExposure_0.y;
     }
@@ -427,11 +456,11 @@ fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_2 : vec4<f32>)
     {
         lightmapGain_0 = 1.0f;
     }
-    var base_0 : vec3<f32> = SampledDisplay_0(diffuse_0.xyz) * lightmap_0 * vec3<f32>(lightmapGain_0) * _S15.color_1.xyz * vec3<f32>(_S15.fade_1) * modelTint_0;
+    var base_0 : vec3<f32> = SampledDisplay_0(diffuse_0.xyz) * lightmap_0 * vec3<f32>(lightmapGain_0) * _S16.color_1.xyz * vec3<f32>(_S16.fade_1) * modelTint_0;
     var base_1 : vec3<f32>;
     if(cReflective_0 != i32(0))
     {
-        base_1 = base_0 + SampledDisplay_0((textureSample((uEnvironment_0), (uEnvironmentSampler_0), (normalize(_S15.reflection_1).xzy))).xyz);
+        base_1 = base_0 + SampledDisplay_0((textureSample((uEnvironment_0), (uEnvironmentSampler_0), (normalize(_S16.reflection_1).xzy))).xyz);
     }
     else
     {
@@ -440,7 +469,7 @@ fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_2 : vec4<f32>)
     var alpha_0 : f32;
     if(translucent_0)
     {
-        alpha_0 = diffuse_0.w * _S15.color_1.w;
+        alpha_0 = diffuse_0.w * _S16.color_1.w;
     }
     else
     {
@@ -454,38 +483,38 @@ fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_2 : vec4<f32>)
         }
         alpha_0 = lightmapGain_0;
     }
-    if(_S18)
+    if(_S19)
     {
         var fogShare_0 : f32;
         if((push_0.normalKey0_0.w) < -0.5f)
         {
-            fogShare_0 = _S15.color_1.x;
+            fogShare_0 = _S16.color_1.x;
         }
         else
         {
             fogShare_0 = 1.0f;
         }
-        var shown_0 : vec3<f32> = mix(push_0.normalKey2_0.xyz * vec3<f32>(fogShare_0), base_1, vec3<f32>(_S15.fog_1));
+        var shown_0 : vec3<f32> = mix(push_0.normalKey2_0.xyz * vec3<f32>(fogShare_0), base_1, vec3<f32>(_S16.fog_1));
         if(cLinearScene_0 != i32(0))
         {
-            var _S19 : pixelOutput_0 = pixelOutput_0( vec4<f32>(DecodeSrgb_0(max(shown_0, vec3<f32>(0.0f, 0.0f, 0.0f))) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
-            return _S19;
+            var _S20 : pixelOutput_0 = pixelOutput_0( vec4<f32>(DecodeSrgb_0(max(shown_0, vec3<f32>(0.0f, 0.0f, 0.0f))) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
+            return _S20;
         }
-        var _S20 : pixelOutput_0 = pixelOutput_0( vec4<f32>(shown_0, alpha_0) );
-        return _S20;
+        var _S21 : pixelOutput_0 = pixelOutput_0( vec4<f32>(shown_0, alpha_0) );
+        return _S21;
     }
     if(cLinearScene_0 != i32(0))
     {
         base_1 = DecodeSrgb_0(max(base_1, vec3<f32>(0.0f, 0.0f, 0.0f)));
     }
-    var keyDirection_0 : vec3<f32> = normalize(vec3<f32>(-0.34999999403953552f, 0.44999998807907104f, -0.81999999284744263f));
-    var normal_3 : vec3<f32> = normalize(_S15.normal_2);
+    var keyDirection_0 : vec3<f32> = normalize(push_0.normalKey2_0.xyz);
+    var normal_3 : vec3<f32> = normalize(_S16.normal_2);
     const toEye_1 : vec3<f32> = vec3<f32>(0.0f, 0.0f, -1.0f);
     var keyColour_0 : vec3<f32> = vec3<f32>(push_0.normalKey0_0.w, push_0.normalKey1_0.w, push_0.normalKey2_0.w);
-    var _S21 : vec3<f32> = vec3<f32>(max(dot(normal_3, keyDirection_0), 0.0f));
+    var _S22 : vec3<f32> = vec3<f32>(max(dot(normal_3, keyDirection_0), 0.0f));
     var gloss_0 : f32 = exp2(7.05000019073486328f);
-    var _S22 : vec3<f32> = mix(vec3<f32>(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), base_1, vec3<f32>(0.34999999403953552f)) * keyColour_0;
-    var _S23 : pixelOutput_0 = pixelOutput_0( vec4<f32>((base_1 * vec3<f32>(0.64999997615814209f) * (vec3<f32>(push_0.markerExposure_0.w, push_0.markerExposure_0.w, push_0.markerExposure_0.w) + keyColour_0 * _S21 + keyColour_0 * vec3<f32>(0.25f) * vec3<f32>(max(dot(normal_3, normalize(vec3<f32>(0.55000001192092896f, -0.20000000298023224f, -0.55000001192092896f))), 0.0f))) + _S22 * vec3<f32>((pow(max(dot(normal_3, normalize(keyDirection_0 + toEye_1)), 0.0f), gloss_0) * (gloss_0 + 8.0f) / 25.0f)) * _S21 + _S22 * vec3<f32>(pow(1.0f - max(dot(normal_3, toEye_1), 0.0f), 4.0f)) * vec3<f32>(0.34999999403953552f) * vec3<f32>(0.60000002384185791f)) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
-    return _S23;
+    var _S23 : vec3<f32> = mix(vec3<f32>(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), base_1, vec3<f32>(0.34999999403953552f)) * keyColour_0;
+    var _S24 : pixelOutput_0 = pixelOutput_0( vec4<f32>((base_1 * vec3<f32>(0.64999997615814209f) * (vec3<f32>(push_0.markerExposure_0.w, push_0.markerExposure_0.w, push_0.markerExposure_0.w) + keyColour_0 * _S22 + keyColour_0 * vec3<f32>(0.25f) * vec3<f32>(max(dot(normal_3, normalize(vec3<f32>(0.55000001192092896f, -0.20000000298023224f, -0.55000001192092896f))), 0.0f))) + _S23 * vec3<f32>((pow(max(dot(normal_3, normalize(keyDirection_0 + toEye_1)), 0.0f), gloss_0) * (gloss_0 + 8.0f) / 25.0f)) * _S22 + _S23 * vec3<f32>(pow(1.0f - max(dot(normal_3, toEye_1), 0.0f), 4.0f)) * vec3<f32>(0.34999999403953552f) * vec3<f32>(0.60000002384185791f)) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
+    return _S24;
 }
 

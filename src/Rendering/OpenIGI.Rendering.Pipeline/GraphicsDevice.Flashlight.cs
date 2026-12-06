@@ -12,6 +12,10 @@ namespace OpenIGI.Rendering.Pipeline;
 public sealed partial class GraphicsDevice
 {
     private FlashlightLight _flashlight = FlashlightLight.Off;
+
+    // How much of the sun reaches the first-person rig: see SetViewModelSunlight.
+    private float _viewModelSunlight = 1f;
+    private float _viewModelSkylight = 1f;
     private TracedFlashlightShadow? _flashlightShadow;
 
     // Whether this frame made the flashlight a shadow mask, and so whether the shading reads it.
@@ -22,6 +26,14 @@ public sealed partial class GraphicsDevice
     {
         ThrowIfDisposed();
         _flashlight = light;
+    }
+
+    /// <inheritdoc/>
+    public void SetViewModelSunlight(float sunShare, float skyShare)
+    {
+        ThrowIfDisposed();
+        _viewModelSunlight = Math.Clamp(sunShare, 0f, 1f);
+        _viewModelSkylight = Math.Clamp(skyShare, 0f, 1f);
     }
 
     /// <summary>Whether this frame's flashlight shadow is traced against the world rather than marched.</summary>

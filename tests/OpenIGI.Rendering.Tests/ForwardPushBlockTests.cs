@@ -186,6 +186,79 @@ public sealed class ForwardPushBlockTests
     }
 
     [Fact]
+    public void The_rig_in_shade_keeps_its_lamps_but_loses_the_sun()
+    {
+        // Issue #73: under a roof the gun was lit as if it stood in the open.
+        Span<float> block = stackalloc float[ForwardPushBlock.Floats];
+        ForwardDrawState state = Rig with { LampLight = new Vector3f(0.1f, 0.2f, 0.3f), SunShare = 0f };
+
+        ForwardPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+
+        Assert.Equal(0.1f, block[23], 5);
+        Assert.Equal(0.2f, block[27], 5);
+        Assert.Equal(0.3f, block[31], 5);
+    }
+
+    [Fact]
+    public void The_rig_is_keyed_from_the_sun_as_the_view_turns()
+    {
+        // Issue #73: the key was fixed to the camera, so turning never moved the light across the gun.
+        Span<float> block = stackalloc float[ForwardPushBlock.Floats];
+        Vector3f sun = new(0.6f, 0.8f, 0f);
+        ForwardDrawState state = Rig with { Lighting = Rig.Lighting with { SunDirection = sun } };
+
+        ForwardPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+
+        Assert.Equal(sun.X, block[28], 5);
+        Assert.Equal(sun.Y, block[29], 5);
+        Assert.Equal(sun.Z, block[30], 5);
+    }
+
+    [Fact]
+    public void Lamps_alone_key_the_rig_from_the_studio_direction()
+    {
+        Span<float> block = stackalloc float[ForwardPushBlock.Floats];
+        ForwardDrawState state = Rig with { LampLight = new Vector3f(0.5f, 0.5f, 0.5f), SunShare = 0f };
+
+        ForwardPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+
+        Assert.Equal(ForwardPushBlock.StudioKey.X, block[28], 5);
+        Assert.Equal(ForwardPushBlock.StudioKey.Y, block[29], 5);
+        Assert.Equal(ForwardPushBlock.StudioKey.Z, block[30], 5);
+    }
+
+    [Fact]
+    public void The_sky_lights_the_rig_in_shade_and_not_under_a_roof()
+    {
+        // Out of the sun the rig keeps the sky it sees; in the sun the key covers it, and under a roof there is none.
+        Span<float> block = stackalloc float[ForwardPushBlock.Floats];
+
+        ForwardPushBlock.Write(block, Rig with { SunShare = 1f, SkyShare = 1f }, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+        float inSun = block[19];
+        ForwardPushBlock.Write(block, Rig with { SunShare = 0f, SkyShare = 1f }, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+        float inShade = block[19];
+        ForwardPushBlock.Write(block, Rig with { SunShare = 0f, SkyShare = 0f }, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+        float underRoof = block[19];
+
+        Assert.Equal(inSun, underRoof, 5);
+        Assert.True(inShade > inSun);
+        Assert.Equal(ForwardPushBlock.SkyFill * (0.212639f + (0.9f * 0.715169f) + (0.8f * 0.072192f)), inShade - inSun, 4);
+    }
+
+    [Fact]
+    public void A_mirrored_rig_says_so_in_the_length_of_its_key()
+    {
+        // The vertex stage rebuilds the third rotation row from the first two; a mirror turns that cross the other way.
+        Span<float> block = stackalloc float[ForwardPushBlock.Floats];
+        Matrix4f mirrored = new(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f);
+
+        ForwardPushBlock.Write(block, Rig, mirrored, BlendMode.Opaque, hasLightmap: false);
+        Vector3f written = new(block[28], block[29], block[30]);
+
+        Assert.Equal(2f, MathF.Sqrt(Vector3f.Dot(written, written)), 4);
+    }
+
+    [Fact]
     public void A_world_draw_leaves_the_key_slot_at_zero()
     {
         // That slot is the terrain flag the vertex stage reads; a sun tint there would morph the world.

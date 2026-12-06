@@ -16,12 +16,12 @@ struct MeshPush
 #define SPIRV_CROSS_CONSTANT_ID_1 0
 #endif
 const int cReflective = SPIRV_CROSS_CONSTANT_ID_1;
-const bool _412 = (cReflective != 0);
+const bool _422 = (cReflective != 0);
 #ifndef SPIRV_CROSS_CONSTANT_ID_64
 #define SPIRV_CROSS_CONSTANT_ID_64 1
 #endif
 const int cClipYDown = SPIRV_CROSS_CONSTANT_ID_64;
-const bool _667 = (cClipYDown != 0);
+const bool _677 = (cClipYDown != 0);
 #ifndef SPIRV_CROSS_CONSTANT_ID_6
 #define SPIRV_CROSS_CONSTANT_ID_6 0.0
 #endif
@@ -54,13 +54,13 @@ const float cAlphaReference = SPIRV_CROSS_CONSTANT_ID_0;
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _1041 = (cSamplerDecodes != 0);
+const bool _1089 = (cSamplerDecodes != 0);
 #ifndef SPIRV_CROSS_CONSTANT_ID_12
 #define SPIRV_CROSS_CONSTANT_ID_12 0
 #endif
 const int cLinearScene = SPIRV_CROSS_CONSTANT_ID_12;
-const bool _1096 = (cLinearScene == 0);
-const bool _1184 = (cLinearScene != 0);
+const bool _1144 = (cLinearScene == 0);
+const bool _1232 = (cLinearScene != 0);
 
 layout(binding = 2, std430) restrict readonly buffer StructuredBuffer
 {
@@ -103,28 +103,28 @@ MeshPush push;
 void main()
 {
     {
-        uint _82 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance)) * 128u;
-        MeshPush _259 = MeshPush(mat4(vec4(pushBlocks._member0[_82 / 4u], pushBlocks._member0[(_82 + 16u) / 4u], pushBlocks._member0[(_82 + 32u) / 4u], pushBlocks._member0[(_82 + 48u) / 4u]), vec4(pushBlocks._member0[(_82 + 4u) / 4u], pushBlocks._member0[(_82 + 20u) / 4u], pushBlocks._member0[(_82 + 36u) / 4u], pushBlocks._member0[(_82 + 52u) / 4u]), vec4(pushBlocks._member0[(_82 + 8u) / 4u], pushBlocks._member0[(_82 + 24u) / 4u], pushBlocks._member0[(_82 + 40u) / 4u], pushBlocks._member0[(_82 + 56u) / 4u]), vec4(pushBlocks._member0[(_82 + 12u) / 4u], pushBlocks._member0[(_82 + 28u) / 4u], pushBlocks._member0[(_82 + 44u) / 4u], pushBlocks._member0[(_82 + 60u) / 4u])), vec4(pushBlocks._member0[(_82 + 64u) / 4u], pushBlocks._member0[(_82 + 68u) / 4u], pushBlocks._member0[(_82 + 72u) / 4u], pushBlocks._member0[(_82 + 76u) / 4u]), vec4(pushBlocks._member0[(_82 + 80u) / 4u], pushBlocks._member0[(_82 + 84u) / 4u], pushBlocks._member0[(_82 + 88u) / 4u], pushBlocks._member0[(_82 + 92u) / 4u]), vec4(pushBlocks._member0[(_82 + 96u) / 4u], pushBlocks._member0[(_82 + 100u) / 4u], pushBlocks._member0[(_82 + 104u) / 4u], pushBlocks._member0[(_82 + 108u) / 4u]), vec4(pushBlocks._member0[(_82 + 112u) / 4u], pushBlocks._member0[(_82 + 116u) / 4u], pushBlocks._member0[(_82 + 120u) / 4u], pushBlocks._member0[(_82 + 124u) / 4u]));
-        push = _259;
-        uint _1462 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance));
-        vec4 _1454;
-        vec2 _1455;
-        vec2 _1456;
-        vec4 _1457;
-        float _1459;
-        float _1460;
-        vec3 _1461;
+        uint _92 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance)) * 128u;
+        MeshPush _269 = MeshPush(mat4(vec4(pushBlocks._member0[_92 / 4u], pushBlocks._member0[(_92 + 16u) / 4u], pushBlocks._member0[(_92 + 32u) / 4u], pushBlocks._member0[(_92 + 48u) / 4u]), vec4(pushBlocks._member0[(_92 + 4u) / 4u], pushBlocks._member0[(_92 + 20u) / 4u], pushBlocks._member0[(_92 + 36u) / 4u], pushBlocks._member0[(_92 + 52u) / 4u]), vec4(pushBlocks._member0[(_92 + 8u) / 4u], pushBlocks._member0[(_92 + 24u) / 4u], pushBlocks._member0[(_92 + 40u) / 4u], pushBlocks._member0[(_92 + 56u) / 4u]), vec4(pushBlocks._member0[(_92 + 12u) / 4u], pushBlocks._member0[(_92 + 28u) / 4u], pushBlocks._member0[(_92 + 44u) / 4u], pushBlocks._member0[(_92 + 60u) / 4u])), vec4(pushBlocks._member0[(_92 + 64u) / 4u], pushBlocks._member0[(_92 + 68u) / 4u], pushBlocks._member0[(_92 + 72u) / 4u], pushBlocks._member0[(_92 + 76u) / 4u]), vec4(pushBlocks._member0[(_92 + 80u) / 4u], pushBlocks._member0[(_92 + 84u) / 4u], pushBlocks._member0[(_92 + 88u) / 4u], pushBlocks._member0[(_92 + 92u) / 4u]), vec4(pushBlocks._member0[(_92 + 96u) / 4u], pushBlocks._member0[(_92 + 100u) / 4u], pushBlocks._member0[(_92 + 104u) / 4u], pushBlocks._member0[(_92 + 108u) / 4u]), vec4(pushBlocks._member0[(_92 + 112u) / 4u], pushBlocks._member0[(_92 + 116u) / 4u], pushBlocks._member0[(_92 + 120u) / 4u], pushBlocks._member0[(_92 + 124u) / 4u]));
+        push = _269;
+        uint _1507 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance));
+        vec4 _1499;
+        vec2 _1500;
+        vec2 _1501;
+        vec4 _1502;
+        float _1504;
+        float _1505;
+        vec3 _1506;
         if (uTerrainChunkRecord_1._member0[input_chunk] == 4294967295u)
         {
-            _1455 = vec2(0.0);
-            _1456 = vec2(0.0);
-            _1457 = vec4(0.0);
-            _1459 = 0.0;
-            _1460 = 0.0;
-            _1461 = vec3(0.0);
-            _1454 = vec4(2.0, 2.0, 2.0, 1.0);
-            uint _295 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance));
-            _1462 = _295;
+            _1500 = vec2(0.0);
+            _1501 = vec2(0.0);
+            _1502 = vec4(0.0);
+            _1504 = 0.0;
+            _1505 = 0.0;
+            _1506 = vec3(0.0);
+            _1499 = vec4(2.0, 2.0, 2.0, 1.0);
+            uint _305 = uint((gl_InstanceID + SPIRV_Cross_BaseInstance));
+            _1507 = _305;
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             entryPointParam_vertexMain_diffuseUv = vec2(0.0);
             entryPointParam_vertexMain_lightmapUv = vec2(0.0);
@@ -133,30 +133,30 @@ void main()
             entryPointParam_vertexMain_fade = 0.0;
             entryPointParam_vertexMain_fog = 0.0;
             entryPointParam_vertexMain_reflection = vec3(0.0);
-            entryPointParam_vertexMain_pushIndex = _295;
+            entryPointParam_vertexMain_pushIndex = _305;
         }
         else
         {
             uint at = uTerrainChunkRecord_1._member0[input_chunk] * 6u;
             push.modelViewProjection = transpose(mat4(uTerrainChunks_1._member0[at], uTerrainChunks_1._member0[at + 1u], uTerrainChunks_1._member0[at + 2u], uTerrainChunks_1._member0[at + 3u]));
-            uint _360 = at + 4u;
-            push.normalKey0.x = uTerrainChunks_1._member0[_360].x;
-            push.normalKey0.y = uTerrainChunks_1._member0[_360].y;
-            push.normalKey0.z = uTerrainChunks_1._member0[_360].z;
-            uint _375 = at + 5u;
-            push.normalKey1.x = uTerrainChunks_1._member0[_375].x;
-            push.normalKey1.y = uTerrainChunks_1._member0[_375].y;
-            push.normalKey1.z = uTerrainChunks_1._member0[_375].z;
+            uint _370 = at + 4u;
+            push.normalKey0.x = uTerrainChunks_1._member0[_370].x;
+            push.normalKey0.y = uTerrainChunks_1._member0[_370].y;
+            push.normalKey0.z = uTerrainChunks_1._member0[_370].z;
+            uint _385 = at + 5u;
+            push.normalKey1.x = uTerrainChunks_1._member0[_385].x;
+            push.normalKey1.y = uTerrainChunks_1._member0[_385].y;
+            push.normalKey1.z = uTerrainChunks_1._member0[_385].z;
             vec3 localPosition_1 = input_position + ((input_previousPosition - input_position) * push.markerExposure.z);
             vec3 localNormal = input_normal + ((input_previousNormal - input_normal) * push.markerExposure.z);
-            _1461 = vec3(0.0);
-            if (_412)
+            _1506 = vec3(0.0);
+            if (_422)
             {
-                vec3 _415 = normalize(-localPosition_1);
-                vec3 _417 = normalize(localNormal);
-                _1461 = (_417 * (2.0 * dot(_415, _417))) - _415;
+                vec3 _425 = normalize(-localPosition_1);
+                vec3 _427 = normalize(localNormal);
+                _1506 = (_427 * (2.0 * dot(_425, _427))) - _425;
             }
-            _1459 = 1.0;
+            _1504 = 1.0;
             float terrain;
             if (abs(push.markerExposure.x) > 0.5)
             {
@@ -166,64 +166,64 @@ void main()
             {
                 terrain = 0.0;
             }
-            bool _443 = terrain > 0.5;
+            bool _453 = terrain > 0.5;
             float fogDensity;
             vec3 localPosition;
             vec2 diffuseUv;
-            if (_443)
+            if (_453)
             {
                 vec3 target = (input_position + push.normalKey1.xyz) + input_normal;
-                float _467 = clamp(((max(abs(target.x), max(abs(target.y), abs(target.z))) * push.normalKey0.x) - push.normalKey0.y) * push.normalKey0.z, 0.0, 1.0);
-                float _1323;
+                float _477 = clamp(((max(abs(target.x), max(abs(target.y), abs(target.z))) * push.normalKey0.x) - push.normalKey0.y) * push.normalKey0.z, 0.0, 1.0);
+                float _1368;
                 {
-                    bool _1324;
+                    bool _1369;
                     if (input_colorBgra.x > 0.999000012874603271484375)
                     {
-                        _1324 = input_colorBgra.y > 0.999000012874603271484375;
+                        _1369 = input_colorBgra.y > 0.999000012874603271484375;
                     }
                     else
                     {
-                        _1324 = false;
+                        _1369 = false;
                     }
-                    if (_1324)
+                    if (_1369)
                     {
-                        _1324 = input_colorBgra.z > 0.999000012874603271484375;
+                        _1369 = input_colorBgra.z > 0.999000012874603271484375;
                     }
                     else
                     {
-                        _1324 = false;
+                        _1369 = false;
                     }
-                    if (_1324)
+                    if (_1369)
                     {
-                        float _1345 = input_colorBgra.w * 3.0;
-                        float _1325;
-                        if (_1345 < 0.5)
+                        float _1390 = input_colorBgra.w * 3.0;
+                        float _1370;
+                        if (_1390 < 0.5)
                         {
-                            _1325 = 0.0;
+                            _1370 = 0.0;
                         }
                         else
                         {
-                            if (_1345 < 1.5)
+                            if (_1390 < 1.5)
                             {
-                                _1325 = _467;
+                                _1370 = _477;
                             }
                             else
                             {
-                                if (_1345 < 2.5)
+                                if (_1390 < 2.5)
                                 {
-                                    _1325 = 1.0 - _467;
+                                    _1370 = 1.0 - _477;
                                 }
                                 else
                                 {
-                                    _1325 = 1.0;
+                                    _1370 = 1.0;
                                 }
                             }
                         }
-                        _1323 = _1325;
+                        _1368 = _1370;
                     }
                     else
                     {
-                        _1323 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _467);
+                        _1368 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _477);
                     }
                 }
                 if (terrain > 2.5)
@@ -234,17 +234,17 @@ void main()
                 {
                     if (terrain > 1.5)
                     {
-                        fogDensity = 1.0 - _467;
+                        fogDensity = 1.0 - _477;
                     }
                     else
                     {
-                        fogDensity = _467;
+                        fogDensity = _477;
                     }
-                    fogDensity = _1323 * fogDensity;
+                    fogDensity = _1368 * fogDensity;
                 }
-                _1459 = fogDensity;
-                localPosition = input_position + (input_normal * _467);
-                diffuseUv = input_diffuseUv + (input_lightmapUv * _467);
+                _1504 = fogDensity;
+                localPosition = input_position + (input_normal * _477);
+                diffuseUv = input_diffuseUv + (input_lightmapUv * _477);
             }
             else
             {
@@ -269,9 +269,9 @@ void main()
             {
                 fogDensity = 0.0;
             }
-            bool _610 = fogDensity > 0.0;
+            bool _620 = fogDensity > 0.0;
             float facing;
-            if (_610)
+            if (_620)
             {
                 facing = clamp(exp((-fogDensity) * max(clip.w, 0.0)), 0.0, 1.0);
             }
@@ -279,8 +279,8 @@ void main()
             {
                 facing = 1.0;
             }
-            _1460 = facing;
-            if (_610)
+            _1505 = facing;
+            if (_620)
             {
                 _24 = terrain < 0.5;
             }
@@ -298,26 +298,26 @@ void main()
             }
             if (_24)
             {
-                _1460 = clamp(push.normalKey1.w - (fogDensity * clip.w), 0.0, 1.0);
+                _1505 = clamp(push.normalKey1.w - (fogDensity * clip.w), 0.0, 1.0);
             }
-            float _1368;
-            if (_667)
+            float _1413;
+            if (_677)
             {
-                _1368 = -clip.y;
+                _1413 = -clip.y;
             }
             else
             {
-                _1368 = clip.y;
+                _1413 = clip.y;
             }
-            vec4 _1502 = clip;
-            _1502.y = _1368;
-            _1502.z = (_1502.w - _1502.z) * 0.5;
-            clip = _1502;
-            _1454 = _1502;
-            _1455 = diffuseUv;
-            _1456 = input_lightmapUv;
+            vec4 _1547 = clip;
+            _1547.y = _1413;
+            _1547.z = (_1547.w - _1547.z) * 0.5;
+            clip = _1547;
+            _1499 = _1547;
+            _1500 = diffuseUv;
+            _1501 = input_lightmapUv;
             vec4 _26;
-            if (_443)
+            if (_453)
             {
                 _26 = vec4(1.0);
             }
@@ -325,7 +325,7 @@ void main()
             {
                 _26 = input_colorBgra.zyxw;
             }
-            _1457 = _26;
+            _1502 = _26;
             if (abs(push.markerExposure.x) > 0.5)
             {
                 _24 = terrain < 0.5;
@@ -352,32 +352,59 @@ void main()
             }
             if (_24)
             {
-                float _738 = length(localNormal);
-                if (_738 > 0.0)
+                float _748 = length(localNormal);
+                if (_748 > 0.0)
                 {
-                    facing = dot(localNormal / vec3(_738), push.normalKey0.xyz);
+                    facing = dot(localNormal / vec3(_748), push.normalKey0.xyz);
                 }
                 else
                 {
                     facing = 0.0;
                 }
-                vec4 _760 = _1457;
-                vec3 _765 = _760.xyz * clamp(vec3(cSunAmbientRed, cSunAmbientGreen, cSunAmbientBlue) + (vec3(cSunRed, cSunGreen, cSunBlue) * max(facing, 0.0)), vec3(0.0), vec3(1.0));
-                vec4 _1507 = _760;
-                _1507.x = _765.x;
-                _1507.y = _765.y;
-                _1507.z = _765.z;
-                _1457 = _1507;
+                vec4 _770 = _1502;
+                vec3 _775 = _770.xyz * clamp(vec3(cSunAmbientRed, cSunAmbientGreen, cSunAmbientBlue) + (vec3(cSunRed, cSunGreen, cSunBlue) * max(facing, 0.0)), vec3(0.0), vec3(1.0));
+                vec4 _1552 = _770;
+                _1552.x = _775.x;
+                _1552.y = _775.y;
+                _1552.z = _775.z;
+                _1502 = _1552;
             }
-            gl_Position = _1454;
-            entryPointParam_vertexMain_diffuseUv = _1455;
-            entryPointParam_vertexMain_lightmapUv = _1456;
-            entryPointParam_vertexMain_color = _1457;
-            entryPointParam_vertexMain_normal = vec3(dot(push.normalKey0.xyz, localNormal), dot(push.normalKey1.xyz, localNormal), dot(push.normalKey2.xyz, localNormal));
-            entryPointParam_vertexMain_fade = _1459;
-            entryPointParam_vertexMain_fog = _1460;
-            entryPointParam_vertexMain_reflection = _1461;
-            entryPointParam_vertexMain_pushIndex = _1462;
+            vec3 thirdRow;
+            if (abs(push.markerExposure.x) < 0.5)
+            {
+                vec3 _796 = cross(push.normalKey0.xyz, push.normalKey1.xyz);
+                if (dot(push.normalKey2.xyz, push.normalKey2.xyz) > 2.0)
+                {
+                    facing = -1.0;
+                }
+                else
+                {
+                    facing = 1.0;
+                }
+                float _805 = length(_796);
+                if (_805 > 0.0)
+                {
+                    localPosition = _796 * ((facing * length(push.normalKey0.xyz)) / _805);
+                }
+                else
+                {
+                    localPosition = vec3(0.0);
+                }
+                thirdRow = localPosition;
+            }
+            else
+            {
+                thirdRow = push.normalKey2.xyz;
+            }
+            gl_Position = _1499;
+            entryPointParam_vertexMain_diffuseUv = _1500;
+            entryPointParam_vertexMain_lightmapUv = _1501;
+            entryPointParam_vertexMain_color = _1502;
+            entryPointParam_vertexMain_normal = vec3(dot(push.normalKey0.xyz, localNormal), dot(push.normalKey1.xyz, localNormal), dot(thirdRow, localNormal));
+            entryPointParam_vertexMain_fade = _1504;
+            entryPointParam_vertexMain_fog = _1505;
+            entryPointParam_vertexMain_reflection = _1506;
+            entryPointParam_vertexMain_pushIndex = _1507;
         }
     }
 }

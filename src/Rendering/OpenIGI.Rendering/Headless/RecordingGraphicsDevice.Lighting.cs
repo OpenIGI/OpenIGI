@@ -42,6 +42,12 @@ public sealed partial class RecordingGraphicsDevice
     /// <inheritdoc/>
     public void SetFlashlight(in FlashlightLight light) => Record(Flashlights, light);
 
+    /// <summary>Gets every share of the sun and the sky the frames have said reach the first-person rig, in order.</summary>
+    public List<(float Sun, float Sky)> ViewModelSunlight { get; } = [];
+
+    /// <inheritdoc/>
+    public void SetViewModelSunlight(float sunShare, float skyShare) => Record(ViewModelSunlight, (sunShare, skyShare));
+
     /// <inheritdoc/>
     public void SetLighting(in SceneLighting lighting) => Record(Lightings, lighting);
 

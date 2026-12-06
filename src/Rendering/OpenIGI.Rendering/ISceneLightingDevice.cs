@@ -109,6 +109,19 @@ public interface ISceneLightingDevice
     {
     }
 
+    /// <summary>Sets how much of the sun and the sky reach the first-person rig this frame.</summary>
+    /// <param name="sunShare">Nought where the eye is in shade, one where it stands in the sun.</param>
+    /// <param name="skyShare">Nought where the eye sees no sky, one where it stands under the open sky.</param>
+    /// <remarks>
+    /// The rig is drawn forward, after the shading, a hand's length from the eye, and no shadow the world is shaded with
+    /// reaches it; the host asks the level whether the sun gets to the eye, and how much sky it sees, and says so here. Held for one capture as the
+    /// flashlight is, so a frame that sets none lights the rig with the whole sun. A no-op by default: the original's direct
+    /// path lights the rig with the level's own fixed-function sun.
+    /// </remarks>
+    void SetViewModelSunlight(float sunShare, float skyShare)
+    {
+    }
+
     /// <summary>Hands over the level's baked probe field, or clears it.</summary>
     /// <param name="volume">The baked volume, or <see langword="null"/> to forget the one held.</param>
     /// <remarks>

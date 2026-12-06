@@ -398,6 +398,8 @@ public sealed partial class GraphicsDevice
         // Read by the shading, the fog and the rig's forward draws, all done now.
         _localLightCount = 0;
         _flashlight = FlashlightLight.Off;
+        _viewModelSunlight = 1f;
+        _viewModelSkylight = 1f;
 
         // The next frame draws its own cascades, or has none.
         _shadowsDrawn = false;

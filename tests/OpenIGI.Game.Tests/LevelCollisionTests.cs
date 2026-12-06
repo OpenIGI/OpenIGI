@@ -8,6 +8,36 @@ namespace OpenIGI.Game.Tests;
 public sealed class LevelCollisionTests
 {
     [Fact]
+    public void Daylight_passes_a_fence_and_stops_at_a_wall()
+    {
+        // A fence (row 18) two metres along the line and a concrete wall (row 3) five metres along it: issue #73's sun line
+        // through a chain-link fence stopped at the fence, and the gun went dark in the open.
+        static bool Cast(Vector3d origin, Vector3d end, out WorldRayHit hit, bool wall)
+        {
+            foreach ((double at, int row) in new[] { (2d, 18), (5d, 3) })
+            {
+                double x = at * WorldScene.UnitsPerMetre;
+                if ((row != 3 || wall) && origin.X < x && end.X >= x)
+                {
+                    hit = new WorldRayHit(new Vector3d(x, 0d, 0d), default, x - origin.X, row);
+                    return true;
+                }
+            }
+
+            hit = default;
+            return false;
+        }
+
+        Vector3d end = new(100d * WorldScene.UnitsPerMetre, 0d, 0d);
+        WorldRayCast walled = LevelCollision.PastSeeThrough((Vector3d o, Vector3d e, out WorldRayHit h) => Cast(o, e, out h, wall: true));
+        WorldRayCast open = LevelCollision.PastSeeThrough((Vector3d o, Vector3d e, out WorldRayHit h) => Cast(o, e, out h, wall: false));
+
+        Assert.True(walled(Vector3d.Zero, end, out WorldRayHit blocked));
+        Assert.Equal(3, blocked.Material);
+        Assert.False(open(Vector3d.Zero, end, out _));
+    }
+
+    [Fact]
     public void A_level_with_nothing_placed_casts_through_everything()
     {
         LevelCollision empty = new MissionState().Collision;

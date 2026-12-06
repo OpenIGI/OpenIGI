@@ -35,6 +35,7 @@ public sealed class LevelCollision : ICollisionWorld
 {
     private readonly WorldRayCast? _cast;
     private WorldRayCast? _daylight;
+    private WorldRayCast? _seeThrough;
 
     /// <summary>Initializes a new instance of the <see cref="LevelCollision"/> class.</summary>
     /// <param name="solids">The placed objects, or <see langword="null"/> for none.</param>
@@ -129,6 +130,12 @@ public sealed class LevelCollision : ICollisionWorld
     /// </remarks>
     public WorldRayCast? DaylightCast => _daylight ??= Solids is { } solids ? Daylight(solids.CasterWithDoorsShut(), Terrain) : null;
 
+    /// <summary>
+    /// Gets <see cref="EffectWalls"/> passing what a line of sight sees through (<see cref="PastSeeThrough"/>): what stands
+    /// between an eye and the open sky, a fence or a window not among it. <see langword="null"/> where there are no walls.
+    /// </summary>
+    public WorldRayCast? SeeThroughWalls => _seeThrough ??= EffectWalls is { } walls ? PastSeeThrough(walls) : null;
+
     /// <summary>Gets the placed objects.</summary>
     public ObjectCollisionIndex? Solids { get; }
 
@@ -153,14 +160,22 @@ public sealed class LevelCollision : ICollisionWorld
         return _cast(origin, target, out hit);
     }
 
-    private static WorldRayCast Daylight(WorldRayCast shut, TerrainData? terrain)
+    /// <summary>
+    /// Wraps a cast so that it passes through what a line of sight sees through -- glass, chain-link, ladders, water
+    /// (<see cref="GameMaterial.IsSightTransparent"/>) -- stepping a hair past each such face and casting on, so only something
+    /// solid stops it.
+    /// </summary>
+    /// <param name="cast">The cast, whose hits carry the retail material rows.</param>
+    /// <returns>The cast that passes them.</returns>
+    public static WorldRayCast PastSeeThrough(WorldRayCast cast)
     {
-        WorldRayCast throughGlass = (a, b, out blockedAt) =>
+        ArgumentNullException.ThrowIfNull(cast);
+        return (a, b, out blockedAt) =>
         {
             Vector3d origin = a;
             for (int pass = 0; pass < 8; pass++)
             {
-                if (!shut(origin, b, out WorldRayHit hit))
+                if (!cast(origin, b, out WorldRayHit hit))
                 {
                     blockedAt = default;
                     return false;
@@ -192,6 +207,11 @@ public sealed class LevelCollision : ICollisionWorld
             blockedAt = default;
             return false;
         };
+    }
+
+    private static WorldRayCast Daylight(WorldRayCast shut, TerrainData? terrain)
+    {
+        WorldRayCast throughGlass = PastSeeThrough(shut);
 
         return (a, b, out blockedAt) =>
         {

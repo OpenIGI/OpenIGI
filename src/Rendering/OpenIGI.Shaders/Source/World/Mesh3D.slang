@@ -290,10 +290,22 @@ Varyings vertexMain(VertexInput input)
         output.color.rgb *= clamp(sunlight, 0.0, 1.0);
     }
 
+    // The lit rig's third row carries its key light's direction (ForwardPushBlock), so its third rotation row is rebuilt
+    // from the first two: their cross, scaled as they are, and turned the other way where the direction was written twice
+    // as long to say the model-view is mirrored.
+    float3 thirdRow = push.normalKey2.xyz;
+    if (abs(push.markerExposure.x) < 0.5)
+    {
+        float3 crossed = cross(push.normalKey0.xyz, push.normalKey1.xyz);
+        float handed = dot(thirdRow, thirdRow) > 2.0 ? -1.0 : 1.0;
+        float crossedLength = length(crossed);
+        thirdRow = crossedLength > 0.0 ? crossed * (handed * length(push.normalKey0.xyz) / crossedLength) : float3(0.0, 0.0, 0.0);
+    }
+
     output.normal = float3(
         dot(push.normalKey0.xyz, localNormal),
         dot(push.normalKey1.xyz, localNormal),
-        dot(push.normalKey2.xyz, localNormal));
+        dot(thirdRow, localNormal));
 
     return output;
 }
@@ -426,9 +438,11 @@ float4 fragmentMain(Varyings input) : SV_Target
         base = DecodeSrgb(max(base, float3(0.0, 0.0, 0.0)));
     }
 
-    // Camera-relative key and fill, the same directions the OpenGL backend uses. View space here
-    // has +Z running into the scene, so a negative Z points back toward the eye.
-    const float3 keyDirection = normalize(float3(-0.35, 0.45, -0.82));
+    // The key comes from the sun, turned into view space, so looking around turns the light across the hands and the gun;
+    // where the lamps outweigh it the host leans it towards a studio key above the eye's left (ForwardPushBlock.KeyDirection).
+    // The fill stays with the camera. View space here has +Z running into the scene, so a negative Z points back toward
+    // the eye.
+    float3 keyDirection = normalize(push.normalKey2.xyz);
     const float3 fillDirection = normalize(float3(0.55, -0.20, -0.55));
 
     float3 normal = normalize(input.normal);

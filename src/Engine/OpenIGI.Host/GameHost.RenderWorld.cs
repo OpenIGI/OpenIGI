@@ -83,6 +83,7 @@ public sealed partial class GameHost
             view.CascadeCount, view.SmoothPresentation, view.TickBlend);
 
         ResolveFrameHud(ref view);
+        ShadeViewModelSunlight(view);
 
         DrawCharacters(view.Eye, view.Projection, view.TickBlend, view.ThirdPersonBody, captured);
 

@@ -22,6 +22,14 @@ namespace OpenIGI.Rendering.Mesh3D;
 /// </param>
 /// <param name="ObjectFogNear">The near view depth of the drawn object's sphere, in metres, for its linear fog.</param>
 /// <param name="ObjectFogFar">Its far view depth; equal to the near for the frame's exponential fog.</param>
+/// <param name="SunShare">
+/// How much of the sun reaches the first-person rig, from nought in shade to one in the open; the lit rig's key is the sun
+/// times this, so the hands and the gun go dark under a roof as the world around them does.
+/// </param>
+/// <param name="SkyShare">
+/// How much of the open sky the first-person rig sees, from nought under a roof to one in the open. Out of the sun the rig is
+/// lit by the sky it still sees, as the shaded ground around it is.
+/// </param>
 public readonly record struct ForwardDrawState(
     Matrix4f Projection,
     SceneLighting Lighting,
@@ -37,7 +45,9 @@ public readonly record struct ForwardDrawState(
     bool FirstPerson,
     bool LinearScene = false,
     float ObjectFogNear = 0f,
-    float ObjectFogFar = 0f);
+    float ObjectFogFar = 0f,
+    float SunShare = 1f,
+    float SkyShare = 1f);
 
 /// <summary>The terrain's level-of-detail slide.</summary>
 /// <param name="Scale">How the ramp is scaled.</param>
@@ -76,6 +86,20 @@ public static class ForwardPushBlock
 {
     /// <summary>How many floats the block holds.</summary>
     public const int Floats = 32;
+
+    /// <summary>
+    /// The view-space direction the lit rig is keyed from when only the lamps light it: up, to the left and in front of the eye.
+    /// View space has +Z running into the scene, so a negative Z points back toward the eye.
+    /// </summary>
+    public static readonly Vector3f StudioKey = Normalized(new Vector3f(-0.35f, 0.45f, -0.82f));
+
+    /// <summary>
+    /// What the open sky puts on the rig out of the sun, as a share of the sun's own brightness; the key's own tuning already
+    /// covers the sky in the open. Matched by eye on Project I.G.I.'s first mission at dawn and early afternoon: at a tenth the
+    /// knife in a building's shade reads as the shaded concrete beside it, where none left it near black and a fifth lit it
+    /// almost as the sun does.
+    /// </summary>
+    public const float SkyFill = 0.1f;
 
     /// <summary>Fills the block for one draw.</summary>
     /// <param name="block">Room for <see cref="Floats"/> floats.</param>
@@ -131,7 +155,7 @@ public static class ForwardPushBlock
         // The rig's ambient level; ordinary world draws keep their complete sun in the first normal row.
         float lampFill = Luminance(state.LampLight);
         block[19] = litRig
-            ? state.Lighting.AmbientColour.Length + lampFill
+            ? state.Lighting.AmbientColour.Length + lampFill + SkyLight(state)
             : 0f;
 
         if (state.DetailFade.Active && !litRig)
@@ -191,19 +215,27 @@ public static class ForwardPushBlock
         block[20] = litRig ? modelView.M11 : state.VertexSun.X;
         block[21] = litRig ? modelView.M12 : state.VertexSun.Y;
         block[22] = litRig ? modelView.M13 : state.VertexSun.Z;
-        block[23] = litRig ? state.Lighting.SunColour.X + state.LampLight.X
+        block[23] = litRig ? 0f
             : state.FogTarget == FogTarget.MaterialWeightedHalfScene ? -1f : 0f;
 
         if (litRig)
         {
+            Vector3f sun = state.Lighting.SunColour * Math.Clamp(state.SunShare, 0f, 1f);
+            block[23] = sun.X + state.LampLight.X;
             block[24] = modelView.M21;
             block[25] = modelView.M22;
             block[26] = modelView.M23;
-            block[27] = state.Lighting.SunColour.Y + state.LampLight.Y;
-            block[28] = modelView.M31;
-            block[29] = modelView.M32;
-            block[30] = modelView.M33;
-            block[31] = state.Lighting.SunColour.Z + state.LampLight.Z;
+            block[27] = sun.Y + state.LampLight.Y;
+
+            // The third rotation row is the cross of the first two, so the vertex stage rebuilds it and the row carries the
+            // key's direction instead. A mirrored model-view turns the cross the other way: the direction is written twice as
+            // long to say so.
+            Vector3f key = KeyDirection(state.Lighting.SunDirection, Luminance(sun), Luminance(state.LampLight));
+            float handed = Determinant(modelView) < 0f ? 2f : 1f;
+            block[28] = key.X * handed;
+            block[29] = key.Y * handed;
+            block[30] = key.Z * handed;
+            block[31] = sun.Z + state.LampLight.Z;
             return;
         }
 
@@ -277,4 +309,39 @@ public static class ForwardPushBlock
     /// <summary>How bright a light is, by the same weights the rest of the renderer meters with.</summary>
     private static float Luminance(Vector3f colour) =>
         (colour.X * 0.212639f) + (colour.Y * 0.715169f) + (colour.Z * 0.072192f);
+
+    /// <summary>
+    /// The view-space direction the lit rig's key comes from: the sun's where the sun is what lights it, turning towards
+    /// <see cref="StudioKey"/> as the lamps around the eye outweigh it.
+    /// </summary>
+    /// <param name="sunDirection">The view-space direction towards the sun.</param>
+    /// <param name="sun">How bright the sun on the rig is.</param>
+    /// <param name="lamps">How bright the lamps on the rig are.</param>
+    /// <returns>A unit direction.</returns>
+    public static Vector3f KeyDirection(Vector3f sunDirection, float sun, float lamps)
+    {
+        float total = sun + lamps;
+        float share = total > 1e-6f ? sun / total : 0f;
+        Vector3f toward = Normalized(sunDirection);
+        Vector3f blended = (StudioKey * (1f - share)) + (toward * share);
+        return Vector3f.Dot(blended, blended) > 1e-8f ? Normalized(blended) : StudioKey;
+    }
+
+    /// <summary>What the sky the rig sees puts on it where the sun does not: nothing in the open, nothing under a roof.</summary>
+    /// <param name="state">The scene the draw is in.</param>
+    /// <returns>A grey level, in the units of the ambient.</returns>
+    public static float SkyLight(in ForwardDrawState state) =>
+        SkyFill * Luminance(state.Lighting.SunColour)
+        * Math.Clamp(state.SkyShare, 0f, 1f) * (1f - Math.Clamp(state.SunShare, 0f, 1f));
+
+    private static Vector3f Normalized(Vector3f v)
+    {
+        float length = MathF.Sqrt(Vector3f.Dot(v, v));
+        return length > 1e-6f ? v * (1f / length) : new Vector3f(0f, 0f, 1f);
+    }
+
+    private static float Determinant(in Matrix4f m) =>
+        (m.M11 * ((m.M22 * m.M33) - (m.M23 * m.M32)))
+        - (m.M12 * ((m.M21 * m.M33) - (m.M23 * m.M31)))
+        + (m.M13 * ((m.M21 * m.M32) - (m.M22 * m.M31)));
 }
