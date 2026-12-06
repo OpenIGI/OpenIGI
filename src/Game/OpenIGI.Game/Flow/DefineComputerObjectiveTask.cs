@@ -25,11 +25,14 @@ public sealed class ComputerObjective
     /// <summary>Gets a value indicating whether it had failed when its definition last ran.</summary>
     public bool IsFailed { get; internal set; }
 
-    /// <summary>Gets the placed things it is done by that are not done yet, two or more, as of its definition's last run.</summary>
-    /// <remarks>Empty for a row that is complete, failed, or done by fewer than two; see <see cref="ComputerObjectiveTargets"/>.</remarks>
+    /// <summary>Gets the placed things it is done by that are not done yet, as of its definition's last run.</summary>
+    /// <remarks>
+    /// Empty for a row that is complete, failed, or done by one thing that is not an area to reach; see
+    /// <see cref="ComputerObjectiveTargets"/>.
+    /// </remarks>
     public IReadOnlyList<GameTask> OpenTargets => Targets?.Open ?? [];
 
-    /// <summary>Gets a value indicating whether it is done by two or more placed things, which are marked in place of its link.</summary>
+    /// <summary>Gets a value indicating whether it is done by placed things of its own, which are marked in place of its link.</summary>
     public bool HasTargets => Targets is { Any: true };
 
     /// <summary>Gets a value indicating whether its link names a place: retail levels write <c>1</c> for an objective of none.</summary>

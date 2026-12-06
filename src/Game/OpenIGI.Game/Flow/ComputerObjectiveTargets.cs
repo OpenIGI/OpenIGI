@@ -20,7 +20,9 @@ namespace OpenIGI.Game.Flow;
 /// target, and humans, who walk away from where the level placed them, are none.
 /// </para>
 /// <para>
-/// One target is the link's own place told another way, so only an objective of two or more has its targets marked.
+/// One target is the link's own place told another way, so only an objective of two or more has its targets marked -- but
+/// for an area to reach (<c>AreaActivate_739.nActive</c>). The link names the thing the objective is about, which is not
+/// where it ends: mission 3's escape links to the hangar, while what ends it is the area at the jet to take.
 /// </para>
 /// </remarks>
 public sealed partial class ComputerObjectiveTargets
@@ -61,7 +63,7 @@ public sealed partial class ComputerObjectiveTargets
         if (owner.HasTree)
         {
             targets.Collect(complete, owner, level, counterDepth: 1);
-            if (targets._targets.Count < Fewest)
+            if (targets._targets.Count < Fewest && !targets._targets.TrueForAll(static t => t.Task is AreaActivateTask))
             {
                 targets._targets.Clear();
             }
@@ -116,7 +118,8 @@ public sealed partial class ComputerObjectiveTargets
                 continue;
             }
 
-            if (!DoneFields.Contains(field) || IsHuman(task) || _targets.Exists(t => ReferenceEquals(t.Task, task)))
+            if (!(DoneFields.Contains(field) || IsReached(task, field)) || IsHuman(task)
+                || _targets.Exists(t => ReferenceEquals(t.Task, task)))
             {
                 continue;
             }
@@ -124,6 +127,10 @@ public sealed partial class ComputerObjectiveTargets
             _targets.Add((task, level.Compile(string.Concat(task.Name, ".", field), owner)));
         }
     }
+
+    // An area that something is inside: a place the objective is done by reaching.
+    private static bool IsReached(GameTask task, string field) =>
+        task is AreaActivateTask && string.Equals(field, "nActive", StringComparison.Ordinal);
 
     // A human walks off from where the level put it; its place is no target's.
     private static bool IsHuman(GameTask task) => task is IHostedHuman;

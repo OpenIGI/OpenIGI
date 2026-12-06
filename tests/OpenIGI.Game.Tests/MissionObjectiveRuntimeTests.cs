@@ -754,6 +754,36 @@ public sealed class MissionObjectiveRuntimeTests
         runtime.Release();
     }
 
+    /// <summary>
+    /// Mission 3's escape links to the hangar (<c>Building_3099</c>), but it is done by reaching the area at the jet to take
+    /// (<c>AreaActivate_739</c>, latched by <c>EditVariable_3068</c>), so the area is its place, not the hangar.
+    /// </summary>
+    [RequiresGameDataFact]
+    public void MissionThreeMarksTheEscapeAtTheJetsAreaNotTheHangar()
+    {
+        string script = Assert.Single(
+            GameData.EnumerateFiles("objects.qvm"),
+            path => path.EndsWith(@"level3\objects.qvm", StringComparison.OrdinalIgnoreCase));
+        GameLoop loop = new();
+        OpenIGI.Game.Flow.Igi1LevelTaskTypes.RegisterFlow(loop.Types);
+        LevelTask root = (LevelTask)loop.Tasks.New(loop.Tasks.Root, loop.Types.Get(EngineTaskTypes.Level));
+        ResourceRegistry resources = new(new VirtualFileSystem());
+        const string resourceName = "LOCAL:level/objects.qvm";
+        resources.Register(resourceName, File.ReadAllBytes(script));
+        new LevelLoader(root, loop.TaskCommands, loop.Natives, resources).LoadScript(resourceName);
+
+        // The escape's rows are the computer's once the terminal is hacked.
+        loop.Variables.BindBool(Assert.IsAssignableFrom<GameTask>(root.Tree.FromId(333)), "isHacked", static () => true, _ => { });
+        OpenIGI.Game.Flow.AreaActivateTask jet = Assert.IsAssignableFrom<OpenIGI.Game.Flow.AreaActivateTask>(root.Tree.FromId(739));
+
+        MissionObjectiveRuntime runtime = new(root, loop.Variables);
+        runtime.Tick();
+        MissionObjective escape = Assert.Single(runtime.Objectives, objective => objective.TextResource == "M3_OBJ4");
+        Assert.Equal(3099, escape.LinkTaskId);
+        Assert.Equal(jet.Position, Assert.Single(escape.Places));
+        runtime.Release();
+    }
+
     /// <summary>The LevelFlow fields retail's export handler (0x488F90) binds on the task itself.</summary>
     private static readonly string[] LevelFlowFields = ["isComplete", "isFailed", "nTick", "eDifficulty"];
 
