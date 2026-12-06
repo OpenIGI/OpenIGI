@@ -64,8 +64,9 @@ public sealed partial class ObjectCollisionIndex
     /// <returns>The empty index.</returns>
     internal static ObjectCollisionIndex EmptyForTesting() => new([], []);
 
-    private ObjectCollisionIndex(ObjectCollisionEntry[] entries, ObjectCollisionEntry[] playerEntries)
+    private ObjectCollisionIndex(ObjectCollisionEntry[] entries, ObjectCollisionEntry[] playerEntries, WorldPlacement[]? shaftVolumes = null)
     {
+        _shaftVolumes = new HashSet<WorldPlacement>(shaftVolumes ?? [], ReferenceEqualityComparer.Instance);
         _entries = entries;
         _playerEntries = playerEntries;
         _defaultGrid = new CollisionStaticGrid(entries);
@@ -175,6 +176,44 @@ public sealed partial class ObjectCollisionIndex
 
     // Whether an entry stops nothing just now: its task's door stands open, or its placement is out of the world.
     private bool Passes(ObjectCollisionEntry entry) => entry.IsAway || _passable.Contains(entry.Owner);
+
+    // Whether a body moving through the level meets an entry nowhere just now: a pickup taken, a model its object's state retired,
+    // a door standing open or a placement out of the world, or an object its conditional container holds dormant.
+    private bool IsOut(ObjectCollisionEntry entry) =>
+        PickupTaken?.Invoke(entry.Owner) == true
+        || IsRetired(entry)
+        || Passes(entry)
+        || !ConditionalContainerGate.IsTaskActive(entry.Owner);
+
+    /// <summary>
+    /// Gets whether a placement this index has collision for is left out of the human trace, which a moving body meets: an
+    /// elevator level's shaft volumes, which bullets and sight still meet but a player boarding a lift must not.
+    /// </summary>
+    /// <param name="placement">The exact placement.</param>
+    /// <returns><see langword="true"/> when the human trace leaves it out.</returns>
+    public bool IsLeftOutOfHumanTrace(WorldPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        return _shaftVolumes.Contains(placement);
+    }
+
+    // The placements the human trace leaves out though they are solid otherwise (ObjectCollisionIndexBuilder).
+    private readonly HashSet<WorldPlacement> _shaftVolumes;
+
+    /// <summary>
+    /// Gets whether a placement's collision is out of the level just now, as a body moving through it finds it: every mesh of it
+    /// passed through, as an open door, a hidden or destroyed object, a taken pickup or a dormant container's object is.
+    /// </summary>
+    /// <param name="placement">The exact placement.</param>
+    /// <returns><see langword="true"/> when it has collision here and none of it stops anything; otherwise <see langword="false"/>.</returns>
+    /// <remarks>For another game's collision built from the same placements, which keeps each where this one has it.</remarks>
+    public bool IsOutOfWorld(WorldPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        return _entriesByPlacement.TryGetValue(placement, out ObjectCollisionEntry[]? entries)
+            && entries.Length != 0
+            && Array.TrueForAll(entries, IsOut);
+    }
 
     /// <summary>
     /// Opens or closes the authored doorway a door occupies for AI sight.
@@ -532,9 +571,9 @@ public sealed partial class ObjectCollisionIndex
     {
         ArgumentNullException.ThrowIfNull(placements);
 
-        (ObjectCollisionEntry[] entries, ObjectCollisionEntry[] playerEntries) =
+        (ObjectCollisionEntry[] entries, ObjectCollisionEntry[] playerEntries, WorldPlacement[] shaftVolumes) =
             ObjectCollisionIndexBuilder.Build(placements, collision, models);
-        return new ObjectCollisionIndex(entries, playerEntries);
+        return new ObjectCollisionIndex(entries, playerEntries, shaftVolumes);
     }
 
     // A spline segment placement's two collision levels, bent between its waypoints, each with the origin its bent

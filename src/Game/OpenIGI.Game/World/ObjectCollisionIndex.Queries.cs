@@ -129,10 +129,7 @@ public sealed partial class ObjectCollisionIndex
 
     private void CollectEntry(ObjectCollisionEntry entry, Vector3d min, Vector3d max, List<CollisionTriangle> into)
     {
-        if (PickupTaken?.Invoke(entry.Owner) == true
-            || IsRetired(entry)
-            || Passes(entry)
-            || !ConditionalContainerGate.IsTaskActive(entry.Owner))
+        if (IsOut(entry))
         {
             return;
         }
@@ -496,10 +493,7 @@ public sealed partial class ObjectCollisionIndex
             return false;
         }
 
-        if (PickupTaken?.Invoke(entry.Owner) == true
-            || IsRetired(entry)
-            || Passes(entry)
-            || !ConditionalContainerGate.IsTaskActive(entry.Owner))
+        if (IsOut(entry))
         {
             return false;
         }

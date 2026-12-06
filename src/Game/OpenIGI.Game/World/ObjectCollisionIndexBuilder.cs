@@ -52,7 +52,7 @@ internal static class ObjectCollisionIndexBuilder
 
     /// <summary>Reads every placement's collision meshes into the two entry sets, in placement order.</summary>
     /// <remarks>See <see cref="ObjectCollisionIndex.Build"/>.</remarks>
-    internal static (ObjectCollisionEntry[] Entries, ObjectCollisionEntry[] PlayerEntries) Build(
+    internal static (ObjectCollisionEntry[] Entries, ObjectCollisionEntry[] PlayerEntries, WorldPlacement[] ShaftVolumes) Build(
         IEnumerable<WorldPlacement> placements,
         CollisionLayout? collision,
         Func<string, MefModel?>? models)
@@ -62,6 +62,7 @@ internal static class ObjectCollisionIndexBuilder
 
         List<ObjectCollisionEntry> entries = [];
         List<ObjectCollisionEntry> playerEntries = [];
+        List<WorldPlacement> shaftVolumes = [];
         Dictionary<MefModel, (MefCollisionMesh? Default, MefCollisionMesh? Player)> cache = [];
 
         foreach (WorldPlacement placement in all)
@@ -133,7 +134,13 @@ internal static class ObjectCollisionIndexBuilder
             }
 
             MefCollisionMesh? playerMesh = meshes.Player;
-            if (playerMesh is { Faces.Length: > 0 } && !(hasElevator && IsElevatorShaftVolume(placement.Instance.Name)))
+            bool shaftVolume = hasElevator && IsElevatorShaftVolume(placement.Instance.Name);
+            if (shaftVolume)
+            {
+                shaftVolumes.Add(placement);
+            }
+
+            if (playerMesh is { Faces.Length: > 0 } && !shaftVolume)
             {
                 playerEntries.Add(ObjectCollisionEntry.Create(
                     playerMesh, origin, placement.Orientation, placement.Instance.Name, label, placement.TaskName,
@@ -174,7 +181,7 @@ internal static class ObjectCollisionIndexBuilder
             }
         }
 
-        return ([.. entries], [.. playerEntries]);
+        return ([.. entries], [.. playerEntries], [.. shaftVolumes]);
     }
 
     // A spline segment placement's two collision levels, bent between its waypoints, each with the origin its bent

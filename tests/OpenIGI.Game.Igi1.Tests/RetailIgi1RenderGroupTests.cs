@@ -80,7 +80,7 @@ public sealed class RetailIgi1RenderGroupTests
         Assert.Equal(expected, actual);
     }
 
-    private static WorldScene SceneFor(int mission)
+    internal static WorldScene SceneFor(int mission)
     {
         VirtualFileSystem fileSystem = new();
         fileSystem.RegisterDevice(new LocalFileDevice(GameData.RequireRoot()));

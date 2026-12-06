@@ -37,7 +37,7 @@ public abstract partial class Igi2Human
     private const uint FootingGroups = 0xFFFFFFFF;
 
     /// <summary>The mesh level the footing meets, <c>iMesh</c> 1; the material probe meets level 0.</summary>
-    private const int FootingMesh = 1;
+    internal const int FootingMesh = 1;
 
     private readonly WorldLineTrace _footing = new(2) { Mesh = FootingMesh };
     private readonly WorldLineTrace _buried = new(1) { Mesh = FootingMesh };
