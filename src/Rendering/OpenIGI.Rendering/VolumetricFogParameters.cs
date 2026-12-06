@@ -134,8 +134,25 @@ public static class VolumetricFogParameters
     /// The slice index runs as this many times the base-two logarithm of an affine function of depth, so a
     /// larger value spaces the slices more evenly and a smaller one crowds them towards the eye. Thirty-two
     /// keeps the near slices a fraction of a metre thick while the far ones still reach the fog's distance.
+    /// It is the most a grid uses: one with fewer slices than <see cref="NearSliceReference"/> crowds them
+    /// harder (<see cref="SliceDistribution"/>).
     /// </remarks>
     public const float DepthDistributionScale = 32f;
+
+    /// <summary>The slice count whose nearest slice every smaller grid keeps.</summary>
+    /// <remarks>
+    /// <para>
+    /// Ninety-six, the top preset's. With the growth fixed and the last slice pinned to the fog's reach, every slice
+    /// thickened as the count fell: thirty-two slices put the first one's far face eleven metres out, sixty-four nearly
+    /// four. A room then sat inside one froxel that ran on through its walls into the sunlit air outside, and the
+    /// froxel's jittered samples, landing out there in the sun, lit the room with a blotchy haze -- worst on Enhanced,
+    /// still plain on High, gone on Ultra.
+    /// </para>
+    /// <para>
+    /// So a smaller grid keeps this one's near slices and gives up its far ones, where the medium has no detail to lose.
+    /// </para>
+    /// </remarks>
+    public const int NearSliceReference = 96;
 
     /// <summary>How far beyond the near plane the first slice starts, in metres.</summary>
     /// <remarks>
@@ -167,7 +184,8 @@ public static class VolumetricFogParameters
     /// <remarks>
     /// Depth runs as <c>z(s) = n + (f - n) (2^(s/S) - 1) / (2^(N/S) - 1)</c>, which the shaders evaluate in
     /// the form <c>s = S log2(B z + O)</c>. Solved in double precision: the offset is a small difference of
-    /// large terms when the slices are many.
+    /// large terms when the slices are many. S is <see cref="DepthDistributionScale"/>, or less for a grid with
+    /// fewer slices than <see cref="NearSliceReference"/>, so that its first slice is no deeper than that grid's.
     /// </remarks>
     /// <param name="near">The near plane, in metres.</param>
     /// <param name="far">How far the fog reaches, in metres.</param>
@@ -178,7 +196,7 @@ public static class VolumetricFogParameters
         int count = Math.Max(1, slices);
         double n = Math.Max(near, 0.01) + NearOffsetMetres;
         double f = Math.Max(far, n + 1.0);
-        double scale = DepthDistributionScale;
+        double scale = ScaleFor(count);
 
         double growth = Math.Pow(2.0, count / scale);
         double offset = (f - (n * growth)) / (f - n);
@@ -186,6 +204,38 @@ public static class VolumetricFogParameters
 
         return new FogSliceDistribution((float)b, (float)offset, (float)scale, 1f / count);
     }
+
+    // The growth S for a grid of this many slices: the largest, up to DepthDistributionScale, whose first slice spans
+    // no more of the near-to-far range than NearSliceReference slices' does. That share, (2^(1/S) - 1) / (2^(N/S) - 1),
+    // rises with S, so it is found by bisection.
+    private static double ScaleFor(int count)
+    {
+        double target = FirstSliceShare(DepthDistributionScale, NearSliceReference);
+        if (FirstSliceShare(DepthDistributionScale, count) <= target)
+        {
+            return DepthDistributionScale;
+        }
+
+        double low = 0.25;
+        double high = DepthDistributionScale;
+        for (int i = 0; i < 48; i++)
+        {
+            double middle = 0.5 * (low + high);
+            if (FirstSliceShare(middle, count) > target)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+
+        return low;
+    }
+
+    private static double FirstSliceShare(double scale, int count) =>
+        (Math.Pow(2.0, 1.0 / scale) - 1.0) / (Math.Pow(2.0, count / scale) - 1.0);
 
     /// <summary>Fills the parameter block both dispatches read.</summary>
     /// <param name="data">The block, <see cref="Floats"/> long.</param>
