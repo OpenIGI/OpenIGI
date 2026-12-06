@@ -133,8 +133,8 @@ public sealed class GameConfig
     /// <param name="difficulty">The difficulty constant.</param>
     /// <returns><see langword="false"/> when the list is full, the name is empty, or the name is taken.</returns>
     /// <remarks>
-    /// The new profile is a copy of the <em>active</em> one, so it inherits that player's settings and
-    /// key bindings rather than the defaults, and then becomes active itself. The first profile in an
+    /// The new profile inherits the <em>active</em> one's settings and key bindings rather than the defaults,
+    /// starts every campaign at its first mission, and then becomes active itself. The first profile in an
     /// empty list is the exception: there is nothing to copy, so it takes the defaults.
     /// </remarks>
     public bool CreateProfile(string? name, int difficulty)
@@ -155,7 +155,7 @@ public sealed class GameConfig
             return false;
         }
 
-        PlayerProfile created = Active?.Clone() ?? PlayerProfile.CreateDefault();
+        PlayerProfile created = Active?.CopySettingsForNewPlayer() ?? PlayerProfile.CreateDefault();
         created.Name = Truncate(trimmed);
         created.Difficulty = difficulty;
 

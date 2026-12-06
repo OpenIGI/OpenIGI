@@ -538,20 +538,21 @@ public sealed partial class PlayerProfile
         return conflict;
     }
 
-    /// <summary>Makes an independent copy.</summary>
-    /// <returns>The copy.</returns>
+    /// <summary>Makes a new player's profile with this one's settings and key bindings, and a campaign not yet begun.</summary>
+    /// <returns>The new profile.</returns>
     /// <remarks>
     /// <c>Config_CreateNewPlayerProfile</c> (<c>0x4050A0</c>) copies the <em>active</em> profile's
     /// record into the new slot before overwriting the name and difficulty, so a new player inherits
-    /// whoever was playing last's settings and key bindings rather than the defaults.
+    /// whoever was playing last's settings and key bindings rather than the defaults. It then sets the
+    /// copy's mission to <c>Mission_GetFirst()</c>: the progress is the player's own, and is not copied --
+    /// not in any game, nor the finales or the mission records.
     /// </remarks>
-    public PlayerProfile Clone()
+    public PlayerProfile CopySettingsForNewPlayer()
     {
         PlayerProfile copy = new()
         {
             Name = Name,
             Difficulty = Difficulty,
-            ActiveMission = ActiveMission,
             InvertMouse = InvertMouse,
             MouseSensitivity = MouseSensitivity,
             BloodEnabled = BloodEnabled,
@@ -571,18 +572,6 @@ public sealed partial class PlayerProfile
         };
 
         copy.Bindings.AddRange(Bindings);
-        foreach ((string title, int mission) in _titleMissions)
-        {
-            copy._titleMissions[title] = mission;
-        }
-
-        // The finales with the progress they finish: a copy standing at the last mission would read it as still to do.
-        foreach ((string title, int mission) in _finales)
-        {
-            copy._finales[title] = mission;
-        }
-
-        // Not the mission records: they are the player's own, and a clone is a new player's start.
         return copy;
     }
 

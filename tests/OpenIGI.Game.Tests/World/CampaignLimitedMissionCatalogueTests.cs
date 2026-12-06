@@ -172,6 +172,6 @@ public sealed class CampaignLimitedMissionCatalogueTests
         Assert.True(MissionProgression.UnlockNext(profile, PlayerProfile.RetailTitle, campaign, 6));
         Assert.Equal(6, profile.MissionOf(PlayerProfile.RetailTitle));
         Assert.Equal(2, profile.MissionOf("igi2"));
-        Assert.Equal(2, profile.Clone().MissionOf("igi2"));
+        Assert.Equal(0, profile.CopySettingsForNewPlayer().MissionOf("igi2"));
     }
 }

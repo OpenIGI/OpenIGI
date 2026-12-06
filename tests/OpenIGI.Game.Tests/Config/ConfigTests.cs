@@ -74,7 +74,7 @@ public sealed class ConfigTests
         Assert.Equal(14, reloaded.ActiveMission);
         Assert.Equal(14, reloaded.FinaleOf(PlayerProfile.RetailTitle));
         Assert.Equal(0, reloaded.FinaleOf("igi2"));
-        Assert.Equal(14, reloaded.Clone().FinaleOf(PlayerProfile.RetailTitle));
+        Assert.Equal(0, reloaded.CopySettingsForNewPlayer().FinaleOf(PlayerProfile.RetailTitle));
     }
 
     /// <summary>A mission's best is kept in OpenIGI's file by game and mission, every figure exactly, and a new player starts with none.</summary>
@@ -93,7 +93,7 @@ public sealed class ConfigTests
         Assert.Equal(record.Figures, read.Figures);
         Assert.Null(reloaded.MissionRecordOf("igi2", 12));
         Assert.Null(reloaded.MissionRecordOf("igi1", 11));
-        Assert.Null(profile.Clone().MissionRecordOf("igi2", 11));
+        Assert.Null(profile.CopySettingsForNewPlayer().MissionRecordOf("igi2", 11));
     }
 
     [Fact]
@@ -562,6 +562,27 @@ public sealed class ConfigTests
 
         Assert.True(config.CreateProfile("Alex  ", 1));
         Assert.Equal("Alex", config.Active!.Name);
+    }
+
+    [Fact]
+    public void ANewProfileTakesTheActiveOnesSettingsButStartsEveryCampaignAtTheFirstMission()
+    {
+        GameConfig config = new();
+        Assert.True(config.CreateProfile("Joe", 1));
+        PlayerProfile joe = config.Active!;
+        joe.InvertMouse = true;
+        joe.SetMission(PlayerProfile.RetailTitle, 5);
+        joe.SetMission("igi2", 7);
+        joe.SetFinale("igi2", 19);
+
+        Assert.True(config.CreateProfile("Bob", 3));
+        PlayerProfile bob = config.Active!;
+
+        Assert.True(bob.InvertMouse);
+        Assert.Equal(1, bob.ActiveMission);
+        Assert.Equal(0, bob.MissionOf("igi2"));
+        Assert.Equal(0, bob.FinaleOf("igi2"));
+        Assert.Equal(5, joe.ActiveMission);
     }
 
     [Fact]
