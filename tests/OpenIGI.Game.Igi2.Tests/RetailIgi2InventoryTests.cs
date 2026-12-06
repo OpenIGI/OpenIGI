@@ -201,6 +201,33 @@ public sealed class RetailIgi2InventoryTests
         Assert.Equal(own + (granted.WeaponType.MovementSpeedModifier * 0.5), inventory.SummedMovementSlowDown, 5);
     }
 
+    /// <summary>
+    /// What the all-weapons cheat hands out comes loaded, with as much of its ammunition carried as the player may carry, not one
+    /// pickup's worth that only fills the magazine.
+    /// </summary>
+    [RequiresTitleDataFact("igi2")]
+    public void The_cheats_weapons_come_with_their_ammunition_carried_full()
+    {
+        Igi2Inventory inventory = PlayerLoadout();
+        inventory.EnableEveryWeapon();
+
+        int limited = 0;
+        foreach (Igi2WeaponItem granted in inventory.Weapons.Where(static w => w.IsCheatGranted))
+        {
+            for (int slot = 0; slot < Igi2WeaponTypeTask.FireTypeSlots; slot++)
+            {
+                if (granted.WeaponType.AmmoInfo(slot, inventory.Tables).AmmoType is { } ammoType
+                    && inventory.FindAmmo(ammoType.AmmoId) is { Limit: not Igi2AmmoItem.NoLimit } carried)
+                {
+                    Assert.Equal(carried.Limit, carried.Count);
+                    limited++;
+                }
+            }
+        }
+
+        Assert.True(limited > 0);
+    }
+
     /// <summary>The control answers from the weapon in hand: its category, precision, zoom, launcher and body clips.</summary>
     [RequiresTitleDataFact("igi2")]
     public void The_control_answers_from_the_weapon_in_hand()

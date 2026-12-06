@@ -99,6 +99,15 @@ public sealed class Igi2AmmoItem
     /// <summary>Takes every round away.</summary>
     internal void Empty() => Count = 0;
 
+    /// <summary>Carries as many rounds as the limit allows; with no limit, leaves the count. <b>Not retail.</b></summary>
+    internal void Fill()
+    {
+        if (Limit != NoLimit && Count < Limit)
+        {
+            Count = Limit;
+        }
+    }
+
     /// <summary>Takes rounds fired straight from what is carried, with no limit applied (<c>Weapon_SingleFireHandler</c>, <c>igi2 0x51CD40</c>).</summary>
     /// <param name="rounds">The rounds.</param>
     internal void Spend(int rounds) => Count -= rounds;
@@ -267,9 +276,11 @@ public sealed class Igi2Inventory : ISavedState
     public bool EnableWeaponType(string weaponId, bool addAmmo) => FindWeapon(weaponId) is { } item && Enable(item, addAmmo);
 
     /// <summary>
-    /// Carries every weapon the session knows that a player can hold, each with a load's worth of rounds: the all-weapons
-    /// cheat. <b>Not retail.</b> The C4 is left out (no single-player mission hands it out) and so is what has no category.
+    /// Carries every weapon the session knows that a player can hold, each loaded and its ammunition carried to the player's
+    /// limit: the all-weapons cheat. <b>Not retail.</b> The C4 is left out (no single-player mission hands it out) and so is
+    /// what has no category.
     /// </summary>
+    /// <remarks>Filled once, as each weapon is granted: what is fired after comes from the limit like any other rounds.</remarks>
     public void EnableEveryWeapon()
     {
         foreach (Igi2WeaponItem item in _weapons)
@@ -278,6 +289,13 @@ public sealed class Igi2Inventory : ISavedState
             {
                 Enable(item, addAmmo: true);
                 item.GrantByCheat();
+                for (int slot = 0; slot < Igi2WeaponTypeTask.FireTypeSlots; slot++)
+                {
+                    if (item.WeaponType.AmmoInfo(slot, _tables).AmmoType is { } ammoType)
+                    {
+                        FindAmmo(ammoType.AmmoId)?.Fill();
+                    }
+                }
             }
         }
     }
