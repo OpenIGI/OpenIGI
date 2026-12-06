@@ -29,11 +29,56 @@ public sealed class Igi2NetworkHuman
         Weapons = weapons;
         World = world;
         human.AimWorld = world;
-        human.Felt = (part, direction) => _felt.Add((part, direction, Commands.LastTakenTick));
+        human.HoldsHitReaction = true;
+        human.Felt = (part, direction) =>
+        {
+            _hitNumber = unchecked((byte)(_hitNumber + 1));
+            _felt.Add((part, direction, _hitNumber));
+            _held.Add((part, _hitNumber, _now));
+        };
     }
 
-    // The hits it took since the last snapshot, each with the newest of its client's commands run when it came.
-    private readonly List<(Igi2DamagePart Part, Vector3f Direction, long After)> _felt = [];
+    // The hits it took since the last snapshot, each with its number, for its client's game to feel.
+    private readonly List<(Igi2DamagePart Part, Vector3f Direction, byte Number)> _felt = [];
+
+    // The hits whose flinch waits for its client's word, each with its number and the tick it was taken on; the last number
+    // given; and the tick being run.
+    private readonly List<(Igi2DamagePart Part, byte Number, long Taken)> _held = [];
+    private byte _hitNumber;
+    private long _now;
+
+    /// <summary>How many ticks a held flinch waits for its client's word before it is felt all the same: two seconds.</summary>
+    internal const int HitPatience = 60;
+
+    // The flinches of the held hits its client had felt as the command began, as the original's player flinches at a damage
+    // message from the server (humanplayer.c HumanPlayer_NetworkDamageHandler: no knock, the direction left nought) and all
+    // the others follow where it goes. Felt before the command's seed is set, as the client felt them between two ticks, and
+    // in the order taken.
+    private void FeelHeld(byte felt)
+    {
+        int count = 0;
+        while (count < _held.Count && unchecked((byte)(felt - _held[count].Number)) < 128)
+        {
+            Human.FeelHit(_held[count].Part, default);
+            count++;
+        }
+
+        _held.RemoveRange(0, count);
+    }
+
+    // A held hit its client has not answered for HitPatience ticks -- the word lost, or a client that never sends it -- flinches
+    // as it would have unheld.
+    private void FeelOverdue(long tick)
+    {
+        int count = 0;
+        while (count < _held.Count && tick - _held[count].Taken > HitPatience)
+        {
+            Human.FeelHit(_held[count].Part, default);
+            count++;
+        }
+
+        _held.RemoveRange(0, count);
+    }
 
     /// <summary>The sense a hit is sent as, for the player's own game to feel (<see cref="Igi2HumanPlayer.FeelHit"/>).</summary>
     internal const byte HitSense = 0;
@@ -41,14 +86,12 @@ public sealed class Igi2NetworkHuman
     /// <summary>Takes the hits it has felt since the last snapshot, as senses its client's game feels.</summary>
     /// <param name="entity">Its entity in the snapshots.</param>
     /// <param name="into">Where they go.</param>
-    /// <remarks>Each goes with how many of its client's commands the server has run since, as Project I.G.I.'s shove does.</remarks>
+    /// <remarks>Each goes with its number, which the client's commands say back once it has felt it.</remarks>
     internal void TakeFelt(int entity, List<ReplicatedSense> into)
     {
-        long now = Commands.LastTakenTick;
-        foreach ((Igi2DamagePart part, Vector3f direction, long after) in _felt)
+        foreach ((Igi2DamagePart part, Vector3f direction, byte number) in _felt)
         {
-            int carried = now == long.MinValue || after == long.MinValue ? 0 : (int)Math.Clamp(now - after, 0, 255);
-            into.Add(new ReplicatedSense(entity, HitSense, direction, A: (float)part, Ticks: carried));
+            into.Add(new ReplicatedSense(entity, HitSense, direction, A: (float)part, Ticks: number));
         }
 
         _felt.Clear();
@@ -112,6 +155,8 @@ public sealed class Igi2NetworkHuman
             return;
         }
 
+        _now = tick;
+        FeelOverdue(tick);
         int due = Commands.Due();
         for (int run = 0; run < due; run++)
         {
@@ -160,6 +205,7 @@ public sealed class Igi2NetworkHuman
             Human.Igi1Weight = began.Igi1Weight;
             Human.Loadout = began.Loadout;
             Human.GrenadeCook = began.GrenadeCook;
+            FeelHeld(began.FeltHit);
         }
 
         Human.View.RunZoom();
@@ -225,6 +271,9 @@ public sealed class Igi2NetworkHuman
 
     private void RunPuppet(long tick, in ReplicatedHuman target)
     {
+        // Another player's copy on a client: its hits are its own game's to feel, and the snapshots pose it.
+        _held.Clear();
+        _felt.Clear();
         Array.Clear(_frame);
         Human.Ticks = (int)tick;
         bool alive = (target.Flags & ReplicatedHumanCondition.Alive) != 0;

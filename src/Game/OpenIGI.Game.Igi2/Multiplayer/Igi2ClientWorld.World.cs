@@ -20,23 +20,23 @@ public sealed partial class Igi2ClientWorld
         _worldTaken = snapshot.Tick;
         _dropped.Tick();
 
-        // The hits the server's copy of this client's player took, felt by this one: the flinch that stopped the server's in
-        // its stride, the push along the shot, the cry, the shake and the red flash. The damage comes with the player's health.
-        // The push carried the server's copy on through every command this client has run since: it is caught up, and what this
-        // client predicted for those commands moves with it, or the server's word on each put the player back by a push it took.
+        // The hits the server's copy of this client's player took, felt by this one as they are heard of: the flinch, the cry,
+        // the shake and the red flash, with no knock, as the original's player feels a damage message (humanplayer.c
+        // HumanPlayer_NetworkDamageHandler). The damage comes with the player's health. The next command says the hit's number, and the
+        // server's copy, which held its flinch, flinches before running it: the two stagger over the same commands. Felt as
+        // they landed, the server's copy had stopped in its stride a round trip before this one, and every hit was corrected.
         Player.Igi2HumanPlayer own = _level.Human;
         foreach (ReplicatedSense sense in snapshot.Senses ?? [])
         {
-            if (sense.Entity == ownEntity && sense.Kind == Igi2NetworkHuman.HitSense && !own.IsDead
-                && float.IsFinite(sense.A) && Enum.IsDefined((Humans.Igi2DamagePart)(int)sense.A))
+            if (sense.Entity != ownEntity || sense.Kind != Igi2NetworkHuman.HitSense)
             {
-                List<Core.Numerics.Vector3d> each = own.FeelHitLate((Humans.Igi2DamagePart)(int)sense.A, sense.Vector, ticksAhead);
+                continue;
+            }
 
-                // The player now stands after the newest of those commands, whose prediction is yet to be recorded.
-                if (each.Count > 1)
-                {
-                    predictions.ShiftNewest(each.GetRange(0, each.Count - 1));
-                }
+            own.FeltHit = unchecked((byte)sense.Ticks);
+            if (!own.IsDead && float.IsFinite(sense.A) && Enum.IsDefined((Humans.Igi2DamagePart)(int)sense.A))
+            {
+                own.FeelHit((Humans.Igi2DamagePart)(int)sense.A, default);
             }
         }
 

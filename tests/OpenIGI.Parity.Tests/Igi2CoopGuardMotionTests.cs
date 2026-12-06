@@ -148,13 +148,14 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
     }
 
     /// <summary>
-    /// A guard's rounds on the joiner knock its player along the shot on its own screen, and the server's word on the commands
-    /// since puts it back no further than a step, a handful of times a hit, standing or on the move.
+    /// A guard's rounds on the joiner make its player flinch, standing or on the move, and the server's word never puts it back:
+    /// the server's copy holds each flinch until the command its client felt the hit before, so the two stagger over the same
+    /// commands.
     /// </summary>
     /// <remarks>
-    /// A bound on what it costs today, not what it should: the server's copy flinches and is carried by a knock the client's
-    /// replay knows nothing of, so each hit is still corrected three to five times (measured 2026-11-22: 35, 58 and 34
-    /// corrections to 12 hits; 58, 56 and 34 with the knock felt late as it was before).
+    /// The server's copy once flinched as the round landed and the client's a round trip later, having walked on at full pace
+    /// meanwhile: every hit was corrected three to five times, the view and the gun pulled back and forth under fire (35, 58
+    /// and 38 corrections to 12 hits on 2026-12-06, with the knock caught up late as it was then).
     /// </remarks>
     /// <param name="ping">The round trip, in seconds.</param>
     /// <param name="bad">Whether the line also wanders and loses a packet in twenty each way.</param>
@@ -163,7 +164,7 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
     [InlineData(0.1, false, false)]
     [InlineData(0.1, false, true)]
     [InlineData(0.25, true, true)]
-    public void A_guards_rounds_knock_the_joiner_a_step_at_most(double ping, bool bad, bool walking)
+    public void A_guards_rounds_never_put_the_joiner_back(double ping, bool bad, bool walking)
     {
         using Igi2CoopPair pair = Igi2CoopPairTests.Joined();
         pair.Ping(ping);
@@ -185,10 +186,13 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
         long idle = session.Reconciler.Corrections - before;
 
         before = session.Reconciler.Corrections;
-        int hits = 0;
+        int hits = 0, flinchedHere = 0, flinchedThere = 0;
         double worst = 0;
+        OpenIGI.Game.Igi2.Player.Igi2HumanPlayer own = pair.Joiner!.Human;
         for (int frame = 0; frame < 480 && pair.Step(); frame++)
         {
+            flinchedHere += own.Locomotion.CurrentState == OpenIGI.Game.Igi2.Player.Igi2PlayerState.Hit ? 1 : 0;
+            flinchedThere += partner.Locomotion.CurrentState == OpenIGI.Game.Igi2.Player.Igi2PlayerState.Hit ? 1 : 0;
             if (frame % 40 == 20)
             {
                 hits++;
@@ -203,10 +207,11 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
         CoopPair<OpenIGI.Game.Igi2.Player.Igi2TitlePlayer>.Hold(pair.JoinerInput, KeyCode.W, false);
         long corrections = session.Reconciler.Corrections - before;
         string report = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"igi2 knock ping {ping * 1000:0} ms bad {bad} walking {walking}: {hits} hits, {corrections} corrections ({idle} in 8 s with none), worst error {worst / Metre:0.00} m, dead {pair.Joiner!.Human.IsDead}");
+            $"igi2 hits ping {ping * 1000:0} ms bad {bad} walking {walking}: {hits} hits, {corrections} corrections, {flinchedHere}/{flinchedThere} ticks flinching here/there ({idle} in 8 s with none), worst error {worst / Metre:0.00} m, dead {pair.Joiner!.Human.IsDead}");
         output.WriteLine(report);
         Assert.Equal(0, idle);
-        Assert.True(corrections <= hits * 5 && worst < Metre, report);
+        Assert.True(corrections == 0, report);
+        Assert.True(flinchedHere > hits && flinchedHere == flinchedThere, report);
     }
 
     /// <summary>

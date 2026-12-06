@@ -15,7 +15,7 @@ public sealed class Igi2CommandTests
         frame[(int)Igi2HumanChannel.MoveForwards] = 1f;
         frame[(int)Igi2HumanChannel.LookX] = 0.25f;
         float[] command = new float[Igi2Command.ChannelCount];
-        Igi2CommandStart start = new(1.5f, -0.2f, Unfiltered: true, SteadyTurns: true, InvertMouse: true, Igi2PlayerMovement.Igi1, Igi1Weight: true, Seed: 123456, Igi2Loadout.Tactical, GrenadeCook.Manual);
+        Igi2CommandStart start = new(1.5f, -0.2f, Unfiltered: true, SteadyTurns: true, InvertMouse: true, Igi2PlayerMovement.Igi1, Igi1Weight: true, Seed: 123456, Igi2Loadout.Tactical, GrenadeCook.Manual, FeltHit: 200);
         Igi2Command.Pack(frame, start, new Igi2CommandEnd(-1, Walk: true, 0.5f, 0.6f, Climb: 3), command);
 
         float[] read = new float[Igi2HumanChannels.Count];

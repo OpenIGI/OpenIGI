@@ -787,7 +787,8 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
             seed,
             Human.Loadout,
             Human.GrenadeCook,
-            Human.AimConvergence);
+            Human.AimConvergence,
+            Human.FeltHit);
         Human.Update(_frame);
 
         // HumanView_RunHandler: the view is a child of the player run after HumanPlayerInput, whose run handler reads the

@@ -105,8 +105,24 @@ public sealed partial class Igi2HumanPlayer : IIgi2WeaponHitTarget
         Damage.LastPart = part;
         Damage.Add(part, ((Fpu)hitDamage * Damage.Multiplier(part)).F);
         Felt?.Invoke(part, direction);
-        FeelHit(part, direction);
+        if (!HoldsHitReaction)
+        {
+            FeelHit(part, direction);
+        }
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a hit's damage is taken at once but its flinch is left to whoever hears of it through
+    /// <see cref="Felt"/>: a co-op server's copy of a client's player, which flinches at the command its client felt the hit before
+    /// (<see cref="Multiplayer.Igi2NetworkHuman"/>). <b>Not retail.</b>
+    /// </summary>
+    public bool HoldsHitReaction { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of the newest hit this co-op client's player has felt from its server's copy, which each command
+    /// carries (<see cref="Multiplayer.Igi2CommandStart.FeltHit"/>). <b>Not retail.</b>
+    /// </summary>
+    public byte FeltHit { get; set; }
 
     /// <summary>
     /// Gets or sets what hears of each hit the player takes, its zone and the shot's way: a co-op server records them, for the
@@ -227,72 +243,6 @@ public sealed partial class Igi2HumanPlayer : IIgi2WeaponHitTarget
     }
 
     /// <summary>The body pushed along the shot's line on the ground, its impact speed taking the unit direction's share.</summary>
-    /// <summary>
-    /// Feels a hit the server's copy of this co-op client's player took some commands ago, which carried that copy on through every
-    /// command since: the cry, the shake and the flash now, and the knock caught up -- this player moved as far as the knock carried
-    /// the server's through those commands, and left with what of it is still to come. <b>Not retail.</b>
-    /// </summary>
-    /// <param name="part">The zone struck.</param>
-    /// <param name="direction">Which way the round went.</param>
-    /// <param name="commands">The commands this client has run since the server's copy took it.</param>
-    /// <returns>
-    /// How far the knock had carried the player after each of those commands, oldest first: what the client predicted for them moves
-    /// with it (<see cref="Game.Multiplayer.PredictionReconciler.ShiftNewest"/>), or the server's word on each puts it back. Empty
-    /// when nothing was caught up -- a knock felt as it lands, as <see cref="FeelHit"/> feels it.
-    /// </returns>
-    /// <remarks>
-    /// Felt late as it struck, the server's copy had gone a fifth of a metre further along the shot by the time this one was pushed,
-    /// and every hit cost a correction. The knock is the one <see cref="Push"/> gives, fading as the move fades it each tick, swept
-    /// through the walls as one move. Only on the game's own feet: Project I.G.I.'s body (<see cref="StandsOnIgi1Feet"/>) moves by its own.
-    /// </remarks>
-    public List<Vector3d> FeelHitLate(Igi2DamagePart part, Vector3f direction, int commands)
-    {
-        bool none = direction.X == 0f && direction.Y == 0f && direction.Z == 0f;
-        if (commands <= 0 || none || IsDead || IsDisableDeltaTranslationScale || StandsOnIgi1Feet || AttachParent is not null)
-        {
-            FeelHit(part, direction);
-            return [];
-        }
-
-        // The cry, the shake and the flash, the knock left out of them.
-        bool held = IsDisableDeltaTranslationScale;
-        IsDisableDeltaTranslationScale = true;
-        FeelHit(part, direction);
-        IsDisableDeltaTranslationScale = held;
-
-        double length = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y) + (direction.Z * direction.Z));
-        Vector3d impact = new(direction.X / length * BulletPush, direction.Y / length * BulletPush, 0);
-        List<Vector3d> each = new(commands);
-        Vector3d carried = default;
-        for (int i = 0; i < commands; i++)
-        {
-            impact *= ImpactDecay;
-            carried += impact;
-            each.Add(carried);
-        }
-
-        Vector3d from = Position;
-        Vector3d to = from + carried;
-        if (!IsDisableCollision && IsObjectCollision)
-        {
-            ObjectCollision(from, ref to, out _);
-        }
-
-        // A wall stopped it short: each command's share stopped with it, as far along as the whole.
-        Vector3d moved = to - from;
-        double whole = carried.Length;
-        double share = whole > 1e-6 ? Math.Clamp(moved.Length / whole, 0, 1) : 0;
-        for (int i = 0; i < each.Count; i++)
-        {
-            each[i] *= share;
-        }
-
-        Shift(moved);
-        Vector3f left = ImpactSpeed;
-        ImpactSpeed = new Vector3f((float)(left.X + impact.X), (float)(left.Y + impact.Y), left.Z);
-        return each;
-    }
-
     private void Push(Vector3f d)
     {
         Fpu x = d.X;

@@ -19,6 +19,10 @@ namespace OpenIGI.Game.Igi2.Multiplayer;
 /// The crosshair's ray over the shoulder, as an offset from the view's eye and a direction (<see cref="AimRayChannels"/>), or
 /// <see langword="null"/> in first person. <b>Not retail.</b>
 /// </param>
+/// <param name="FeltHit">
+/// The number of the newest hit the player had felt as the command began, as its server numbered them
+/// (<see cref="Igi2NetworkHuman.HitSense"/>): the server's copy flinches at the same command. <b>Not retail.</b>
+/// </param>
 public readonly record struct Igi2CommandStart(
     float IdealGamma,
     float IdealPitch,
@@ -30,7 +34,8 @@ public readonly record struct Igi2CommandStart(
     uint Seed,
     Igi2Loadout Loadout = Igi2Loadout.Original,
     GrenadeCook GrenadeCook = GrenadeCook.Original,
-    (Vector3d EyeOffset, Vector3f Direction)? Aim = null);
+    (Vector3d EyeOffset, Vector3f Direction)? Aim = null,
+    byte FeltHit = 0);
 
 /// <summary>What a command left the player with that a lost key press would leave otherwise on the two machines.</summary>
 /// <param name="Chosen">The weapon chosen, by number, or -1 for none.</param>
@@ -72,7 +77,8 @@ public static class Igi2Command
     private const int SeedAt = Chosen + 1;
     private const int FieldOfViewAt = SeedAt + 1;
     private const int ObjectFieldOfViewAt = FieldOfViewAt + 1;
-    private const int AimAt = ObjectFieldOfViewAt + 1;
+    private const int FeltHitAt = ObjectFieldOfViewAt + 1;
+    private const int AimAt = FeltHitAt + 1;
 
     /// <summary>The command's length.</summary>
     public const int ChannelCount = AimAt + AimRayChannels.Count;
@@ -137,6 +143,7 @@ public static class Igi2Command
         command[SeedAt] = start.Seed & SeedLimit;
         command[FieldOfViewAt] = end.FieldOfView;
         command[ObjectFieldOfViewAt] = end.ObjectFieldOfView;
+        command[FeltHitAt] = start.FeltHit;
         AimRayChannels.Pack(command.Slice(AimAt, AimRayChannels.Count), start.Aim);
     }
 
@@ -174,6 +181,7 @@ public static class Igi2Command
         float seed = command[SeedAt];
         float fieldOfView = command[FieldOfViewAt];
         float objectFieldOfView = command[ObjectFieldOfViewAt];
+        float feltHit = command[FeltHitAt];
         if (float.IsFinite(fieldOfView) && fieldOfView > 0f && float.IsFinite(objectFieldOfView) && objectFieldOfView > 0f)
         {
             end = new Igi2CommandEnd(
@@ -195,7 +203,8 @@ public static class Igi2Command
             float.IsFinite(seed) && seed >= 0f ? (uint)Math.Min(seed, SeedLimit) : 0u,
             (flags & TacticalLoadoutFlag) != 0 ? Igi2Loadout.Tactical : Igi2Loadout.Original,
             (flags & ManualCookFlag) != 0 ? GrenadeCook.Manual : GrenadeCook.Original,
-            AimRayChannels.Unpack(command.Slice(AimAt, AimRayChannels.Count)));
+            AimRayChannels.Unpack(command.Slice(AimAt, AimRayChannels.Count)),
+            float.IsFinite(feltHit) && feltHit is >= 0f and <= byte.MaxValue ? (byte)feltHit : (byte)0);
     }
 
     /// <summary>Sets a player's stream from a command's seed, as both machines do before the command runs.</summary>
