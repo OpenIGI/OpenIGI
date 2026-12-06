@@ -20,11 +20,12 @@ public sealed unsafe partial class WebGpuRhiDevice
         "push"));
 
     /// <summary>Makes the group per-instance push blocks are read through over one chunk of their ring.</summary>
-    /// <param name="buffer">The chunk's buffer, bound whole.</param>
+    /// <param name="buffer">The chunk's buffer.</param>
+    /// <param name="bytes">How much of it the binding spans: all of it, or one block where each is bound by offset.</param>
     /// <returns>One read-only storage binding over the chunk.</returns>
-    internal IRhiBindGroup CreateInstancePushGroup(IRhiBuffer buffer) => CreateBindGroup(new RhiBindGroupDescriptor(
+    internal IRhiBindGroup CreateInstancePushGroup(IRhiBuffer buffer, ulong bytes) => CreateBindGroup(new RhiBindGroupDescriptor(
         InstancePushGroupLayout(),
-        [RhiBindGroupEntry.Of(WebGpuPushBlocks.Binding, buffer, 0, buffer.SizeInBytes)],
+        [RhiBindGroupEntry.Of(WebGpuPushBlocks.Binding, buffer, 0, bytes)],
         "push.instances"));
 
     /// <inheritdoc/>
@@ -181,13 +182,17 @@ public sealed unsafe partial class WebGpuRhiDevice
 
     /// <summary>The layout of the group per-instance push blocks are read through.</summary>
     /// <returns>One read-only storage binding: the chunk's blocks as an array the instance index picks from.</returns>
-    /// <remarks>No dynamic offset: the draw's first instance says which block is its own, so the binding stays put.</remarks>
+    /// <remarks>
+    /// No dynamic offset: the draw's first instance says which block is its own, so the binding stays put. Under
+    /// <see cref="PushesByOffset"/> the binding is moved to each draw's block instead.
+    /// </remarks>
     private IRhiBindGroupLayout InstancePushGroupLayout() => CreateBindGroupLayout(new RhiBindGroupLayoutDescriptor(
         [
             new RhiBindGroupLayoutEntry(
                 WebGpuPushBlocks.Binding,
                 RhiBindingType.ReadOnlyStorageBuffer,
-                RhiShaderStages.Vertex | RhiShaderStages.Fragment),
+                RhiShaderStages.Vertex | RhiShaderStages.Fragment,
+                HasDynamicOffset: PushesByOffset),
         ],
         "push.instances"));
 

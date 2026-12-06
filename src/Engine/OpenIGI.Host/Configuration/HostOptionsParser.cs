@@ -71,6 +71,7 @@ internal static class HostOptionsParser
         string? contentProfile = null;
         string? streamlineDirectory = null;
         bool noStreamline = false;
+        bool noFirstInstance = false;
         bool streamlineDevelopment = false;
         bool startFlying = false;
         bool playCutscenes = true;
@@ -301,6 +302,10 @@ internal static class HostOptionsParser
             {
                 noStreamline = true;
             }
+            else if (arg.Equals("nofirstinstance", StringComparison.OrdinalIgnoreCase))
+            {
+                noFirstInstance = true;
+            }
             else if (arg.Equals("streamline-dev", StringComparison.OrdinalIgnoreCase))
             {
                 streamlineDevelopment = true;
@@ -520,6 +525,7 @@ internal static class HostOptionsParser
             ContentProfilePath = contentProfile,
             StreamlineDirectory = streamlineDirectory,
             NoStreamline = noStreamline,
+            NoFirstInstance = noFirstInstance,
             StreamlineDevelopment = streamlineDevelopment,
             VanillaMenu = vanillaMenu,
             ShellTab = shellTab,

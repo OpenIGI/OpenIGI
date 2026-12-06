@@ -28,6 +28,7 @@ public sealed class RhiInstancePushRing : IDisposable
     private readonly Func<IRhiBuffer, IRhiBindGroup> _makeGroup;
     private readonly List<RhiRingChunk> _chunks = [];
     private readonly int _stride;
+    private readonly int _slotsPerStart;
     private int _next;
     private bool _disposed;
 
@@ -38,7 +39,16 @@ public sealed class RhiInstancePushRing : IDisposable
     /// </param>
     /// <param name="blockBytes">The size of the block the shaders reading this ring declare.</param>
     /// <param name="slots">How many blocks one chunk holds.</param>
-    public RhiInstancePushRing(IRhiDevice device, Func<IRhiBuffer, IRhiBindGroup> makeGroup, int blockBytes, int slots = 16384)
+    /// <param name="slotAlignmentBytes">
+    /// Where each block must start, in bytes from its chunk's start, for a backend that binds each block by dynamic offset rather
+    /// than naming it by first instance; nought packs them one after another.
+    /// </param>
+    public RhiInstancePushRing(
+        IRhiDevice device,
+        Func<IRhiBuffer, IRhiBindGroup> makeGroup,
+        int blockBytes,
+        int slots = 16384,
+        int slotAlignmentBytes = 0)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(makeGroup);
@@ -52,6 +62,7 @@ public sealed class RhiInstancePushRing : IDisposable
         // vectors and matrices. Not the library's largest block -- the slot is an array index, so a ring is
         // only ever read by blocks of its own size.
         _stride = RhiRingChunk.Align(blockBytes, 16);
+        _slotsPerStart = slotAlignmentBytes > _stride ? RhiRingChunk.Align(slotAlignmentBytes, _stride) / _stride : 1;
         Slots = slots;
         _chunks.Add(MakeChunk(0));
     }
@@ -79,7 +90,8 @@ public sealed class RhiInstancePushRing : IDisposable
                 $"A push of {data.Length} bytes does not fit the ring's {_stride}-byte stride.");
         }
 
-        int slot = _next++;
+        int slot = (_next + _slotsPerStart - 1) / _slotsPerStart * _slotsPerStart;
+        _next = slot + 1;
         int index = slot / Slots;
 
         if (index == _chunks.Count)

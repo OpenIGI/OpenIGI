@@ -40,11 +40,13 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
     /// <param name="finishing">
     /// Where encoders are finished (<see cref="WebGpuCommandEncoder.Finish"/>); inline where none is given.
     /// </param>
+    /// <param name="pushesByOffset">Whether per-instance push blocks are bound by offset; see <see cref="PushesByOffset"/>.</param>
     public WebGpuRhiDevice(
         WebGpuContext context,
         bool ownsContext = true,
         WebGpuSurface? surface = null,
-        IWorkScheduler? finishing = null)
+        IWorkScheduler? finishing = null,
+        bool pushesByOffset = false)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -53,7 +55,26 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
         _surface = surface;
         _support = surface?.Describe(context.Adapter) ?? default;
         _finishing = finishing ?? InlineWorkScheduler.Instance;
+        PushesByOffset = pushesByOffset;
     }
+
+    /// <summary>Where a storage binding's dynamic offset may land: the largest alignment WebGPU lets an adapter ask for.</summary>
+    internal const int StorageOffsetAlignment = 256;
+
+    /// <summary>
+    /// Gets whether a pipeline that reads its push block per instance is handed each draw's block by a dynamic offset, with the
+    /// draw's first instance left at nought, rather than by naming the block with its first instance.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For a driver whose instance index leaves out the draw's first instance: every draw there reads the first block of its chunk,
+    /// another draw's transform, and the models fly apart (issue #70, an Adreno 650 in a phone's browser). It costs a group call a
+    /// draw and gives up folding a run of draws into one instanced draw, which is why it is asked for (<c>-nofirstinstance</c>)
+    /// rather than always on.
+    /// </para>
+    /// <para>The same shaders read it: the binding starts at the draw's block, so its index into the array is nought.</para>
+    /// </remarks>
+    public bool PushesByOffset { get; }
 
     /// <summary>Gets where this device's encoders are finished.</summary>
     internal IWorkScheduler Finishing => _finishing;
@@ -74,6 +95,7 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
     /// <param name="finishing">
     /// Where encoders are finished (<see cref="WebGpuCommandEncoder.Finish"/>); inline where none is given.
     /// </param>
+    /// <param name="pushesByOffset">Whether per-instance push blocks are bound by offset; see <see cref="PushesByOffset"/>.</param>
     /// <returns>The device, with its surface configured.</returns>
     /// <remarks>
     /// The surface is made before the adapter is asked for, because the adapter has to be one that can
@@ -86,7 +108,8 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
         int height,
         bool vsync = true,
         bool lowPower = false,
-        IWorkScheduler? finishing = null)
+        IWorkScheduler? finishing = null,
+        bool pushesByOffset = false)
     {
         WgpuLibrary.Register();
 
@@ -101,7 +124,7 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
         try
         {
             WebGpuContext context = WebGpuContext.CreateOn(instance, surface.Handle, lowPower);
-            WebGpuRhiDevice device = new(context, ownsContext: true, surface, finishing);
+            WebGpuRhiDevice device = new(context, ownsContext: true, surface, finishing, pushesByOffset);
             device.ConfigureSurface(width, height, vsync);
             return device;
         }
@@ -177,7 +200,11 @@ public sealed unsafe partial class WebGpuRhiDevice : IRhiDevice
     {
         if (!_instancePushes.TryGetValue(blockBytes, out RhiInstancePushRing? ring))
         {
-            ring = new RhiInstancePushRing(this, CreateInstancePushGroup, blockBytes);
+            ulong blockStride = (ulong)((blockBytes + 15) / 16 * 16);
+            ring = PushesByOffset
+                ? new RhiInstancePushRing(
+                    this, buffer => CreateInstancePushGroup(buffer, blockStride), blockBytes, slotAlignmentBytes: StorageOffsetAlignment)
+                : new RhiInstancePushRing(this, buffer => CreateInstancePushGroup(buffer, buffer.SizeInBytes), blockBytes);
             _instancePushes.Add(blockBytes, ring);
         }
 

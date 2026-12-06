@@ -18,9 +18,10 @@ internal static class WebGpuWindow
     /// <param name="width">The width to configure the surface at.</param>
     /// <param name="height">The height to configure it at.</param>
     /// <param name="vsync">Whether to wait for the display.</param>
+    /// <param name="pushesByOffset">Whether per-draw blocks are bound by offset (<c>-nofirstinstance</c>).</param>
     /// <returns>The device, with its surface configured.</returns>
     /// <exception cref="PlatformException">The window has no handles WebGPU can make a surface from.</exception>
-    public static WebGpuRhiDevice Create(SilkGameWindow window, int width, int height, bool vsync)
+    public static WebGpuRhiDevice Create(SilkGameWindow window, int width, int height, bool vsync, bool pushesByOffset = false)
     {
         ArgumentNullException.ThrowIfNull(window);
 
@@ -46,6 +47,7 @@ internal static class WebGpuWindow
             width,
             height,
             vsync,
-            finishing: ThreadPoolWorkScheduler.Instance);
+            finishing: ThreadPoolWorkScheduler.Instance,
+            pushesByOffset: pushesByOffset);
     }
 }

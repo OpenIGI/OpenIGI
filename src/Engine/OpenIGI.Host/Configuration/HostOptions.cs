@@ -143,6 +143,12 @@ public readonly record struct HostOptions(
     /// <summary>Gets a value indicating whether <c>-nostreamline</c> turned the DLSS runtime off for this run.</summary>
     public bool NoStreamline { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether <c>-nofirstinstance</c> asked the WebGPU renderer to hand each draw its block by offset
+    /// rather than by first instance, for a driver whose instance index leaves the first instance out (issue #70).
+    /// </summary>
+    public bool NoFirstInstance { get; init; }
+
     /// <summary>Gets a value indicating whether <c>-streamline-dev</c> asked for NVIDIA's development runtime.</summary>
     /// <remarks>Its debug overlays and JSON configuration; never what a player runs.</remarks>
     public bool StreamlineDevelopment { get; init; }
@@ -463,6 +469,8 @@ public readonly record struct HostOptions(
                            when its runtime pack is installed, then third-party/streamline above the
                            executable. Every DLL in the folder must be NVIDIA-signed or none is loaded.
           -nostreamline    Run without the Streamline runtime even when it is installed.
+          -nofirstinstance WebGPU only: hand each draw its data without the draw's first instance, for a
+                           phone whose models fly apart. Slower; on the web, ?args=-nofirstinstance.
           -streamline-dev  Load the development runtime from the folder's development subfolder:
                            NVIDIA's overlays and plugin configuration. Never for play.
           -runat <n> <cmd> Run one console statement on frame n, once. Unlike +<command>, which runs

@@ -106,7 +106,8 @@ public static partial class Program
         WebGpuRhiDevice rhi = WebGpuRhiDevice.CreateForWindow(
             new WebGpuWindowHandles(WebGpuWindowSystem.Canvas, 0, 0),
             window.Width,
-            window.Height);
+            window.Height,
+            pushesByOffset: options.NoFirstInstance);
 
         GraphicsDevice device = new(rhi, new DisplayMode(window.Width, window.Height, 32, window.RefreshRate), logger: logger);
         logger.Information("Renderer", $"Drawing through the RHI over WebGPU on {rhi.AdapterName}.");

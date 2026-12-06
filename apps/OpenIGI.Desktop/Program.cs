@@ -571,7 +571,7 @@ try
     {
         try
         {
-            return WebGpuWindow.Create(window, width, height, vsync: true);
+            return WebGpuWindow.Create(window, width, height, vsync: true, pushesByOffset: options.NoFirstInstance);
         }
         catch (Exception ex) when (ex is PlatformException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
         {

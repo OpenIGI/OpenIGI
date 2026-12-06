@@ -213,8 +213,19 @@ public sealed unsafe class WebGpuRenderPassEncoder : IRhiRenderPassEncoder
         if (_instanceRing is { } ring)
         {
             RhiInstancePush placed = ring.Write(data);
-            SetBindGroup(_pushGroup, placed.Group);
-            _instanceSlot = placed.Slot;
+            if (_device.PushesByOffset)
+            {
+                // The binding moved to the block, which the draw then reads as its first and only instance (see
+                // WebGpuRhiDevice.PushesByOffset). No two draws share a slot, so none is folded into the one before it.
+                SetBindGroup(_pushGroup, placed.Group, [placed.Slot * (uint)ring.Stride]);
+                _instanceSlot = 0;
+            }
+            else
+            {
+                SetBindGroup(_pushGroup, placed.Group);
+                _instanceSlot = placed.Slot;
+            }
+
             Remember(data, default);
             return;
         }
