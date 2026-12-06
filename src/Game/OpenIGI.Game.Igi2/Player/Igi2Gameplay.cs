@@ -110,6 +110,7 @@ public sealed partial class Igi2Gameplay : ITitleGameplay
             player.Human.DeadBodySounds = deadBodySounds;
         }
 
+        player.MapModels = models;
         player.SpawnKit = new Igi2PlayerSpawnKit(
             world, general, request.Difficulty, clips, models, tuning, sounds, request.Services, Multiplayer.Igi2LookPacks.WithLooks(models, request.World.Resources));
         player.Human.Model = Igi2BodyModel.From(spawn.Model, models(spawn.Model));

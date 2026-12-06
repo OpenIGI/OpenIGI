@@ -102,6 +102,9 @@ public sealed partial class Igi2TitlePlayer
     /// <summary>Gets or sets the level's vehicles, which the map marks.</summary>
     internal IReadOnlyList<Vehicles.Igi2CarTask> MapVehicles { get; set; } = [];
 
+    /// <summary>Gets or sets the level's models, whose bounds size a highlighted building's marker.</summary>
+    internal Func<string, Formats.World.MefModel?>? MapModels { get; set; }
+
     /// <summary>Gets or sets the level's mounted guns' holders, which the map marks.</summary>
     internal IReadOnlyList<Weapons.Igi2AiStationaryGunHolderTask> MapGunHolders { get; set; } = [];
 
@@ -136,7 +139,7 @@ public sealed partial class Igi2TitlePlayer
                 continue;
             }
 
-            string? sprite = Igi2ComputerMapMark.HilightSprites.Contains(hilight.Sprite) ? hilight.Sprite : null;
+            string? sprite = Igi2ComputerMapMark.HilightSprite(hilight.Sprite);
             IReadOnlyList<int> ids = hilight.TaskIds;
             foreach (int id in ids)
             {
@@ -251,17 +254,22 @@ public sealed partial class Igi2TitlePlayer
                 _mapMarks.Add(new Igi2ComputerMapMark(Igi2ComputerMarkKind.Sprite, SnapToObject(holder.Position), "h_sentrygun"));
                 break;
             case Interaction.Igi2EditRigidObjTask rigid:
-                MarkRigid(rigid, hilight, sprite, zoom);
+                MarkRigid(rigid.CameraTargetPosition, rigid.CameraTargetOrientation, rigid.Models?.Invoke(rigid.Model), hilight, sprite, zoom);
+                break;
+
+            // A building is a sector object, a sector, a rigid object: its highlight is drawn as a rigid object's.
+            case World.Igi2BuildingTask building:
+                MarkRigid(building.Position, World.Igi2Pose.FromAngles(building.Position, building.Orientation).Orientation,
+                    MapModels?.Invoke(building.Model), hilight, sprite, zoom);
                 break;
         }
     }
 
     // RigidDynCubeObj_DrawComputerObjectHandler: the sprite on top, the marker about it, the text beside.
-    private void MarkRigid(Interaction.Igi2EditRigidObjTask rigid, Igi2ComputerHilightTask hilight, string? sprite, int zoom)
+    private void MarkRigid(
+        Vector3d at, IReadOnlyList<float> m, Formats.World.MefModel? model, Igi2ComputerHilightTask hilight, string? sprite, int zoom)
     {
-        Vector3d at = rigid.CameraTargetPosition;
-        IReadOnlyList<float> m = rigid.CameraTargetOrientation;
-        float radius = rigid.Models?.Invoke(rigid.Model)?.NativeMarkerBound ?? 0f;
+        float radius = model?.NativeMarkerBound ?? 0f;
         Vector3d top = SnapToObject(at);
         if (sprite is not null)
         {

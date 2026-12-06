@@ -92,6 +92,30 @@ public readonly record struct Igi2ComputerMapMark(
         "h_sentrygun", "h_scamera1", "h_scamera2", "h_b",
     ];
 
+    /// <summary>
+    /// The highlight sprite a level's <c>ComputerHilight</c> names, as its update-internal-data handler finds it: the level holds the
+    /// resource's full name (<c>COMPUTER:h_1.spr</c>), matched against the table's (<c>ComputerHilight_UpdateInternalDataHandler</c>).
+    /// </summary>
+    /// <param name="name">The name the level gives.</param>
+    /// <returns>Its entry in <see cref="HilightSprites"/>, or <see langword="null"/> for one the table lacks.</returns>
+    public static string? HilightSprite(string name)
+    {
+        const string Folder = "COMPUTER:", Extension = ".spr";
+        ArgumentNullException.ThrowIfNull(name);
+        string bare = name.StartsWith(Folder, StringComparison.Ordinal) && name.EndsWith(Extension, StringComparison.Ordinal)
+            ? name[Folder.Length..^Extension.Length]
+            : name;
+        foreach (string sprite in HilightSprites)
+        {
+            if (string.Equals(sprite, bare, StringComparison.Ordinal))
+            {
+                return sprite;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The marker colours, <c>ComputerObject_atMarkerColor</c>, 255 for full.</summary>
     public static IReadOnlyList<(float R, float G, float B)> Colours { get; } =
     [
