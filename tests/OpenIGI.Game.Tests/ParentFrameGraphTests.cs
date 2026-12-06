@@ -40,4 +40,41 @@ public sealed class ParentFrameGraphTests
         // The floor under her: below the pelvis origin, within one metre.
         Assert.InRange(AnyaOrigin.Z - node.Position.Z, 0d, 4096d);
     }
+
+    /// <summary>
+    /// Mission 6's graph 25, in helicopter 802's frame, goes where the helicopter flies and turns as it turns (issue #84),
+    /// and comes back to the very nodes it was loaded with however often it is moved.
+    /// </summary>
+    [RequiresGameDataFact]
+    public void MissionSixHelicopterGraphFliesAndTurnsWithItsHelicopter()
+    {
+        string path = Path.Combine(GameData.RequireRoot(), "MISSIONS", "location0", "LEVEL6", "GRAPHS", "GRAPH25.DAT");
+        GraphFile graph = GraphFile.Read(File.ReadAllBytes(path));
+        Vector3d pad = new(24903344d, 88783550d, 174519280d);
+        float[] level = RetailOrientation.Euler(0f, 0f, 0f).ToArray();
+        graph.ApplyWorldOffset(Vector3d.Zero, pad, level);
+        Vector3d[] loaded = [.. graph.Nodes.Select(node => node.Position)];
+        Assert.NotEmpty(loaded);
+
+        // A quarter turn about the vertical, a hundred metres up: each node's offset from the helicopter turns with it.
+        Vector3d aloft = pad + new Vector3d(0d, 0d, 100d * 4096d);
+        float[] quarter = [0f, -1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f];
+        for (int i = 0; i < 1000; i++)
+        {
+            graph.MoveParentTo(i % 2 == 0 ? aloft : pad, i % 2 == 0 ? quarter : level);
+        }
+
+        graph.MoveParentTo(aloft, quarter);
+        for (int i = 0; i < loaded.Length; i++)
+        {
+            Vector3d before = loaded[i] - pad;
+            Vector3d after = graph.Nodes[i].Position - aloft;
+            Assert.Equal(-before.Y, after.X, 1e-3);
+            Assert.Equal(before.X, after.Y, 1e-3);
+            Assert.Equal(before.Z, after.Z, 1e-3);
+        }
+
+        graph.MoveParentTo(pad, level);
+        Assert.Equal(loaded, graph.Nodes.Select(node => node.Position));
+    }
 }

@@ -865,6 +865,9 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
     /// <inheritdoc cref="CutsceneAttachments.AdvanceAttachedActor"/>
     public bool AdvanceAttachedActor(GameTask task, Vector3f rootMotion) => _attachments.AdvanceAttachedActor(task, rootMotion);
 
+    /// <inheritdoc cref="CutsceneAttachments.MoveAttachedActor"/>
+    public bool MoveAttachedActor(GameTask task, Vector3d worldDelta) => _attachments.MoveAttachedActor(task, worldDelta);
+
     private void RefreshContainers(bool executeTransitions)
     {
         foreach (ConditionalContainerTask container in _containers)

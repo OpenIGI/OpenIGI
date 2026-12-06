@@ -182,16 +182,36 @@ internal sealed class CutsceneAttachments(LevelMotionContext context)
             return true;
         }
 
-        TryEvaluateAttachment(task, out _, out Matrix3f humanOrientation);
-        EvaluateAttachmentParentPose(task, attachment, out _, out Matrix3f parentOrientation);
         // Human's state tick (IGI.exe 0x4550B0) first turns the clip delta through Human+120,
-        // producing Human+1312 in world axes. Human_AttachedMovement (0x462CF0, named Human_Attach
-        // in the IGI2 symbols) then turns it through the parent's Human+112 frame into Human+1904.
+        // producing Human+1312 in world axes.
+        TryEvaluateAttachment(task, out _, out Matrix3f humanOrientation);
         Vector3d worldDelta = humanOrientation.Transposed().Transform(new Vector3d(
             rootMotion.X, rootMotion.Y, rootMotion.Z));
-        Vector3d localDelta = parentOrientation.Transform(worldDelta);
-        attachment.RelativePosition += localDelta;
+        Step(task, attachment, worldDelta);
         return true;
+    }
+
+    /// <summary>Takes a step an attached Human made in world axes, in engine units, on its parent.</summary>
+    /// <param name="task">The Human task.</param>
+    /// <param name="worldDelta">The step.</param>
+    /// <returns><see langword="false"/> when the task rides nothing.</returns>
+    public bool MoveAttachedActor(GameTask task, Vector3d worldDelta)
+    {
+        if (!_attachments.TryGetValue(task, out CutsceneAttachmentState? attachment))
+        {
+            return false;
+        }
+
+        Step(task, attachment, worldDelta);
+        return true;
+    }
+
+    // Human_AttachedMovement (0x462CF0, named Human_Attach in the IGI2 symbols) turns a world step through the parent's
+    // Human+112 frame into Human+1904, where the rider stands on its parent.
+    private void Step(GameTask task, CutsceneAttachmentState attachment, Vector3d worldDelta)
+    {
+        EvaluateAttachmentParentPose(task, attachment, out _, out Matrix3f parentOrientation);
+        attachment.RelativePosition += parentOrientation.Transform(worldDelta);
     }
 
     /// <summary>Poses an attached task on its parent as this slot of the walk sees the parent, and stores the result.</summary>

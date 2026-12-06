@@ -64,7 +64,7 @@ internal sealed class SoldierCutsceneStaging(SoldierContext context)
         // has no parent yet, calls Human_SetParent (0x463310) with the graph's owner -- registered or not.
         // Mission 1's 1666 stands on wagon 1888's graph from load and rides it through the landing scene;
         // the ray below could not see that wagon, whose collision is still static until its train moves.
-        if (GraphCarrierOf(view) is { } carrier)
+        if (SoldierCarriers.GraphCarrierOf(_context, view) is { } carrier)
         {
             if (!cutscenes.TryGetAttachedDrawTransform(view.Soldier, out _, out _))
             {
@@ -207,14 +207,4 @@ internal sealed class SoldierCutsceneStaging(SoldierContext context)
 
         return null;
     }
-
-    /// <summary>The vehicle an AI actor's own graph is authored on, which the original parents it to.</summary>
-    private GameTask? GraphCarrierOf(SoldierView view) =>
-        _context.Brains.TryGetValue(view, out Igi1HumanAi? brain)
-        && brain.GraphInParentFrame
-        && SoldierContext.FindMind(view) is { GraphId: > 0 } mind
-        && view.Soldier.Tree.FromId(mind.GraphId)?.Parent is { } owner
-        && CinematicActor.IsVehicle(owner)
-            ? owner
-            : null;
 }

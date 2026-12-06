@@ -56,6 +56,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     private readonly SoldierBodyQueries _bodies;
 
     private readonly SoldierCutsceneStaging _staging;
+    private readonly SoldierCarriers _carriers;
 
     private readonly SoldierFootsteps _footsteps;
 
@@ -106,6 +107,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         _binoculars = new SoldierBinocularScan(_context);
         _bodies = new SoldierBodyQueries(_context);
         _staging = new SoldierCutsceneStaging(_context);
+        _carriers = new SoldierCarriers(_context);
         _footsteps = new SoldierFootsteps(_context);
         _damage = new SoldierDamage(_context, _footsteps, scriptSound);
         _footsteps.LandSound = (sound, at) => scriptSound(sound, at, null);
@@ -213,16 +215,16 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         // once had it walk off a tick early.
         bool requestedClipEnded = brain.RequestedAnimation >= 0 && view.Bones.SourceOf(0)?.EndedThisTick == true;
 
-        if (member is { IsCutsceneActor: true })
-        {
-            RideStagedGround(view, brain, member);
-        }
+        bool stagedRide = member is { IsCutsceneActor: true } && RideStagedGround(view, brain, member);
 
         if (view.IsDead)
         {
             TickCorpse(view, brain);
             return;
         }
+
+        // A soldier on a vehicle's graph rides it (0x462390, 0x4610C0): where it carried him is where his AI starts from.
+        Vector3d? carried = stagedRide ? null : _carriers.Carry(view, brain);
 
         (double travel, double lateral) = ClipTravel(view, brain, collectDiagnostics);
 
@@ -311,6 +313,11 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         if (brain.Body.LandedThisTick)
         {
             _footsteps.ReportLanding(view);
+        }
+
+        if (carried is { } onVehicle)
+        {
+            _carriers.Step(view, onVehicle, brain.Position);
         }
 
         view.PlaceAt(brain.Position, brain.Orientation);
@@ -1054,8 +1061,9 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     private readonly HashSet<SoldierView> _releasedThisEntry = [];
     private readonly Dictionary<SoldierView, int> _releasedState = [];
 
-    // A staged actor's authored clip carries it: on the vehicle it rides, or by the clip's own vertical delta.
-    private void RideStagedGround(SoldierView view, Igi1HumanAi brain, SoldierAgent member)
+    // A staged actor's authored clip carries it: on the vehicle it rides, or by the clip's own vertical delta. Whether it
+    // played one, which moved it; one that did not is carried as any soldier is (SoldierCarriers).
+    private bool RideStagedGround(SoldierView view, Igi1HumanAi brain, SoldierAgent member)
     {
         AiPatrolCommandKind? patrolCommand = brain.Route?.Current?.Kind;
         bool authoredAnimation = brain.RequestedAnimation >= 0
@@ -1099,6 +1107,8 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         {
             member.HasCutsceneGameplayMovement = true;
         }
+
+        return authoredAnimation;
     }
 
     // A corpse's update.

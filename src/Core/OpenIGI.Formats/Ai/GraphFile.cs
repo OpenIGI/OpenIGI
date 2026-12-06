@@ -206,14 +206,50 @@ public sealed class GraphFile
         }
 
         InParentFrame = true;
+        _inParent = new Vector3d[Nodes.Count];
+        for (int i = 0; i < Nodes.Count; i++)
+        {
+            Vector3d node = Nodes[i].Position;
+            _inParent[i] = new Vector3d(
+                X87.Add(graphPosition.X, node.X),
+                X87.Add(graphPosition.Y, node.Y),
+                X87.Add(graphPosition.Z, node.Z));
+        }
+
+        PlaceInParent(parentPosition, parentMatrix);
+    }
+
+    /// <summary>Carries the nodes with their parent object wherever it has gone and however it has turned -- a helicopter.</summary>
+    /// <param name="parentPosition">The parent object's position now, in engine units.</param>
+    /// <param name="parentMatrix">Its 3x3 now, row-major.</param>
+    /// <remarks>
+    /// <c>0x4F9770</c> reads the parent's frame as it stands every time a node is asked for: mission 6's helicopter 802
+    /// takes its guard's graph 25 with it when it flies. The nodes are placed again from where each stands in the parent's
+    /// frame, kept from the load, so a parent moved every tick does not wear them away.
+    /// </remarks>
+    public void MoveParentTo(Vector3d parentPosition, ReadOnlySpan<float> parentMatrix)
+    {
+        if (!InParentFrame)
+        {
+            return;
+        }
+
+        if (parentMatrix.Length < 9)
+        {
+            throw new ArgumentException("A 3x3 needs nine entries.", nameof(parentMatrix));
+        }
+
+        PlaceInParent(parentPosition, parentMatrix);
+    }
+
+    private void PlaceInParent(Vector3d parentPosition, ReadOnlySpan<float> parentMatrix)
+    {
         ParentPosition = parentPosition;
         ParentMatrix = parentMatrix[..9].ToArray();
-        foreach (GraphNode node in Nodes)
+        for (int i = 0; i < Nodes.Count; i++)
         {
-            double x = X87.Add(graphPosition.X, node.Position.X);
-            double y = X87.Add(graphPosition.Y, node.Position.Y);
-            double z = X87.Add(graphPosition.Z, node.Position.Z);
-            node.Position = new Vector3d(
+            (double x, double y, double z) = (_inParent[i].X, _inParent[i].Y, _inParent[i].Z);
+            Nodes[i].Position = new Vector3d(
                 X87.Add(parentPosition.X, Row(parentMatrix, 0, x, y, z)),
                 X87.Add(parentPosition.Y, Row(parentMatrix, 3, x, y, z)),
                 X87.Add(parentPosition.Z, Row(parentMatrix, 6, x, y, z)));
@@ -223,6 +259,9 @@ public sealed class GraphFile
         static double Row(ReadOnlySpan<float> m, int row, double x, double y, double z) =>
             X87.Add(X87.Add(X87.Multiply(m[row + 2], z), X87.Multiply(m[row + 1], y)), X87.Multiply(m[row], x));
     }
+
+    // Where each node stands in its parent object's frame (the node plus the graph position), when InParentFrame.
+    private Vector3d[] _inParent = [];
 
     /// <summary>Carries the nodes with their parent object as it moves without turning -- a lift's cab.</summary>
     /// <param name="displacement">How far the parent moved, in engine units.</param>
