@@ -131,17 +131,18 @@ public static class GameplayCVars
     /// </para>
     /// <para>
     /// Another exception to the rule above: where the player goes is game logic. The Vanilla preset forces I.G.I. 2's own, as
-    /// with <see cref="SteadyTurns"/>, and a co-op client's player is moved by its command's choice on the server.
+    /// with <see cref="SteadyTurns"/>, and a co-op client's player is moved by its command's choice on the server. The Enhanced
+    /// preset, and the default, give it Project I.G.I.'s.
     /// </para>
     /// </remarks>
     public static readonly EnumCVar<Igi2PlayerMovement> Igi2Movement = Experience.Define(
         CVar.Choice(
             "g_igi2_movement",
-            Igi2PlayerMovement.Igi2,
+            Igi2PlayerMovement.Igi1,
             CVarOptions.Archive | CVarOptions.Simulation,
             "Whose movement I.G.I. 2's player has: igi2, the game's own, or igi1, Project I.G.I.'s walk, jump and one-to-one mouse look.").ReadIn(Core.Titles.GameTitle.Igi2.Id),
         vanilla: "igi2",
-        enhanced: null);
+        enhanced: "igi1");
 
     /// <summary>Whether the weapons I.G.I. 2's player carries slow Project I.G.I.'s walk, as they slow the sequel's own.</summary>
     /// <remarks>
