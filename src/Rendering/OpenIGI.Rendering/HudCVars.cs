@@ -221,15 +221,18 @@ public static class HudCVars
         vanilla: "0",
         enhanced: "1");
 
-    /// <summary>Whether the objective being worked on is projected onto its place in the level.</summary>
+    /// <summary>
+    /// Whether the objective being worked on is projected onto its place in the level: off unless the player turns it on, the
+    /// Enhanced preset leaving it as it stands.
+    /// </summary>
     public static readonly BoolCVar WorldObjective = Experience.Define(
         CVar.Bool(
             "r_world_objective",
-            true,
+            false,
             CVarOptions.Archive,
             "With the remaster HUD, project the current objective onto its place in the level."),
         vanilla: "0",
-        enhanced: "1");
+        enhanced: null);
 
     /// <summary>Whether a usable object is marked in the world rather than captioned across the screen.</summary>
     /// <remarks>
