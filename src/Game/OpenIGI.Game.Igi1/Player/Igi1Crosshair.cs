@@ -57,7 +57,7 @@ public static class Igi1Crosshair
     /// <returns>The feedback.</returns>
     /// <remarks>
     /// The spread is the cone the next round strays in (<see cref="GunFiring.ConeAngle"/>): a gun's least until its burst runs
-    /// on, then its most. The view is the eye's, its forward the middle column, as the round leaves along it.
+    /// on, then its most; its least is the spread it rests at. The view is the eye's, its forward the middle column, as the round leaves along it.
     /// </remarks>
     public static PlayerAimFeedback Feedback(PlayerCamera player, SoldierSimulation? soldiers)
     {
@@ -68,9 +68,9 @@ public static class Igi1Crosshair
         }
 
         CrosshairShape shape = ShapeOf(held.Weapon);
-        float spread = shape is CrosshairShape.None or CrosshairShape.Melee or CrosshairShape.Grenade
-            ? 0f
-            : GunFiring.ConeAngle(held.Weapon, held.Gun.State.RoundsThisBurst);
+        bool spreads = shape is not (CrosshairShape.None or CrosshairShape.Melee or CrosshairShape.Grenade);
+        float spread = spreads ? GunFiring.ConeAngle(held.Weapon, held.Gun.State.RoundsThisBurst) : 0f;
+        float rest = spreads ? GunFiring.ConeAngle(held.Weapon, 0) : 0f;
         bool onEnemy = false;
         if (soldiers is not null && shape != CrosshairShape.None && player.View is { } view)
         {
@@ -81,6 +81,7 @@ public static class Igi1Crosshair
         return PlayerAimFeedback.Of(shape, spread * weapons.AimSpreadScale, onEnemy, weapons.ShotSequence, player.Shots) with
         {
             Sights = player.ModernAim.Enabled ? OpenIGI.Game.Player.Aim.AimDownSights.Shape(player.Ads.Progress) : 0f,
+            RestSpreadRadians = rest * weapons.AimSpreadScale,
         };
     }
 }

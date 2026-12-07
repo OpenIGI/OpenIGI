@@ -24,16 +24,17 @@ public sealed class HudCrosshairState
     /// <summary>The scale a kill's mark punches out to when another kill lands while it shows, easing back to its held scale.</summary>
     public const float KillPunchScale = 1.1f;
 
-    /// <summary>How much each round opens the crosshair beyond the weapon's spread, in radians: about two-thirds of a degree.</summary>
-    public const float KickPerShot = 0.012f;
+    /// <summary>How much each round opens the crosshair beyond the weapon's spread, in radians: about a quarter of a degree.</summary>
+    public const float KickPerShot = 0.004f;
 
-    /// <summary>The most a run of rounds opens it beyond the spread, in radians.</summary>
-    public const float MaximumKick = 0.05f;
+    /// <summary>The most a run of rounds opens it beyond the spread, in radians: under a degree.</summary>
+    public const float MaximumKick = 0.015f;
 
     /// <summary>How fast the kick settles, a share lost each second.</summary>
     public const float KickSettle = 10f;
 
     private readonly Spring _spread = new(0f, 0.07f);
+    private readonly Spring _rest = new(0f, 0.07f);
     private readonly Spring _enemy = new(0f, 0.07f);
     private CrosshairShape _shape = (CrosshairShape)(-1);
     private long _shots;
@@ -50,6 +51,12 @@ public sealed class HudCrosshairState
 
     /// <summary>Gets how far the crosshair stands open, in radians: the weapon's spread, eased, and the rounds' kick on top.</summary>
     public float Spread => _spread.Value + _kick;
+
+    /// <summary>Gets the spread the weapon in hand rests at, in radians, eased: its own gap; the bloom stands above it.</summary>
+    public float RestSpread => _rest.Value;
+
+    /// <summary>Gets how far the spread stands above its rest, in radians: a burst, movement and the rounds' kick.</summary>
+    public float Bloom => MathF.Max(0f, Spread - RestSpread);
 
     /// <summary>Gets how far it has turned to the enemy colour, nought to one.</summary>
     public float Enemy => _enemy.Value;
@@ -91,6 +98,7 @@ public sealed class HudCrosshairState
             bool first = _shape < 0;
             _shape = aim.Shape;
             _spread.SnapTo(aim.SpreadRadians);
+            _rest.SnapTo(aim.RestSpreadRadians);
             _kick = 0f;
             if (first)
             {
@@ -110,6 +118,8 @@ public sealed class HudCrosshairState
         _kick *= MathF.Exp(-KickSettle * elapsed);
         _spread.Target = aim.SpreadRadians;
         _spread.Update(elapsed);
+        _rest.Target = aim.RestSpreadRadians;
+        _rest.Update(elapsed);
         _enemy.Target = aim.OnEnemy ? 1f : 0f;
         _enemy.Update(elapsed);
         if (aim.Hits > _hits)

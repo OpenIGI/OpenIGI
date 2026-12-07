@@ -14,8 +14,11 @@ namespace OpenIGI.Presentation.Hud.Remastered.Widgets;
 /// retail.</b>
 /// </summary>
 /// <remarks>
-/// The ticks are offset from the centre by the projected spread itself (the cone's half-angle as the view sees it), so a tight
-/// weapon brings them almost together and a wild one throws them wide. The drawing is this port's own.
+/// Each weapon rests at its own gap, a small share of its settled cone as the view sees it, so a steady rifle sits tighter than
+/// a submachine gun yet every one still frames the point it aims at closely enough to pick a head. The ticks open beyond that
+/// only by the spread's bloom above the weapon's rest (a burst, movement, the rounds' kick), a share of it and no more than a
+/// little, and close again as it settles. The shotgun's ring is the exception: it shows the pellets' whole cone. The drawing is
+/// this port's own.
 /// </remarks>
 public static class HudCrosshair
 {
@@ -23,16 +26,25 @@ public static class HudCrosshair
     public const float TickLength = 4f;
 
     /// <summary>The least a tick stands from the centre, in design pixels, so a perfectly steady aim still reads as three ticks.</summary>
-    public const float LeastOffset = 2.5f;
+    public const float LeastOffset = 2f;
 
-    /// <summary>The most the ticks open, in design pixels, so a weapon at its wildest still frames the aim.</summary>
-    public const float MostOffset = 40f;
+    /// <summary>How far the ticks stand out for the weapon's settled cone: a small share of it as the view sees it.</summary>
+    public const float RestShare = 0.2f;
 
-    /// <summary>
-    /// How far the ticks open for a weapon's spread: half the projected cone, so they frame the aim closely rather than marking
-    /// where its widest round may land.
-    /// </summary>
+    /// <summary>The most a weapon's settled cone puts the ticks out, in design pixels, so the widest still frames a head.</summary>
+    public const float MostRest = 8f;
+
+    /// <summary>How far the ticks open for the spread's bloom above the weapon's rest: a share of the projected bloom.</summary>
+    public const float BloomShare = 0.35f;
+
+    /// <summary>The most the ticks open beyond their rest, in design pixels, so a weapon at its wildest still frames the aim.</summary>
+    public const float MostBloom = 10f;
+
+    /// <summary>How wide the shotgun's ring is drawn: half its pellets' projected cone.</summary>
     public const float SpreadShare = 0.5f;
+
+    /// <summary>The widest the shotgun's ring is drawn, in design pixels.</summary>
+    public const float MostRing = 24f;
 
     /// <summary>A hit or kill cross at full scale: from this far out of the centre, in design pixels.</summary>
     public const float MarkInner = 5f;
@@ -96,7 +108,7 @@ public static class HudCrosshair
         if (hip > 0.01f)
         {
             CrosshairStyle style = CrosshairStyle.Current;
-            Paint(painter, c, u, shape, SpreadPixels(state.Spread, frame) * SpreadShare, style with { Ink = HudDrawContext.Fade(style.Ink, hip) });
+            Paint(painter, c, u, shape, Opening(shape, state, frame, u), style with { Ink = HudDrawContext.Fade(style.Ink, hip) });
         }
 
         if (HudCVars.ShowsHitMarkers)
@@ -105,12 +117,27 @@ public static class HudCrosshair
         }
     }
 
+    /// <summary>How far the crosshair opens beyond its least, in pixels: the shotgun's ring by its whole cone, else the weapon's own rest and its bloom.</summary>
+    /// <param name="shape">The weapon's kind of crosshair.</param>
+    /// <param name="state">The crosshair's state.</param>
+    /// <param name="frame">The frame, whose projector gives the view's width.</param>
+    /// <param name="u">One design pixel, in screen pixels.</param>
+    /// <returns>The opening, for <see cref="Paint"/>.</returns>
+    public static float Opening(CrosshairShape shape, HudCrosshairState state, in HudFrame frame, float u)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return shape == CrosshairShape.Shotgun
+            ? MathF.Min(MostRing * u, SpreadPixels(state.Spread, frame) * SpreadShare)
+            : MathF.Min(MostRest * u, SpreadPixels(state.RestSpread, frame) * RestShare)
+                + MathF.Min(MostBloom * u, SpreadPixels(state.Bloom, frame) * BloomShare);
+    }
+
     /// <summary>Draws the crosshair for a weapon's shape in a style, about a point: what <see cref="Draw"/> draws.</summary>
     /// <param name="painter">The painter.</param>
     /// <param name="c">The centre.</param>
     /// <param name="u">One design pixel, in screen pixels.</param>
     /// <param name="shape">The weapon's kind of crosshair.</param>
-    /// <param name="spread">How far the weapon's spread puts the ticks from the centre, in pixels.</param>
+    /// <param name="spread">How far the ticks stand beyond their least, in pixels (<see cref="Opening"/>); a shotgun's ring's radius.</param>
     /// <param name="style">How the player has it look.</param>
     public static void Paint(UiPainter painter, UiVec2 c, float u, CrosshairShape shape, float spread, CrosshairStyle style)
     {
@@ -120,7 +147,8 @@ public static class HudCrosshair
         Bgra32 edge = style.Outline ? HudDrawContext.Fade(Edge, ink.A / 255f) : default;
         float width = MathF.Max(1.1f, 1.25f * u) * style.Thickness;
         float tick = TickLength * u * style.Size;
-        float offset = (style.Dynamic ? Math.Clamp(spread, LeastOffset * u, MostOffset * u) : LeastOffset * u * 1.6f) + (style.Gap * u);
+        float opening = shape == CrosshairShape.Shotgun ? MathF.Max(spread, LeastOffset * u) : (LeastOffset * u) + spread;
+        float offset = (style.Dynamic ? opening : LeastOffset * u * 1.6f) + (style.Gap * u);
         switch (shape)
         {
             case CrosshairShape.Shotgun:

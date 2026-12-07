@@ -60,6 +60,13 @@ public readonly record struct PlayerAimFeedback(
     /// <remarks>Modern aim's; nought whenever it is off, and the hit and kill marks are drawn whatever it is.</remarks>
     public float Sights { get; init; }
 
+    /// <summary>Gets how wide the weapon's rounds stray when it is settled, the cone's half-angle in radians.</summary>
+    /// <remarks>
+    /// The crosshair rests at a small share of this spread, each weapon at its own gap, and opens further only by what it grows above
+    /// it -- a burst, the player's movement, a round's kick -- so even a wide-coned weapon frames the point it aims at.
+    /// </remarks>
+    public float RestSpreadRadians { get; init; }
+
     /// <summary>The feedback with a tally's hits and kills.</summary>
     /// <param name="shape">The crosshair.</param>
     /// <param name="spreadRadians">The cone's half-angle.</param>

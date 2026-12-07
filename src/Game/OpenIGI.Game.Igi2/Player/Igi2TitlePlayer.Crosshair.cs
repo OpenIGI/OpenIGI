@@ -54,7 +54,8 @@ public sealed partial class Igi2TitlePlayer
     /// <returns>The feedback.</returns>
     /// <remarks>
     /// The spread is the precision the shot is thrown off by (<c>vActualWeaponPrecision + vActualModifiedPrecision</c>, in
-    /// degrees, a round straying up to that far): it opens as the weapon kicks and the posture steadies it back. A round is
+    /// degrees, a round straying up to that far): it opens as the weapon kicks and the posture steadies it back. It rests at the
+    /// precision a round's kick settles to (<c>vIdealWeaponPrecision</c>). A round is
     /// counted as the weapon's bullet count rises, which starts again at nought when a weapon is put in hand.
     /// </remarks>
     public PlayerAimFeedback AimFeedback()
@@ -73,10 +74,13 @@ public sealed partial class Igi2TitlePlayer
 
         _bulletsSeen = bullets;
         CrosshairShape shape = ShapeOf(held.WeaponType);
-        float spread = shape is CrosshairShape.None or CrosshairShape.Melee or CrosshairShape.Grenade
-            ? 0f
-            : (Human.ActualWeaponPrecision + Human.ActualModifiedPrecision) * DegreesToRadians;
-        return PlayerAimFeedback.Of(shape, spread, shape != CrosshairShape.None && EnemyUnderAim(), _shotsFired, Human.Shots);
+        bool spreads = shape is not (CrosshairShape.None or CrosshairShape.Melee or CrosshairShape.Grenade);
+        float spread = spreads ? (Human.ActualWeaponPrecision + Human.ActualModifiedPrecision) * DegreesToRadians : 0f;
+        float rest = spreads ? MathF.Abs(Human.IdealWeaponPrecision) * DegreesToRadians : 0f;
+        return PlayerAimFeedback.Of(shape, spread, shape != CrosshairShape.None && EnemyUnderAim(), _shotsFired, Human.Shots) with
+        {
+            RestSpreadRadians = rest,
+        };
     }
 
     /// <summary>

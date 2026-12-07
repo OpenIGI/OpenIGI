@@ -110,6 +110,53 @@ public sealed class HudCrosshairTests
         Assert.True(state.Enemy < 0.05f);
     }
 
+    private static HudFrame Frame(int width = 1920) => new(width, width * 9 / 16, 1, 0f, false, 0f, 0f)
+    {
+        Projector = new HudProjector(default, default, default, default, 1f, width, width * 9 / 16),
+    };
+
+    private static HudCrosshairState Settled(float spread, float rest, CrosshairShape shape = CrosshairShape.Rifle)
+    {
+        HudCrosshairState state = new();
+        state.Update(new PlayerAimFeedback(shape, spread, false, 0, 0, 0, false, false) { RestSpreadRadians = rest }, 0f, 0f);
+        return state;
+    }
+
+    /// <summary>
+    /// Each gun rests at its own gap, a small share of its cone and never more than a head's width: the gap was half its whole
+    /// cone, too wide to pick a head.
+    /// </summary>
+    [Fact]
+    public void Each_gun_rests_at_its_own_tight_gap()
+    {
+        HudFrame frame = Frame();
+        float steady = HudCrosshair.Opening(CrosshairShape.Rifle, Settled(0.005f, 0.005f), frame, 1f);
+        float loose = HudCrosshair.Opening(CrosshairShape.Smg, Settled(0.01f, 0.01f, CrosshairShape.Smg), frame, 1f);
+        Assert.Equal(HudCrosshair.SpreadPixels(0.005f, frame) * HudCrosshair.RestShare, steady, 3);
+        Assert.True(loose > steady);
+        Assert.Equal(HudCrosshair.MostRest, HudCrosshair.Opening(CrosshairShape.Smg, Settled(0.2f, 0.2f, CrosshairShape.Smg), frame, 1f), 3);
+    }
+
+    [Fact]
+    public void A_bloom_opens_it_a_little_and_no_further_than_its_most()
+    {
+        HudFrame frame = Frame();
+        float rest = HudCrosshair.Opening(CrosshairShape.Rifle, Settled(0.01f, 0.01f), frame, 1f);
+        float small = HudCrosshair.Opening(CrosshairShape.Rifle, Settled(0.012f, 0.01f), frame, 1f) - rest;
+        Assert.InRange(small, 0.1f, HudCrosshair.MostBloom);
+        float wild = HudCrosshair.Opening(CrosshairShape.Rifle, Settled(0.5f, 0.01f), frame, 2f) - HudCrosshair.Opening(CrosshairShape.Rifle, Settled(0.01f, 0.01f), frame, 2f);
+        Assert.Equal(HudCrosshair.MostBloom * 2f, wild, 3);
+    }
+
+    [Fact]
+    public void A_shotgun_ring_shows_its_whole_cone_up_to_its_widest()
+    {
+        HudFrame frame = Frame();
+        float ring = HudCrosshair.Opening(CrosshairShape.Shotgun, Settled(0.02f, 0.02f, CrosshairShape.Shotgun), frame, 1f);
+        Assert.Equal(HudCrosshair.SpreadPixels(0.02f, frame) * HudCrosshair.SpreadShare, ring, 3);
+        Assert.Equal(HudCrosshair.MostRing, HudCrosshair.Opening(CrosshairShape.Shotgun, Settled(0.4f, 0.4f, CrosshairShape.Shotgun), frame, 1f), 3);
+    }
+
     [Theory]
     [InlineData(0.0, 1920, 1.0, 0.0)]
     [InlineData(0.02, 1920, 1.0, 19.2)]
