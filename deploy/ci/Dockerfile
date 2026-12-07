@@ -4,7 +4,7 @@
 # One image, so the self-hosted runner and GitHub's hosted runners build in the same environment: the
 # .NET SDK the repository's global.json accepts, the browser-wasm workload the web build needs, and the
 # release tools the workflows call. Pinned versions, so a rebuild of the image is a rebuild of the same one.
-FROM mcr.microsoft.com/dotnet/sdk:10.0
+FROM mcr.microsoft.com/dotnet/sdk:11.0
 
 ARG GIT_CLIFF_VERSION=2.14.2
 ARG RCODESIGN_VERSION=0.29.0
