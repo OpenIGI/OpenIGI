@@ -449,8 +449,9 @@ internal sealed unsafe class D3D12RhiCommandEncoder : IRhiCommandEncoder
         string text = label.Length > 0 ? label : "pass";
         fixed (char* name = text)
         {
-            // Metadata 1 is PIX's convention for a wide string, terminator included in the size.
-            _list->BeginEvent(1, name, (uint)((text.Length + 1) * sizeof(char)));
+            // Metadata 0 is PIX's WINPIX_EVENT_UNICODE_VERSION: a wide string, terminator included in the size. 1 is
+            // the ANSI form, which PIX and Nsight read as the first letter of the UTF-16 text and nothing more.
+            _list->BeginEvent(0, name, (uint)((text.Length + 1) * sizeof(char)));
         }
     }
 

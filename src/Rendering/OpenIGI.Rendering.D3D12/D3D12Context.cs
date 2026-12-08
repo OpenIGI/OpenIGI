@@ -316,6 +316,26 @@ internal sealed unsafe class D3D12Context : IDisposable
         }
     }
 
+    // A development hook: OPENIGI_PIX_CAPTURER names PIX's WinPixGpuCapturer.dll, loaded before the first D3D12 call
+    // so the running game can be attached to and captured mid-mission (pixtool attach <pid> take-capture). PIX's own
+    // launch can only capture from the first frames, which are the menu.
+    private void LoadGpuCapturer()
+    {
+        if (Environment.GetEnvironmentVariable("OPENIGI_PIX_CAPTURER") is not { Length: > 0 } capturer)
+        {
+            return;
+        }
+
+        if (NativeLibrary.TryLoad(capturer, out _))
+        {
+            _logger.Warning(LogCategory, $"PIX GPU capturer loaded from {capturer}.");
+        }
+        else
+        {
+            _logger.Warning(LogCategory, $"PIX GPU capturer could not be loaded from {capturer}.");
+        }
+    }
+
     private void CreateFactory(D3D12Validation validation)
     {
         string runtime = Path.Combine(AppContext.BaseDirectory, "D3D12");
@@ -332,6 +352,7 @@ internal sealed unsafe class D3D12Context : IDisposable
         }
 
         SdkVersion = (uint)coreVersion.FileMinorPart;
+        LoadGpuCapturer();
 
         Silk.NET.Direct3D12.D3D12 api = Silk.NET.Direct3D12.D3D12.GetApi();
         ID3D12SDKConfiguration1* configuration = null;

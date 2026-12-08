@@ -82,6 +82,7 @@ public sealed partial class GameHost
         RegisterTouchLayoutEditor(state);
         RegisterEditorCommands(state.Console.System);
         RegisterRendererSwitchCommand(state.Console.System);
+        RegisterPixCaptureCommand(state.Console.System);
         _contentLayers.Register(state.Console.System);
         _memory.Register(state.Console.System);
 
