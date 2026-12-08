@@ -782,7 +782,7 @@ fn TerrainHeightAt_0( m_4 : ShelterMap_0,  worldXY_1 : vec2<f32>) -> f32
     return _S55;
 }
 
-fn TerrainHitDistance_0( absoluteOrigin_0 : vec3<f32>,  direction_1 : vec3<f32>,  reach_1 : f32) -> f32
+fn TerrainHitDistance_0( absoluteOrigin_0 : vec3<f32>,  direction_1 : vec3<f32>,  reach_1 : f32,  wanted_0 : f32) -> f32
 {
     var m_5 : ShelterMap_0 = TerrainMap_0();
     var _S57 : bool;
@@ -849,6 +849,10 @@ fn TerrainHitDistance_0( absoluteOrigin_0 : vec3<f32>,  direction_1 : vec3<f32>,
             return high_1;
         }
         if(_S59 >= reach_1)
+        {
+            break;
+        }
+        if(_S59 >= wanted_0)
         {
             break;
         }
@@ -1091,57 +1095,18 @@ fn SampleCardsWithin_0( world_9 : vec3<f32>,  normalW_1 : vec3<f32>,  bias_2 : f
     return _S85;
 }
 
-fn SurfaceNormalAt_0( hit_1 : vec3<f32>) -> vec3<f32>
-{
-    var known_3 : bool;
-    var raw_3 : f32;
-    var resolved_4 : f32;
-    var _S86 : f32 = DistanceAt_0(hit_1, &(known_3), &(raw_3), &(resolved_4));
-    if(!known_3)
-    {
-        return vec3<f32>(0.0f, 0.0f, 0.0f);
-    }
-    var h_0 : f32 = 0.5f * resolved_4;
-    var _S87 : vec3<f32> = vec3<f32>(h_0, 0.0f, 0.0f);
-    var k_0 : bool;
-    var r_0 : f32;
-    var v_0 : f32;
-    var _S88 : f32 = DistanceAt_0(hit_1 + _S87, &(k_0), &(r_0), &(v_0));
-    var _S89 : f32 = DistanceAt_0(hit_1 - _S87, &(k_0), &(r_0), &(v_0));
-    var _S90 : f32 = _S88 - _S89;
-    var _S91 : vec3<f32> = vec3<f32>(0.0f, h_0, 0.0f);
-    var _S92 : f32 = DistanceAt_0(hit_1 + _S91, &(k_0), &(r_0), &(v_0));
-    var _S93 : f32 = DistanceAt_0(hit_1 - _S91, &(k_0), &(r_0), &(v_0));
-    var _S94 : f32 = _S92 - _S93;
-    var _S95 : vec3<f32> = vec3<f32>(0.0f, 0.0f, h_0);
-    var _S96 : f32 = DistanceAt_0(hit_1 + _S95, &(k_0), &(r_0), &(v_0));
-    var _S97 : f32 = DistanceAt_0(hit_1 - _S95, &(k_0), &(r_0), &(v_0));
-    var gradient_0 : vec3<f32> = vec3<f32>(_S90, _S94, _S96 - _S97);
-    var length2_1 : f32 = dot(gradient_0, gradient_0);
-    var _S98 : vec3<f32>;
-    if(length2_1 < 1.00000001335143196e-10f)
-    {
-        _S98 = vec3<f32>(0.0f, 0.0f, 0.0f);
-    }
-    else
-    {
-        _S98 = gradient_0 * vec3<f32>(rsqrt_0(length2_1));
-    }
-    return _S98;
-}
-
 fn ShelterCovers_0( m_6 : ShelterMap_0,  surfaceZ_0 : f32,  worldZ_0 : f32) -> bool
 {
-    var _S99 : bool;
+    var _S86 : bool;
     if(surfaceZ_0 > (worldZ_0 + m_6.headroom_0))
     {
-        _S99 = surfaceZ_0 < (worldZ_0 + m_6.reach_0);
+        _S86 = surfaceZ_0 < (worldZ_0 + m_6.reach_0);
     }
     else
     {
-        _S99 = false;
+        _S86 = false;
     }
-    return _S99;
+    return _S86;
 }
 
 fn UnderRoof_0( worldPoint_0 : vec3<f32>) -> bool
@@ -1160,8 +1125,47 @@ fn UnderRoof_0( worldPoint_0 : vec3<f32>) -> bool
     {
         return false;
     }
-    var _S100 : vec3<i32> = vec3<i32>(at_3, i32(0));
-    return ShelterCovers_0(m_7, ShelterSurface_0(m_7, (textureLoad((uRoofs_0), ((_S100)).xy, ((_S100)).z))), worldPoint_0.z);
+    var _S87 : vec3<i32> = vec3<i32>(at_3, i32(0));
+    return ShelterCovers_0(m_7, ShelterSurface_0(m_7, (textureLoad((uRoofs_0), ((_S87)).xy, ((_S87)).z))), worldPoint_0.z);
+}
+
+fn SurfaceNormalAt_0( hit_1 : vec3<f32>) -> vec3<f32>
+{
+    var known_3 : bool;
+    var raw_3 : f32;
+    var resolved_4 : f32;
+    var _S88 : f32 = DistanceAt_0(hit_1, &(known_3), &(raw_3), &(resolved_4));
+    if(!known_3)
+    {
+        return vec3<f32>(0.0f, 0.0f, 0.0f);
+    }
+    var h_0 : f32 = 0.5f * resolved_4;
+    var _S89 : vec3<f32> = vec3<f32>(h_0, 0.0f, 0.0f);
+    var k_0 : bool;
+    var r_0 : f32;
+    var v_0 : f32;
+    var _S90 : f32 = DistanceAt_0(hit_1 + _S89, &(k_0), &(r_0), &(v_0));
+    var _S91 : f32 = DistanceAt_0(hit_1 - _S89, &(k_0), &(r_0), &(v_0));
+    var _S92 : f32 = _S90 - _S91;
+    var _S93 : vec3<f32> = vec3<f32>(0.0f, h_0, 0.0f);
+    var _S94 : f32 = DistanceAt_0(hit_1 + _S93, &(k_0), &(r_0), &(v_0));
+    var _S95 : f32 = DistanceAt_0(hit_1 - _S93, &(k_0), &(r_0), &(v_0));
+    var _S96 : f32 = _S94 - _S95;
+    var _S97 : vec3<f32> = vec3<f32>(0.0f, 0.0f, h_0);
+    var _S98 : f32 = DistanceAt_0(hit_1 + _S97, &(k_0), &(r_0), &(v_0));
+    var _S99 : f32 = DistanceAt_0(hit_1 - _S97, &(k_0), &(r_0), &(v_0));
+    var gradient_0 : vec3<f32> = vec3<f32>(_S92, _S96, _S98 - _S99);
+    var length2_1 : f32 = dot(gradient_0, gradient_0);
+    var _S100 : vec3<f32>;
+    if(length2_1 < 1.00000001335143196e-10f)
+    {
+        _S100 = vec3<f32>(0.0f, 0.0f, 0.0f);
+    }
+    else
+    {
+        _S100 = gradient_0 * vec3<f32>(rsqrt_0(length2_1));
+    }
+    return _S100;
 }
 
 fn LookupCardWithin_0( world_10 : vec3<f32>,  arrivingW_0 : vec3<f32>,  skin_0 : f32,  found_0 : ptr<function, vec2<f32>>,  litFound_0 : ptr<function, vec2<f32>>,  agreement_0 : ptr<function, f32>,  cardDepth_0 : ptr<function, f32>) -> bool
@@ -1427,7 +1431,16 @@ fn GatherOneRay_0( probe_3 : GatherProbe_0,  world_13 : vec3<f32>,  normal_5 : v
         var _S123 : f32 = VisibilityAt_0(probe_3.traceFrom_0, normal_5, direction_4, &(hit_2));
         var fieldHit_0 : bool = _S123 <= 0.5f;
         var terrainFrom_0 : vec3<f32> = world_13 + normal_5 * vec3<f32>(0.10000000149011612f);
-        var terrainT_0 : f32 = TerrainHitDistance_0(terrainFrom_0 + Globals_0.uTraceOrigin_0, direction_4, 32.0f);
+        var fieldT_0 : f32;
+        if(fieldHit_0)
+        {
+            fieldT_0 = length(hit_2 - world_13);
+        }
+        else
+        {
+            fieldT_0 = 1.00000001504746622e+30f;
+        }
+        var terrainT_0 : f32 = TerrainHitDistance_0(terrainFrom_0 + Globals_0.uTraceOrigin_0, direction_4, 32.0f, fieldT_0);
         var fieldHit_1 : bool;
         if(terrainT_0 >= 0.0f)
         {
@@ -1437,7 +1450,7 @@ fn GatherOneRay_0( probe_3 : GatherProbe_0,  world_13 : vec3<f32>,  normal_5 : v
             }
             else
             {
-                fieldHit_1 = (length(hit_2 - world_13)) > terrainT_0;
+                fieldHit_1 = fieldT_0 > terrainT_0;
             }
         }
         else
@@ -1478,7 +1491,6 @@ fn GatherOneRay_0( probe_3 : GatherProbe_0,  world_13 : vec3<f32>,  normal_5 : v
                 var finest_0 : f32 = Globals_0.uClipmapOrigin_0[i32(0)].w;
                 var _S125 : f32 = 1.5f * finest_0;
                 var _S126 : f32 = smoothstep(_S125, 2.0f * finest_0, length(hit_2 - world_13)) * smoothstep(0.75f * finest_0, _S125, dot(hit_2 - world_13, normal_5));
-                var hitNormal_1 : vec3<f32> = SurfaceNormalAt_0(hit_2);
                 if(!UnderRoof_0(world_13 + Globals_0.uTraceOrigin_0))
                 {
                     resolved_5 = UnderRoof_0(hit_2 + Globals_0.uTraceOrigin_0);
@@ -1498,14 +1510,22 @@ fn GatherOneRay_0( probe_3 : GatherProbe_0,  world_13 : vec3<f32>,  normal_5 : v
                 {
                     near_1 = _S126;
                 }
-                var hitNormal_2 : vec3<f32>;
-                if((dot(hitNormal_1, direction_4)) > 0.0f)
+                var hitNormal_1 : vec3<f32>;
+                if(near_1 > 0.0f)
                 {
-                    hitNormal_2 = (vec3<f32>(0) - hitNormal_1);
+                    var hitNormal_2 : vec3<f32> = SurfaceNormalAt_0(hit_2);
+                    if((dot(hitNormal_2, direction_4)) > 0.0f)
+                    {
+                        hitNormal_1 = (vec3<f32>(0) - hitNormal_2);
+                    }
+                    else
+                    {
+                        hitNormal_1 = hitNormal_2;
+                    }
                 }
                 else
                 {
-                    hitNormal_2 = hitNormal_1;
+                    hitNormal_1 = _S121;
                 }
                 var filtered_0 : vec3<f32>;
                 if(near_1 <= 0.0f)
@@ -1514,9 +1534,9 @@ fn GatherOneRay_0( probe_3 : GatherProbe_0,  world_13 : vec3<f32>,  normal_5 : v
                 }
                 else
                 {
-                    if((dot(hitNormal_2, hitNormal_2)) > 0.5f)
+                    if((dot(hitNormal_1, hitNormal_1)) > 0.5f)
                     {
-                        var _S127 : bool = SampleCardsWithin_0(hit_2, hitNormal_2, 0.5f * finest_0, &(filtered_0));
+                        var _S127 : bool = SampleCardsWithin_0(hit_2, hitNormal_1, 0.5f * finest_0, &(filtered_0));
                         resolved_5 = _S127;
                     }
                     else

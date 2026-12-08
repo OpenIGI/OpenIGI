@@ -160,7 +160,13 @@ bool UnderRoof(float3 worldPoint)
 // How far along a ray heading down it meets the terrain, within a reach; -1 for not at all. Stepped at
 // half a cell and the crossing then halved down four times, which puts the hit within a few centimetres
 // of the raster's own surface.
-float TerrainHitDistance(float3 absoluteOrigin, float3 direction, float reach)
+//
+// -1 as well once the march is past wanted: the caller has something else this far along the ray and
+// takes the terrain only where it is nearer. A crossing found later is refined between two steps both past
+// that distance, so it could only have lost; stopping there gives the caller the same answer. A ray leaving
+// a wall at a shallow angle down is most of the hemisphere's lower half, and finds the field's floor a
+// metre or two out while the ground under it lies the whole thirty-two-metre reach away.
+float TerrainHitDistance(float3 absoluteOrigin, float3 direction, float reach, float wanted)
 {
     ShelterMap m = TerrainMap();
     if (m.present < 0.5 || direction.z > -0.01 || m.invCell <= 0.0)
@@ -201,6 +207,10 @@ float TerrainHitDistance(float3 absoluteOrigin, float3 direction, float reach)
         }
 
         previous = t;
+        if (previous >= wanted)
+        {
+            break;
+        }
     }
 
     return -1.0;
@@ -674,8 +684,9 @@ GatherRay GatherOneRay(GatherProbe probe, float3 world, float3 normal, float3 vi
         // ground, the sunlit apron in front of a wall -- where it was answered with an open-ground guess
         // that knew nothing of either.
         float3 terrainFrom = world + (normal * 0.1);
-        float terrainT = TerrainHitDistance(terrainFrom + uTraceOrigin, direction, 32.0);
-        if (terrainT >= 0.0 && (!fieldHit || length(hit - world) > terrainT))
+        float fieldT = fieldHit ? length(hit - world) : 1.0e30;
+        float terrainT = TerrainHitDistance(terrainFrom + uTraceOrigin, direction, 32.0, fieldT);
+        if (terrainT >= 0.0 && (!fieldHit || fieldT > terrainT))
         {
             float3 terrainLight;
             if (SampleCardsWithin(
@@ -745,8 +756,6 @@ GatherRay GatherOneRay(GatherProbe probe, float3 world, float3 normal, float3 vi
             float near = smoothstep(1.5 * finest, 2.0 * finest, length(hit - world))
                 * smoothstep(0.75 * finest, 1.5 * finest, dot(hit - world, normal));
 
-            float3 hitNormal = SurfaceNormalAt(hit);
-
             // From out of doors to a surface with a roof over it: the ray went through a wall or a roof,
             // which the field at that distance cannot hold -- a slab a hand thick in voxels of half a
             // metre -- and it brought the room's lamps back out onto the wall outside, and the lit roof
@@ -763,9 +772,17 @@ GatherRay GatherOneRay(GatherProbe probe, float3 world, float3 normal, float3 vi
             // looked and filtered within it, rather than the one texel of the one card nearest a point
             // the march only placed to a voxel. A traced hit knows its surface exactly and keeps the
             // single lookup.
-            if (dot(hitNormal, direction) > 0.0)
+            //
+            // The surface's normal is seven reads of the field, and a hit this ray does not count -- its
+            // own surface's skin, or one through a wall -- never reads a card, so it is not asked for one.
+            float3 hitNormal = float3(0.0, 0.0, 0.0);
+            if (near > 0.0)
             {
-                hitNormal = -hitNormal;
+                hitNormal = SurfaceNormalAt(hit);
+                if (dot(hitNormal, direction) > 0.0)
+                {
+                    hitNormal = -hitNormal;
+                }
             }
 
             float3 filtered;
