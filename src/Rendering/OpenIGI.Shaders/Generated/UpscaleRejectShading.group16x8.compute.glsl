@@ -9,11 +9,11 @@ layout(binding = 0, std140) uniform Params_std140
 
 layout(binding = 0, r8) uniform restrict writeonly image2D uRejection;
 layout(binding = 1, rgba16f) uniform restrict writeonly image2D uGuide;
-layout(binding = 0) uniform sampler2D _3321;
-layout(binding = 1) uniform sampler2D _3324;
-layout(binding = 2) uniform sampler2D _3326;
-layout(binding = 4) uniform sampler2D _3329;
-layout(binding = 3) uniform sampler2D _3331;
+layout(binding = 0) uniform sampler2D _12723;
+layout(binding = 1) uniform sampler2D _12726;
+layout(binding = 2) uniform sampler2D _12728;
+layout(binding = 4) uniform sampler2D _12731;
+layout(binding = 3) uniform sampler2D _12733;
 
 shared float sInput[1680];
 shared float sHistory[1680];
@@ -24,11 +24,11 @@ shared float sBlur[1152];
 void main()
 {
     {
-        ivec2 _142 = ivec2(p.size.xy);
-        ivec2 _145 = _142 - ivec2(1);
+        ivec2 _389 = ivec2(p.size.xy);
+        ivec2 _392 = _389 - ivec2(1);
         ivec2 origin = ivec2(gl_WorkGroupID.xy) * ivec2(16, 8);
-        ivec2 _160 = ivec2(gl_LocalInvocationID.xy);
-        ivec2 px = origin + _160;
+        ivec2 _407 = ivec2(gl_LocalInvocationID.xy);
+        ivec2 px = origin + _407;
         uint i = gl_LocalInvocationIndex;
         for (;;)
         {
@@ -36,669 +36,2116 @@ void main()
             {
                 break;
             }
-            int _2939 = int(i);
-            ivec2 _2944 = ivec2(_2939 - 28 * (_2939 / 28), _2939 / 28) - ivec2(6);
-            ivec2 _202 = clamp(origin + _2944, ivec2(0), _145);
-            ivec2 _207 = ivec3(_202, 0).xy;
-            vec3 x = max(texelFetch(_3321, _207, 0).xyz, vec3(0.0)) * p.control.x;
+            int _7154 = int(i);
+            ivec2 _7159 = ivec2(_7154 - 28 * (_7154 / 28), _7154 / 28) - ivec2(6);
+            ivec2 _449 = clamp(origin + _7159, ivec2(0), _392);
+            ivec2 _454 = ivec3(_449, 0).xy;
+            vec3 x = max(texelFetch(_12723, _454, 0).xyz, vec3(0.0)) * p.control.x;
             vec3 inputValue = x / (x + vec3(0.17000000178813934326171875));
-            vec3 _251 = max(textureLod(_3326, clamp(((vec2(_202) + vec2(0.5)) * p.size.zw) - texelFetch(_3324, _207, 0).xy, vec2(0.0), vec2(1.0)), 0.0).xyz, vec3(0.0));
-            int at_ = (((_2944.y + 6) * 28) + (_2944.x + 6)) * 3;
+            vec3 _498 = max(textureLod(_12728, clamp(((vec2(_449) + vec2(0.5)) * p.size.zw) - texelFetch(_12726, _454, 0).xy, vec2(0.0), vec2(1.0)), 0.0).xyz, vec3(0.0));
+            int at_ = (((_7159.y + 6) * 28) + (_7159.x + 6)) * 3;
             sInput[at_] = inputValue.x;
-            int _269 = at_ + 1;
-            sInput[_269] = inputValue.y;
-            int _273 = at_ + 2;
-            sInput[_273] = inputValue.z;
-            sHistory[at_] = _251.x;
-            sHistory[_269] = _251.y;
-            sHistory[_273] = _251.z;
+            int _516 = at_ + 1;
+            sInput[_516] = inputValue.y;
+            int _520 = at_ + 2;
+            sInput[_520] = inputValue.z;
+            sHistory[at_] = _498.x;
+            sHistory[_516] = _498.y;
+            sHistory[_520] = _498.z;
             i += 128u;
             continue;
         }
         barrier();
-        int _298 = _160.y;
-        int _301 = _160.x;
-        int _304 = (((_298 + 6) * 28) + (_301 + 6)) * 3;
-        float _306 = sInput[_304];
-        int _307 = _304 + 1;
-        float _309 = sInput[_307];
-        int _310 = _304 + 2;
-        float _312 = sInput[_310];
-        float _315 = sHistory[_304];
-        float _317 = sHistory[_307];
-        float _319 = sHistory[_310];
-        i = gl_LocalInvocationIndex;
-        for (;;)
+        int _545 = _407.y;
+        int _548 = _407.x;
+        int _551 = (((_545 + 6) * 28) + (_548 + 6)) * 3;
+        float _553 = sInput[_551];
+        int _554 = _551 + 1;
+        float _556 = sInput[_554];
+        int _557 = _551 + 2;
+        float _559 = sInput[_557];
+        float _562 = sHistory[_551];
+        float _564 = sHistory[_554];
+        float _566 = sHistory[_557];
+        int _7164 = int(gl_LocalInvocationIndex);
+        int _7167 = (_7164 / 26) * 5;
+        ivec2 q_ = ivec2(_7164 - 26 * (_7164 / 26), _7167) - ivec2(5);
+        int _7173 = clamp(18 - _7167, 0, 5);
+        vec3 _11000;
+        vec3 _11001;
+        vec3 _11002;
+        vec3 _11228;
+        vec3 _11229;
+        vec3 _11230;
+        if (_7173 > 0)
         {
-            if (!(i < 468u))
+            vec3 _644 = vec3(sInput[((((q_ + ivec2(-1)).y + 6) * 28) + ((q_ + ivec2(-1)).x + 6)) * 3], sInput[(((((q_ + ivec2(-1)).y + 6) * 28) + ((q_ + ivec2(-1)).x + 6)) * 3) + 1], sInput[(((((q_ + ivec2(-1)).y + 6) * 28) + ((q_ + ivec2(-1)).x + 6)) * 3) + 2]);
+            vec3 _686 = vec3(sInput[((((q_ + ivec2(0, -1)).y + 6) * 28) + ((q_ + ivec2(0, -1)).x + 6)) * 3], sInput[(((((q_ + ivec2(0, -1)).y + 6) * 28) + ((q_ + ivec2(0, -1)).x + 6)) * 3) + 1], sInput[(((((q_ + ivec2(0, -1)).y + 6) * 28) + ((q_ + ivec2(0, -1)).x + 6)) * 3) + 2]);
+            vec3 _735 = vec3(sInput[((((q_ + ivec2(1, -1)).y + 6) * 28) + ((q_ + ivec2(1, -1)).x + 6)) * 3], sInput[(((((q_ + ivec2(1, -1)).y + 6) * 28) + ((q_ + ivec2(1, -1)).x + 6)) * 3) + 1], sInput[(((((q_ + ivec2(1, -1)).y + 6) * 28) + ((q_ + ivec2(1, -1)).x + 6)) * 3) + 2]);
+            vec3 _793 = vec3(sInput[((((q_ + ivec2(-1, 0)).y + 6) * 28) + ((q_ + ivec2(-1, 0)).x + 6)) * 3], sInput[(((((q_ + ivec2(-1, 0)).y + 6) * 28) + ((q_ + ivec2(-1, 0)).x + 6)) * 3) + 1], sInput[(((((q_ + ivec2(-1, 0)).y + 6) * 28) + ((q_ + ivec2(-1, 0)).x + 6)) * 3) + 2]);
+            vec3 _829 = vec3(sInput[(((q_.y + 6) * 28) + (q_.x + 6)) * 3], sInput[((((q_.y + 6) * 28) + (q_.x + 6)) * 3) + 1], sInput[((((q_.y + 6) * 28) + (q_.x + 6)) * 3) + 2]);
+            vec3 _871 = vec3(sInput[((((q_ + ivec2(1, 0)).y + 6) * 28) + ((q_ + ivec2(1, 0)).x + 6)) * 3], sInput[(((((q_ + ivec2(1, 0)).y + 6) * 28) + ((q_ + ivec2(1, 0)).x + 6)) * 3) + 1], sInput[(((((q_ + ivec2(1, 0)).y + 6) * 28) + ((q_ + ivec2(1, 0)).x + 6)) * 3) + 2]);
+            if (0 < _7173)
             {
-                break;
+                ivec2 _876 = q_ + ivec2(0, 1);
+                ivec2 _878 = q_ + ivec2(-1, 1);
+                int _885 = (((_878.y + 6) * 28) + (_878.x + 6)) * 3;
+                vec3 _894 = vec3(sInput[_885], sInput[_885 + 1], sInput[_885 + 2]);
+                int _901 = (((_876.y + 6) * 28) + (_876.x + 6)) * 3;
+                vec3 _910 = vec3(sInput[_901], sInput[_901 + 1], sInput[_901 + 2]);
+                ivec2 _911 = q_ + ivec2(1);
+                int _918 = (((_911.y + 6) * 28) + (_911.x + 6)) * 3;
+                vec3 _927 = vec3(sInput[_918], sInput[_918 + 1], sInput[_918 + 2]);
+                int at_1 = (((q_.y + 5) * 26) + (q_.x + 5)) * 3;
+                int _941 = (((q_.y + 6) * 28) + (q_.x + 6)) * 3;
+                vec3 _1024 = clamp(vec3(sHistory[_941], sHistory[_941 + 1], sHistory[_941 + 2]), min(min(min(_644, _686), min(_735, _793)), min(min(_829, _871), min(min(_894, _910), _927))), max(max(max(_644, _686), max(_735, _793)), max(max(_829, _871), max(max(_894, _910), _927))));
+                sMid[at_1] = _1024.x;
+                sMid[at_1 + 1] = _1024.y;
+                sMid[at_1 + 2] = _1024.z;
+                _11000 = _793;
+                _11001 = _829;
+                _11002 = _871;
+                _11228 = _894;
+                _11229 = _910;
+                _11230 = _927;
             }
-            int _2956 = int(i);
-            ivec2 _2961 = ivec2(_2956 - 26 * (_2956 / 26), _2956 / 26) - ivec2(5);
-            ivec2 _331 = _2961 + ivec2(-1);
-            int _340 = (((_331.y + 6) * 28) + (_331.x + 6)) * 3;
-            vec3 s = vec3(sInput[_340], sInput[_340 + 1], sInput[_340 + 2]);
-            ivec2 _356 = _2961 + ivec2(0, -1);
-            int _364 = (((_356.y + 6) * 28) + (_356.x + 6)) * 3;
-            vec3 s_1 = vec3(sInput[_364], sInput[_364 + 1], sInput[_364 + 2]);
-            ivec2 _376 = _2961 + ivec2(1, -1);
-            int _384 = (((_376.y + 6) * 28) + (_376.x + 6)) * 3;
-            vec3 s_2 = vec3(sInput[_384], sInput[_384 + 1], sInput[_384 + 2]);
-            ivec2 _396 = _2961 + ivec2(-1, 0);
-            int _404 = (((_396.y + 6) * 28) + (_396.x + 6)) * 3;
-            vec3 s_3 = vec3(sInput[_404], sInput[_404 + 1], sInput[_404 + 2]);
-            int _416 = _2961.y;
-            int _419 = _2961.x;
-            int _422 = (((_416 + 6) * 28) + (_419 + 6)) * 3;
-            int _425 = _422 + 1;
-            int _428 = _422 + 2;
-            vec3 s_4 = vec3(sInput[_422], sInput[_425], sInput[_428]);
-            ivec2 _434 = _2961 + ivec2(1, 0);
-            int _442 = (((_434.y + 6) * 28) + (_434.x + 6)) * 3;
-            vec3 s_5 = vec3(sInput[_442], sInput[_442 + 1], sInput[_442 + 2]);
-            ivec2 _454 = _2961 + ivec2(-1, 1);
-            int _462 = (((_454.y + 6) * 28) + (_454.x + 6)) * 3;
-            vec3 s_6 = vec3(sInput[_462], sInput[_462 + 1], sInput[_462 + 2]);
-            ivec2 _474 = _2961 + ivec2(0, 1);
-            int _482 = (((_474.y + 6) * 28) + (_474.x + 6)) * 3;
-            vec3 s_7 = vec3(sInput[_482], sInput[_482 + 1], sInput[_482 + 2]);
-            ivec2 _494 = _2961 + ivec2(1);
-            int _502 = (((_494.y + 6) * 28) + (_494.x + 6)) * 3;
-            vec3 s_8 = vec3(sInput[_502], sInput[_502 + 1], sInput[_502 + 2]);
-            int at_1 = (((_416 + 5) * 26) + (_419 + 5)) * 3;
-            vec3 _527 = clamp(vec3(sHistory[_422], sHistory[_425], sHistory[_428]), min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s), s_1), s_2), s_3), s_4), s_5), s_6), s_7), s_8), max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s), s_1), s_2), s_3), s_4), s_5), s_6), s_7), s_8));
-            sMid[at_1] = _527.x;
-            sMid[at_1 + 1] = _527.y;
-            sMid[at_1 + 2] = _527.z;
-            i += 128u;
-            continue;
+            else
+            {
+                _11000 = _644;
+                _11001 = _686;
+                _11002 = _735;
+                _11228 = _793;
+                _11229 = _829;
+                _11230 = _871;
+            }
+            if (1 < _7173)
+            {
+                ivec2 c_ = q_ + ivec2(0, 1);
+                ivec2 _1052 = q_ + ivec2(0, 2);
+                ivec2 _1054 = q_ + ivec2(-1, 2);
+                int _1061 = (((_1054.y + 6) * 28) + (_1054.x + 6)) * 3;
+                vec3 _1070 = vec3(sInput[_1061], sInput[_1061 + 1], sInput[_1061 + 2]);
+                int _1077 = (((_1052.y + 6) * 28) + (_1052.x + 6)) * 3;
+                vec3 _1086 = vec3(sInput[_1077], sInput[_1077 + 1], sInput[_1077 + 2]);
+                ivec2 _1087 = q_ + ivec2(1, 2);
+                int _1094 = (((_1087.y + 6) * 28) + (_1087.x + 6)) * 3;
+                vec3 _1103 = vec3(sInput[_1094], sInput[_1094 + 1], sInput[_1094 + 2]);
+                int _1105 = c_.y;
+                int _1108 = c_.x;
+                int at_2 = (((_1105 + 5) * 26) + (_1108 + 5)) * 3;
+                int _1116 = (((_1105 + 6) * 28) + (_1108 + 6)) * 3;
+                vec3 _1138 = clamp(vec3(sHistory[_1116], sHistory[_1116 + 1], sHistory[_1116 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1070, _1086), _1103))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1070, _1086), _1103))));
+                sMid[at_2] = _1138.x;
+                sMid[at_2 + 1] = _1138.y;
+                sMid[at_2 + 2] = _1138.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _1070;
+                _11229 = _1086;
+                _11230 = _1103;
+            }
+            if (2 < _7173)
+            {
+                ivec2 c_1 = q_ + ivec2(0, 2);
+                ivec2 _1160 = q_ + ivec2(0, 3);
+                ivec2 _1162 = q_ + ivec2(-1, 3);
+                int _1169 = (((_1162.y + 6) * 28) + (_1162.x + 6)) * 3;
+                vec3 _1178 = vec3(sInput[_1169], sInput[_1169 + 1], sInput[_1169 + 2]);
+                int _1185 = (((_1160.y + 6) * 28) + (_1160.x + 6)) * 3;
+                vec3 _1194 = vec3(sInput[_1185], sInput[_1185 + 1], sInput[_1185 + 2]);
+                ivec2 _1195 = q_ + ivec2(1, 3);
+                int _1202 = (((_1195.y + 6) * 28) + (_1195.x + 6)) * 3;
+                vec3 _1211 = vec3(sInput[_1202], sInput[_1202 + 1], sInput[_1202 + 2]);
+                int _1213 = c_1.y;
+                int _1216 = c_1.x;
+                int at_3 = (((_1213 + 5) * 26) + (_1216 + 5)) * 3;
+                int _1224 = (((_1213 + 6) * 28) + (_1216 + 6)) * 3;
+                vec3 _1246 = clamp(vec3(sHistory[_1224], sHistory[_1224 + 1], sHistory[_1224 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1178, _1194), _1211))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1178, _1194), _1211))));
+                sMid[at_3] = _1246.x;
+                sMid[at_3 + 1] = _1246.y;
+                sMid[at_3 + 2] = _1246.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _1178;
+                _11229 = _1194;
+                _11230 = _1211;
+            }
+            if (3 < _7173)
+            {
+                ivec2 c_2 = q_ + ivec2(0, 3);
+                ivec2 _1268 = q_ + ivec2(0, 4);
+                ivec2 _1270 = q_ + ivec2(-1, 4);
+                int _1277 = (((_1270.y + 6) * 28) + (_1270.x + 6)) * 3;
+                vec3 _1286 = vec3(sInput[_1277], sInput[_1277 + 1], sInput[_1277 + 2]);
+                int _1293 = (((_1268.y + 6) * 28) + (_1268.x + 6)) * 3;
+                vec3 _1302 = vec3(sInput[_1293], sInput[_1293 + 1], sInput[_1293 + 2]);
+                ivec2 _1303 = q_ + ivec2(1, 4);
+                int _1310 = (((_1303.y + 6) * 28) + (_1303.x + 6)) * 3;
+                vec3 _1319 = vec3(sInput[_1310], sInput[_1310 + 1], sInput[_1310 + 2]);
+                int _1321 = c_2.y;
+                int _1324 = c_2.x;
+                int at_4 = (((_1321 + 5) * 26) + (_1324 + 5)) * 3;
+                int _1332 = (((_1321 + 6) * 28) + (_1324 + 6)) * 3;
+                vec3 _1354 = clamp(vec3(sHistory[_1332], sHistory[_1332 + 1], sHistory[_1332 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1286, _1302), _1319))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1286, _1302), _1319))));
+                sMid[at_4] = _1354.x;
+                sMid[at_4 + 1] = _1354.y;
+                sMid[at_4 + 2] = _1354.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _1286;
+                _11229 = _1302;
+                _11230 = _1319;
+            }
+            if (4 < _7173)
+            {
+                ivec2 c_3 = q_ + ivec2(0, 4);
+                ivec2 _1377 = q_ + ivec2(0, 5);
+                ivec2 _1379 = q_ + ivec2(-1, 5);
+                int _1386 = (((_1379.y + 6) * 28) + (_1379.x + 6)) * 3;
+                vec3 _1395 = vec3(sInput[_1386], sInput[_1386 + 1], sInput[_1386 + 2]);
+                int _1402 = (((_1377.y + 6) * 28) + (_1377.x + 6)) * 3;
+                vec3 _1411 = vec3(sInput[_1402], sInput[_1402 + 1], sInput[_1402 + 2]);
+                ivec2 _1412 = q_ + ivec2(1, 5);
+                int _1419 = (((_1412.y + 6) * 28) + (_1412.x + 6)) * 3;
+                vec3 _1428 = vec3(sInput[_1419], sInput[_1419 + 1], sInput[_1419 + 2]);
+                int _1430 = c_3.y;
+                int _1433 = c_3.x;
+                int at_5 = (((_1430 + 5) * 26) + (_1433 + 5)) * 3;
+                int _1441 = (((_1430 + 6) * 28) + (_1433 + 6)) * 3;
+                vec3 _1463 = clamp(vec3(sHistory[_1441], sHistory[_1441 + 1], sHistory[_1441 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1395, _1411), _1428))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1395, _1411), _1428))));
+                sMid[at_5] = _1463.x;
+                sMid[at_5 + 1] = _1463.y;
+                sMid[at_5 + 2] = _1463.z;
+            }
         }
         barrier();
-        i = gl_LocalInvocationIndex;
-        for (;;)
+        int _7507 = int(gl_LocalInvocationIndex);
+        int _7510 = (_7507 / 24) * 4;
+        ivec2 q_1 = ivec2(_7507 - 24 * (_7507 / 24), _7510) - ivec2(4);
+        int _7516 = clamp(16 - _7510, 0, 4);
+        if (_7516 > 0)
         {
-            if (!(i < 384u))
+            vec3 _1532 = vec3(sMid[((((q_1 + ivec2(-1)).y + 5) * 26) + ((q_1 + ivec2(-1)).x + 5)) * 3], sMid[(((((q_1 + ivec2(-1)).y + 5) * 26) + ((q_1 + ivec2(-1)).x + 5)) * 3) + 1], sMid[(((((q_1 + ivec2(-1)).y + 5) * 26) + ((q_1 + ivec2(-1)).x + 5)) * 3) + 2]);
+            vec3 _1574 = vec3(sMid[((((q_1 + ivec2(0, -1)).y + 5) * 26) + ((q_1 + ivec2(0, -1)).x + 5)) * 3], sMid[(((((q_1 + ivec2(0, -1)).y + 5) * 26) + ((q_1 + ivec2(0, -1)).x + 5)) * 3) + 1], sMid[(((((q_1 + ivec2(0, -1)).y + 5) * 26) + ((q_1 + ivec2(0, -1)).x + 5)) * 3) + 2]);
+            vec3 _1623 = vec3(sMid[((((q_1 + ivec2(1, -1)).y + 5) * 26) + ((q_1 + ivec2(1, -1)).x + 5)) * 3], sMid[(((((q_1 + ivec2(1, -1)).y + 5) * 26) + ((q_1 + ivec2(1, -1)).x + 5)) * 3) + 1], sMid[(((((q_1 + ivec2(1, -1)).y + 5) * 26) + ((q_1 + ivec2(1, -1)).x + 5)) * 3) + 2]);
+            vec3 _1666 = vec3(sMid[((((q_1 + ivec2(-1, 0)).y + 5) * 26) + ((q_1 + ivec2(-1, 0)).x + 5)) * 3], sMid[(((((q_1 + ivec2(-1, 0)).y + 5) * 26) + ((q_1 + ivec2(-1, 0)).x + 5)) * 3) + 1], sMid[(((((q_1 + ivec2(-1, 0)).y + 5) * 26) + ((q_1 + ivec2(-1, 0)).x + 5)) * 3) + 2]);
+            vec3 _1702 = vec3(sMid[(((q_1.y + 5) * 26) + (q_1.x + 5)) * 3], sMid[((((q_1.y + 5) * 26) + (q_1.x + 5)) * 3) + 1], sMid[((((q_1.y + 5) * 26) + (q_1.x + 5)) * 3) + 2]);
+            vec3 _1744 = vec3(sMid[((((q_1 + ivec2(1, 0)).y + 5) * 26) + ((q_1 + ivec2(1, 0)).x + 5)) * 3], sMid[(((((q_1 + ivec2(1, 0)).y + 5) * 26) + ((q_1 + ivec2(1, 0)).x + 5)) * 3) + 1], sMid[(((((q_1 + ivec2(1, 0)).y + 5) * 26) + ((q_1 + ivec2(1, 0)).x + 5)) * 3) + 2]);
+            if (0 < _7516)
             {
-                break;
+                ivec2 _1749 = q_1 + ivec2(0, 1);
+                ivec2 _1751 = q_1 + ivec2(-1, 1);
+                int _1758 = (((_1751.y + 5) * 26) + (_1751.x + 5)) * 3;
+                vec3 _1767 = vec3(sMid[_1758], sMid[_1758 + 1], sMid[_1758 + 2]);
+                int _1774 = (((_1749.y + 5) * 26) + (_1749.x + 5)) * 3;
+                vec3 _1783 = vec3(sMid[_1774], sMid[_1774 + 1], sMid[_1774 + 2]);
+                ivec2 _1784 = q_1 + ivec2(1);
+                int _1791 = (((_1784.y + 5) * 26) + (_1784.x + 5)) * 3;
+                vec3 _1800 = vec3(sMid[_1791], sMid[_1791 + 1], sMid[_1791 + 2]);
+                int at_6 = (((q_1.y + 4) * 24) + (q_1.x + 4)) * 3;
+                int _1814 = (((q_1.y + 6) * 28) + (q_1.x + 6)) * 3;
+                vec3 _1832 = clamp(vec3(sInput[_1814], sInput[_1814 + 1], sInput[_1814 + 2]), min(min(min(_1532, _1574), min(_1623, _1666)), min(min(_1702, _1744), min(min(_1767, _1783), _1800))), max(max(max(_1532, _1574), max(_1623, _1666)), max(max(_1702, _1744), max(max(_1767, _1783), _1800))));
+                sInClamped[at_6] = _1832.x;
+                sInClamped[at_6 + 1] = _1832.y;
+                sInClamped[at_6 + 2] = _1832.z;
+                _11000 = _1666;
+                _11001 = _1702;
+                _11002 = _1744;
+                _11228 = _1767;
+                _11229 = _1783;
+                _11230 = _1800;
             }
-            int _2973 = int(i);
-            ivec2 _2978 = ivec2(_2973 - 24 * (_2973 / 24), _2973 / 24) - ivec2(4);
-            ivec2 _561 = _2978 + ivec2(-1);
-            int _569 = (((_561.y + 5) * 26) + (_561.x + 5)) * 3;
-            vec3 s_9 = vec3(sMid[_569], sMid[_569 + 1], sMid[_569 + 2]);
-            ivec2 _583 = _2978 + ivec2(0, -1);
-            int _591 = (((_583.y + 5) * 26) + (_583.x + 5)) * 3;
-            vec3 s_10 = vec3(sMid[_591], sMid[_591 + 1], sMid[_591 + 2]);
-            ivec2 _603 = _2978 + ivec2(1, -1);
-            int _611 = (((_603.y + 5) * 26) + (_603.x + 5)) * 3;
-            vec3 s_11 = vec3(sMid[_611], sMid[_611 + 1], sMid[_611 + 2]);
-            ivec2 _623 = _2978 + ivec2(-1, 0);
-            int _631 = (((_623.y + 5) * 26) + (_623.x + 5)) * 3;
-            vec3 s_12 = vec3(sMid[_631], sMid[_631 + 1], sMid[_631 + 2]);
-            int _643 = _2978.y;
-            int _646 = _2978.x;
-            int _649 = (((_643 + 5) * 26) + (_646 + 5)) * 3;
-            vec3 s_13 = vec3(sMid[_649], sMid[_649 + 1], sMid[_649 + 2]);
-            ivec2 _661 = _2978 + ivec2(1, 0);
-            int _669 = (((_661.y + 5) * 26) + (_661.x + 5)) * 3;
-            vec3 s_14 = vec3(sMid[_669], sMid[_669 + 1], sMid[_669 + 2]);
-            ivec2 _681 = _2978 + ivec2(-1, 1);
-            int _689 = (((_681.y + 5) * 26) + (_681.x + 5)) * 3;
-            vec3 s_15 = vec3(sMid[_689], sMid[_689 + 1], sMid[_689 + 2]);
-            ivec2 _701 = _2978 + ivec2(0, 1);
-            int _709 = (((_701.y + 5) * 26) + (_701.x + 5)) * 3;
-            vec3 s_16 = vec3(sMid[_709], sMid[_709 + 1], sMid[_709 + 2]);
-            ivec2 _721 = _2978 + ivec2(1);
-            int _729 = (((_721.y + 5) * 26) + (_721.x + 5)) * 3;
-            vec3 s_17 = vec3(sMid[_729], sMid[_729 + 1], sMid[_729 + 2]);
-            int at_2 = (((_643 + 4) * 24) + (_646 + 4)) * 3;
-            int _751 = (((_643 + 6) * 28) + (_646 + 6)) * 3;
-            vec3 _761 = clamp(vec3(sInput[_751], sInput[_751 + 1], sInput[_751 + 2]), min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s_9), s_10), s_11), s_12), s_13), s_14), s_15), s_16), s_17), max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s_9), s_10), s_11), s_12), s_13), s_14), s_15), s_16), s_17));
-            sInClamped[at_2] = _761.x;
-            sInClamped[at_2 + 1] = _761.y;
-            sInClamped[at_2 + 2] = _761.z;
-            i += 128u;
-            continue;
+            else
+            {
+                _11000 = _1532;
+                _11001 = _1574;
+                _11002 = _1623;
+                _11228 = _1666;
+                _11229 = _1702;
+                _11230 = _1744;
+            }
+            if (1 < _7516)
+            {
+                ivec2 c_4 = q_1 + ivec2(0, 1);
+                ivec2 _1860 = q_1 + ivec2(0, 2);
+                ivec2 _1862 = q_1 + ivec2(-1, 2);
+                int _1869 = (((_1862.y + 5) * 26) + (_1862.x + 5)) * 3;
+                vec3 _1878 = vec3(sMid[_1869], sMid[_1869 + 1], sMid[_1869 + 2]);
+                int _1885 = (((_1860.y + 5) * 26) + (_1860.x + 5)) * 3;
+                vec3 _1894 = vec3(sMid[_1885], sMid[_1885 + 1], sMid[_1885 + 2]);
+                ivec2 _1895 = q_1 + ivec2(1, 2);
+                int _1902 = (((_1895.y + 5) * 26) + (_1895.x + 5)) * 3;
+                vec3 _1911 = vec3(sMid[_1902], sMid[_1902 + 1], sMid[_1902 + 2]);
+                int _1913 = c_4.y;
+                int _1916 = c_4.x;
+                int at_7 = (((_1913 + 4) * 24) + (_1916 + 4)) * 3;
+                int _1924 = (((_1913 + 6) * 28) + (_1916 + 6)) * 3;
+                vec3 _1946 = clamp(vec3(sInput[_1924], sInput[_1924 + 1], sInput[_1924 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1878, _1894), _1911))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1878, _1894), _1911))));
+                sInClamped[at_7] = _1946.x;
+                sInClamped[at_7 + 1] = _1946.y;
+                sInClamped[at_7 + 2] = _1946.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _1878;
+                _11229 = _1894;
+                _11230 = _1911;
+            }
+            if (2 < _7516)
+            {
+                ivec2 c_5 = q_1 + ivec2(0, 2);
+                ivec2 _1968 = q_1 + ivec2(0, 3);
+                ivec2 _1970 = q_1 + ivec2(-1, 3);
+                int _1977 = (((_1970.y + 5) * 26) + (_1970.x + 5)) * 3;
+                vec3 _1986 = vec3(sMid[_1977], sMid[_1977 + 1], sMid[_1977 + 2]);
+                int _1993 = (((_1968.y + 5) * 26) + (_1968.x + 5)) * 3;
+                vec3 _2002 = vec3(sMid[_1993], sMid[_1993 + 1], sMid[_1993 + 2]);
+                ivec2 _2003 = q_1 + ivec2(1, 3);
+                int _2010 = (((_2003.y + 5) * 26) + (_2003.x + 5)) * 3;
+                vec3 _2019 = vec3(sMid[_2010], sMid[_2010 + 1], sMid[_2010 + 2]);
+                int _2021 = c_5.y;
+                int _2024 = c_5.x;
+                int at_8 = (((_2021 + 4) * 24) + (_2024 + 4)) * 3;
+                int _2032 = (((_2021 + 6) * 28) + (_2024 + 6)) * 3;
+                vec3 _2054 = clamp(vec3(sInput[_2032], sInput[_2032 + 1], sInput[_2032 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_1986, _2002), _2019))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_1986, _2002), _2019))));
+                sInClamped[at_8] = _2054.x;
+                sInClamped[at_8 + 1] = _2054.y;
+                sInClamped[at_8 + 2] = _2054.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _1986;
+                _11229 = _2002;
+                _11230 = _2019;
+            }
+            if (3 < _7516)
+            {
+                ivec2 c_6 = q_1 + ivec2(0, 3);
+                ivec2 _2076 = q_1 + ivec2(0, 4);
+                ivec2 _2078 = q_1 + ivec2(-1, 4);
+                int _2085 = (((_2078.y + 5) * 26) + (_2078.x + 5)) * 3;
+                vec3 _2094 = vec3(sMid[_2085], sMid[_2085 + 1], sMid[_2085 + 2]);
+                int _2101 = (((_2076.y + 5) * 26) + (_2076.x + 5)) * 3;
+                vec3 _2110 = vec3(sMid[_2101], sMid[_2101 + 1], sMid[_2101 + 2]);
+                ivec2 _2111 = q_1 + ivec2(1, 4);
+                int _2118 = (((_2111.y + 5) * 26) + (_2111.x + 5)) * 3;
+                vec3 _2127 = vec3(sMid[_2118], sMid[_2118 + 1], sMid[_2118 + 2]);
+                int _2129 = c_6.y;
+                int _2132 = c_6.x;
+                int at_9 = (((_2129 + 4) * 24) + (_2132 + 4)) * 3;
+                int _2140 = (((_2129 + 6) * 28) + (_2132 + 6)) * 3;
+                vec3 _2162 = clamp(vec3(sInput[_2140], sInput[_2140 + 1], sInput[_2140 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_2094, _2110), _2127))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_2094, _2110), _2127))));
+                sInClamped[at_9] = _2162.x;
+                sInClamped[at_9 + 1] = _2162.y;
+                sInClamped[at_9 + 2] = _2162.z;
+            }
         }
         barrier();
-        i = gl_LocalInvocationIndex;
-        for (;;)
+        int _7787 = int(gl_LocalInvocationIndex);
+        int _7790 = (_7787 / 26) * 5;
+        ivec2 q_2 = ivec2(_7787 - 26 * (_7787 / 26), _7790) - ivec2(5);
+        int _7796 = clamp(18 - _7790, 0, 5);
+        if (_7796 > 0)
         {
-            if (!(i < 468u))
+            vec3 _2231 = vec3(sHistory[((((q_2 + ivec2(-1)).y + 6) * 28) + ((q_2 + ivec2(-1)).x + 6)) * 3], sHistory[(((((q_2 + ivec2(-1)).y + 6) * 28) + ((q_2 + ivec2(-1)).x + 6)) * 3) + 1], sHistory[(((((q_2 + ivec2(-1)).y + 6) * 28) + ((q_2 + ivec2(-1)).x + 6)) * 3) + 2]);
+            vec3 _2273 = vec3(sHistory[((((q_2 + ivec2(0, -1)).y + 6) * 28) + ((q_2 + ivec2(0, -1)).x + 6)) * 3], sHistory[(((((q_2 + ivec2(0, -1)).y + 6) * 28) + ((q_2 + ivec2(0, -1)).x + 6)) * 3) + 1], sHistory[(((((q_2 + ivec2(0, -1)).y + 6) * 28) + ((q_2 + ivec2(0, -1)).x + 6)) * 3) + 2]);
+            vec3 _2322 = vec3(sHistory[((((q_2 + ivec2(1, -1)).y + 6) * 28) + ((q_2 + ivec2(1, -1)).x + 6)) * 3], sHistory[(((((q_2 + ivec2(1, -1)).y + 6) * 28) + ((q_2 + ivec2(1, -1)).x + 6)) * 3) + 1], sHistory[(((((q_2 + ivec2(1, -1)).y + 6) * 28) + ((q_2 + ivec2(1, -1)).x + 6)) * 3) + 2]);
+            vec3 _2365 = vec3(sHistory[((((q_2 + ivec2(-1, 0)).y + 6) * 28) + ((q_2 + ivec2(-1, 0)).x + 6)) * 3], sHistory[(((((q_2 + ivec2(-1, 0)).y + 6) * 28) + ((q_2 + ivec2(-1, 0)).x + 6)) * 3) + 1], sHistory[(((((q_2 + ivec2(-1, 0)).y + 6) * 28) + ((q_2 + ivec2(-1, 0)).x + 6)) * 3) + 2]);
+            vec3 _2401 = vec3(sHistory[(((q_2.y + 6) * 28) + (q_2.x + 6)) * 3], sHistory[((((q_2.y + 6) * 28) + (q_2.x + 6)) * 3) + 1], sHistory[((((q_2.y + 6) * 28) + (q_2.x + 6)) * 3) + 2]);
+            vec3 _2443 = vec3(sHistory[((((q_2 + ivec2(1, 0)).y + 6) * 28) + ((q_2 + ivec2(1, 0)).x + 6)) * 3], sHistory[(((((q_2 + ivec2(1, 0)).y + 6) * 28) + ((q_2 + ivec2(1, 0)).x + 6)) * 3) + 1], sHistory[(((((q_2 + ivec2(1, 0)).y + 6) * 28) + ((q_2 + ivec2(1, 0)).x + 6)) * 3) + 2]);
+            if (0 < _7796)
             {
-                break;
+                ivec2 _2448 = q_2 + ivec2(0, 1);
+                ivec2 _2450 = q_2 + ivec2(-1, 1);
+                int _2457 = (((_2450.y + 6) * 28) + (_2450.x + 6)) * 3;
+                vec3 _2466 = vec3(sHistory[_2457], sHistory[_2457 + 1], sHistory[_2457 + 2]);
+                int _2473 = (((_2448.y + 6) * 28) + (_2448.x + 6)) * 3;
+                vec3 _2482 = vec3(sHistory[_2473], sHistory[_2473 + 1], sHistory[_2473 + 2]);
+                ivec2 _2483 = q_2 + ivec2(1);
+                int _2490 = (((_2483.y + 6) * 28) + (_2483.x + 6)) * 3;
+                vec3 _2499 = vec3(sHistory[_2490], sHistory[_2490 + 1], sHistory[_2490 + 2]);
+                int at_10 = (((q_2.y + 5) * 26) + (q_2.x + 5)) * 3;
+                int _2512 = (((q_2.y + 6) * 28) + (q_2.x + 6)) * 3;
+                vec3 _2530 = clamp(vec3(sInput[_2512], sInput[_2512 + 1], sInput[_2512 + 2]), min(min(min(_2231, _2273), min(_2322, _2365)), min(min(_2401, _2443), min(min(_2466, _2482), _2499))), max(max(max(_2231, _2273), max(_2322, _2365)), max(max(_2401, _2443), max(max(_2466, _2482), _2499))));
+                sMid[at_10] = _2530.x;
+                sMid[at_10 + 1] = _2530.y;
+                sMid[at_10 + 2] = _2530.z;
+                _11000 = _2365;
+                _11001 = _2401;
+                _11002 = _2443;
+                _11228 = _2466;
+                _11229 = _2482;
+                _11230 = _2499;
             }
-            int _2983 = int(i);
-            ivec2 _2988 = ivec2(_2983 - 26 * (_2983 / 26), _2983 / 26) - ivec2(5);
-            ivec2 _793 = _2988 + ivec2(-1);
-            int _801 = (((_793.y + 6) * 28) + (_793.x + 6)) * 3;
-            vec3 s_18 = vec3(sHistory[_801], sHistory[_801 + 1], sHistory[_801 + 2]);
-            ivec2 _815 = _2988 + ivec2(0, -1);
-            int _823 = (((_815.y + 6) * 28) + (_815.x + 6)) * 3;
-            vec3 s_19 = vec3(sHistory[_823], sHistory[_823 + 1], sHistory[_823 + 2]);
-            ivec2 _835 = _2988 + ivec2(1, -1);
-            int _843 = (((_835.y + 6) * 28) + (_835.x + 6)) * 3;
-            vec3 s_20 = vec3(sHistory[_843], sHistory[_843 + 1], sHistory[_843 + 2]);
-            ivec2 _855 = _2988 + ivec2(-1, 0);
-            int _863 = (((_855.y + 6) * 28) + (_855.x + 6)) * 3;
-            vec3 s_21 = vec3(sHistory[_863], sHistory[_863 + 1], sHistory[_863 + 2]);
-            int _875 = _2988.y;
-            int _878 = _2988.x;
-            int _881 = (((_875 + 6) * 28) + (_878 + 6)) * 3;
-            int _884 = _881 + 1;
-            int _887 = _881 + 2;
-            vec3 s_22 = vec3(sHistory[_881], sHistory[_884], sHistory[_887]);
-            ivec2 _893 = _2988 + ivec2(1, 0);
-            int _901 = (((_893.y + 6) * 28) + (_893.x + 6)) * 3;
-            vec3 s_23 = vec3(sHistory[_901], sHistory[_901 + 1], sHistory[_901 + 2]);
-            ivec2 _913 = _2988 + ivec2(-1, 1);
-            int _921 = (((_913.y + 6) * 28) + (_913.x + 6)) * 3;
-            vec3 s_24 = vec3(sHistory[_921], sHistory[_921 + 1], sHistory[_921 + 2]);
-            ivec2 _933 = _2988 + ivec2(0, 1);
-            int _941 = (((_933.y + 6) * 28) + (_933.x + 6)) * 3;
-            vec3 s_25 = vec3(sHistory[_941], sHistory[_941 + 1], sHistory[_941 + 2]);
-            ivec2 _953 = _2988 + ivec2(1);
-            int _961 = (((_953.y + 6) * 28) + (_953.x + 6)) * 3;
-            vec3 s_26 = vec3(sHistory[_961], sHistory[_961 + 1], sHistory[_961 + 2]);
-            int at_3 = (((_875 + 5) * 26) + (_878 + 5)) * 3;
-            vec3 _985 = clamp(vec3(sInput[_881], sInput[_884], sInput[_887]), min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s_18), s_19), s_20), s_21), s_22), s_23), s_24), s_25), s_26), max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s_18), s_19), s_20), s_21), s_22), s_23), s_24), s_25), s_26));
-            sMid[at_3] = _985.x;
-            sMid[at_3 + 1] = _985.y;
-            sMid[at_3 + 2] = _985.z;
-            i += 128u;
-            continue;
+            else
+            {
+                _11000 = _2231;
+                _11001 = _2273;
+                _11002 = _2322;
+                _11228 = _2365;
+                _11229 = _2401;
+                _11230 = _2443;
+            }
+            if (1 < _7796)
+            {
+                ivec2 c_7 = q_2 + ivec2(0, 1);
+                ivec2 _2554 = q_2 + ivec2(0, 2);
+                ivec2 _2556 = q_2 + ivec2(-1, 2);
+                int _2563 = (((_2556.y + 6) * 28) + (_2556.x + 6)) * 3;
+                vec3 _2572 = vec3(sHistory[_2563], sHistory[_2563 + 1], sHistory[_2563 + 2]);
+                int _2579 = (((_2554.y + 6) * 28) + (_2554.x + 6)) * 3;
+                vec3 _2588 = vec3(sHistory[_2579], sHistory[_2579 + 1], sHistory[_2579 + 2]);
+                ivec2 _2589 = q_2 + ivec2(1, 2);
+                int _2596 = (((_2589.y + 6) * 28) + (_2589.x + 6)) * 3;
+                vec3 _2605 = vec3(sHistory[_2596], sHistory[_2596 + 1], sHistory[_2596 + 2]);
+                int _2607 = c_7.y;
+                int _2610 = c_7.x;
+                int at_11 = (((_2607 + 5) * 26) + (_2610 + 5)) * 3;
+                int _2618 = (((_2607 + 6) * 28) + (_2610 + 6)) * 3;
+                vec3 _2640 = clamp(vec3(sInput[_2618], sInput[_2618 + 1], sInput[_2618 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_2572, _2588), _2605))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_2572, _2588), _2605))));
+                sMid[at_11] = _2640.x;
+                sMid[at_11 + 1] = _2640.y;
+                sMid[at_11 + 2] = _2640.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _2572;
+                _11229 = _2588;
+                _11230 = _2605;
+            }
+            if (2 < _7796)
+            {
+                ivec2 c_8 = q_2 + ivec2(0, 2);
+                ivec2 _2662 = q_2 + ivec2(0, 3);
+                ivec2 _2664 = q_2 + ivec2(-1, 3);
+                int _2671 = (((_2664.y + 6) * 28) + (_2664.x + 6)) * 3;
+                vec3 _2680 = vec3(sHistory[_2671], sHistory[_2671 + 1], sHistory[_2671 + 2]);
+                int _2687 = (((_2662.y + 6) * 28) + (_2662.x + 6)) * 3;
+                vec3 _2696 = vec3(sHistory[_2687], sHistory[_2687 + 1], sHistory[_2687 + 2]);
+                ivec2 _2697 = q_2 + ivec2(1, 3);
+                int _2704 = (((_2697.y + 6) * 28) + (_2697.x + 6)) * 3;
+                vec3 _2713 = vec3(sHistory[_2704], sHistory[_2704 + 1], sHistory[_2704 + 2]);
+                int _2715 = c_8.y;
+                int _2718 = c_8.x;
+                int at_12 = (((_2715 + 5) * 26) + (_2718 + 5)) * 3;
+                int _2726 = (((_2715 + 6) * 28) + (_2718 + 6)) * 3;
+                vec3 _2748 = clamp(vec3(sInput[_2726], sInput[_2726 + 1], sInput[_2726 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_2680, _2696), _2713))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_2680, _2696), _2713))));
+                sMid[at_12] = _2748.x;
+                sMid[at_12 + 1] = _2748.y;
+                sMid[at_12 + 2] = _2748.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _2680;
+                _11229 = _2696;
+                _11230 = _2713;
+            }
+            if (3 < _7796)
+            {
+                ivec2 c_9 = q_2 + ivec2(0, 3);
+                ivec2 _2770 = q_2 + ivec2(0, 4);
+                ivec2 _2772 = q_2 + ivec2(-1, 4);
+                int _2779 = (((_2772.y + 6) * 28) + (_2772.x + 6)) * 3;
+                vec3 _2788 = vec3(sHistory[_2779], sHistory[_2779 + 1], sHistory[_2779 + 2]);
+                int _2795 = (((_2770.y + 6) * 28) + (_2770.x + 6)) * 3;
+                vec3 _2804 = vec3(sHistory[_2795], sHistory[_2795 + 1], sHistory[_2795 + 2]);
+                ivec2 _2805 = q_2 + ivec2(1, 4);
+                int _2812 = (((_2805.y + 6) * 28) + (_2805.x + 6)) * 3;
+                vec3 _2821 = vec3(sHistory[_2812], sHistory[_2812 + 1], sHistory[_2812 + 2]);
+                int _2823 = c_9.y;
+                int _2826 = c_9.x;
+                int at_13 = (((_2823 + 5) * 26) + (_2826 + 5)) * 3;
+                int _2834 = (((_2823 + 6) * 28) + (_2826 + 6)) * 3;
+                vec3 _2856 = clamp(vec3(sInput[_2834], sInput[_2834 + 1], sInput[_2834 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_2788, _2804), _2821))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_2788, _2804), _2821))));
+                sMid[at_13] = _2856.x;
+                sMid[at_13 + 1] = _2856.y;
+                sMid[at_13 + 2] = _2856.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _2788;
+                _11229 = _2804;
+                _11230 = _2821;
+            }
+            if (4 < _7796)
+            {
+                ivec2 c_10 = q_2 + ivec2(0, 4);
+                ivec2 _2878 = q_2 + ivec2(0, 5);
+                ivec2 _2880 = q_2 + ivec2(-1, 5);
+                int _2887 = (((_2880.y + 6) * 28) + (_2880.x + 6)) * 3;
+                vec3 _2896 = vec3(sHistory[_2887], sHistory[_2887 + 1], sHistory[_2887 + 2]);
+                int _2903 = (((_2878.y + 6) * 28) + (_2878.x + 6)) * 3;
+                vec3 _2912 = vec3(sHistory[_2903], sHistory[_2903 + 1], sHistory[_2903 + 2]);
+                ivec2 _2913 = q_2 + ivec2(1, 5);
+                int _2920 = (((_2913.y + 6) * 28) + (_2913.x + 6)) * 3;
+                vec3 _2929 = vec3(sHistory[_2920], sHistory[_2920 + 1], sHistory[_2920 + 2]);
+                int _2931 = c_10.y;
+                int _2934 = c_10.x;
+                int at_14 = (((_2931 + 5) * 26) + (_2934 + 5)) * 3;
+                int _2942 = (((_2931 + 6) * 28) + (_2934 + 6)) * 3;
+                vec3 _2964 = clamp(vec3(sInput[_2942], sInput[_2942 + 1], sInput[_2942 + 2]), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_2896, _2912), _2929))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_2896, _2912), _2929))));
+                sMid[at_14] = _2964.x;
+                sMid[at_14 + 1] = _2964.y;
+                sMid[at_14 + 2] = _2964.z;
+            }
         }
         barrier();
-        i = gl_LocalInvocationIndex;
-        for (;;)
+        int _8130 = int(gl_LocalInvocationIndex);
+        int _8133 = (_8130 / 24) * 4;
+        ivec2 q_3 = ivec2(_8130 - 24 * (_8130 / 24), _8133) - ivec2(4);
+        int _8139 = clamp(16 - _8133, 0, 4);
+        if (_8139 > 0)
         {
-            if (!(i < 384u))
+            vec3 _3033 = vec3(sMid[((((q_3 + ivec2(-1)).y + 5) * 26) + ((q_3 + ivec2(-1)).x + 5)) * 3], sMid[(((((q_3 + ivec2(-1)).y + 5) * 26) + ((q_3 + ivec2(-1)).x + 5)) * 3) + 1], sMid[(((((q_3 + ivec2(-1)).y + 5) * 26) + ((q_3 + ivec2(-1)).x + 5)) * 3) + 2]);
+            vec3 _3075 = vec3(sMid[((((q_3 + ivec2(0, -1)).y + 5) * 26) + ((q_3 + ivec2(0, -1)).x + 5)) * 3], sMid[(((((q_3 + ivec2(0, -1)).y + 5) * 26) + ((q_3 + ivec2(0, -1)).x + 5)) * 3) + 1], sMid[(((((q_3 + ivec2(0, -1)).y + 5) * 26) + ((q_3 + ivec2(0, -1)).x + 5)) * 3) + 2]);
+            vec3 _3124 = vec3(sMid[((((q_3 + ivec2(1, -1)).y + 5) * 26) + ((q_3 + ivec2(1, -1)).x + 5)) * 3], sMid[(((((q_3 + ivec2(1, -1)).y + 5) * 26) + ((q_3 + ivec2(1, -1)).x + 5)) * 3) + 1], sMid[(((((q_3 + ivec2(1, -1)).y + 5) * 26) + ((q_3 + ivec2(1, -1)).x + 5)) * 3) + 2]);
+            vec3 _3167 = vec3(sMid[((((q_3 + ivec2(-1, 0)).y + 5) * 26) + ((q_3 + ivec2(-1, 0)).x + 5)) * 3], sMid[(((((q_3 + ivec2(-1, 0)).y + 5) * 26) + ((q_3 + ivec2(-1, 0)).x + 5)) * 3) + 1], sMid[(((((q_3 + ivec2(-1, 0)).y + 5) * 26) + ((q_3 + ivec2(-1, 0)).x + 5)) * 3) + 2]);
+            vec3 _3203 = vec3(sMid[(((q_3.y + 5) * 26) + (q_3.x + 5)) * 3], sMid[((((q_3.y + 5) * 26) + (q_3.x + 5)) * 3) + 1], sMid[((((q_3.y + 5) * 26) + (q_3.x + 5)) * 3) + 2]);
+            vec3 _3245 = vec3(sMid[((((q_3 + ivec2(1, 0)).y + 5) * 26) + ((q_3 + ivec2(1, 0)).x + 5)) * 3], sMid[(((((q_3 + ivec2(1, 0)).y + 5) * 26) + ((q_3 + ivec2(1, 0)).x + 5)) * 3) + 1], sMid[(((((q_3 + ivec2(1, 0)).y + 5) * 26) + ((q_3 + ivec2(1, 0)).x + 5)) * 3) + 2]);
+            if (0 < _8139)
             {
-                break;
+                ivec2 _3250 = q_3 + ivec2(0, 1);
+                ivec2 _3252 = q_3 + ivec2(-1, 1);
+                int _3259 = (((_3252.y + 5) * 26) + (_3252.x + 5)) * 3;
+                vec3 _3268 = vec3(sMid[_3259], sMid[_3259 + 1], sMid[_3259 + 2]);
+                int _3275 = (((_3250.y + 5) * 26) + (_3250.x + 5)) * 3;
+                vec3 _3284 = vec3(sMid[_3275], sMid[_3275 + 1], sMid[_3275 + 2]);
+                ivec2 _3285 = q_3 + ivec2(1);
+                int _3292 = (((_3285.y + 5) * 26) + (_3285.x + 5)) * 3;
+                vec3 _3301 = vec3(sMid[_3292], sMid[_3292 + 1], sMid[_3292 + 2]);
+                int at_15 = (((q_3.y + 6) * 28) + (q_3.x + 6)) * 3;
+                float _3311 = sHistory[at_15];
+                int _3312 = at_15 + 1;
+                float _3314 = sHistory[_3312];
+                int _3315 = at_15 + 2;
+                float _3317 = sHistory[_3315];
+                vec3 _3327 = clamp(vec3(_3311, _3314, _3317), min(min(min(_3033, _3075), min(_3124, _3167)), min(min(_3203, _3245), min(min(_3268, _3284), _3301))), max(max(max(_3033, _3075), max(_3124, _3167)), max(max(_3203, _3245), max(max(_3268, _3284), _3301))));
+                sHistory[at_15] = _3327.x;
+                sHistory[_3312] = _3327.y;
+                sHistory[_3315] = _3327.z;
+                _11000 = _3167;
+                _11001 = _3203;
+                _11002 = _3245;
+                _11228 = _3268;
+                _11229 = _3284;
+                _11230 = _3301;
             }
-            int _2993 = int(i);
-            ivec2 _2998 = ivec2(_2993 - 24 * (_2993 / 24), _2993 / 24) - ivec2(4);
-            ivec2 _1013 = _2998 + ivec2(-1);
-            int _1021 = (((_1013.y + 5) * 26) + (_1013.x + 5)) * 3;
-            vec3 s_27 = vec3(sMid[_1021], sMid[_1021 + 1], sMid[_1021 + 2]);
-            ivec2 _1035 = _2998 + ivec2(0, -1);
-            int _1043 = (((_1035.y + 5) * 26) + (_1035.x + 5)) * 3;
-            vec3 s_28 = vec3(sMid[_1043], sMid[_1043 + 1], sMid[_1043 + 2]);
-            ivec2 _1055 = _2998 + ivec2(1, -1);
-            int _1063 = (((_1055.y + 5) * 26) + (_1055.x + 5)) * 3;
-            vec3 s_29 = vec3(sMid[_1063], sMid[_1063 + 1], sMid[_1063 + 2]);
-            ivec2 _1075 = _2998 + ivec2(-1, 0);
-            int _1083 = (((_1075.y + 5) * 26) + (_1075.x + 5)) * 3;
-            vec3 s_30 = vec3(sMid[_1083], sMid[_1083 + 1], sMid[_1083 + 2]);
-            int _1095 = _2998.y;
-            int _1098 = _2998.x;
-            int _1101 = (((_1095 + 5) * 26) + (_1098 + 5)) * 3;
-            vec3 s_31 = vec3(sMid[_1101], sMid[_1101 + 1], sMid[_1101 + 2]);
-            ivec2 _1113 = _2998 + ivec2(1, 0);
-            int _1121 = (((_1113.y + 5) * 26) + (_1113.x + 5)) * 3;
-            vec3 s_32 = vec3(sMid[_1121], sMid[_1121 + 1], sMid[_1121 + 2]);
-            ivec2 _1133 = _2998 + ivec2(-1, 1);
-            int _1141 = (((_1133.y + 5) * 26) + (_1133.x + 5)) * 3;
-            vec3 s_33 = vec3(sMid[_1141], sMid[_1141 + 1], sMid[_1141 + 2]);
-            ivec2 _1153 = _2998 + ivec2(0, 1);
-            int _1161 = (((_1153.y + 5) * 26) + (_1153.x + 5)) * 3;
-            vec3 s_34 = vec3(sMid[_1161], sMid[_1161 + 1], sMid[_1161 + 2]);
-            ivec2 _1173 = _2998 + ivec2(1);
-            int _1181 = (((_1173.y + 5) * 26) + (_1173.x + 5)) * 3;
-            vec3 s_35 = vec3(sMid[_1181], sMid[_1181 + 1], sMid[_1181 + 2]);
-            int at_4 = (((_1095 + 6) * 28) + (_1098 + 6)) * 3;
-            float _1199 = sHistory[at_4];
-            int _1200 = at_4 + 1;
-            float _1202 = sHistory[_1200];
-            int _1203 = at_4 + 2;
-            float _1205 = sHistory[_1203];
-            vec3 _1207 = clamp(vec3(_1199, _1202, _1205), min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s_27), s_28), s_29), s_30), s_31), s_32), s_33), s_34), s_35), max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s_27), s_28), s_29), s_30), s_31), s_32), s_33), s_34), s_35));
-            sHistory[at_4] = _1207.x;
-            sHistory[_1200] = _1207.y;
-            sHistory[_1203] = _1207.z;
-            i += 128u;
-            continue;
+            else
+            {
+                _11000 = _3033;
+                _11001 = _3075;
+                _11002 = _3124;
+                _11228 = _3167;
+                _11229 = _3203;
+                _11230 = _3245;
+            }
+            if (1 < _8139)
+            {
+                ivec2 c_11 = q_3 + ivec2(0, 1);
+                ivec2 _3346 = q_3 + ivec2(0, 2);
+                ivec2 _3348 = q_3 + ivec2(-1, 2);
+                int _3355 = (((_3348.y + 5) * 26) + (_3348.x + 5)) * 3;
+                vec3 _3364 = vec3(sMid[_3355], sMid[_3355 + 1], sMid[_3355 + 2]);
+                int _3371 = (((_3346.y + 5) * 26) + (_3346.x + 5)) * 3;
+                vec3 _3380 = vec3(sMid[_3371], sMid[_3371 + 1], sMid[_3371 + 2]);
+                ivec2 _3381 = q_3 + ivec2(1, 2);
+                int _3388 = (((_3381.y + 5) * 26) + (_3381.x + 5)) * 3;
+                vec3 _3397 = vec3(sMid[_3388], sMid[_3388 + 1], sMid[_3388 + 2]);
+                int at_16 = (((c_11.y + 6) * 28) + (c_11.x + 6)) * 3;
+                float _3407 = sHistory[at_16];
+                int _3408 = at_16 + 1;
+                float _3410 = sHistory[_3408];
+                int _3411 = at_16 + 2;
+                float _3413 = sHistory[_3411];
+                vec3 _3427 = clamp(vec3(_3407, _3410, _3413), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_3364, _3380), _3397))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_3364, _3380), _3397))));
+                sHistory[at_16] = _3427.x;
+                sHistory[_3408] = _3427.y;
+                sHistory[_3411] = _3427.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _3364;
+                _11229 = _3380;
+                _11230 = _3397;
+            }
+            if (2 < _8139)
+            {
+                ivec2 c_12 = q_3 + ivec2(0, 2);
+                ivec2 _3444 = q_3 + ivec2(0, 3);
+                ivec2 _3446 = q_3 + ivec2(-1, 3);
+                int _3453 = (((_3446.y + 5) * 26) + (_3446.x + 5)) * 3;
+                vec3 _3462 = vec3(sMid[_3453], sMid[_3453 + 1], sMid[_3453 + 2]);
+                int _3469 = (((_3444.y + 5) * 26) + (_3444.x + 5)) * 3;
+                vec3 _3478 = vec3(sMid[_3469], sMid[_3469 + 1], sMid[_3469 + 2]);
+                ivec2 _3479 = q_3 + ivec2(1, 3);
+                int _3486 = (((_3479.y + 5) * 26) + (_3479.x + 5)) * 3;
+                vec3 _3495 = vec3(sMid[_3486], sMid[_3486 + 1], sMid[_3486 + 2]);
+                int at_17 = (((c_12.y + 6) * 28) + (c_12.x + 6)) * 3;
+                float _3505 = sHistory[at_17];
+                int _3506 = at_17 + 1;
+                float _3508 = sHistory[_3506];
+                int _3509 = at_17 + 2;
+                float _3511 = sHistory[_3509];
+                vec3 _3525 = clamp(vec3(_3505, _3508, _3511), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_3462, _3478), _3495))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_3462, _3478), _3495))));
+                sHistory[at_17] = _3525.x;
+                sHistory[_3506] = _3525.y;
+                sHistory[_3509] = _3525.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _3462;
+                _11229 = _3478;
+                _11230 = _3495;
+            }
+            if (3 < _8139)
+            {
+                ivec2 c_13 = q_3 + ivec2(0, 3);
+                ivec2 _3542 = q_3 + ivec2(0, 4);
+                ivec2 _3544 = q_3 + ivec2(-1, 4);
+                int _3551 = (((_3544.y + 5) * 26) + (_3544.x + 5)) * 3;
+                vec3 _3560 = vec3(sMid[_3551], sMid[_3551 + 1], sMid[_3551 + 2]);
+                int _3567 = (((_3542.y + 5) * 26) + (_3542.x + 5)) * 3;
+                vec3 _3576 = vec3(sMid[_3567], sMid[_3567 + 1], sMid[_3567 + 2]);
+                ivec2 _3577 = q_3 + ivec2(1, 4);
+                int _3584 = (((_3577.y + 5) * 26) + (_3577.x + 5)) * 3;
+                vec3 _3593 = vec3(sMid[_3584], sMid[_3584 + 1], sMid[_3584 + 2]);
+                int at_18 = (((c_13.y + 6) * 28) + (c_13.x + 6)) * 3;
+                float _3603 = sHistory[at_18];
+                int _3604 = at_18 + 1;
+                float _3606 = sHistory[_3604];
+                int _3607 = at_18 + 2;
+                float _3609 = sHistory[_3607];
+                vec3 _3623 = clamp(vec3(_3603, _3606, _3609), min(min(min(_11000, _11001), min(_11002, _11228)), min(min(_11229, _11230), min(min(_3560, _3576), _3593))), max(max(max(_11000, _11001), max(_11002, _11228)), max(max(_11229, _11230), max(max(_3560, _3576), _3593))));
+                sHistory[at_18] = _3623.x;
+                sHistory[_3604] = _3623.y;
+                sHistory[_3607] = _3623.z;
+            }
         }
         barrier();
-        i = gl_LocalInvocationIndex;
-        float _3016;
-        float _3017;
-        float _3031;
-        float _3032;
-        float _3046;
-        float _3047;
-        float _3061;
-        float _3062;
-        float _3076;
-        float _3077;
-        float _3091;
-        float _3092;
-        float _3106;
-        float _3107;
-        float _3121;
-        float _3122;
-        float _3136;
-        float _3137;
-        for (;;)
+        int _8410 = int(gl_LocalInvocationIndex);
+        int _8413 = (_8410 / 22) * 3;
+        ivec2 q = ivec2(_8410 - 22 * (_8410 / 22), _8413) - ivec2(3);
+        int _8419 = clamp(14 - _8413, 0, 3);
+        vec3 _12124;
+        vec3 _12125;
+        vec3 _12126;
+        vec3 _12189;
+        vec3 _12190;
+        vec3 _12191;
+        if (_8419 > 0)
         {
-            if (!(i < 308u))
+            vec3 _3687 = vec3(sInClamped[((((q + ivec2(-1)).y + 4) * 24) + ((q + ivec2(-1)).x + 4)) * 3], sInClamped[(((((q + ivec2(-1)).y + 4) * 24) + ((q + ivec2(-1)).x + 4)) * 3) + 1], sInClamped[(((((q + ivec2(-1)).y + 4) * 24) + ((q + ivec2(-1)).x + 4)) * 3) + 2]);
+            vec3 _3729 = vec3(sInClamped[((((q + ivec2(0, -1)).y + 4) * 24) + ((q + ivec2(0, -1)).x + 4)) * 3], sInClamped[(((((q + ivec2(0, -1)).y + 4) * 24) + ((q + ivec2(0, -1)).x + 4)) * 3) + 1], sInClamped[(((((q + ivec2(0, -1)).y + 4) * 24) + ((q + ivec2(0, -1)).x + 4)) * 3) + 2]);
+            vec3 _3778 = vec3(sInClamped[((((q + ivec2(1, -1)).y + 4) * 24) + ((q + ivec2(1, -1)).x + 4)) * 3], sInClamped[(((((q + ivec2(1, -1)).y + 4) * 24) + ((q + ivec2(1, -1)).x + 4)) * 3) + 1], sInClamped[(((((q + ivec2(1, -1)).y + 4) * 24) + ((q + ivec2(1, -1)).x + 4)) * 3) + 2]);
+            vec3 _3821 = vec3(sInClamped[((((q + ivec2(-1, 0)).y + 4) * 24) + ((q + ivec2(-1, 0)).x + 4)) * 3], sInClamped[(((((q + ivec2(-1, 0)).y + 4) * 24) + ((q + ivec2(-1, 0)).x + 4)) * 3) + 1], sInClamped[(((((q + ivec2(-1, 0)).y + 4) * 24) + ((q + ivec2(-1, 0)).x + 4)) * 3) + 2]);
+            vec3 _3857 = vec3(sInClamped[(((q.y + 4) * 24) + (q.x + 4)) * 3], sInClamped[((((q.y + 4) * 24) + (q.x + 4)) * 3) + 1], sInClamped[((((q.y + 4) * 24) + (q.x + 4)) * 3) + 2]);
+            vec3 _3899 = vec3(sInClamped[((((q + ivec2(1, 0)).y + 4) * 24) + ((q + ivec2(1, 0)).x + 4)) * 3], sInClamped[(((((q + ivec2(1, 0)).y + 4) * 24) + ((q + ivec2(1, 0)).x + 4)) * 3) + 1], sInClamped[(((((q + ivec2(1, 0)).y + 4) * 24) + ((q + ivec2(1, 0)).x + 4)) * 3) + 2]);
+            vec3 _3948 = vec3(sHistory[((((q + ivec2(-1)).y + 6) * 28) + ((q + ivec2(-1)).x + 6)) * 3], sHistory[(((((q + ivec2(-1)).y + 6) * 28) + ((q + ivec2(-1)).x + 6)) * 3) + 1], sHistory[(((((q + ivec2(-1)).y + 6) * 28) + ((q + ivec2(-1)).x + 6)) * 3) + 2]);
+            vec3 _3990 = vec3(sHistory[((((q + ivec2(0, -1)).y + 6) * 28) + ((q + ivec2(0, -1)).x + 6)) * 3], sHistory[(((((q + ivec2(0, -1)).y + 6) * 28) + ((q + ivec2(0, -1)).x + 6)) * 3) + 1], sHistory[(((((q + ivec2(0, -1)).y + 6) * 28) + ((q + ivec2(0, -1)).x + 6)) * 3) + 2]);
+            vec3 _4038 = vec3(sHistory[((((q + ivec2(1, -1)).y + 6) * 28) + ((q + ivec2(1, -1)).x + 6)) * 3], sHistory[(((((q + ivec2(1, -1)).y + 6) * 28) + ((q + ivec2(1, -1)).x + 6)) * 3) + 1], sHistory[(((((q + ivec2(1, -1)).y + 6) * 28) + ((q + ivec2(1, -1)).x + 6)) * 3) + 2]);
+            vec3 _4081 = vec3(sHistory[((((q + ivec2(-1, 0)).y + 6) * 28) + ((q + ivec2(-1, 0)).x + 6)) * 3], sHistory[(((((q + ivec2(-1, 0)).y + 6) * 28) + ((q + ivec2(-1, 0)).x + 6)) * 3) + 1], sHistory[(((((q + ivec2(-1, 0)).y + 6) * 28) + ((q + ivec2(-1, 0)).x + 6)) * 3) + 2]);
+            vec3 _4117 = vec3(sHistory[(((q.y + 6) * 28) + (q.x + 6)) * 3], sHistory[((((q.y + 6) * 28) + (q.x + 6)) * 3) + 1], sHistory[((((q.y + 6) * 28) + (q.x + 6)) * 3) + 2]);
+            vec3 _4159 = vec3(sHistory[((((q + ivec2(1, 0)).y + 6) * 28) + ((q + ivec2(1, 0)).x + 6)) * 3], sHistory[(((((q + ivec2(1, 0)).y + 6) * 28) + ((q + ivec2(1, 0)).x + 6)) * 3) + 1], sHistory[(((((q + ivec2(1, 0)).y + 6) * 28) + ((q + ivec2(1, 0)).x + 6)) * 3) + 2]);
+            if (0 < _8419)
             {
-                break;
-            }
-            int _3010 = int(i);
-            ivec2 _3015 = ivec2(_3010 - 22 * (_3010 / 22), _3010 / 22) - ivec2(3);
-            if (false)
-            {
-                _3016 = 0.5;
-            }
-            else
-            {
-                _3016 = 0.25;
-            }
-            if (false)
-            {
-                _3017 = 0.5;
-            }
-            else
-            {
-                _3017 = 0.25;
-            }
-            float _3030 = _3016 * _3017;
-            ivec2 _1262 = _3015 + ivec2(-1);
-            int _1264 = _1262.y;
-            int _1267 = _1262.x;
-            int _1270 = (((_1264 + 4) * 24) + (_1267 + 4)) * 3;
-            int _1285 = (((_1264 + 6) * 28) + (_1267 + 6)) * 3;
-            if (true)
-            {
-                _3031 = 0.5;
-            }
-            else
-            {
-                _3031 = 0.25;
-            }
-            if (false)
-            {
-                _3032 = 0.5;
-            }
-            else
-            {
-                _3032 = 0.25;
-            }
-            float _3045 = _3031 * _3032;
-            ivec2 _1297 = _3015 + ivec2(0, -1);
-            int _1299 = _1297.y;
-            int _1302 = _1297.x;
-            int _1305 = (((_1299 + 4) * 24) + (_1302 + 4)) * 3;
-            int _1321 = (((_1299 + 6) * 28) + (_1302 + 6)) * 3;
-            if (false)
-            {
-                _3046 = 0.5;
-            }
-            else
-            {
-                _3046 = 0.25;
-            }
-            if (false)
-            {
-                _3047 = 0.5;
-            }
-            else
-            {
-                _3047 = 0.25;
-            }
-            float _3060 = _3046 * _3047;
-            ivec2 _1334 = _3015 + ivec2(1, -1);
-            int _1336 = _1334.y;
-            int _1339 = _1334.x;
-            int _1342 = (((_1336 + 4) * 24) + (_1339 + 4)) * 3;
-            int _1358 = (((_1336 + 6) * 28) + (_1339 + 6)) * 3;
-            if (false)
-            {
-                _3061 = 0.5;
-            }
-            else
-            {
-                _3061 = 0.25;
-            }
-            if (true)
-            {
-                _3062 = 0.5;
-            }
-            else
-            {
-                _3062 = 0.25;
-            }
-            float _3075 = _3061 * _3062;
-            ivec2 _1371 = _3015 + ivec2(-1, 0);
-            int _1373 = _1371.y;
-            int _1376 = _1371.x;
-            int _1379 = (((_1373 + 4) * 24) + (_1376 + 4)) * 3;
-            int _1395 = (((_1373 + 6) * 28) + (_1376 + 6)) * 3;
-            if (true)
-            {
-                _3076 = 0.5;
-            }
-            else
-            {
-                _3076 = 0.25;
-            }
-            if (true)
-            {
-                _3077 = 0.5;
-            }
-            else
-            {
-                _3077 = 0.25;
-            }
-            float _3090 = _3076 * _3077;
-            int _1408 = _3015.y;
-            int _1411 = _3015.x;
-            int _1414 = (((_1408 + 4) * 24) + (_1411 + 4)) * 3;
-            int _1417 = _1414 + 1;
-            int _1420 = _1414 + 2;
-            int _1430 = (((_1408 + 6) * 28) + (_1411 + 6)) * 3;
-            if (false)
-            {
-                _3091 = 0.5;
-            }
-            else
-            {
-                _3091 = 0.25;
-            }
-            if (true)
-            {
-                _3092 = 0.5;
-            }
-            else
-            {
-                _3092 = 0.25;
-            }
-            float _3105 = _3091 * _3092;
-            ivec2 _1443 = _3015 + ivec2(1, 0);
-            int _1445 = _1443.y;
-            int _1448 = _1443.x;
-            int _1451 = (((_1445 + 4) * 24) + (_1448 + 4)) * 3;
-            int _1467 = (((_1445 + 6) * 28) + (_1448 + 6)) * 3;
-            if (false)
-            {
-                _3106 = 0.5;
-            }
-            else
-            {
-                _3106 = 0.25;
-            }
-            if (false)
-            {
-                _3107 = 0.5;
-            }
-            else
-            {
-                _3107 = 0.25;
-            }
-            float _3120 = _3106 * _3107;
-            ivec2 _1480 = _3015 + ivec2(-1, 1);
-            int _1482 = _1480.y;
-            int _1485 = _1480.x;
-            int _1488 = (((_1482 + 4) * 24) + (_1485 + 4)) * 3;
-            vec3 blurIn = ((((((vec3(sInClamped[_1270], sInClamped[_1270 + 1], sInClamped[_1270 + 2]) * _3030) + (vec3(sInClamped[_1305], sInClamped[_1305 + 1], sInClamped[_1305 + 2]) * _3045)) + (vec3(sInClamped[_1342], sInClamped[_1342 + 1], sInClamped[_1342 + 2]) * _3060)) + (vec3(sInClamped[_1379], sInClamped[_1379 + 1], sInClamped[_1379 + 2]) * _3075)) + (vec3(sInClamped[_1414], sInClamped[_1417], sInClamped[_1420]) * _3090)) + (vec3(sInClamped[_1451], sInClamped[_1451 + 1], sInClamped[_1451 + 2]) * _3105)) + (vec3(sInClamped[_1488], sInClamped[_1488 + 1], sInClamped[_1488 + 2]) * _3120);
-            int _1504 = (((_1482 + 6) * 28) + (_1485 + 6)) * 3;
-            vec3 blurHist = ((((((vec3(sHistory[_1285], sHistory[_1285 + 1], sHistory[_1285 + 2]) * _3030) + (vec3(sHistory[_1321], sHistory[_1321 + 1], sHistory[_1321 + 2]) * _3045)) + (vec3(sHistory[_1358], sHistory[_1358 + 1], sHistory[_1358 + 2]) * _3060)) + (vec3(sHistory[_1395], sHistory[_1395 + 1], sHistory[_1395 + 2]) * _3075)) + (vec3(sHistory[_1430], sHistory[_1430 + 1], sHistory[_1430 + 2]) * _3090)) + (vec3(sHistory[_1467], sHistory[_1467 + 1], sHistory[_1467 + 2]) * _3105)) + (vec3(sHistory[_1504], sHistory[_1504 + 1], sHistory[_1504 + 2]) * _3120);
-            if (true)
-            {
-                _3121 = 0.5;
-            }
-            else
-            {
-                _3121 = 0.25;
-            }
-            if (false)
-            {
-                _3122 = 0.5;
-            }
-            else
-            {
-                _3122 = 0.25;
-            }
-            float _3135 = _3121 * _3122;
-            ivec2 _1517 = _3015 + ivec2(0, 1);
-            int _1519 = _1517.y;
-            int _1522 = _1517.x;
-            int _1525 = (((_1519 + 4) * 24) + (_1522 + 4)) * 3;
-            int _1541 = (((_1519 + 6) * 28) + (_1522 + 6)) * 3;
-            if (false)
-            {
-                _3136 = 0.5;
-            }
-            else
-            {
-                _3136 = 0.25;
-            }
-            if (false)
-            {
-                _3137 = 0.5;
-            }
-            else
-            {
-                _3137 = 0.25;
-            }
-            float _3150 = _3136 * _3137;
-            ivec2 _1554 = _3015 + ivec2(1);
-            int _1556 = _1554.y;
-            int _1559 = _1554.x;
-            int _1562 = (((_1556 + 4) * 24) + (_1559 + 4)) * 3;
-            vec3 blurIn_1 = (blurIn + (vec3(sInClamped[_1525], sInClamped[_1525 + 1], sInClamped[_1525 + 2]) * _3135)) + (vec3(sInClamped[_1562], sInClamped[_1562 + 1], sInClamped[_1562 + 2]) * _3150);
-            int _1578 = (((_1556 + 6) * 28) + (_1559 + 6)) * 3;
-            vec3 blurHist_1 = (blurHist + (vec3(sHistory[_1541], sHistory[_1541 + 1], sHistory[_1541 + 2]) * _3135)) + (vec3(sHistory[_1578], sHistory[_1578 + 1], sHistory[_1578 + 2]) * _3150);
-            sBlur[_1414] = blurIn_1.x;
-            sBlur[_1417] = blurIn_1.y;
-            sBlur[_1420] = blurIn_1.z;
-            int at_5 = (((_1408 + 5) * 26) + (_1411 + 5)) * 3;
-            sMid[at_5] = blurHist_1.x;
-            sMid[at_5 + 1] = blurHist_1.y;
-            sMid[at_5 + 2] = blurHist_1.z;
-            i += 128u;
-            continue;
-        }
-        barrier();
-        ivec2 _1625 = _160 + ivec2(-1);
-        int _1633 = (((_1625.y + 4) * 24) + (_1625.x + 4)) * 3;
-        int _1636 = _1633 + 1;
-        int _1639 = _1633 + 2;
-        vec3 s_36 = vec3(sInClamped[_1633], sInClamped[_1636], sInClamped[_1639]);
-        ivec2 _1647 = _160 + ivec2(0, -1);
-        int _1655 = (((_1647.y + 4) * 24) + (_1647.x + 4)) * 3;
-        int _1658 = _1655 + 1;
-        int _1661 = _1655 + 2;
-        vec3 s_37 = vec3(sInClamped[_1655], sInClamped[_1658], sInClamped[_1661]);
-        ivec2 _1667 = _160 + ivec2(1, -1);
-        int _1675 = (((_1667.y + 4) * 24) + (_1667.x + 4)) * 3;
-        int _1678 = _1675 + 1;
-        int _1681 = _1675 + 2;
-        vec3 s_38 = vec3(sInClamped[_1675], sInClamped[_1678], sInClamped[_1681]);
-        ivec2 _1687 = _160 + ivec2(-1, 0);
-        int _1695 = (((_1687.y + 4) * 24) + (_1687.x + 4)) * 3;
-        int _1698 = _1695 + 1;
-        int _1701 = _1695 + 2;
-        vec3 s_39 = vec3(sInClamped[_1695], sInClamped[_1698], sInClamped[_1701]);
-        int _1711 = (((_298 + 4) * 24) + (_301 + 4)) * 3;
-        int _1714 = _1711 + 1;
-        int _1717 = _1711 + 2;
-        vec3 s_40 = vec3(sInClamped[_1711], sInClamped[_1714], sInClamped[_1717]);
-        ivec2 _1723 = _160 + ivec2(1, 0);
-        int _1731 = (((_1723.y + 4) * 24) + (_1723.x + 4)) * 3;
-        int _1734 = _1731 + 1;
-        int _1737 = _1731 + 2;
-        vec3 s_41 = vec3(sInClamped[_1731], sInClamped[_1734], sInClamped[_1737]);
-        ivec2 _1743 = _160 + ivec2(-1, 1);
-        int _1751 = (((_1743.y + 4) * 24) + (_1743.x + 4)) * 3;
-        int _1754 = _1751 + 1;
-        int _1757 = _1751 + 2;
-        vec3 s_42 = vec3(sInClamped[_1751], sInClamped[_1754], sInClamped[_1757]);
-        ivec2 _1763 = _160 + ivec2(0, 1);
-        int _1771 = (((_1763.y + 4) * 24) + (_1763.x + 4)) * 3;
-        int _1774 = _1771 + 1;
-        int _1777 = _1771 + 2;
-        vec3 s_43 = vec3(sInClamped[_1771], sInClamped[_1774], sInClamped[_1777]);
-        ivec2 _1783 = _160 + ivec2(1);
-        int _1791 = (((_1783.y + 4) * 24) + (_1783.x + 4)) * 3;
-        int _1794 = _1791 + 1;
-        int _1797 = _1791 + 2;
-        vec3 s_44 = vec3(sInClamped[_1791], sInClamped[_1794], sInClamped[_1797]);
-        float _1804 = sBlur[_1711];
-        float _1806 = sBlur[_1714];
-        float _1808 = sBlur[_1717];
-        int _1814 = (((_298 + 5) * 26) + (_301 + 5)) * 3;
-        float _1816 = sMid[_1814];
-        float _1819 = sMid[_1814 + 1];
-        float _1822 = sMid[_1814 + 2];
-        i = gl_LocalInvocationIndex;
-        vec3 boxLo;
-        vec3 boxHi;
-        for (;;)
-        {
-            if (!(i < 240u))
-            {
-                break;
-            }
-            int _3162 = int(i);
-            ivec2 _3167 = ivec2(_3162 - 20 * (_3162 / 20), _3162 / 20) - ivec2(2);
-            int _1840 = _3167.y;
-            int _1843 = _3167.x;
-            int _1846 = (((_1840 + 5) * 26) + (_1843 + 5)) * 3;
-            int _1849 = _1846 + 1;
-            int _1852 = _1846 + 2;
-            vec3 fh = vec3(sMid[_1846], sMid[_1849], sMid[_1852]);
-            int _1860 = (((_1840 + 4) * 24) + (_1843 + 4)) * 3;
-            int _1863 = _1860 + 1;
-            int _1866 = _1860 + 2;
-            vec3 inC = vec3(sInClamped[_1860], sInClamped[_1863], sInClamped[_1866]);
-            int _1874 = (((_1840 + 6) * 28) + (_1843 + 6)) * 3;
-            int _1877 = _1874 + 1;
-            int _1880 = _1874 + 2;
-            ivec2 r = _3167 + ivec2(-1);
-            int _1886 = r.y;
-            int _1889 = r.x;
-            int _1892 = (((_1886 + 4) * 24) + (_1889 + 4)) * 3;
-            int _1895 = _1892 + 1;
-            int _1898 = _1892 + 2;
-            vec3 c = vec3(sInClamped[_1892], sInClamped[_1895], sInClamped[_1898]);
-            vec3 b = vec3(sBlur[_1892], sBlur[_1895], sBlur[_1898]);
-            int _1917 = (((_1886 + 6) * 28) + (_1889 + 6)) * 3;
-            ivec2 r_1 = _3167 + ivec2(0, -1);
-            int _1930 = r_1.y;
-            int _1933 = r_1.x;
-            int _1936 = (((_1930 + 4) * 24) + (_1933 + 4)) * 3;
-            int _1939 = _1936 + 1;
-            int _1942 = _1936 + 2;
-            vec3 c_1 = vec3(sInClamped[_1936], sInClamped[_1939], sInClamped[_1942]);
-            vec3 b_1 = vec3(sBlur[_1936], sBlur[_1939], sBlur[_1942]);
-            int _1962 = (((_1930 + 6) * 28) + (_1933 + 6)) * 3;
-            ivec2 r_2 = _3167 + ivec2(1, -1);
-            int _1976 = r_2.y;
-            int _1979 = r_2.x;
-            int _1982 = (((_1976 + 4) * 24) + (_1979 + 4)) * 3;
-            int _1985 = _1982 + 1;
-            int _1988 = _1982 + 2;
-            vec3 c_2 = vec3(sInClamped[_1982], sInClamped[_1985], sInClamped[_1988]);
-            vec3 b_2 = vec3(sBlur[_1982], sBlur[_1985], sBlur[_1988]);
-            int _2008 = (((_1976 + 6) * 28) + (_1979 + 6)) * 3;
-            ivec2 r_3 = _3167 + ivec2(-1, 0);
-            int _2022 = r_3.y;
-            int _2025 = r_3.x;
-            int _2028 = (((_2022 + 4) * 24) + (_2025 + 4)) * 3;
-            int _2031 = _2028 + 1;
-            int _2034 = _2028 + 2;
-            vec3 c_3 = vec3(sInClamped[_2028], sInClamped[_2031], sInClamped[_2034]);
-            vec3 b_3 = vec3(sBlur[_2028], sBlur[_2031], sBlur[_2034]);
-            int _2054 = (((_2022 + 6) * 28) + (_2025 + 6)) * 3;
-            vec3 c_4 = vec3(sInClamped[_1860], sInClamped[_1863], sInClamped[_1866]);
-            vec3 b_4 = vec3(sBlur[_1860], sBlur[_1863], sBlur[_1866]);
-            ivec2 r_4 = _3167 + ivec2(1, 0);
-            int _2091 = r_4.y;
-            int _2094 = r_4.x;
-            int _2097 = (((_2091 + 4) * 24) + (_2094 + 4)) * 3;
-            int _2100 = _2097 + 1;
-            int _2103 = _2097 + 2;
-            vec3 c_5 = vec3(sInClamped[_2097], sInClamped[_2100], sInClamped[_2103]);
-            vec3 b_5 = vec3(sBlur[_2097], sBlur[_2100], sBlur[_2103]);
-            int _2123 = (((_2091 + 6) * 28) + (_2094 + 6)) * 3;
-            vec3 sumDiff_1 = ((((abs(vec3(sInput[_1917], sInput[_1917 + 1], sInput[_1917 + 2]) - c) + abs(vec3(sInput[_1962], sInput[_1962 + 1], sInput[_1962 + 2]) - c_1)) + abs(vec3(sInput[_2008], sInput[_2008 + 1], sInput[_2008 + 2]) - c_2)) + abs(vec3(sInput[_2054], sInput[_2054 + 1], sInput[_2054 + 2]) - c_3)) + abs(vec3(sInput[_1874], sInput[_1877], sInput[_1880]) - c_4)) + abs(vec3(sInput[_2123], sInput[_2123 + 1], sInput[_2123 + 2]) - c_5);
-            ivec2 r_5 = _3167 + ivec2(-1, 1);
-            int _2137 = r_5.y;
-            int _2140 = r_5.x;
-            int _2143 = (((_2137 + 4) * 24) + (_2140 + 4)) * 3;
-            int _2146 = _2143 + 1;
-            int _2149 = _2143 + 2;
-            vec3 c_6 = vec3(sInClamped[_2143], sInClamped[_2146], sInClamped[_2149]);
-            vec3 b_6 = vec3(sBlur[_2143], sBlur[_2146], sBlur[_2149]);
-            int _2169 = (((_2137 + 6) * 28) + (_2140 + 6)) * 3;
-            ivec2 r_6 = _3167 + ivec2(0, 1);
-            int _2183 = r_6.y;
-            int _2186 = r_6.x;
-            int _2189 = (((_2183 + 4) * 24) + (_2186 + 4)) * 3;
-            int _2192 = _2189 + 1;
-            int _2195 = _2189 + 2;
-            vec3 c_7 = vec3(sInClamped[_2189], sInClamped[_2192], sInClamped[_2195]);
-            vec3 b_7 = vec3(sBlur[_2189], sBlur[_2192], sBlur[_2195]);
-            int _2215 = (((_2183 + 6) * 28) + (_2186 + 6)) * 3;
-            ivec2 r_7 = _3167 + ivec2(1);
-            int _2229 = r_7.y;
-            int _2232 = r_7.x;
-            int _2235 = (((_2229 + 4) * 24) + (_2232 + 4)) * 3;
-            int _2238 = _2235 + 1;
-            int _2241 = _2235 + 2;
-            vec3 c_8 = vec3(sInClamped[_2235], sInClamped[_2238], sInClamped[_2241]);
-            vec3 b_8 = vec3(sBlur[_2235], sBlur[_2238], sBlur[_2241]);
-            vec3 _2254 = min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), b), b_1), b_2), b_3), b_4), b_5), b_6), b_7), b_8);
-            vec3 _2255 = max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), b), b_1), b_2), b_3), b_4), b_5), b_6), b_7), b_8);
-            int _2261 = (((_2229 + 6) * 28) + (_2232 + 6)) * 3;
-            if (p.control.w > 0.0)
-            {
-                float _2291 = clamp(texelFetch(_3329, ivec3(clamp(origin + _3167, ivec2(0), _145), 0).xy, 0).y * p.control.w, 0.0, 1.0);
-                if (_2291 > 0.0078740157186985015869140625)
+                ivec2 _4164 = q + ivec2(0, 1);
+                ivec2 _4166 = q + ivec2(-1, 1);
+                int _4167 = _4166.y;
+                int _4170 = _4166.x;
+                int _4173 = (((_4167 + 4) * 24) + (_4170 + 4)) * 3;
+                vec3 _4182 = vec3(sInClamped[_4173], sInClamped[_4173 + 1], sInClamped[_4173 + 2]);
+                int _4183 = _4164.y;
+                int _4186 = _4164.x;
+                int _4189 = (((_4183 + 4) * 24) + (_4186 + 4)) * 3;
+                vec3 _4198 = vec3(sInClamped[_4189], sInClamped[_4189 + 1], sInClamped[_4189 + 2]);
+                ivec2 _4199 = q + ivec2(1);
+                int _4200 = _4199.y;
+                int _4203 = _4199.x;
+                int _4206 = (((_4200 + 4) * 24) + (_4203 + 4)) * 3;
+                vec3 _4215 = vec3(sInClamped[_4206], sInClamped[_4206 + 1], sInClamped[_4206 + 2]);
+                int _4221 = (((_4167 + 6) * 28) + (_4170 + 6)) * 3;
+                vec3 _4230 = vec3(sHistory[_4221], sHistory[_4221 + 1], sHistory[_4221 + 2]);
+                int _4235 = (((_4183 + 6) * 28) + (_4186 + 6)) * 3;
+                vec3 _4244 = vec3(sHistory[_4235], sHistory[_4235 + 1], sHistory[_4235 + 2]);
+                int _4249 = (((_4200 + 6) * 28) + (_4203 + 6)) * 3;
+                vec3 _4258 = vec3(sHistory[_4249], sHistory[_4249 + 1], sHistory[_4249 + 2]);
+                int at_19 = (((q.y + 4) * 24) + (q.x + 4)) * 3;
+                vec3 _12239 = _3729;
+                vec3 _12240 = _3778;
+                vec3 _12244 = _3821;
+                vec3 _12245 = _3857;
+                vec3 _12246 = _3899;
+                vec3 _12250 = _4182;
+                vec3 _12251 = _4198;
+                vec3 _12252 = _4215;
+                float _8508;
+                if (false)
                 {
-                    int _2299 = (((_1886 + 5) * 26) + (_1889 + 5)) * 3;
-                    vec3 b_9 = vec3(sMid[_2299], sMid[_2299 + 1], sMid[_2299 + 2]);
-                    int _2315 = (((_1930 + 5) * 26) + (_1933 + 5)) * 3;
-                    vec3 b_10 = vec3(sMid[_2315], sMid[_2315 + 1], sMid[_2315 + 2]);
-                    int _2331 = (((_1976 + 5) * 26) + (_1979 + 5)) * 3;
-                    vec3 b_11 = vec3(sMid[_2331], sMid[_2331 + 1], sMid[_2331 + 2]);
-                    int _2347 = (((_2022 + 5) * 26) + (_2025 + 5)) * 3;
-                    vec3 b_12 = vec3(sMid[_2347], sMid[_2347 + 1], sMid[_2347 + 2]);
-                    vec3 b_13 = vec3(sMid[_1846], sMid[_1849], sMid[_1852]);
-                    int _2369 = (((_2091 + 5) * 26) + (_2094 + 5)) * 3;
-                    vec3 b_14 = vec3(sMid[_2369], sMid[_2369 + 1], sMid[_2369 + 2]);
-                    int _2385 = (((_2137 + 5) * 26) + (_2140 + 5)) * 3;
-                    vec3 b_15 = vec3(sMid[_2385], sMid[_2385 + 1], sMid[_2385 + 2]);
-                    int _2401 = (((_2183 + 5) * 26) + (_2186 + 5)) * 3;
-                    vec3 b_16 = vec3(sMid[_2401], sMid[_2401 + 1], sMid[_2401 + 2]);
-                    int _2417 = (((_2229 + 5) * 26) + (_2232 + 5)) * 3;
-                    vec3 b_17 = vec3(sMid[_2417], sMid[_2417 + 1], sMid[_2417 + 2]);
-                    vec3 _2430 = vec3(_2291);
-                    boxLo = mix(_2254, min(_2254, min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), b_9), b_10), b_11), b_12), b_13), b_14), b_15), b_16), b_17)), _2430);
-                    boxHi = mix(_2255, max(_2255, max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), b_9), b_10), b_11), b_12), b_13), b_14), b_15), b_16), b_17)), _2430);
+                    _8508 = 0.5;
                 }
                 else
                 {
-                    boxLo = _2254;
-                    boxHi = _2255;
+                    _8508 = 0.25;
                 }
+                float _8509;
+                if (false)
+                {
+                    _8509 = 0.5;
+                }
+                else
+                {
+                    _8509 = 0.25;
+                }
+                float _8523;
+                if (true)
+                {
+                    _8523 = 0.5;
+                }
+                else
+                {
+                    _8523 = 0.25;
+                }
+                float _8524;
+                if (false)
+                {
+                    _8524 = 0.5;
+                }
+                else
+                {
+                    _8524 = 0.25;
+                }
+                float _8538;
+                if (false)
+                {
+                    _8538 = 0.5;
+                }
+                else
+                {
+                    _8538 = 0.25;
+                }
+                float _8539;
+                if (false)
+                {
+                    _8539 = 0.5;
+                }
+                else
+                {
+                    _8539 = 0.25;
+                }
+                float _8553;
+                if (false)
+                {
+                    _8553 = 0.5;
+                }
+                else
+                {
+                    _8553 = 0.25;
+                }
+                float _8554;
+                if (true)
+                {
+                    _8554 = 0.5;
+                }
+                else
+                {
+                    _8554 = 0.25;
+                }
+                float _8568;
+                if (true)
+                {
+                    _8568 = 0.5;
+                }
+                else
+                {
+                    _8568 = 0.25;
+                }
+                float _8569;
+                if (true)
+                {
+                    _8569 = 0.5;
+                }
+                else
+                {
+                    _8569 = 0.25;
+                }
+                float _8583;
+                if (false)
+                {
+                    _8583 = 0.5;
+                }
+                else
+                {
+                    _8583 = 0.25;
+                }
+                float _8584;
+                if (true)
+                {
+                    _8584 = 0.5;
+                }
+                else
+                {
+                    _8584 = 0.25;
+                }
+                float _8598;
+                if (false)
+                {
+                    _8598 = 0.5;
+                }
+                else
+                {
+                    _8598 = 0.25;
+                }
+                float _8599;
+                if (false)
+                {
+                    _8599 = 0.5;
+                }
+                else
+                {
+                    _8599 = 0.25;
+                }
+                float _8613;
+                if (true)
+                {
+                    _8613 = 0.5;
+                }
+                else
+                {
+                    _8613 = 0.25;
+                }
+                float _8614;
+                if (false)
+                {
+                    _8614 = 0.5;
+                }
+                else
+                {
+                    _8614 = 0.25;
+                }
+                float _8628;
+                if (false)
+                {
+                    _8628 = 0.5;
+                }
+                else
+                {
+                    _8628 = 0.25;
+                }
+                float _8629;
+                if (false)
+                {
+                    _8629 = 0.5;
+                }
+                else
+                {
+                    _8629 = 0.25;
+                }
+                vec3 _8507 = ((((((((_3687 * (_8508 * _8509)) + (_12239 * (_8523 * _8524))) + (_12240 * (_8538 * _8539))) + (_12244 * (_8553 * _8554))) + (_12245 * (_8568 * _8569))) + (_12246 * (_8583 * _8584))) + (_12250 * (_8598 * _8599))) + (_12251 * (_8613 * _8614))) + (_12252 * (_8628 * _8629));
+                sBlur[at_19] = _8507.x;
+                sBlur[at_19 + 1] = _8507.y;
+                sBlur[at_19 + 2] = _8507.z;
+                int at_20 = (((q.y + 5) * 26) + (q.x + 5)) * 3;
+                vec3 _12257 = _3990;
+                vec3 _12258 = _4038;
+                vec3 _12262 = _4081;
+                vec3 _12263 = _4117;
+                vec3 _12264 = _4159;
+                vec3 _12268 = _4230;
+                vec3 _12269 = _4244;
+                vec3 _12270 = _4258;
+                float _8689;
+                if (false)
+                {
+                    _8689 = 0.5;
+                }
+                else
+                {
+                    _8689 = 0.25;
+                }
+                float _8690;
+                if (false)
+                {
+                    _8690 = 0.5;
+                }
+                else
+                {
+                    _8690 = 0.25;
+                }
+                float _8704;
+                if (true)
+                {
+                    _8704 = 0.5;
+                }
+                else
+                {
+                    _8704 = 0.25;
+                }
+                float _8705;
+                if (false)
+                {
+                    _8705 = 0.5;
+                }
+                else
+                {
+                    _8705 = 0.25;
+                }
+                float _8719;
+                if (false)
+                {
+                    _8719 = 0.5;
+                }
+                else
+                {
+                    _8719 = 0.25;
+                }
+                float _8720;
+                if (false)
+                {
+                    _8720 = 0.5;
+                }
+                else
+                {
+                    _8720 = 0.25;
+                }
+                float _8734;
+                if (false)
+                {
+                    _8734 = 0.5;
+                }
+                else
+                {
+                    _8734 = 0.25;
+                }
+                float _8735;
+                if (true)
+                {
+                    _8735 = 0.5;
+                }
+                else
+                {
+                    _8735 = 0.25;
+                }
+                float _8749;
+                if (true)
+                {
+                    _8749 = 0.5;
+                }
+                else
+                {
+                    _8749 = 0.25;
+                }
+                float _8750;
+                if (true)
+                {
+                    _8750 = 0.5;
+                }
+                else
+                {
+                    _8750 = 0.25;
+                }
+                float _8764;
+                if (false)
+                {
+                    _8764 = 0.5;
+                }
+                else
+                {
+                    _8764 = 0.25;
+                }
+                float _8765;
+                if (true)
+                {
+                    _8765 = 0.5;
+                }
+                else
+                {
+                    _8765 = 0.25;
+                }
+                float _8779;
+                if (false)
+                {
+                    _8779 = 0.5;
+                }
+                else
+                {
+                    _8779 = 0.25;
+                }
+                float _8780;
+                if (false)
+                {
+                    _8780 = 0.5;
+                }
+                else
+                {
+                    _8780 = 0.25;
+                }
+                float _8794;
+                if (true)
+                {
+                    _8794 = 0.5;
+                }
+                else
+                {
+                    _8794 = 0.25;
+                }
+                float _8795;
+                if (false)
+                {
+                    _8795 = 0.5;
+                }
+                else
+                {
+                    _8795 = 0.25;
+                }
+                float _8809;
+                if (false)
+                {
+                    _8809 = 0.5;
+                }
+                else
+                {
+                    _8809 = 0.25;
+                }
+                float _8810;
+                if (false)
+                {
+                    _8810 = 0.5;
+                }
+                else
+                {
+                    _8810 = 0.25;
+                }
+                vec3 _8688 = ((((((((_3948 * (_8689 * _8690)) + (_12257 * (_8704 * _8705))) + (_12258 * (_8719 * _8720))) + (_12262 * (_8734 * _8735))) + (_12263 * (_8749 * _8750))) + (_12264 * (_8764 * _8765))) + (_12268 * (_8779 * _8780))) + (_12269 * (_8794 * _8795))) + (_12270 * (_8809 * _8810));
+                sMid[at_20] = _8688.x;
+                sMid[at_20 + 1] = _8688.y;
+                sMid[at_20 + 2] = _8688.z;
+                _11000 = _3821;
+                _11001 = _3857;
+                _11002 = _3899;
+                _11228 = _4182;
+                _11229 = _4198;
+                _11230 = _4215;
+                _12124 = _4081;
+                _12125 = _4117;
+                _12126 = _4159;
+                _12189 = _4230;
+                _12190 = _4244;
+                _12191 = _4258;
             }
             else
             {
-                boxLo = _2254;
-                boxHi = _2255;
+                _11000 = _3687;
+                _11001 = _3729;
+                _11002 = _3778;
+                _11228 = _3821;
+                _11229 = _3857;
+                _11230 = _3899;
+                _12124 = _3948;
+                _12125 = _3990;
+                _12126 = _4038;
+                _12189 = _4081;
+                _12190 = _4117;
+                _12191 = _4159;
             }
-            vec3 _2460 = max(vec3(0.00048828125), min(abs(((abs(vec3(sInput[_1874], sInput[_1877], sInput[_1880]) - inC) * 9.0) - (((sumDiff_1 + abs(vec3(sInput[_2169], sInput[_2169 + 1], sInput[_2169 + 2]) - c_6)) + abs(vec3(sInput[_2215], sInput[_2215 + 1], sInput[_2215 + 2]) - c_7)) + abs(vec3(sInput[_2261], sInput[_2261 + 1], sInput[_2261 + 2]) - c_8))) * vec3(0.125)), abs(((inC * 9.0) - ((((((((c + c_1) + c_2) + c_3) + c_4) + c_5) + c_6) + c_7) + c_8)) * vec3(0.125))));
-            vec3 err = max(_2460, (max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), c), c_1), c_2), c_3), c_4), c_5), c_6), c_7), c_8) - min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), c), c_1), c_2), c_3), c_4), c_5), c_6), c_7), c_8)) * vec3(0.0625)) + vec3(0.00048828125);
-            vec3 _2475 = abs(clamp(fh, boxLo - err, boxHi + err) - fh);
-            sHistory[_1874] = _2475.x;
-            sHistory[_1877] = _2475.y;
-            sHistory[_1880] = _2475.z;
-            i += 128u;
-            continue;
+            if (1 < _8419)
+            {
+                ivec2 c = q + ivec2(0, 1);
+                ivec2 _4399 = q + ivec2(0, 2);
+                ivec2 _4401 = q + ivec2(-1, 2);
+                int _4402 = _4401.y;
+                int _4405 = _4401.x;
+                int _4408 = (((_4402 + 4) * 24) + (_4405 + 4)) * 3;
+                vec3 _4417 = vec3(sInClamped[_4408], sInClamped[_4408 + 1], sInClamped[_4408 + 2]);
+                int _4418 = _4399.y;
+                int _4421 = _4399.x;
+                int _4424 = (((_4418 + 4) * 24) + (_4421 + 4)) * 3;
+                vec3 _4433 = vec3(sInClamped[_4424], sInClamped[_4424 + 1], sInClamped[_4424 + 2]);
+                ivec2 _4434 = q + ivec2(1, 2);
+                int _4435 = _4434.y;
+                int _4438 = _4434.x;
+                int _4441 = (((_4435 + 4) * 24) + (_4438 + 4)) * 3;
+                vec3 _4450 = vec3(sInClamped[_4441], sInClamped[_4441 + 1], sInClamped[_4441 + 2]);
+                int _4456 = (((_4402 + 6) * 28) + (_4405 + 6)) * 3;
+                vec3 _4465 = vec3(sHistory[_4456], sHistory[_4456 + 1], sHistory[_4456 + 2]);
+                int _4470 = (((_4418 + 6) * 28) + (_4421 + 6)) * 3;
+                vec3 _4479 = vec3(sHistory[_4470], sHistory[_4470 + 1], sHistory[_4470 + 2]);
+                int _4484 = (((_4435 + 6) * 28) + (_4438 + 6)) * 3;
+                vec3 _4493 = vec3(sHistory[_4484], sHistory[_4484 + 1], sHistory[_4484 + 2]);
+                int _4495 = c.y;
+                int _4498 = c.x;
+                int at_21 = (((_4495 + 4) * 24) + (_4498 + 4)) * 3;
+                vec3 _12275 = _11001;
+                vec3 _12276 = _11002;
+                vec3 _12280 = _11228;
+                vec3 _12281 = _11229;
+                vec3 _12282 = _11230;
+                vec3 _12286 = _4417;
+                vec3 _12287 = _4433;
+                vec3 _12288 = _4450;
+                float _8884;
+                if (false)
+                {
+                    _8884 = 0.5;
+                }
+                else
+                {
+                    _8884 = 0.25;
+                }
+                float _8885;
+                if (false)
+                {
+                    _8885 = 0.5;
+                }
+                else
+                {
+                    _8885 = 0.25;
+                }
+                float _8899;
+                if (true)
+                {
+                    _8899 = 0.5;
+                }
+                else
+                {
+                    _8899 = 0.25;
+                }
+                float _8900;
+                if (false)
+                {
+                    _8900 = 0.5;
+                }
+                else
+                {
+                    _8900 = 0.25;
+                }
+                float _8914;
+                if (false)
+                {
+                    _8914 = 0.5;
+                }
+                else
+                {
+                    _8914 = 0.25;
+                }
+                float _8915;
+                if (false)
+                {
+                    _8915 = 0.5;
+                }
+                else
+                {
+                    _8915 = 0.25;
+                }
+                float _8929;
+                if (false)
+                {
+                    _8929 = 0.5;
+                }
+                else
+                {
+                    _8929 = 0.25;
+                }
+                float _8930;
+                if (true)
+                {
+                    _8930 = 0.5;
+                }
+                else
+                {
+                    _8930 = 0.25;
+                }
+                float _8944;
+                if (true)
+                {
+                    _8944 = 0.5;
+                }
+                else
+                {
+                    _8944 = 0.25;
+                }
+                float _8945;
+                if (true)
+                {
+                    _8945 = 0.5;
+                }
+                else
+                {
+                    _8945 = 0.25;
+                }
+                float _8959;
+                if (false)
+                {
+                    _8959 = 0.5;
+                }
+                else
+                {
+                    _8959 = 0.25;
+                }
+                float _8960;
+                if (true)
+                {
+                    _8960 = 0.5;
+                }
+                else
+                {
+                    _8960 = 0.25;
+                }
+                float _8974;
+                if (false)
+                {
+                    _8974 = 0.5;
+                }
+                else
+                {
+                    _8974 = 0.25;
+                }
+                float _8975;
+                if (false)
+                {
+                    _8975 = 0.5;
+                }
+                else
+                {
+                    _8975 = 0.25;
+                }
+                float _8989;
+                if (true)
+                {
+                    _8989 = 0.5;
+                }
+                else
+                {
+                    _8989 = 0.25;
+                }
+                float _8990;
+                if (false)
+                {
+                    _8990 = 0.5;
+                }
+                else
+                {
+                    _8990 = 0.25;
+                }
+                float _9004;
+                if (false)
+                {
+                    _9004 = 0.5;
+                }
+                else
+                {
+                    _9004 = 0.25;
+                }
+                float _9005;
+                if (false)
+                {
+                    _9005 = 0.5;
+                }
+                else
+                {
+                    _9005 = 0.25;
+                }
+                vec3 _8883 = ((((((((_11000 * (_8884 * _8885)) + (_12275 * (_8899 * _8900))) + (_12276 * (_8914 * _8915))) + (_12280 * (_8929 * _8930))) + (_12281 * (_8944 * _8945))) + (_12282 * (_8959 * _8960))) + (_12286 * (_8974 * _8975))) + (_12287 * (_8989 * _8990))) + (_12288 * (_9004 * _9005));
+                sBlur[at_21] = _8883.x;
+                sBlur[at_21 + 1] = _8883.y;
+                sBlur[at_21 + 2] = _8883.z;
+                int at_22 = (((_4495 + 5) * 26) + (_4498 + 5)) * 3;
+                vec3 _12293 = _12125;
+                vec3 _12294 = _12126;
+                vec3 _12298 = _12189;
+                vec3 _12299 = _12190;
+                vec3 _12300 = _12191;
+                vec3 _12304 = _4465;
+                vec3 _12305 = _4479;
+                vec3 _12306 = _4493;
+                float _9065;
+                if (false)
+                {
+                    _9065 = 0.5;
+                }
+                else
+                {
+                    _9065 = 0.25;
+                }
+                float _9066;
+                if (false)
+                {
+                    _9066 = 0.5;
+                }
+                else
+                {
+                    _9066 = 0.25;
+                }
+                float _9080;
+                if (true)
+                {
+                    _9080 = 0.5;
+                }
+                else
+                {
+                    _9080 = 0.25;
+                }
+                float _9081;
+                if (false)
+                {
+                    _9081 = 0.5;
+                }
+                else
+                {
+                    _9081 = 0.25;
+                }
+                float _9095;
+                if (false)
+                {
+                    _9095 = 0.5;
+                }
+                else
+                {
+                    _9095 = 0.25;
+                }
+                float _9096;
+                if (false)
+                {
+                    _9096 = 0.5;
+                }
+                else
+                {
+                    _9096 = 0.25;
+                }
+                float _9110;
+                if (false)
+                {
+                    _9110 = 0.5;
+                }
+                else
+                {
+                    _9110 = 0.25;
+                }
+                float _9111;
+                if (true)
+                {
+                    _9111 = 0.5;
+                }
+                else
+                {
+                    _9111 = 0.25;
+                }
+                float _9125;
+                if (true)
+                {
+                    _9125 = 0.5;
+                }
+                else
+                {
+                    _9125 = 0.25;
+                }
+                float _9126;
+                if (true)
+                {
+                    _9126 = 0.5;
+                }
+                else
+                {
+                    _9126 = 0.25;
+                }
+                float _9140;
+                if (false)
+                {
+                    _9140 = 0.5;
+                }
+                else
+                {
+                    _9140 = 0.25;
+                }
+                float _9141;
+                if (true)
+                {
+                    _9141 = 0.5;
+                }
+                else
+                {
+                    _9141 = 0.25;
+                }
+                float _9155;
+                if (false)
+                {
+                    _9155 = 0.5;
+                }
+                else
+                {
+                    _9155 = 0.25;
+                }
+                float _9156;
+                if (false)
+                {
+                    _9156 = 0.5;
+                }
+                else
+                {
+                    _9156 = 0.25;
+                }
+                float _9170;
+                if (true)
+                {
+                    _9170 = 0.5;
+                }
+                else
+                {
+                    _9170 = 0.25;
+                }
+                float _9171;
+                if (false)
+                {
+                    _9171 = 0.5;
+                }
+                else
+                {
+                    _9171 = 0.25;
+                }
+                float _9185;
+                if (false)
+                {
+                    _9185 = 0.5;
+                }
+                else
+                {
+                    _9185 = 0.25;
+                }
+                float _9186;
+                if (false)
+                {
+                    _9186 = 0.5;
+                }
+                else
+                {
+                    _9186 = 0.25;
+                }
+                vec3 _9064 = ((((((((_12124 * (_9065 * _9066)) + (_12293 * (_9080 * _9081))) + (_12294 * (_9095 * _9096))) + (_12298 * (_9110 * _9111))) + (_12299 * (_9125 * _9126))) + (_12300 * (_9140 * _9141))) + (_12304 * (_9155 * _9156))) + (_12305 * (_9170 * _9171))) + (_12306 * (_9185 * _9186));
+                sMid[at_22] = _9064.x;
+                sMid[at_22 + 1] = _9064.y;
+                sMid[at_22 + 2] = _9064.z;
+                _11000 = _11228;
+                _11001 = _11229;
+                _11002 = _11230;
+                _11228 = _4417;
+                _11229 = _4433;
+                _11230 = _4450;
+                _12124 = _12189;
+                _12125 = _12190;
+                _12126 = _12191;
+                _12189 = _4465;
+                _12190 = _4479;
+                _12191 = _4493;
+            }
+            if (2 < _8419)
+            {
+                ivec2 c_14 = q + ivec2(0, 2);
+                ivec2 _4554 = q + ivec2(0, 3);
+                ivec2 _4556 = q + ivec2(-1, 3);
+                int _4557 = _4556.y;
+                int _4560 = _4556.x;
+                int _4563 = (((_4557 + 4) * 24) + (_4560 + 4)) * 3;
+                int _4573 = _4554.y;
+                int _4576 = _4554.x;
+                int _4579 = (((_4573 + 4) * 24) + (_4576 + 4)) * 3;
+                ivec2 _4589 = q + ivec2(1, 3);
+                int _4590 = _4589.y;
+                int _4593 = _4589.x;
+                int _4596 = (((_4590 + 4) * 24) + (_4593 + 4)) * 3;
+                int _4611 = (((_4557 + 6) * 28) + (_4560 + 6)) * 3;
+                int _4625 = (((_4573 + 6) * 28) + (_4576 + 6)) * 3;
+                int _4639 = (((_4590 + 6) * 28) + (_4593 + 6)) * 3;
+                int _4650 = c_14.y;
+                int _4653 = c_14.x;
+                int at_23 = (((_4650 + 4) * 24) + (_4653 + 4)) * 3;
+                vec3 _12311 = _11001;
+                vec3 _12312 = _11002;
+                vec3 _12316 = _11228;
+                vec3 _12317 = _11229;
+                vec3 _12318 = _11230;
+                vec3 _12322 = vec3(sInClamped[_4563], sInClamped[_4563 + 1], sInClamped[_4563 + 2]);
+                vec3 _12323 = vec3(sInClamped[_4579], sInClamped[_4579 + 1], sInClamped[_4579 + 2]);
+                vec3 _12324 = vec3(sInClamped[_4596], sInClamped[_4596 + 1], sInClamped[_4596 + 2]);
+                float _9260;
+                if (false)
+                {
+                    _9260 = 0.5;
+                }
+                else
+                {
+                    _9260 = 0.25;
+                }
+                float _9261;
+                if (false)
+                {
+                    _9261 = 0.5;
+                }
+                else
+                {
+                    _9261 = 0.25;
+                }
+                float _9275;
+                if (true)
+                {
+                    _9275 = 0.5;
+                }
+                else
+                {
+                    _9275 = 0.25;
+                }
+                float _9276;
+                if (false)
+                {
+                    _9276 = 0.5;
+                }
+                else
+                {
+                    _9276 = 0.25;
+                }
+                float _9290;
+                if (false)
+                {
+                    _9290 = 0.5;
+                }
+                else
+                {
+                    _9290 = 0.25;
+                }
+                float _9291;
+                if (false)
+                {
+                    _9291 = 0.5;
+                }
+                else
+                {
+                    _9291 = 0.25;
+                }
+                float _9305;
+                if (false)
+                {
+                    _9305 = 0.5;
+                }
+                else
+                {
+                    _9305 = 0.25;
+                }
+                float _9306;
+                if (true)
+                {
+                    _9306 = 0.5;
+                }
+                else
+                {
+                    _9306 = 0.25;
+                }
+                float _9320;
+                if (true)
+                {
+                    _9320 = 0.5;
+                }
+                else
+                {
+                    _9320 = 0.25;
+                }
+                float _9321;
+                if (true)
+                {
+                    _9321 = 0.5;
+                }
+                else
+                {
+                    _9321 = 0.25;
+                }
+                float _9335;
+                if (false)
+                {
+                    _9335 = 0.5;
+                }
+                else
+                {
+                    _9335 = 0.25;
+                }
+                float _9336;
+                if (true)
+                {
+                    _9336 = 0.5;
+                }
+                else
+                {
+                    _9336 = 0.25;
+                }
+                float _9350;
+                if (false)
+                {
+                    _9350 = 0.5;
+                }
+                else
+                {
+                    _9350 = 0.25;
+                }
+                float _9351;
+                if (false)
+                {
+                    _9351 = 0.5;
+                }
+                else
+                {
+                    _9351 = 0.25;
+                }
+                float _9365;
+                if (true)
+                {
+                    _9365 = 0.5;
+                }
+                else
+                {
+                    _9365 = 0.25;
+                }
+                float _9366;
+                if (false)
+                {
+                    _9366 = 0.5;
+                }
+                else
+                {
+                    _9366 = 0.25;
+                }
+                float _9380;
+                if (false)
+                {
+                    _9380 = 0.5;
+                }
+                else
+                {
+                    _9380 = 0.25;
+                }
+                float _9381;
+                if (false)
+                {
+                    _9381 = 0.5;
+                }
+                else
+                {
+                    _9381 = 0.25;
+                }
+                vec3 _9259 = ((((((((_11000 * (_9260 * _9261)) + (_12311 * (_9275 * _9276))) + (_12312 * (_9290 * _9291))) + (_12316 * (_9305 * _9306))) + (_12317 * (_9320 * _9321))) + (_12318 * (_9335 * _9336))) + (_12322 * (_9350 * _9351))) + (_12323 * (_9365 * _9366))) + (_12324 * (_9380 * _9381));
+                sBlur[at_23] = _9259.x;
+                sBlur[at_23 + 1] = _9259.y;
+                sBlur[at_23 + 2] = _9259.z;
+                int at_24 = (((_4650 + 5) * 26) + (_4653 + 5)) * 3;
+                vec3 _12329 = _12125;
+                vec3 _12330 = _12126;
+                vec3 _12334 = _12189;
+                vec3 _12335 = _12190;
+                vec3 _12336 = _12191;
+                vec3 _12340 = vec3(sHistory[_4611], sHistory[_4611 + 1], sHistory[_4611 + 2]);
+                vec3 _12341 = vec3(sHistory[_4625], sHistory[_4625 + 1], sHistory[_4625 + 2]);
+                vec3 _12342 = vec3(sHistory[_4639], sHistory[_4639 + 1], sHistory[_4639 + 2]);
+                float _9441;
+                if (false)
+                {
+                    _9441 = 0.5;
+                }
+                else
+                {
+                    _9441 = 0.25;
+                }
+                float _9442;
+                if (false)
+                {
+                    _9442 = 0.5;
+                }
+                else
+                {
+                    _9442 = 0.25;
+                }
+                float _9456;
+                if (true)
+                {
+                    _9456 = 0.5;
+                }
+                else
+                {
+                    _9456 = 0.25;
+                }
+                float _9457;
+                if (false)
+                {
+                    _9457 = 0.5;
+                }
+                else
+                {
+                    _9457 = 0.25;
+                }
+                float _9471;
+                if (false)
+                {
+                    _9471 = 0.5;
+                }
+                else
+                {
+                    _9471 = 0.25;
+                }
+                float _9472;
+                if (false)
+                {
+                    _9472 = 0.5;
+                }
+                else
+                {
+                    _9472 = 0.25;
+                }
+                float _9486;
+                if (false)
+                {
+                    _9486 = 0.5;
+                }
+                else
+                {
+                    _9486 = 0.25;
+                }
+                float _9487;
+                if (true)
+                {
+                    _9487 = 0.5;
+                }
+                else
+                {
+                    _9487 = 0.25;
+                }
+                float _9501;
+                if (true)
+                {
+                    _9501 = 0.5;
+                }
+                else
+                {
+                    _9501 = 0.25;
+                }
+                float _9502;
+                if (true)
+                {
+                    _9502 = 0.5;
+                }
+                else
+                {
+                    _9502 = 0.25;
+                }
+                float _9516;
+                if (false)
+                {
+                    _9516 = 0.5;
+                }
+                else
+                {
+                    _9516 = 0.25;
+                }
+                float _9517;
+                if (true)
+                {
+                    _9517 = 0.5;
+                }
+                else
+                {
+                    _9517 = 0.25;
+                }
+                float _9531;
+                if (false)
+                {
+                    _9531 = 0.5;
+                }
+                else
+                {
+                    _9531 = 0.25;
+                }
+                float _9532;
+                if (false)
+                {
+                    _9532 = 0.5;
+                }
+                else
+                {
+                    _9532 = 0.25;
+                }
+                float _9546;
+                if (true)
+                {
+                    _9546 = 0.5;
+                }
+                else
+                {
+                    _9546 = 0.25;
+                }
+                float _9547;
+                if (false)
+                {
+                    _9547 = 0.5;
+                }
+                else
+                {
+                    _9547 = 0.25;
+                }
+                float _9561;
+                if (false)
+                {
+                    _9561 = 0.5;
+                }
+                else
+                {
+                    _9561 = 0.25;
+                }
+                float _9562;
+                if (false)
+                {
+                    _9562 = 0.5;
+                }
+                else
+                {
+                    _9562 = 0.25;
+                }
+                vec3 _9440 = ((((((((_12124 * (_9441 * _9442)) + (_12329 * (_9456 * _9457))) + (_12330 * (_9471 * _9472))) + (_12334 * (_9486 * _9487))) + (_12335 * (_9501 * _9502))) + (_12336 * (_9516 * _9517))) + (_12340 * (_9531 * _9532))) + (_12341 * (_9546 * _9547))) + (_12342 * (_9561 * _9562));
+                sMid[at_24] = _9440.x;
+                sMid[at_24 + 1] = _9440.y;
+                sMid[at_24 + 2] = _9440.z;
+            }
+        }
+        barrier();
+        ivec2 _4701 = _407 + ivec2(-1);
+        int _4709 = (((_4701.y + 4) * 24) + (_4701.x + 4)) * 3;
+        int _4712 = _4709 + 1;
+        int _4715 = _4709 + 2;
+        vec3 s = vec3(sInClamped[_4709], sInClamped[_4712], sInClamped[_4715]);
+        ivec2 _4725 = _407 + ivec2(0, -1);
+        int _4733 = (((_4725.y + 4) * 24) + (_4725.x + 4)) * 3;
+        int _4736 = _4733 + 1;
+        int _4739 = _4733 + 2;
+        vec3 s_1 = vec3(sInClamped[_4733], sInClamped[_4736], sInClamped[_4739]);
+        ivec2 _4745 = _407 + ivec2(1, -1);
+        int _4753 = (((_4745.y + 4) * 24) + (_4745.x + 4)) * 3;
+        int _4756 = _4753 + 1;
+        int _4759 = _4753 + 2;
+        vec3 s_2 = vec3(sInClamped[_4753], sInClamped[_4756], sInClamped[_4759]);
+        ivec2 _4765 = _407 + ivec2(-1, 0);
+        int _4773 = (((_4765.y + 4) * 24) + (_4765.x + 4)) * 3;
+        int _4776 = _4773 + 1;
+        int _4779 = _4773 + 2;
+        vec3 s_3 = vec3(sInClamped[_4773], sInClamped[_4776], sInClamped[_4779]);
+        int _4789 = (((_545 + 4) * 24) + (_548 + 4)) * 3;
+        int _4792 = _4789 + 1;
+        int _4795 = _4789 + 2;
+        vec3 s_4 = vec3(sInClamped[_4789], sInClamped[_4792], sInClamped[_4795]);
+        ivec2 _4801 = _407 + ivec2(1, 0);
+        int _4809 = (((_4801.y + 4) * 24) + (_4801.x + 4)) * 3;
+        int _4812 = _4809 + 1;
+        int _4815 = _4809 + 2;
+        vec3 s_5 = vec3(sInClamped[_4809], sInClamped[_4812], sInClamped[_4815]);
+        ivec2 _4821 = _407 + ivec2(-1, 1);
+        int _4829 = (((_4821.y + 4) * 24) + (_4821.x + 4)) * 3;
+        int _4832 = _4829 + 1;
+        int _4835 = _4829 + 2;
+        vec3 s_6 = vec3(sInClamped[_4829], sInClamped[_4832], sInClamped[_4835]);
+        ivec2 _4841 = _407 + ivec2(0, 1);
+        int _4849 = (((_4841.y + 4) * 24) + (_4841.x + 4)) * 3;
+        int _4852 = _4849 + 1;
+        int _4855 = _4849 + 2;
+        vec3 s_7 = vec3(sInClamped[_4849], sInClamped[_4852], sInClamped[_4855]);
+        ivec2 _4861 = _407 + ivec2(1);
+        int _4869 = (((_4861.y + 4) * 24) + (_4861.x + 4)) * 3;
+        int _4872 = _4869 + 1;
+        int _4875 = _4869 + 2;
+        vec3 s_8 = vec3(sInClamped[_4869], sInClamped[_4872], sInClamped[_4875]);
+        float _4882 = sBlur[_4789];
+        float _4884 = sBlur[_4792];
+        float _4886 = sBlur[_4795];
+        int _4892 = (((_545 + 5) * 26) + (_548 + 5)) * 3;
+        float _4894 = sMid[_4892];
+        float _4897 = sMid[_4892 + 1];
+        float _4900 = sMid[_4892 + 2];
+        int _9580 = int(gl_LocalInvocationIndex);
+        int _9583 = (_9580 / 20) * 2;
+        ivec2 q4 = ivec2(_9580 - 20 * (_9580 / 20), _9583) - ivec2(2);
+        int _9589 = clamp(12 - _9583, 0, 2);
+        vec3 _12346;
+        vec3 _12347;
+        vec3 _12348;
+        vec3 _12371;
+        vec3 _12372;
+        vec3 _12373;
+        if (_9589 > 0)
+        {
+            _11000 = vec3(sInClamped[((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3], sInClamped[(((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3) + 1], sInClamped[(((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3) + 2]);
+            _11001 = vec3(sInClamped[(((q4.y + 4) * 24) + (q4.x + 4)) * 3], sInClamped[((((q4.y + 4) * 24) + (q4.x + 4)) * 3) + 1], sInClamped[((((q4.y + 4) * 24) + (q4.x + 4)) * 3) + 2]);
+            _11002 = vec3(sInClamped[((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3], sInClamped[(((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3) + 1], sInClamped[(((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3) + 2]);
+            _11228 = vec3(sInput[((((q4 + ivec2(-1, 0)).y + 6) * 28) + ((q4 + ivec2(-1, 0)).x + 6)) * 3], sInput[(((((q4 + ivec2(-1, 0)).y + 6) * 28) + ((q4 + ivec2(-1, 0)).x + 6)) * 3) + 1], sInput[(((((q4 + ivec2(-1, 0)).y + 6) * 28) + ((q4 + ivec2(-1, 0)).x + 6)) * 3) + 2]);
+            _11229 = vec3(sInput[(((q4.y + 6) * 28) + (q4.x + 6)) * 3], sInput[((((q4.y + 6) * 28) + (q4.x + 6)) * 3) + 1], sInput[((((q4.y + 6) * 28) + (q4.x + 6)) * 3) + 2]);
+            _11230 = vec3(sInput[((((q4 + ivec2(1, 0)).y + 6) * 28) + ((q4 + ivec2(1, 0)).x + 6)) * 3], sInput[(((((q4 + ivec2(1, 0)).y + 6) * 28) + ((q4 + ivec2(1, 0)).x + 6)) * 3) + 1], sInput[(((((q4 + ivec2(1, 0)).y + 6) * 28) + ((q4 + ivec2(1, 0)).x + 6)) * 3) + 2]);
+            _12124 = vec3(sInClamped[((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3], sInClamped[(((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3) + 1], sInClamped[(((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3) + 2]);
+            _12125 = vec3(sInClamped[((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3], sInClamped[(((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3) + 1], sInClamped[(((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3) + 2]);
+            _12126 = vec3(sInClamped[((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3], sInClamped[(((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3) + 1], sInClamped[(((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3) + 2]);
+            _12189 = vec3(sBlur[((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3], sBlur[(((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3) + 1], sBlur[(((((q4 + ivec2(-1)).y + 4) * 24) + ((q4 + ivec2(-1)).x + 4)) * 3) + 2]);
+            _12190 = vec3(sBlur[((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3], sBlur[(((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3) + 1], sBlur[(((((q4 + ivec2(0, -1)).y + 4) * 24) + ((q4 + ivec2(0, -1)).x + 4)) * 3) + 2]);
+            _12191 = vec3(sBlur[((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3], sBlur[(((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3) + 1], sBlur[(((((q4 + ivec2(1, -1)).y + 4) * 24) + ((q4 + ivec2(1, -1)).x + 4)) * 3) + 2]);
+            _12346 = vec3(sBlur[((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3], sBlur[(((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3) + 1], sBlur[(((((q4 + ivec2(-1, 0)).y + 4) * 24) + ((q4 + ivec2(-1, 0)).x + 4)) * 3) + 2]);
+            _12347 = vec3(sBlur[(((q4.y + 4) * 24) + (q4.x + 4)) * 3], sBlur[((((q4.y + 4) * 24) + (q4.x + 4)) * 3) + 1], sBlur[((((q4.y + 4) * 24) + (q4.x + 4)) * 3) + 2]);
+            _12348 = vec3(sBlur[((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3], sBlur[(((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3) + 1], sBlur[(((((q4 + ivec2(1, 0)).y + 4) * 24) + ((q4 + ivec2(1, 0)).x + 4)) * 3) + 2]);
+            _12371 = vec3(sInput[((((q4 + ivec2(-1)).y + 6) * 28) + ((q4 + ivec2(-1)).x + 6)) * 3], sInput[(((((q4 + ivec2(-1)).y + 6) * 28) + ((q4 + ivec2(-1)).x + 6)) * 3) + 1], sInput[(((((q4 + ivec2(-1)).y + 6) * 28) + ((q4 + ivec2(-1)).x + 6)) * 3) + 2]);
+            _12372 = vec3(sInput[((((q4 + ivec2(0, -1)).y + 6) * 28) + ((q4 + ivec2(0, -1)).x + 6)) * 3], sInput[(((((q4 + ivec2(0, -1)).y + 6) * 28) + ((q4 + ivec2(0, -1)).x + 6)) * 3) + 1], sInput[(((((q4 + ivec2(0, -1)).y + 6) * 28) + ((q4 + ivec2(0, -1)).x + 6)) * 3) + 2]);
+            _12373 = vec3(sInput[((((q4 + ivec2(1, -1)).y + 6) * 28) + ((q4 + ivec2(1, -1)).x + 6)) * 3], sInput[(((((q4 + ivec2(1, -1)).y + 6) * 28) + ((q4 + ivec2(1, -1)).x + 6)) * 3) + 1], sInput[(((((q4 + ivec2(1, -1)).y + 6) * 28) + ((q4 + ivec2(1, -1)).x + 6)) * 3) + 2]);
+        }
+        else
+        {
+            _11000 = vec3(0.0);
+            _11001 = vec3(0.0);
+            _11002 = vec3(0.0);
+            _11228 = vec3(0.0);
+            _11229 = vec3(0.0);
+            _11230 = vec3(0.0);
+            _12124 = vec3(0.0);
+            _12125 = vec3(0.0);
+            _12126 = vec3(0.0);
+            _12189 = vec3(0.0);
+            _12190 = vec3(0.0);
+            _12191 = vec3(0.0);
+            _12346 = vec3(0.0);
+            _12347 = vec3(0.0);
+            _12348 = vec3(0.0);
+            _12371 = vec3(0.0);
+            _12372 = vec3(0.0);
+            _12373 = vec3(0.0);
+        }
+        {
+            vec3 boxLo;
+            vec3 boxHi;
+            int _157;
+            ivec2 _158;
+            ivec2 _159;
+            ivec2 _160;
+            {
+                {
+                    if (0 >= _9589)
+                    {
+                        _157 = 0;
+                    }
+                    else
+                    {
+                        ivec2 _5720 = q4 + ivec2(0, 1);
+                        ivec2 _5722 = q4 + ivec2(-1, 1);
+                        int _5724 = _5722.y;
+                        int _5727 = _5722.x;
+                        int _5730 = (((_5724 + 4) * 24) + (_5727 + 4)) * 3;
+                        int _5733 = _5730 + 1;
+                        int _5736 = _5730 + 2;
+                        vec3 _5739 = vec3(sInClamped[_5730], sInClamped[_5733], sInClamped[_5736]);
+                        int _5740 = _5720.y;
+                        int _5743 = _5720.x;
+                        int _5746 = (((_5740 + 4) * 24) + (_5743 + 4)) * 3;
+                        int _5749 = _5746 + 1;
+                        int _5752 = _5746 + 2;
+                        vec3 _5755 = vec3(sInClamped[_5746], sInClamped[_5749], sInClamped[_5752]);
+                        ivec2 _5756 = q4 + ivec2(1);
+                        int _5758 = _5756.y;
+                        int _5761 = _5756.x;
+                        int _5764 = (((_5758 + 4) * 24) + (_5761 + 4)) * 3;
+                        int _5767 = _5764 + 1;
+                        int _5770 = _5764 + 2;
+                        vec3 _5773 = vec3(sInClamped[_5764], sInClamped[_5767], sInClamped[_5770]);
+                        vec3 _5781 = vec3(sBlur[_5730], sBlur[_5733], sBlur[_5736]);
+                        vec3 _5788 = vec3(sBlur[_5746], sBlur[_5749], sBlur[_5752]);
+                        vec3 _5795 = vec3(sBlur[_5764], sBlur[_5767], sBlur[_5770]);
+                        int _5801 = (((_5724 + 6) * 28) + (_5727 + 6)) * 3;
+                        vec3 _5810 = vec3(sInput[_5801], sInput[_5801 + 1], sInput[_5801 + 2]);
+                        int _5815 = (((_5740 + 6) * 28) + (_5743 + 6)) * 3;
+                        vec3 _5824 = vec3(sInput[_5815], sInput[_5815 + 1], sInput[_5815 + 2]);
+                        int _5829 = (((_5758 + 6) * 28) + (_5761 + 6)) * 3;
+                        vec3 _5838 = vec3(sInput[_5829], sInput[_5829 + 1], sInput[_5829 + 2]);
+                        int _5846 = (((q4.y + 5) * 26) + (q4.x + 5)) * 3;
+                        int _5849 = _5846 + 1;
+                        int _5852 = _5846 + 2;
+                        vec3 fh = vec3(sMid[_5846], sMid[_5849], sMid[_5852]);
+                        vec3 _9743 = min(min(min(_12189, _12190), min(_12191, _12346)), min(min(_12347, _12348), min(min(_5781, _5788), _5795)));
+                        vec3 _9771 = max(max(max(_12189, _12190), max(_12191, _12346)), max(max(_12347, _12348), max(max(_5781, _5788), _5795)));
+                        if (p.control.w > 0.0)
+                        {
+                            float _6022 = clamp(texelFetch(_12731, ivec3(clamp(origin + q4, ivec2(0), _392), 0).xy, 0).y * p.control.w, 0.0, 1.0);
+                            if (_6022 > 0.0078740157186985015869140625)
+                            {
+                                ivec2 _6026 = q4 + ivec2(-1);
+                                int _6033 = (((_6026.y + 5) * 26) + (_6026.x + 5)) * 3;
+                                vec3 b = vec3(sMid[_6033], sMid[_6033 + 1], sMid[_6033 + 2]);
+                                ivec2 _6045 = q4 + ivec2(0, -1);
+                                int _6052 = (((_6045.y + 5) * 26) + (_6045.x + 5)) * 3;
+                                vec3 b_1 = vec3(sMid[_6052], sMid[_6052 + 1], sMid[_6052 + 2]);
+                                ivec2 _6064 = q4 + ivec2(1, -1);
+                                int _6071 = (((_6064.y + 5) * 26) + (_6064.x + 5)) * 3;
+                                vec3 b_2 = vec3(sMid[_6071], sMid[_6071 + 1], sMid[_6071 + 2]);
+                                ivec2 _6083 = q4 + ivec2(-1, 0);
+                                int _6090 = (((_6083.y + 5) * 26) + (_6083.x + 5)) * 3;
+                                vec3 b_3 = vec3(sMid[_6090], sMid[_6090 + 1], sMid[_6090 + 2]);
+                                vec3 b_4 = vec3(sMid[_5846], sMid[_5849], sMid[_5852]);
+                                ivec2 _6108 = q4 + ivec2(1, 0);
+                                int _6115 = (((_6108.y + 5) * 26) + (_6108.x + 5)) * 3;
+                                vec3 b_5 = vec3(sMid[_6115], sMid[_6115 + 1], sMid[_6115 + 2]);
+                                ivec2 _6127 = q4 + ivec2(-1, 1);
+                                int _6134 = (((_6127.y + 5) * 26) + (_6127.x + 5)) * 3;
+                                vec3 b_6 = vec3(sMid[_6134], sMid[_6134 + 1], sMid[_6134 + 2]);
+                                ivec2 _6146 = q4 + ivec2(0, 1);
+                                int _6153 = (((_6146.y + 5) * 26) + (_6146.x + 5)) * 3;
+                                vec3 b_7 = vec3(sMid[_6153], sMid[_6153 + 1], sMid[_6153 + 2]);
+                                ivec2 _6165 = q4 + ivec2(1);
+                                int _6172 = (((_6165.y + 5) * 26) + (_6165.x + 5)) * 3;
+                                vec3 b_8 = vec3(sMid[_6172], sMid[_6172 + 1], sMid[_6172 + 2]);
+                                vec3 _6185 = vec3(_6022);
+                                boxLo = mix(_9743, min(_9743, min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), b), b_1), b_2), b_3), b_4), b_5), b_6), b_7), b_8)), _6185);
+                                boxHi = mix(_9771, max(_9771, max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), b), b_1), b_2), b_3), b_4), b_5), b_6), b_7), b_8)), _6185);
+                            }
+                            else
+                            {
+                                boxLo = _9743;
+                                boxHi = _9771;
+                            }
+                        }
+                        else
+                        {
+                            boxLo = _9743;
+                            boxHi = _9771;
+                        }
+                        vec3 err = max(max(vec3(0.00048828125), min(abs(((abs(_11229 - _11001) * 9.0) - ((((((((abs(_12371 - _12124) + abs(_12372 - _12125)) + abs(_12373 - _12126)) + abs(_11228 - _11000)) + abs(_11229 - _11001)) + abs(_11230 - _11002)) + abs(_5810 - _5739)) + abs(_5824 - _5755)) + abs(_5838 - _5773))) * vec3(0.125)), abs(((_11001 * 9.0) - ((((((((_12124 + _12125) + _12126) + _11000) + _11001) + _11002) + _5739) + _5755) + _5773)) * vec3(0.125)))), (max(max(max(_12124, _12125), max(_12126, _11000)), max(max(_11001, _11002), max(max(_5739, _5755), _5773))) - min(min(min(_12124, _12125), min(_12126, _11000)), min(min(_11001, _11002), min(min(_5739, _5755), _5773)))) * vec3(0.0625)) + vec3(0.00048828125);
+                        vec3 _6230 = abs(clamp(fh, boxLo - err, boxHi + err) - fh);
+                        int at_25 = (((q4.y + 6) * 28) + (q4.x + 6)) * 3;
+                        sHistory[at_25] = _6230.x;
+                        sHistory[at_25 + 1] = _6230.y;
+                        sHistory[at_25 + 2] = _6230.z;
+                        _157 = 2;
+                        _158 = ivec2(0, 1);
+                        _159 = ivec2(-1, 0);
+                        _160 = ivec2(1, 0);
+                        _12124 = _5739;
+                        _12125 = _5755;
+                        _12126 = _5773;
+                        _12189 = _5810;
+                        _12190 = _5824;
+                        _12191 = _5838;
+                        _12371 = _5781;
+                        _12372 = _5788;
+                        _12373 = _5795;
+                    }
+                }
+                if (!(_157 != 2))
+                {
+                    _157 = 1;
+                }
+            }
+            if (!(_157 != 1))
+            {
+                {
+                    {
+                        if (1 >= _9589)
+                        {
+                            _157 = 0;
+                        }
+                        else
+                        {
+                            ivec2 q_4 = q4 + ivec2(0, 1);
+                            ivec2 _6277 = q_4 + _158;
+                            ivec2 _6279 = _6277 + _159;
+                            int _6280 = _6279.y;
+                            int _6283 = _6279.x;
+                            int _6286 = (((_6280 + 4) * 24) + (_6283 + 4)) * 3;
+                            int _6289 = _6286 + 1;
+                            int _6292 = _6286 + 2;
+                            vec3 _6295 = vec3(sInClamped[_6286], sInClamped[_6289], sInClamped[_6292]);
+                            int _6296 = _6277.y;
+                            int _6299 = _6277.x;
+                            int _6302 = (((_6296 + 4) * 24) + (_6299 + 4)) * 3;
+                            int _6305 = _6302 + 1;
+                            int _6308 = _6302 + 2;
+                            vec3 _6311 = vec3(sInClamped[_6302], sInClamped[_6305], sInClamped[_6308]);
+                            ivec2 _6313 = _6277 + _160;
+                            int _6314 = _6313.y;
+                            int _6317 = _6313.x;
+                            int _6320 = (((_6314 + 4) * 24) + (_6317 + 4)) * 3;
+                            int _6323 = _6320 + 1;
+                            int _6326 = _6320 + 2;
+                            vec3 _6329 = vec3(sInClamped[_6320], sInClamped[_6323], sInClamped[_6326]);
+                            vec3 _6337 = vec3(sBlur[_6286], sBlur[_6289], sBlur[_6292]);
+                            vec3 _6344 = vec3(sBlur[_6302], sBlur[_6305], sBlur[_6308]);
+                            vec3 _6351 = vec3(sBlur[_6320], sBlur[_6323], sBlur[_6326]);
+                            int _6357 = (((_6280 + 6) * 28) + (_6283 + 6)) * 3;
+                            int _6371 = (((_6296 + 6) * 28) + (_6299 + 6)) * 3;
+                            int _6385 = (((_6314 + 6) * 28) + (_6317 + 6)) * 3;
+                            int _6396 = q_4.y;
+                            int _6399 = q_4.x;
+                            int _6402 = (((_6396 + 5) * 26) + (_6399 + 5)) * 3;
+                            int _6405 = _6402 + 1;
+                            int _6408 = _6402 + 2;
+                            vec3 fh_1 = vec3(sMid[_6402], sMid[_6405], sMid[_6408]);
+                            vec3 _9968 = min(min(min(_12346, _12347), min(_12348, _12371)), min(min(_12372, _12373), min(min(_6337, _6344), _6351)));
+                            vec3 _9996 = max(max(max(_12346, _12347), max(_12348, _12371)), max(max(_12372, _12373), max(max(_6337, _6344), _6351)));
+                            if (p.control.w > 0.0)
+                            {
+                                float _6473 = clamp(texelFetch(_12731, ivec3(clamp(origin + q_4, ivec2(0), _392), 0).xy, 0).y * p.control.w, 0.0, 1.0);
+                                if (_6473 > 0.0078740157186985015869140625)
+                                {
+                                    ivec2 _6476 = q4 + ivec2(-1, 0);
+                                    int _6483 = (((_6476.y + 5) * 26) + (_6476.x + 5)) * 3;
+                                    vec3 b_9 = vec3(sMid[_6483], sMid[_6483 + 1], sMid[_6483 + 2]);
+                                    int _6502 = (((q4.y + 5) * 26) + (q4.x + 5)) * 3;
+                                    vec3 b_10 = vec3(sMid[_6502], sMid[_6502 + 1], sMid[_6502 + 2]);
+                                    ivec2 _6514 = q4 + ivec2(1, 0);
+                                    int _6521 = (((_6514.y + 5) * 26) + (_6514.x + 5)) * 3;
+                                    vec3 b_11 = vec3(sMid[_6521], sMid[_6521 + 1], sMid[_6521 + 2]);
+                                    ivec2 _6533 = q4 + ivec2(-1, 1);
+                                    int _6540 = (((_6533.y + 5) * 26) + (_6533.x + 5)) * 3;
+                                    vec3 b_12 = vec3(sMid[_6540], sMid[_6540 + 1], sMid[_6540 + 2]);
+                                    vec3 b_13 = vec3(sMid[_6402], sMid[_6405], sMid[_6408]);
+                                    ivec2 _6558 = q4 + ivec2(1);
+                                    int _6565 = (((_6558.y + 5) * 26) + (_6558.x + 5)) * 3;
+                                    vec3 b_14 = vec3(sMid[_6565], sMid[_6565 + 1], sMid[_6565 + 2]);
+                                    ivec2 _6577 = q4 + ivec2(-1, 2);
+                                    int _6584 = (((_6577.y + 5) * 26) + (_6577.x + 5)) * 3;
+                                    vec3 b_15 = vec3(sMid[_6584], sMid[_6584 + 1], sMid[_6584 + 2]);
+                                    ivec2 _6596 = q4 + ivec2(0, 2);
+                                    int _6603 = (((_6596.y + 5) * 26) + (_6596.x + 5)) * 3;
+                                    vec3 b_16 = vec3(sMid[_6603], sMid[_6603 + 1], sMid[_6603 + 2]);
+                                    ivec2 _6615 = q4 + ivec2(1, 2);
+                                    int _6622 = (((_6615.y + 5) * 26) + (_6615.x + 5)) * 3;
+                                    vec3 b_17 = vec3(sMid[_6622], sMid[_6622 + 1], sMid[_6622 + 2]);
+                                    vec3 _6635 = vec3(_6473);
+                                    boxLo = mix(_9968, min(_9968, min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), b_9), b_10), b_11), b_12), b_13), b_14), b_15), b_16), b_17)), _6635);
+                                    boxHi = mix(_9996, max(_9996, max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), b_9), b_10), b_11), b_12), b_13), b_14), b_15), b_16), b_17)), _6635);
+                                }
+                                else
+                                {
+                                    boxLo = _9968;
+                                    boxHi = _9996;
+                                }
+                            }
+                            else
+                            {
+                                boxLo = _9968;
+                                boxHi = _9996;
+                            }
+                            vec3 _6658 = (abs(_12190 - _12125) * 9.0) - ((((((((abs(_11228 - _11000) + abs(_11229 - _11001)) + abs(_11230 - _11002)) + abs(_12189 - _12124)) + abs(_12190 - _12125)) + abs(_12191 - _12126)) + abs(vec3(sInput[_6357], sInput[_6357 + 1], sInput[_6357 + 2]) - _6295)) + abs(vec3(sInput[_6371], sInput[_6371 + 1], sInput[_6371 + 2]) - _6311)) + abs(vec3(sInput[_6385], sInput[_6385 + 1], sInput[_6385 + 2]) - _6329));
+                            vec3 err_1 = max(max(vec3(0.00048828125), min(abs(_6658 * vec3(0.125)), abs(((_12125 * 9.0) - ((((((((_11000 + _11001) + _11002) + _12124) + _12125) + _12126) + _6295) + _6311) + _6329)) * vec3(0.125)))), (max(max(max(_11000, _11001), max(_11002, _12124)), max(max(_12125, _12126), max(max(_6295, _6311), _6329))) - min(min(min(_11000, _11001), min(_11002, _12124)), min(min(_12125, _12126), min(min(_6295, _6311), _6329)))) * vec3(0.0625)) + vec3(0.00048828125);
+                            vec3 _6675 = abs(clamp(fh_1, boxLo - err_1, boxHi + err_1) - fh_1);
+                            int at_26 = (((_6396 + 6) * 28) + (_6399 + 6)) * 3;
+                            sHistory[at_26] = _6675.x;
+                            sHistory[at_26 + 1] = _6675.y;
+                            sHistory[at_26 + 2] = _6675.z;
+                            _157 = 2;
+                        }
+                    }
+                    if (!(_157 != 2))
+                    {
+                        _157 = 1;
+                    }
+                }
+                if (_157 != 1)
+                {
+                }
+            }
         }
         barrier();
         i = gl_LocalInvocationIndex;
@@ -708,79 +2155,79 @@ void main()
             {
                 break;
             }
-            int _3179 = int(i);
-            ivec2 _3184 = ivec2(_3179 - 18 * (_3179 / 18), _3179 / 18) - ivec2(1);
-            ivec2 _2503 = _3184 + ivec2(-1);
-            int _2510 = (((_2503.y + 6) * 28) + (_2503.x + 6)) * 3;
-            vec3 _2519 = vec3(sHistory[_2510], sHistory[_2510 + 1], sHistory[_2510 + 2]);
-            ivec2 _2522 = _3184 + ivec2(0, -1);
-            int _2529 = (((_2522.y + 6) * 28) + (_2522.x + 6)) * 3;
-            vec3 _2538 = vec3(sHistory[_2529], sHistory[_2529 + 1], sHistory[_2529 + 2]);
-            ivec2 _2541 = _3184 + ivec2(1, -1);
-            int _2548 = (((_2541.y + 6) * 28) + (_2541.x + 6)) * 3;
-            vec3 _2557 = vec3(sHistory[_2548], sHistory[_2548 + 1], sHistory[_2548 + 2]);
-            ivec2 _2560 = _3184 + ivec2(-1, 0);
-            int _2567 = (((_2560.y + 6) * 28) + (_2560.x + 6)) * 3;
-            vec3 _2576 = vec3(sHistory[_2567], sHistory[_2567 + 1], sHistory[_2567 + 2]);
-            int _2579 = _3184.y;
-            int _2582 = _3184.x;
-            int _2585 = (((_2579 + 6) * 28) + (_2582 + 6)) * 3;
-            vec3 _2594 = vec3(sHistory[_2585], sHistory[_2585 + 1], sHistory[_2585 + 2]);
-            ivec2 _2597 = _3184 + ivec2(1, 0);
-            int _2604 = (((_2597.y + 6) * 28) + (_2597.x + 6)) * 3;
-            vec3 _2613 = vec3(sHistory[_2604], sHistory[_2604 + 1], sHistory[_2604 + 2]);
-            ivec2 _2616 = _3184 + ivec2(-1, 1);
-            int _2623 = (((_2616.y + 6) * 28) + (_2616.x + 6)) * 3;
-            vec3 _2632 = vec3(sHistory[_2623], sHistory[_2623 + 1], sHistory[_2623 + 2]);
-            ivec2 _2636 = _3184 + ivec2(0, 1);
-            int _2643 = (((_2636.y + 6) * 28) + (_2636.x + 6)) * 3;
-            vec3 _2652 = vec3(sHistory[_2643], sHistory[_2643 + 1], sHistory[_2643 + 2]);
-            ivec2 _2655 = _3184 + ivec2(1);
-            int _2662 = (((_2655.y + 6) * 28) + (_2655.x + 6)) * 3;
-            vec3 _2671 = vec3(sHistory[_2662], sHistory[_2662 + 1], sHistory[_2662 + 2]);
-            int at_6 = (((_2579 + 4) * 24) + (_2582 + 4)) * 3;
-            vec3 _3205 = min(_2538, _2557);
-            vec3 _3206 = max(_2538, _2557);
-            vec3 _3207 = min(_2594, _2613);
-            vec3 _3208 = max(_2594, _2613);
-            vec3 _3209 = min(_2652, _2671);
-            vec3 _3210 = max(_2652, _2671);
-            vec3 _3212 = max(_2519, _3205);
-            vec3 _3214 = max(_2576, _3207);
-            vec3 _3216 = max(_2632, _3209);
-            vec3 _3219 = min(_3214, _3208);
-            vec3 _3221 = min(_3216, _3210);
-            vec3 _3233 = min(max(_3212, _3206), min(max(_3214, _3208), max(_3216, _3210)));
-            vec3 _3235 = min(max(min(_3212, _3206), min(_3219, _3221)), max(_3219, _3221));
-            vec3 _3241 = min(max(max(max(min(_2519, _3205), min(_2576, _3207)), min(_2632, _3209)), min(_3235, _3233)), max(_3235, _3233));
-            sBlur[at_6] = _3241.x;
-            sBlur[at_6 + 1] = _3241.y;
-            sBlur[at_6 + 2] = _3241.z;
+            int _10100 = int(i);
+            ivec2 _10105 = ivec2(_10100 - 18 * (_10100 / 18), _10100 / 18) - ivec2(1);
+            ivec2 _6720 = _10105 + ivec2(-1);
+            int _6727 = (((_6720.y + 6) * 28) + (_6720.x + 6)) * 3;
+            vec3 _6736 = vec3(sHistory[_6727], sHistory[_6727 + 1], sHistory[_6727 + 2]);
+            ivec2 _6739 = _10105 + ivec2(0, -1);
+            int _6746 = (((_6739.y + 6) * 28) + (_6739.x + 6)) * 3;
+            vec3 _6755 = vec3(sHistory[_6746], sHistory[_6746 + 1], sHistory[_6746 + 2]);
+            ivec2 _6758 = _10105 + ivec2(1, -1);
+            int _6765 = (((_6758.y + 6) * 28) + (_6758.x + 6)) * 3;
+            vec3 _6774 = vec3(sHistory[_6765], sHistory[_6765 + 1], sHistory[_6765 + 2]);
+            ivec2 _6777 = _10105 + ivec2(-1, 0);
+            int _6784 = (((_6777.y + 6) * 28) + (_6777.x + 6)) * 3;
+            vec3 _6793 = vec3(sHistory[_6784], sHistory[_6784 + 1], sHistory[_6784 + 2]);
+            int _6796 = _10105.y;
+            int _6799 = _10105.x;
+            int _6802 = (((_6796 + 6) * 28) + (_6799 + 6)) * 3;
+            vec3 _6811 = vec3(sHistory[_6802], sHistory[_6802 + 1], sHistory[_6802 + 2]);
+            ivec2 _6814 = _10105 + ivec2(1, 0);
+            int _6821 = (((_6814.y + 6) * 28) + (_6814.x + 6)) * 3;
+            vec3 _6830 = vec3(sHistory[_6821], sHistory[_6821 + 1], sHistory[_6821 + 2]);
+            ivec2 _6833 = _10105 + ivec2(-1, 1);
+            int _6840 = (((_6833.y + 6) * 28) + (_6833.x + 6)) * 3;
+            vec3 _6849 = vec3(sHistory[_6840], sHistory[_6840 + 1], sHistory[_6840 + 2]);
+            ivec2 _6853 = _10105 + ivec2(0, 1);
+            int _6860 = (((_6853.y + 6) * 28) + (_6853.x + 6)) * 3;
+            vec3 _6869 = vec3(sHistory[_6860], sHistory[_6860 + 1], sHistory[_6860 + 2]);
+            ivec2 _6872 = _10105 + ivec2(1);
+            int _6879 = (((_6872.y + 6) * 28) + (_6872.x + 6)) * 3;
+            vec3 _6888 = vec3(sHistory[_6879], sHistory[_6879 + 1], sHistory[_6879 + 2]);
+            int at_27 = (((_6796 + 4) * 24) + (_6799 + 4)) * 3;
+            vec3 _10126 = min(_6755, _6774);
+            vec3 _10127 = max(_6755, _6774);
+            vec3 _10128 = min(_6811, _6830);
+            vec3 _10129 = max(_6811, _6830);
+            vec3 _10130 = min(_6869, _6888);
+            vec3 _10131 = max(_6869, _6888);
+            vec3 _10133 = max(_6736, _10126);
+            vec3 _10135 = max(_6793, _10128);
+            vec3 _10137 = max(_6849, _10130);
+            vec3 _10140 = min(_10135, _10129);
+            vec3 _10142 = min(_10137, _10131);
+            vec3 _10154 = min(max(_10133, _10127), min(max(_10135, _10129), max(_10137, _10131)));
+            vec3 _10156 = min(max(min(_10133, _10127), min(_10140, _10142)), max(_10140, _10142));
+            vec3 _10162 = min(max(max(max(min(_6736, _10126), min(_6793, _10128)), min(_6849, _10130)), min(_10156, _10154)), max(_10156, _10154));
+            sBlur[at_27] = _10162.x;
+            sBlur[at_27 + 1] = _10162.y;
+            sBlur[at_27 + 2] = _10162.z;
             i += 128u;
             continue;
         }
         barrier();
-        bool _21;
-        if (px.x >= _142.x)
+        bool _210;
+        if (px.x >= _389.x)
         {
-            _21 = true;
+            _210 = true;
         }
         else
         {
-            _21 = px.y >= _142.y;
+            _210 = px.y >= _389.y;
         }
-        if (!(_21))
+        if (!(_210))
         {
-            vec3 _2830 = max(max(max(max(max(max(max(vec3(0.0), vec3(sBlur[_1633], sBlur[_1636], sBlur[_1639])), vec3(sBlur[_1655], sBlur[_1658], sBlur[_1661])), vec3(sBlur[_1675], sBlur[_1678], sBlur[_1681])), vec3(sBlur[_1695], sBlur[_1698], sBlur[_1701])), vec3(sBlur[_1711], sBlur[_1714], sBlur[_1717])), vec3(sBlur[_1731], sBlur[_1734], sBlur[_1737])), vec3(sBlur[_1751], sBlur[_1754], sBlur[_1757]));
-            vec3 _2852 = vec3(1.0) - (max(max(_2830, vec3(sBlur[_1771], sBlur[_1774], sBlur[_1777])), vec3(sBlur[_1791], sBlur[_1794], sBlur[_1797])) / max(max(abs(vec3(_1804, _1806, _1808) - vec3(_1816, _1819, _1822)), ((max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s_36), s_37), s_38), s_39), s_40), s_41), s_42), s_43), s_44) - min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s_36), s_37), s_38), s_39), s_40), s_41), s_42), s_43), s_44)) * 0.25) + vec3(0.000244140625)), vec3(9.9999999747524270787835121154785e-07)));
-            vec3 _3245 = clamp(_2852, vec3(0.0), vec3(1.0));
-            float _2866 = min(_3245.x, min(_3245.y, _3245.z));
-            uvec2 _2867 = uvec2(px);
-            imageStore(uRejection, ivec2(_2867), vec4(_2866, 0.0, 0.0, 0.0));
+            vec3 _7046 = max(max(max(max(max(max(max(vec3(0.0), vec3(sBlur[_4709], sBlur[_4712], sBlur[_4715])), vec3(sBlur[_4733], sBlur[_4736], sBlur[_4739])), vec3(sBlur[_4753], sBlur[_4756], sBlur[_4759])), vec3(sBlur[_4773], sBlur[_4776], sBlur[_4779])), vec3(sBlur[_4789], sBlur[_4792], sBlur[_4795])), vec3(sBlur[_4809], sBlur[_4812], sBlur[_4815])), vec3(sBlur[_4829], sBlur[_4832], sBlur[_4835]));
+            vec3 _7068 = vec3(1.0) - (max(max(_7046, vec3(sBlur[_4849], sBlur[_4852], sBlur[_4855])), vec3(sBlur[_4869], sBlur[_4872], sBlur[_4875])) / max(max(abs(vec3(_4882, _4884, _4886) - vec3(_4894, _4897, _4900)), ((max(max(max(max(max(max(max(max(max(vec3(-1000000015047466219876688855040.0), s), s_1), s_2), s_3), s_4), s_5), s_6), s_7), s_8) - min(min(min(min(min(min(min(min(min(vec3(1000000015047466219876688855040.0), s), s_1), s_2), s_3), s_4), s_5), s_6), s_7), s_8)) * 0.25) + vec3(0.000244140625)), vec3(9.9999999747524270787835121154785e-07)));
+            vec3 _10166 = clamp(_7068, vec3(0.0), vec3(1.0));
+            float _7082 = min(_10166.x, min(_10166.y, _10166.z));
+            uvec2 _7083 = uvec2(px);
+            imageStore(uRejection, ivec2(_7083), vec4(_7082, 0.0, 0.0, 0.0));
             float parallax;
             if (p.control.z > 0.5)
             {
-                parallax = textureLod(_3331, (vec2(px) + vec2(0.5)) * p.size.zw, 0.0).x;
+                parallax = textureLod(_12733, (vec2(px) + vec2(0.5)) * p.size.zw, 0.0).x;
             }
             else
             {
@@ -793,9 +2240,9 @@ void main()
             }
             else
             {
-                total = clamp(1.0 - (4.0 * _2866), 0.0, 1.0);
+                total = clamp(1.0 - (4.0 * _7082), 0.0, 1.0);
             }
-            imageStore(uGuide, ivec2(_2867), vec4(mix(vec3(_315, _317, _319), vec3(_306, _309, _312), vec3(max(p.control.y, max(1.0 - _2866, total)))), 1.0));
+            imageStore(uGuide, ivec2(_7083), vec4(mix(vec3(_562, _564, _566), vec3(_553, _556, _559), vec3(max(p.control.y, max(1.0 - _7082, total)))), 1.0));
         }
     }
 }

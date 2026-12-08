@@ -103,6 +103,132 @@ uint RegionCount(int r)
     return uint((GROUP + (2 * r)) * (GROUP_Y + (2 * r)));
 }
 
+// The 3x3 stages walk their region in vertical strips: each thread takes one column of the region and a run
+// of rows down it, and slides its 3x3 window one row at a time, so a cell costs the three reads of the row
+// that comes into the window rather than all nine. Shared-memory reads were what bound this pass. The strips
+// are sized so one pass of the group covers the region: STRIP_COLUMNS(r) threads across, STRIP_TPC(r) strips
+// down each column, STRIP_ROWS(r) rows in each.
+#define STRIP_COLUMNS(r) (GROUP + (2 * (r)))
+#define STRIP_TPC(r) (((GROUP * GROUP_Y) / STRIP_COLUMNS(r)) > 0 ? ((GROUP * GROUP_Y) / STRIP_COLUMNS(r)) : 1)
+#define STRIP_ROWS(r) ((GROUP_Y + (2 * (r)) + STRIP_TPC(r) - 1) / STRIP_TPC(r))
+
+static const int S_MID = STRIP_ROWS(R_MID);
+static const int S_IN = STRIP_ROWS(R_IN);
+static const int S_3 = STRIP_ROWS(3);
+static const int S_2 = STRIP_ROWS(2);
+static const int S_1 = STRIP_ROWS(1);
+
+// The first cell of this thread's strip in a region of radius r, and how many of its rows lie in the region:
+// none for a thread the region has no strip for.
+int StripStart(uint lid, int r, int stripRows, out int2 q)
+{
+    int columns = STRIP_COLUMNS(r);
+    int strip = int(lid) / columns;
+    q = int2(int(lid) % columns, strip * stripRows) - r;
+    return clamp((GROUP_Y + (2 * r)) - (strip * stripRows), 0, stripRows);
+}
+
+// Three horizontally adjacent cells: one row of a 3x3 window.
+struct Row3
+{
+    float3 l;
+    float3 m;
+    float3 r;
+};
+
+Row3 MakeRow(float3 l, float3 m, float3 r)
+{
+    Row3 row;
+    row.l = l;
+    row.m = m;
+    row.r = r;
+    return row;
+}
+
+#define TILE_ROW(tile, T, R, q) MakeRow(TILE_READ(tile, T, R, (q) + int2(-1, 0)), TILE_READ(tile, T, R, (q)), TILE_READ(tile, T, R, (q) + int2(1, 0)))
+
+float3 WindowMin(Row3 a, Row3 b, Row3 c)
+{
+    return min(min(min(a.l, a.m), min(a.r, b.l)), min(min(b.m, b.r), min(min(c.l, c.m), c.r)));
+}
+
+float3 WindowMax(Row3 a, Row3 b, Row3 c)
+{
+    return max(max(max(a.l, a.m), max(a.r, b.l)), max(max(b.m, b.r), max(max(c.l, c.m), c.r)));
+}
+
+// The window's binomial blur, summed in the order the 3x3 loops always summed it: top row first, left to right.
+float3 WindowBlur(Row3 a, Row3 b, Row3 c)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    sum += a.l * Binomial(-1, -1);
+    sum += a.m * Binomial(0, -1);
+    sum += a.r * Binomial(1, -1);
+    sum += b.l * Binomial(-1, 0);
+    sum += b.m * Binomial(0, 0);
+    sum += b.r * Binomial(1, 0);
+    sum += c.l * Binomial(-1, 1);
+    sum += c.m * Binomial(0, 1);
+    sum += c.r * Binomial(1, 1);
+    return sum;
+}
+
+// The window's plain sum, in the same order.
+float3 WindowSum(Row3 a, Row3 b, Row3 c)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    sum += a.l;
+    sum += a.m;
+    sum += a.r;
+    sum += b.l;
+    sum += b.m;
+    sum += b.r;
+    sum += c.l;
+    sum += c.m;
+    sum += c.r;
+    return sum;
+}
+
+// The sum of |raw - clamped| over the window, in the same order.
+float3 WindowDifference(Row3 ra, Row3 rb, Row3 rc, Row3 ca, Row3 cb, Row3 cc)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    sum += abs(ra.l - ca.l);
+    sum += abs(ra.m - ca.m);
+    sum += abs(ra.r - ca.r);
+    sum += abs(rb.l - cb.l);
+    sum += abs(rb.m - cb.m);
+    sum += abs(rb.r - cb.r);
+    sum += abs(rc.l - cc.l);
+    sum += abs(rc.m - cc.m);
+    sum += abs(rc.r - cc.r);
+    return sum;
+}
+
+// One mutual-clamp stage over a region of radius R: each cell of CENTRE clamped into the 3x3 range of RANGE
+// around it, written to OUT. RANGE's tile has extent TR and radius RR; CENTRE's TC and RC; OUT's TO and RO.
+#define CLAMP_STAGE(R, S, RANGE, TR, RR, CENTRE, TC, RC, OUT, TO, RO) \
+    { \
+        int2 q_; \
+        int rows_ = StripStart(lid, (R), (S), q_); \
+        if (rows_ > 0) \
+        { \
+            Row3 a_ = TILE_ROW(RANGE, TR, RR, q_ + int2(0, -1)); \
+            Row3 b_ = TILE_ROW(RANGE, TR, RR, q_); \
+            OPENIGI_UNROLL for (int k_ = 0; k_ < (S); k_++) \
+            { \
+                if (k_ < rows_) \
+                { \
+                    int2 c_ = q_ + int2(0, k_); \
+                    Row3 n_ = TILE_ROW(RANGE, TR, RR, c_ + int2(0, 1)); \
+                    TILE_WRITE(OUT, TO, RO, c_, clamp(TILE_READ(CENTRE, TC, RC, c_), WindowMin(a_, b_, n_), WindowMax(a_, b_, n_))); \
+                    a_ = b_; \
+                    b_ = n_; \
+                } \
+            } \
+        } \
+    }
+
 static const float kQ = 0.5 / 1024.0;
 
 // The binomial weight of a 3x3 offset.
@@ -188,109 +314,53 @@ void computeMain(uint3 groupId : SV_GroupID, uint3 localId : SV_GroupThreadID, u
     float3 historyPx = TILE_READ(sHistory, T_LOAD, R_LOAD, local);
 
     // Stage 1a: the history clamped into this frame's 3x3 range.
-    for (uint i = lid; i < RegionCount(R_MID); i += stride)
-    {
-        int2 q = RegionCell(i, R_MID);
-        float3 lo = float3(1e30, 1e30, 1e30);
-        float3 hi = float3(-1e30, -1e30, -1e30);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
-        {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
-            {
-                float3 s = TILE_READ(sInput, T_LOAD, R_LOAD, q + int2(x, y));
-                lo = min(lo, s);
-                hi = max(hi, s);
-            }
-        }
-
-        TILE_WRITE(sMid, T_MID, R_MID, q, clamp(TILE_READ(sHistory, T_LOAD, R_LOAD, q), lo, hi));
-    }
+    CLAMP_STAGE(R_MID, S_MID, sInput, T_LOAD, R_LOAD, sHistory, T_LOAD, R_LOAD, sMid, T_MID, R_MID);
 
     GroupMemoryBarrierWithGroupSync();
 
     // Stage 2a: this frame clamped into the range of that clamped history.
-    for (uint i = lid; i < RegionCount(R_IN); i += stride)
-    {
-        int2 q = RegionCell(i, R_IN);
-        float3 lo = float3(1e30, 1e30, 1e30);
-        float3 hi = float3(-1e30, -1e30, -1e30);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
-        {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
-            {
-                float3 s = TILE_READ(sMid, T_MID, R_MID, q + int2(x, y));
-                lo = min(lo, s);
-                hi = max(hi, s);
-            }
-        }
-
-        TILE_WRITE(sInClamped, T_IN, R_IN, q, clamp(TILE_READ(sInput, T_LOAD, R_LOAD, q), lo, hi));
-    }
+    CLAMP_STAGE(R_IN, S_IN, sMid, T_MID, R_MID, sInput, T_LOAD, R_LOAD, sInClamped, T_IN, R_IN);
 
     GroupMemoryBarrierWithGroupSync();
 
     // Stage 1b: this frame clamped into the history's 3x3 range (reusing the stage-1a tile).
-    for (uint i = lid; i < RegionCount(R_MID); i += stride)
-    {
-        int2 q = RegionCell(i, R_MID);
-        float3 lo = float3(1e30, 1e30, 1e30);
-        float3 hi = float3(-1e30, -1e30, -1e30);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
-        {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
-            {
-                float3 s = TILE_READ(sHistory, T_LOAD, R_LOAD, q + int2(x, y));
-                lo = min(lo, s);
-                hi = max(hi, s);
-            }
-        }
-
-        TILE_WRITE(sMid, T_MID, R_MID, q, clamp(TILE_READ(sInput, T_LOAD, R_LOAD, q), lo, hi));
-    }
+    CLAMP_STAGE(R_MID, S_MID, sHistory, T_LOAD, R_LOAD, sInput, T_LOAD, R_LOAD, sMid, T_MID, R_MID);
 
     GroupMemoryBarrierWithGroupSync();
 
     // Stage 2b: the history clamped into the range of that clamped input, written over the raw guide in
     // its own cell. Safe without another barrier: in this stage a thread reads the guide only at the cell it
     // writes, and the stages that read the guide's neighbours are behind the barrier above.
-    for (uint i = lid; i < RegionCount(R_IN); i += stride)
-    {
-        int2 q = RegionCell(i, R_IN);
-        float3 lo = float3(1e30, 1e30, 1e30);
-        float3 hi = float3(-1e30, -1e30, -1e30);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
-        {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
-            {
-                float3 s = TILE_READ(sMid, T_MID, R_MID, q + int2(x, y));
-                lo = min(lo, s);
-                hi = max(hi, s);
-            }
-        }
-
-        TILE_WRITE(sHistory, T_LOAD, R_LOAD, q, clamp(TILE_READ(sHistory, T_LOAD, R_LOAD, q), lo, hi));
-    }
+    CLAMP_STAGE(R_IN, S_IN, sMid, T_MID, R_MID, sHistory, T_LOAD, R_LOAD, sHistory, T_LOAD, R_LOAD);
 
     GroupMemoryBarrierWithGroupSync();
 
     // Stage 3: both clamped images blurred, over radius 3.
-    for (uint i = lid; i < RegionCount(3); i += stride)
     {
-        int2 q = RegionCell(i, 3);
-        float3 blurIn = float3(0.0, 0.0, 0.0);
-        float3 blurHist = float3(0.0, 0.0, 0.0);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
+        int2 q;
+        int rows = StripStart(lid, 3, S_3, q);
+        if (rows > 0)
         {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
+            Row3 ia = TILE_ROW(sInClamped, T_IN, R_IN, q + int2(0, -1));
+            Row3 ib = TILE_ROW(sInClamped, T_IN, R_IN, q);
+            Row3 ha = TILE_ROW(sHistory, T_LOAD, R_LOAD, q + int2(0, -1));
+            Row3 hb = TILE_ROW(sHistory, T_LOAD, R_LOAD, q);
+            OPENIGI_UNROLL for (int k = 0; k < S_3; k++)
             {
-                float w = Binomial(x, y);
-                blurIn += TILE_READ(sInClamped, T_IN, R_IN, q + int2(x, y)) * w;
-                blurHist += TILE_READ(sHistory, T_LOAD, R_LOAD, q + int2(x, y)) * w;
+                if (k < rows)
+                {
+                    int2 c = q + int2(0, k);
+                    Row3 inext = TILE_ROW(sInClamped, T_IN, R_IN, c + int2(0, 1));
+                    Row3 hnext = TILE_ROW(sHistory, T_LOAD, R_LOAD, c + int2(0, 1));
+                    TILE_WRITE(sBlur, T_IN, R_IN, c, WindowBlur(ia, ib, inext));
+                    TILE_WRITE(sMid, T_MID, R_MID, c, WindowBlur(ha, hb, hnext));
+                    ia = ib;
+                    ib = inext;
+                    ha = hb;
+                    hb = hnext;
+                }
             }
         }
-
-        TILE_WRITE(sBlur, T_IN, R_IN, q, blurIn);
-        TILE_WRITE(sMid, T_MID, R_MID, q, blurHist);
     }
 
     GroupMemoryBarrierWithGroupSync();
@@ -317,34 +387,51 @@ void computeMain(uint3 groupId : SV_GroupID, uint3 localId : SV_GroupThreadID, u
 
     // Stage 4: the energy a box around this frame's blurred neighbourhood removes from the blurred
     // history, over radius 2. The guide tile is free now and takes it.
-    for (uint i = lid; i < RegionCount(2); i += stride)
+    int2 q4;
+    int rows4 = StripStart(lid, 2, S_2, q4);
+    Row3 ca = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    Row3 cb = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    Row3 ba = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    Row3 bb = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    Row3 ra = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    Row3 rb = MakeRow(float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+    if (rows4 > 0)
     {
-        int2 q = RegionCell(i, 2);
-        float3 fh = TILE_READ(sMid, T_MID, R_MID, q);
-        float3 inC = TILE_READ(sInClamped, T_IN, R_IN, q);
-        float3 inRaw = TILE_READ(sInput, T_LOAD, R_LOAD, q);
+        ca = TILE_ROW(sInClamped, T_IN, R_IN, q4 + int2(0, -1));
+        cb = TILE_ROW(sInClamped, T_IN, R_IN, q4);
+        ba = TILE_ROW(sBlur, T_IN, R_IN, q4 + int2(0, -1));
+        bb = TILE_ROW(sBlur, T_IN, R_IN, q4);
+        ra = TILE_ROW(sInput, T_LOAD, R_LOAD, q4 + int2(0, -1));
+        rb = TILE_ROW(sInput, T_LOAD, R_LOAD, q4);
+    }
 
-        float3 inLo = float3(1e30, 1e30, 1e30);
-        float3 inHi = float3(-1e30, -1e30, -1e30);
-        float3 boxLo = float3(1e30, 1e30, 1e30);
-        float3 boxHi = float3(-1e30, -1e30, -1e30);
-        float3 sumIn = float3(0.0, 0.0, 0.0);
-        float3 sumDiff = float3(0.0, 0.0, 0.0);
-        OPENIGI_UNROLL for (int y = -1; y <= 1; y++)
+    OPENIGI_UNROLL for (int k4 = 0; k4 < S_2; k4++)
+    {
+        if (k4 >= rows4)
         {
-            OPENIGI_UNROLL for (int x = -1; x <= 1; x++)
-            {
-                int2 r = q + int2(x, y);
-                float3 c = TILE_READ(sInClamped, T_IN, R_IN, r);
-                float3 b = TILE_READ(sBlur, T_IN, R_IN, r);
-                inLo = min(inLo, c);
-                inHi = max(inHi, c);
-                boxLo = min(boxLo, b);
-                boxHi = max(boxHi, b);
-                sumIn += c;
-                sumDiff += abs(TILE_READ(sInput, T_LOAD, R_LOAD, r) - c);
-            }
+            break;
         }
+
+        int2 q = q4 + int2(0, k4);
+        Row3 cn = TILE_ROW(sInClamped, T_IN, R_IN, q + int2(0, 1));
+        Row3 bn = TILE_ROW(sBlur, T_IN, R_IN, q + int2(0, 1));
+        Row3 rn = TILE_ROW(sInput, T_LOAD, R_LOAD, q + int2(0, 1));
+        float3 fh = TILE_READ(sMid, T_MID, R_MID, q);
+        float3 inC = cb.m;
+        float3 inRaw = rb.m;
+
+        float3 inLo = WindowMin(ca, cb, cn);
+        float3 inHi = WindowMax(ca, cb, cn);
+        float3 boxLo = WindowMin(ba, bb, bn);
+        float3 boxHi = WindowMax(ba, bb, bn);
+        float3 sumIn = WindowSum(ca, cb, cn);
+        float3 sumDiff = WindowDifference(ra, rb, rn, ca, cb, cn);
+        ca = cb;
+        cb = cn;
+        ba = bb;
+        bb = bn;
+        ra = rb;
+        rb = rn;
 
         // On a wire too thin to resolve, let the box take in the history's own range as well, since
         // the two frames legitimately disagree there every frame.
