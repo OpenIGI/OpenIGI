@@ -158,6 +158,14 @@ public sealed partial class GameHost
             return false;
         }
 
+        // Defensive guard (diverges from unguarded path construction): abort cleanly when no
+        // data root is configured rather than passing an empty path to LocalFileDevice.
+        if (string.IsNullOrWhiteSpace(binding.DataRoot))
+        {
+            _logger.Warning(TitleLogCategory, $"Cannot switch to {target.DisplayName}: no data root configured.");
+            return false;
+        }
+
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _logger.Information(TitleLogCategory, $"Switching to {target.DisplayName}.");
 
