@@ -33,6 +33,20 @@ struct Params_std140_0
 
 @binding(10) @group(0) var uSunVisibility_0 : texture_2d<f32>;
 
+@binding(16) @group(0) var<storage, read> uFieldRows_0 : array<vec4<f32>>;
+
+@binding(11) @group(0) var uLampMaps_0 : texture_depth_2d_array;
+
+@binding(12) @group(0) var uLampMapSampler_0 : sampler_comparison;
+
+struct CoarseParams_std140_0
+{
+    @align(16) record_0 : array<vec4<f32>, i32(3840)>,
+};
+
+@binding(14) @group(0) var<uniform> c_0 : CoarseParams_std140_0;
+@binding(13) @group(0) var uCoarseMaps_0 : texture_depth_2d_array;
+
 struct _Array_std140_matrixx3Cfloatx2C4x2C4x3E240_0
 {
     @align(16) data_1 : array<_MatrixStorage_float4x4_ColMajorstd140_0, i32(240)>,
@@ -49,18 +63,6 @@ struct FieldParams_std140_0
 };
 
 @binding(9) @group(0) var<uniform> f_0 : FieldParams_std140_0;
-@binding(11) @group(0) var uLampMaps_0 : texture_depth_2d_array;
-
-@binding(12) @group(0) var uLampMapSampler_0 : sampler_comparison;
-
-struct CoarseParams_std140_0
-{
-    @align(16) record_0 : array<vec4<f32>, i32(3840)>,
-};
-
-@binding(14) @group(0) var<uniform> c_0 : CoarseParams_std140_0;
-@binding(13) @group(0) var uCoarseMaps_0 : texture_depth_2d_array;
-
 @binding(4) @group(0) var uClipmaps_0 : texture_3d<f32>;
 
 @binding(6) @group(0) var uClipmapsSampler_0 : sampler;
@@ -232,11 +234,17 @@ fn LampPointIrradiance_0( normal_1 : vec3<f32>,  centreDir_1 : vec3<f32>,  dista
     return saturate(dot(normal_1, centreDir_1)) / max(distanceSq_1, source_0 * source_0);
 }
 
-fn LampMapDepthTerms_0( slot_0 : i32) -> vec2<f32>
+fn LampMapMatrix_0( slot_0 : i32) -> mat4x4<f32>
 {
-    var pair_0 : vec4<f32> = f_0.mapDepth_0[(slot_0 >> (u32(1)))];
+    var row_0 : i32 = i32(6) + slot_0 * i32(4);
+    return transpose(mat4x4<f32>(uFieldRows_0[row_0], uFieldRows_0[row_0 + i32(1)], uFieldRows_0[row_0 + i32(2)], uFieldRows_0[row_0 + i32(3)]));
+}
+
+fn LampMapDepthTerms_0( slot_1 : i32) -> vec2<f32>
+{
+    var pair_0 : vec4<f32> = uFieldRows_0[i32(966) + ((slot_1 >> (u32(1))))];
     var _S19 : vec2<f32>;
-    if(((slot_0 & (i32(1)))) != i32(0))
+    if(((slot_1 & (i32(1)))) != i32(0))
     {
         _S19 = pair_0.zw;
     }
@@ -276,52 +284,53 @@ fn LampMapViewDepth_0( stored_0 : f32,  terms_1 : vec2<f32>) -> f32
 fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNormal_0 : vec3<f32>,  sourceWidth_0 : f32) -> f32
 {
     var blockerSum_0 : f32;
-    var entry_0 : i32 = f_0.mapSlot_0[(lamp_0 >> (u32(2)))][(lamp_0 & (i32(3)))];
-    if((f_0.mapSlot_0[(lamp_0 >> (u32(2)))][(lamp_0 & (i32(3)))]) < i32(0))
+    var _S20 : vec4<i32> = (bitcast<vec4<i32>>((uFieldRows_0[i32(1086) + ((lamp_0 >> (u32(2))))])));
+    var _S21 : i32 = (lamp_0 & (i32(3)));
+    if((_S20[_S21]) < i32(0))
     {
         return -1.0f;
     }
-    var slot_1 : i32 = (entry_0 & (i32(255)));
-    var _S20 : mat4x4<f32> = mat4x4<f32>(f_0.mapMatrix_0.data_1[slot_1].data_0[i32(0)][i32(0)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(1)][i32(0)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(2)][i32(0)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(3)][i32(0)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(0)][i32(1)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(1)][i32(1)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(2)][i32(1)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(3)][i32(1)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(0)][i32(2)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(1)][i32(2)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(2)][i32(2)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(3)][i32(2)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(0)][i32(3)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(1)][i32(3)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(2)][i32(3)], f_0.mapMatrix_0.data_1[slot_1].data_0[i32(3)][i32(3)]);
-    var _S21 : vec4<f32> = vec4<f32>(cameraRelative_0, 1.0f);
-    var clip_0 : vec4<f32> = (((_S21) * (_S20)));
-    const _S22 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    var slot_2 : i32 = ((_S20[_S21]) & (i32(255)));
+    var m_0 : mat4x4<f32> = LampMapMatrix_0(slot_2);
+    var _S22 : vec4<f32> = vec4<f32>(cameraRelative_0, 1.0f);
+    var clip_0 : vec4<f32> = (((_S22) * (m_0)));
+    const _S23 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
     var blockerSum_1 : f32;
     var ndc_1 : vec3<f32>;
     var clip_1 : vec4<f32>;
-    var m_0 : mat4x4<f32>;
+    var m_1 : mat4x4<f32>;
     var by_0 : i32;
-    var slot_2 : i32;
+    var slot_3 : i32;
     var bx_0 : i32;
-    if(((entry_0 & (i32(256)))) != i32(0))
+    if((((_S20[_S21]) & (i32(256)))) != i32(0))
     {
         var found_0 : bool = false;
-        ndc_1 = _S22;
+        ndc_1 = _S23;
         clip_1 = clip_0;
-        m_0 = _S20;
+        m_1 = m_0;
         by_0 = i32(0);
-        slot_2 = slot_1;
+        slot_3 = slot_2;
         for(;;)
         {
-            var _S23 : bool;
+            var _S24 : bool;
             if(by_0 < i32(6))
             {
-                _S23 = !found_0;
+                _S24 = !found_0;
             }
             else
             {
-                _S23 = false;
+                _S24 = false;
             }
-            if(_S23)
+            if(_S24)
             {
             }
             else
             {
                 break;
             }
-            var _S24 : i32 = slot_2 + by_0;
-            var _S25 : mat4x4<f32> = mat4x4<f32>(f_0.mapMatrix_0.data_1[_S24].data_0[i32(0)][i32(0)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(1)][i32(0)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(2)][i32(0)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(3)][i32(0)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(0)][i32(1)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(1)][i32(1)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(2)][i32(1)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(3)][i32(1)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(0)][i32(2)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(1)][i32(2)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(2)][i32(2)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(3)][i32(2)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(0)][i32(3)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(1)][i32(3)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(2)][i32(3)], f_0.mapMatrix_0.data_1[_S24].data_0[i32(3)][i32(3)]);
-            var faceClip_0 : vec4<f32> = (((_S21) * (_S25)));
+            var _S25 : i32 = slot_3 + by_0;
+            var faceMatrix_0 : mat4x4<f32> = LampMapMatrix_0(_S25);
+            var faceClip_0 : vec4<f32> = (((_S22) * (faceMatrix_0)));
             var _S26 : f32 = faceClip_0.w;
             if(_S26 > 0.00009999999747379f)
             {
@@ -329,28 +338,28 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
                 var found_1 : bool;
                 var ndc_2 : vec3<f32>;
                 var clip_2 : vec4<f32>;
-                var m_1 : mat4x4<f32>;
+                var m_2 : mat4x4<f32>;
                 if((all(((abs(faceNdc_0.xy)) <= vec2<f32>(1.0f, 1.0f)))))
                 {
                     found_1 = true;
                     ndc_2 = faceNdc_0;
                     clip_2 = faceClip_0;
-                    m_1 = _S25;
-                    bx_0 = _S24;
+                    m_2 = faceMatrix_0;
+                    bx_0 = _S25;
                 }
                 else
                 {
                     found_1 = found_0;
                     ndc_2 = ndc_1;
                     clip_2 = clip_1;
-                    m_1 = m_0;
-                    bx_0 = slot_2;
+                    m_2 = m_1;
+                    bx_0 = slot_3;
                 }
                 found_0 = found_1;
                 ndc_1 = ndc_2;
                 clip_1 = clip_2;
-                m_0 = m_1;
-                slot_2 = bx_0;
+                m_1 = m_2;
+                slot_3 = bx_0;
             }
             by_0 = by_0 + i32(1);
         }
@@ -365,7 +374,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
     }
     else
     {
-        var nearTerms_0 : vec2<f32> = LampMapDepthTerms_0(slot_1);
+        var nearTerms_0 : vec2<f32> = LampMapDepthTerms_0(slot_2);
         var mapNear_0 : f32 = nearTerms_0.y / (-1.0f - nearTerms_0.x);
         var _S27 : f32 = clip_0.w;
         if(_S27 <= mapNear_0)
@@ -375,7 +384,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
         var ndc_3 : vec3<f32> = clip_0.xyz / vec3<f32>(_S27);
         if((any(((abs(ndc_3.xy)) > vec2<f32>(0.98000001907348633f, 0.98000001907348633f)))))
         {
-            var fromLamp_0 : vec3<f32> = vec3<f32>(clip_0.xy / vec2<f32>(max(length(vec3<f32>(_S20[i32(0)][i32(0)], _S20[i32(0)][i32(1)], _S20[i32(0)][i32(2)])), 0.00100000004749745f)), _S27 - mapNear_0);
+            var fromLamp_0 : vec3<f32> = vec3<f32>(clip_0.xy / vec2<f32>(max(length(vec3<f32>(m_0[i32(0)][i32(0)], m_0[i32(0)][i32(1)], m_0[i32(0)][i32(2)])), 0.00100000004749745f)), _S27 - mapNear_0);
             if((dot(fromLamp_0, fromLamp_0)) < 2.25f)
             {
                 blockerSum_1 = 1.0f;
@@ -387,14 +396,14 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
             return blockerSum_1;
         }
         clip_1 = clip_0;
-        m_0 = _S20;
+        m_1 = m_0;
         ndc_1 = ndc_3;
-        slot_2 = slot_1;
+        slot_3 = slot_2;
     }
     var viewZ_4 : f32 = clip_1.w;
-    var _S28 : vec3<f32> = vec3<f32>(m_0[i32(0)][i32(0)], m_0[i32(0)][i32(1)], m_0[i32(0)][i32(2)]);
+    var _S28 : vec3<f32> = vec3<f32>(m_1[i32(0)][i32(0)], m_1[i32(0)][i32(1)], m_1[i32(0)][i32(2)]);
     var _S29 : f32 = max(length(_S28), 0.00100000004749745f);
-    var terms_2 : vec2<f32> = LampMapDepthTerms_0(slot_2);
+    var terms_2 : vec2<f32> = LampMapDepthTerms_0(slot_3);
     var nearPlane_0 : f32 = terms_2.y / (-1.0f - terms_2.x);
     var _S30 : f32 = ndc_1.x;
     var _S31 : f32 = ndc_1.y;
@@ -405,7 +414,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
     {var dim = textureDimensions((uLampMaps_0));((width_1)) = dim.x;((height_1)) = dim.y;((layers_0)) = textureNumLayers((uLampMaps_0));};
     var texel_0 : f32 = 1.0f / f32(max(width_1, u32(1)));
     var size_0 : vec2<i32> = vec2<i32>(i32(width_1), i32(height_1));
-    var normalView_1 : vec3<f32> = vec3<f32>(dot(_S28, receiverNormal_0) / _S29, dot(vec3<f32>(m_0[i32(1)][i32(0)], m_0[i32(1)][i32(1)], m_0[i32(1)][i32(2)]), receiverNormal_0) / _S29, dot(vec3<f32>(m_0[i32(3)][i32(0)], m_0[i32(3)][i32(1)], m_0[i32(3)][i32(2)]), receiverNormal_0));
+    var normalView_1 : vec3<f32> = vec3<f32>(dot(_S28, receiverNormal_0) / _S29, dot(vec3<f32>(m_1[i32(1)][i32(0)], m_1[i32(1)][i32(1)], m_1[i32(1)][i32(2)]), receiverNormal_0) / _S29, dot(vec3<f32>(m_1[i32(3)][i32(0)], m_1[i32(3)][i32(1)], m_1[i32(3)][i32(2)]), receiverNormal_0));
     var _S32 : f32 = dot(normalView_1, vec3<f32>(_S30 * viewZ_4 / _S29, _S31 * viewZ_4 / _S29, viewZ_4));
     var _S33 : f32 = 0.01499999966472387f + 0.00300000002607703f * viewZ_4 + 1.5f * (viewZ_4 * (2.0f / _S29) / f32(max(width_1, u32(1))));
     var frustumAtUnit_0 : f32 = 2.0f / _S29;
@@ -437,7 +446,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
                 break;
             }
             var at_1 : vec2<f32> = uv_5 + vec2<f32>(f32(bx_0), f32(by_0)) * vec2<f32>((_S35 * 0.5f));
-            var _S36 : vec4<i32> = vec4<i32>(clamp(vec2<i32>(at_1 * vec2<f32>(size_0)), vec2<i32>(i32(0), i32(0)), size_0 - vec2<i32>(i32(1))), slot_2, i32(0));
+            var _S36 : vec4<i32> = vec4<i32>(clamp(vec2<i32>(at_1 * vec2<f32>(size_0)), vec2<i32>(i32(0), i32(0)), size_0 - vec2<i32>(i32(1))), slot_3, i32(0));
             var stored_1 : f32 = (textureLoad((uLampMaps_0), ((_S36)).xy, i32(((_S36)).z), ((_S36)).w));
             if(stored_1 < (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_1, _S29, normalView_1, _S32, viewZ_4, length(at_1 - uv_5) * frustumAtUnit_0 * viewZ_4) - _S33, nearPlane_0 + 0.00499999988824129f), terms_2)))
             {
@@ -476,7 +485,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
         var _S43 : f32 = _S41[bx_0].y;
         var offset_0 : vec2<f32> = vec2<f32>(_S42 * _S40 - _S43 * _S39, _S42 * _S39 + _S43 * _S40) * vec2<f32>(_S38);
         var at_2 : vec2<f32> = uv_5 + offset_0;
-        var _S44 : vec3<f32> = vec3<f32>(at_2, f32(slot_2));
+        var _S44 : vec3<f32> = vec3<f32>(at_2, f32(slot_3));
         var sum_0 : f32 = blockerSum_0 + (textureSampleCompareLevel((uLampMaps_0), (uLampMapSampler_0), ((_S44)).xy, i32(((_S44)).z), (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_2, _S29, normalView_1, _S32, viewZ_4, length(offset_0) * frustumAtUnit_0 * viewZ_4) - _S33, nearPlane_0 + 0.00499999988824129f), terms_2))));
         bx_0 = bx_0 + i32(1);
         blockerSum_0 = sum_0;
@@ -526,7 +535,7 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
     }
     var at_3 : vec3<f32> = cameraRelative_1 + normal_2 * vec3<f32>((0.05000000074505806f + 1.5f * (pointZ_0 * 2.0f / f32(max(width_2, u32(1))))));
     var deepest_0 : f32 = -1.00000001504746622e+30f;
-    var slot_3 : i32 = first_2;
+    var slot_4 : i32 = first_2;
     face_0 = i32(0);
     for(;;)
     {
@@ -542,11 +551,11 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
         if(depth_4 > deepest_0)
         {
             deepest_0 = depth_4;
-            slot_3 = _S48;
+            slot_4 = _S48;
         }
         face_0 = face_0 + i32(1);
     }
-    var _S49 : i32 = slot_3 * i32(4);
+    var _S49 : i32 = slot_4 * i32(4);
     var terms_3 : vec4<f32> = c_0.record_0[_S49 + i32(3)];
     if((c_0.record_0[_S49 + i32(3)].z) <= 0.0f)
     {

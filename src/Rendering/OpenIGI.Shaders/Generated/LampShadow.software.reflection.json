@@ -180,7 +180,7 @@
       "sampleType": "Depth",
       "hlsl": {
         "class": "ShaderResource",
-        "register": 5,
+        "register": 6,
         "space": 0
       }
     },
@@ -213,7 +213,7 @@
       "sampleType": "Depth",
       "hlsl": {
         "class": "ShaderResource",
-        "register": 6,
+        "register": 7,
         "space": 0
       }
     },
@@ -249,6 +249,23 @@
         "stride": 4
       },
       "glslUnit": 0
+    },
+    {
+      "name": "uFieldRows",
+      "group": 0,
+      "binding": 16,
+      "kind": "StorageBuffer",
+      "dimensions": 0,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "ReadOnly",
+      "hlsl": {
+        "class": "ShaderResource",
+        "register": 5,
+        "space": 0,
+        "stride": 16
+      },
+      "glslUnit": 1
     }
   ],
   "pushBlock": null,

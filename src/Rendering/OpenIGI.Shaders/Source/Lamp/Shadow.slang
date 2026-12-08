@@ -152,6 +152,18 @@ struct FieldParams
 };
 
 [[vk::binding(9, 0)]] ConstantBuffer<FieldParams> f;
+
+// The same block as rows of four, for the parts of it a pixel indexes by its own lamps: the maps' matrices, depth
+// terms and slots. Read from the constants, an index that differs across a warp is served one value at a time --
+// on NVIDIA hardware each distinct matrix a warp asks for costs it a pass of its own -- and those reads were
+// a quarter of this pass. A structured buffer goes through the cache that serves the lanes together.
+[[vk::binding(16, 0)]] StructuredBuffer<float4> uFieldRows;
+
+// Where those parts start in it, in rows: past the four origins, the range and the level counts.
+static const int kFieldMapMatrixRow = 6;
+static const int kFieldMapDepthRow = kFieldMapMatrixRow + (240 * 4);
+static const int kFieldMapSlotRow = kFieldMapDepthRow + 120;
+
 [[vk::binding(11, 0)]] DepthTexture2DArray uLampMaps;
 [[vk::binding(12, 0)]] SamplerComparisonState uLampMapSampler;
 

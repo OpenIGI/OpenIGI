@@ -30,7 +30,16 @@ public sealed class ComputeParameters : IDisposable
     /// <param name="sizeInBytes">How large the block is.</param>
     /// <param name="framesInFlight">How many buffers to keep.</param>
     /// <param name="label">A name for captures and diagnostics.</param>
-    public ComputeParameters(IRhiDevice device, int sizeInBytes, int framesInFlight, string label)
+    /// <param name="alsoReadAs">
+    /// Any other way the shader reads the same block: <see cref="RhiBufferUsage.Storage"/> for one that also indexes
+    /// it as a structured buffer, where its index differs from lane to lane.
+    /// </param>
+    public ComputeParameters(
+        IRhiDevice device,
+        int sizeInBytes,
+        int framesInFlight,
+        string label,
+        RhiBufferUsage alsoReadAs = RhiBufferUsage.None)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentOutOfRangeException.ThrowIfLessThan(sizeInBytes, 1);
@@ -43,7 +52,7 @@ public sealed class ComputeParameters : IDisposable
         {
             _buffers[i] = device.CreateBuffer(new RhiBufferDescriptor(
                 (ulong)sizeInBytes,
-                RhiBufferUsage.Uniform | RhiBufferUsage.CopyDestination,
+                RhiBufferUsage.Uniform | RhiBufferUsage.CopyDestination | alsoReadAs,
                 $"{label}.params{i}"));
         }
     }

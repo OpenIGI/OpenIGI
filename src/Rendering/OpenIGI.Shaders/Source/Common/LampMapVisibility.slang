@@ -2,8 +2,10 @@
 // near plane and the edge rules that say when the map cannot answer, and the filter sized as an area light's
 // penumbra and compared against the receiver's own plane.
 //
-// The host must include this after declaring its FieldParams block as `f` (the maps' matrices, depth terms and
-// slots), the maps as uLampMaps with uLampMapSampler. Only the software form (OPENIGI_LAMP_FIELD) has maps.
+// The host must include this after declaring its FieldParams block as `f`, the same block as rows (uFieldRows,
+// with kFieldMapMatrixRow, kFieldMapDepthRow and kFieldMapSlotRow saying where the maps' matrices, depth terms and
+// slots start in it), and the maps as uLampMaps with uLampMapSampler. Only the software form (OPENIGI_LAMP_FIELD)
+// has maps.
 
 #ifndef OPENIGI_LAMP_MAP_VISIBILITY_INCLUDED
 #define OPENIGI_LAMP_MAP_VISIBILITY_INCLUDED
@@ -27,7 +29,7 @@ static const float kOutsideLampMap = -2.0;
 // A map's projection depth terms: ndc depth = x + y / view depth.
 float2 LampMapDepthTerms(int slot)
 {
-    float4 pair = f.mapDepth[slot >> 1];
+    float4 pair = uFieldRows[kFieldMapDepthRow + (slot >> 1)];
     return (slot & 1) != 0 ? pair.zw : pair.xy;
 }
 
@@ -64,16 +66,23 @@ float LampMapPlaneDepth(float2 uv, float scale, float3 normalView, float planeOf
     return clamp(z, viewZ - reach, viewZ + reach);
 }
 
+// A map's camera-relative world to clip matrix. The block holds it column by column, as the constants laid it out.
+float4x4 LampMapMatrix(int slot)
+{
+    int row = kFieldMapMatrixRow + (slot * 4);
+    return transpose(float4x4(uFieldRows[row], uFieldRows[row + 1], uFieldRows[row + 2], uFieldRows[row + 3]));
+}
+
 float LampMapVisibility(int lamp, float3 cameraRelative, float3 receiverNormal, float sourceWidth)
 {
-    int entry = f.mapSlot[lamp >> 2][lamp & 3];
+    int entry = asint(uFieldRows[kFieldMapSlotRow + (lamp >> 2)])[lamp & 3];
     if (entry < 0)
     {
         return kNoLampMap;
     }
 
     int slot = entry & 0xFF;
-    float4x4 m = f.mapMatrix[slot];
+    float4x4 m = LampMapMatrix(slot);
     float4 clip = mul(m, float4(cameraRelative, 1.0));
     float3 ndc = float3(0.0, 0.0, 0.0);
 
@@ -84,7 +93,7 @@ float LampMapVisibility(int lamp, float3 cameraRelative, float3 receiverNormal, 
         bool found = false;
         for (int face = 0; face < 6 && !found; face++)
         {
-            float4x4 faceMatrix = f.mapMatrix[slot + face];
+            float4x4 faceMatrix = LampMapMatrix(slot + face);
             float4 faceClip = mul(faceMatrix, float4(cameraRelative, 1.0));
             if (faceClip.w > 1e-4)
             {

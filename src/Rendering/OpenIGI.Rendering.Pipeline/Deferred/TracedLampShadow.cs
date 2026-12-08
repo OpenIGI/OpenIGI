@@ -292,7 +292,7 @@ public sealed class TracedLampShadow : IDisposable
             _march ??= new ComputePass(
                 _device, ShaderModuleId.LampShadow, "lampshadow.march", new ShaderVariant("software"));
             _fieldParameters ??= new ComputeParameters(
-                _device, FieldFloats * sizeof(float), _framesInFlight, "lampshadow.field");
+                _device, FieldFloats * sizeof(float), _framesInFlight, "lampshadow.field", RhiBufferUsage.Storage);
             _march.Bind("uDepth", depth, _sampler);
             _march.Bind("uNormal", normal, _sampler);
             _march.Bind("uClipmaps", clipmaps, _sampler);
@@ -321,7 +321,11 @@ public sealed class TracedLampShadow : IDisposable
                         : _coarseParameters.Write<float>(frameInFlight, _noCoarse));
             }
             _march.Bind("p", _traceParameters.Write<float>(frameInFlight, trace));
-            _march.Bind("f", _fieldParameters.Write<float>(frameInFlight, frame.Field.Span));
+            // The same block twice: as constants for what every pixel reads alike, and as rows for the maps a
+            // pixel's own lamps pick (see Lamp/Shadow.slang).
+            IRhiBuffer field = _fieldParameters.Write<float>(frameInFlight, frame.Field.Span);
+            _march.Bind("f", field);
+            _march.Bind("uFieldRows", field);
             _march.Dispatch(nextPass?.Invoke("lamp.shadow.march") ?? pass!, _width, _height);
         }
         else
