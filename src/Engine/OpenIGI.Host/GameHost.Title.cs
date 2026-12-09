@@ -54,6 +54,25 @@ public sealed partial class GameHost
     /// <summary>Gets the title the session is running now.</summary>
     public GameTitle ActiveTitle => _titleRuntime.Title;
 
+    private static string? ResolveTitleDataRoot(
+        GameTitle target,
+        GameTitle activeTitle,
+        string? bindingRoot,
+        string? gamePath)
+    {
+        if (!string.IsNullOrWhiteSpace(bindingRoot))
+        {
+            return bindingRoot;
+        }
+
+        if (target == activeTitle && !string.IsNullOrWhiteSpace(gamePath))
+        {
+            return gamePath;
+        }
+
+        return null;
+    }
+
     /// <summary>Asks for a different game, to be taken up at the next frame boundary.</summary>
     /// <param name="titleId">The title's id, as <see cref="GameTitle.Id"/> gives it.</param>
     /// <returns><see langword="false"/> when nothing will happen, and the reason is logged.</returns>
@@ -158,9 +177,10 @@ public sealed partial class GameHost
             return false;
         }
 
-        // Defensive guard (diverges from unguarded path construction): abort cleanly when no
-        // data root is configured rather than passing an empty path to LocalFileDevice.
-        if (string.IsNullOrWhiteSpace(binding.DataRoot))
+        // A reload of the active title keeps the installation the running session already uses.
+        // Switching titles still requires the catalogue to provide a usable root.
+        string? dataRoot = ResolveTitleDataRoot(target, ActiveTitle, binding.DataRoot, _gamePath);
+        if (string.IsNullOrWhiteSpace(dataRoot))
         {
             _logger.Warning(TitleLogCategory, $"Cannot switch to {target.DisplayName}: no data root configured.");
             return false;
@@ -188,7 +208,7 @@ public sealed partial class GameHost
         BindMission(_titles, binding);
         RestoreTitleInputBindings();
         _missionCatalogue = binding.Missions;
-        _gamePath = binding.DataRoot;
+        _gamePath = dataRoot;
 
         // The shared animation sets are read from _gamePath, so they belong to the title and not to the
         // session. Left standing across a switch they hand the incoming game the outgoing one's
