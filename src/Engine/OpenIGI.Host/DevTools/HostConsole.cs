@@ -156,6 +156,14 @@ public sealed class HostConsole : IDisposable
             ExperiencePresetRegistry.Default.Apply(ExperiencePreset.Enhanced);
         }
 
+        // A player who saved on a preset since retuned is moved onto it as it is now: the file holds only what differs
+        // from the defaults, so without this they kept the old values and the menu read Custom. See CatchUp.
+        GraphicsPreset caughtUp = settingsLoaded ? GraphicsPresetRegistry.Default.CatchUp() : GraphicsPreset.Custom;
+        if (caughtUp != GraphicsPreset.Custom)
+        {
+            _logger.Information(LogCategory, $"The saved {caughtUp} graphics preset was retuned; its new values are applied.");
+        }
+
         // Labels the restored settings, so a player who saved on High and has touched nothing since is
         // shown High rather than Custom.
         //

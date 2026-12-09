@@ -135,7 +135,8 @@ public static class ReconstructionCVars
         vanilla: "0",
         enhanced: "1",
         high: "1",
-        ultra: "0");
+        ultra: "0",
+        formerly: [new(GraphicsPreset.Enhanced, "0"), new(GraphicsPreset.High, "0")]);
 
     /// <summary>How much of the resolved pixel is this frame, or 1 for no accumulation.</summary>
     /// <remarks>

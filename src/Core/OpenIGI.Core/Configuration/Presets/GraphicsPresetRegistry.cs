@@ -20,6 +20,7 @@ public sealed class GraphicsPresetRegistry
 {
     private readonly Dictionary<ICVar, string?[]> _managed = [];
     private readonly HashSet<ICVar> _interface = [];
+    private readonly Dictionary<ICVar, FormerPresetValue[]> _former = [];
     private GraphicsPreset _look = GraphicsPreset.Custom;
     private bool _applying;
     private Dictionary<ICVar, string>? _heldOver;
@@ -86,10 +87,20 @@ public sealed class GraphicsPresetRegistry
     /// <param name="enhanced">The value under <see cref="GraphicsPreset.Enhanced"/>.</param>
     /// <param name="high">The value under <see cref="GraphicsPreset.High"/>.</param>
     /// <param name="ultra">The value under <see cref="GraphicsPreset.Ultra"/>.</param>
+    /// <param name="formerly">
+    /// What presets set the variable to before they were retuned, so a player who saved on one is moved onto it as it is
+    /// now (<see cref="CatchUp"/>). Kept for as long as a settings file from before the retune may be around.
+    /// </param>
     /// <returns><paramref name="variable"/>, so a declaration can register and describe in one expression.</returns>
     /// <remarks>A <see langword="null"/> value means that preset leaves the variable alone.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="variable"/> is <see langword="null"/>.</exception>
-    public TVar Define<TVar>(TVar variable, string? vanilla, string? enhanced, string? high, string? ultra)
+    public TVar Define<TVar>(
+        TVar variable,
+        string? vanilla,
+        string? enhanced,
+        string? high,
+        string? ultra,
+        IReadOnlyList<FormerPresetValue>? formerly = null)
         where TVar : ICVar
     {
         ArgumentNullException.ThrowIfNull(variable);
@@ -97,6 +108,11 @@ public sealed class GraphicsPresetRegistry
         if (_managed.TryAdd(variable, [vanilla, enhanced, high, ultra]))
         {
             variable.Changed += OnManagedVariableChanged;
+        }
+
+        if (formerly is { Count: > 0 })
+        {
+            _former[variable] = [.. formerly];
         }
 
         return variable;
@@ -314,6 +330,64 @@ public sealed class GraphicsPresetRegistry
     {
         SetCurrent(Recognise(static (variable, expected) => variable.MatchesText(expected)));
         return Current;
+    }
+
+    /// <summary>Moves settings that are a preset as it was before a retune onto the preset as it is now.</summary>
+    /// <returns>The preset applied, or <see cref="GraphicsPreset.Custom"/> where there was none to catch up.</returns>
+    /// <remarks>
+    /// <para>
+    /// Called after the settings file is loaded and before <see cref="Detect"/>. The settings match a preset as it was
+    /// when every variable that preset sets holds either its value now or one it used to have
+    /// (<see cref="FormerPresetValue"/>), and at least one holds a former value: those are the settings of a player who
+    /// chose the preset and touched nothing since, and the retune was meant for them. A setting the player changed matches
+    /// neither, and leaves everything as the player has it.
+    /// </para>
+    /// <para>
+    /// Not under a lock, which applies its preset at every start anyway.
+    /// </para>
+    /// </remarks>
+    public GraphicsPreset CatchUp()
+    {
+        if (LockedPreset is not null
+            || _former.Count == 0
+            || Recognise(static (variable, expected) => variable.MatchesText(expected)) != GraphicsPreset.Custom)
+        {
+            return GraphicsPreset.Custom;
+        }
+
+        for (int index = 0; index < 4; index++)
+        {
+            if (MatchesAsItWas(index))
+            {
+                GraphicsPreset preset = (GraphicsPreset)index;
+                Apply(preset);
+                return preset;
+            }
+        }
+
+        return GraphicsPreset.Custom;
+    }
+
+    private bool MatchesAsItWas(int index)
+    {
+        bool former = false;
+        foreach ((ICVar variable, string?[] values) in _managed)
+        {
+            if (values[index] is not { } expected || variable.MatchesText(expected))
+            {
+                continue;
+            }
+
+            if (!_former.TryGetValue(variable, out FormerPresetValue[]? was)
+                || !was.Any(entry => (int)entry.Preset == index && variable.MatchesText(entry.Value)))
+            {
+                return false;
+            }
+
+            former = true;
+        }
+
+        return former;
     }
 
     /// <summary>Works out which preset some view of the settings corresponds to, without changing <see cref="Current"/>.</summary>

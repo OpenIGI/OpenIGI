@@ -192,7 +192,8 @@ public static class ScreenGatherCVars
         // rather than noise, though still inside this project's own 2/255 acceptance.
         //
         // Every tier above vanilla takes that trade. Set it to 1 by hand for the unbiased indirect.
-        ultra: "2");
+        ultra: "2",
+        formerly: [new(GraphicsPreset.High, "1")]);
 
     /// <summary>How far the screen probe gather's spatial denoise blur reaches, in probes. Zero is off.</summary>
     /// <remarks>
