@@ -1,3 +1,4 @@
+using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.World;
@@ -9,6 +10,18 @@ namespace OpenIGI.Host;
 // field moving to another part of the host breaks a build rather than a test that only runs with the game's data.
 public sealed partial class GameHost
 {
+    /// <summary>Resolves the data root used by a title switch, for unit coverage of the active-title reload rule.</summary>
+    internal static string? ResolveTitleDataRootForTesting(
+        GameTitle target,
+        GameTitle activeTitle,
+        string? bindingRoot,
+        string? gamePath) =>
+        ResolveTitleDataRoot(target, activeTitle, bindingRoot, gamePath);
+
+    internal void RequestTitleSwitchForTesting(GameTitle target) => _pendingTitle = target;
+
+    internal bool SwitchTitleIfDueForTesting() => SwitchTitleIfDue();
+
     /// <summary>Gets the script loop the host runs, for the suites that read or write its variables.</summary>
     internal GameLoop LoopForTesting => _loop;
 
