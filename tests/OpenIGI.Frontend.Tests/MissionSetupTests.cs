@@ -87,7 +87,11 @@ public sealed class MissionSetupTests : ShellTestHarness, IDisposable
         DailyChallenge today = DailyChallenge.Today("igi1");
         int? mission = today.MissionOf([1, 2]);
 
+        // The tile briefs the day first; Enter plays it.
         Find<ModeTile>(shell.Stack.Top!, static r => r.Title == "Daily challenge")!.Activate();
+        Pump(shell);
+        Assert.IsType<ChallengeBriefingScreen>(shell.Stack.Top);
+        Press(shell, KeyCode.Return);
         Assert.Equal(mission, host.StartedMission);
         Assert.Equal(today.Modifiers, MissionModifiers.Current);
         Assert.Equal(today.Day, ModifierCVars.Daily.Value);

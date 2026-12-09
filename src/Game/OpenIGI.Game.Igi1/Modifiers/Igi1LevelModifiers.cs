@@ -154,11 +154,11 @@ public static class Igi1LevelModifiers
         int swapped = 0;
         foreach (HumanSoldierTask guard in guards)
         {
-            // Slot 0 is the gun in hand (PlayerLoadout.WeaponsOf), whatever Gun* type the level declares it as (Gun, GunMP5SD);
-            // a grenade beside it stays.
-            DeclaredTask? gun = guard.Children.OfType<DeclaredTask>().FirstOrDefault(static c =>
-                c.TryGetValue("ID", out object? raw) && raw is string id && id.StartsWith("WEAPON_ID_", StringComparison.Ordinal));
-            if (gun is null || !gun.TryGetValue("ID", out object? held) || held is not string current)
+            // Slot 0 is the gun in hand (PlayerLoadout.WeaponsOf), whatever Gun* type the level declares it as (Gun, GunMP5SD):
+            // read through the task's own script values, which every type has; a grenade beside it stays.
+            GameTask? gun = guard.Children.FirstOrDefault(static c =>
+                c.TryGetScriptValue("ID", out object? raw) && raw is string id && id.StartsWith("WEAPON_ID_", StringComparison.Ordinal));
+            if (gun is null || !gun.TryGetScriptValue("ID", out object? held) || held is not string current)
             {
                 continue;
             }

@@ -349,5 +349,11 @@ public static class GameplayMenu
         "g_mut_regen",
         "g_mut_steady_aim",
         "g_mut_bounty",
+
+        // A hardcore run's mission: set as the campaign page's hardcore run starts it, and cleared after, never a setting.
+        "g_hc",
+        "g_hc_run",
+        "g_hc_index",
+        "g_hc_kit",
     ];
 }
