@@ -45,7 +45,8 @@ public sealed class PauseScreen : ShellScreen
         if (Context.Host.Coop?.Status is { Phase: CoopPhase.Playing, Hosting: false })
         {
             actions.Add(("LEAVE ROOM", ButtonAccent.Destructive, () => Context.Host.AbandonMission()));
-            return MissionActions.Build(Context.Theme, "Co-op", "Paused", Context.Theme.Accent, ("Resume", () => Context.Host.ResumeMission()), actions);
+            return MissionActions.Build(
+                Context.Theme, "Co-op", "Paused", Context.Theme.Accent, ("Resume", () => Context.Host.ResumeMission()), actions, aside: PlayedUnder());
         }
 
         if (Context.Host.MissionSaves is { } saves)
@@ -55,8 +56,12 @@ public sealed class PauseScreen : ShellScreen
 
         actions.Add(("RESTART MISSION", ButtonAccent.Ghost, () => Context.Host.RestartMission()));
         actions.Add(("ABANDON MISSION", ButtonAccent.Destructive, () => Context.Host.AbandonMission()));
-        return MissionActions.Build(Context.Theme, "Operation", "Paused", Context.Theme.Accent, ("Resume", () => Context.Host.ResumeMission()), actions);
+        return MissionActions.Build(
+            Context.Theme, "Operation", "Paused", Context.Theme.Accent, ("Resume", () => Context.Host.ResumeMission()), actions, aside: PlayedUnder());
     }
+
+    // The modifiers the mission is being played under, beside the actions; none while it is played as it ships.
+    private GlassPanel? PlayedUnder() => ModifierList.Build(Context.Theme, "Playing under", Game.Modifiers.MissionModifiers.Current, Context.ActiveTitleId);
 
     /// <inheritdoc/>
     protected override bool HandleInput(UiNavigation nav, InputState input)
@@ -82,7 +87,8 @@ internal static class MissionActions
         Core.Graphics.Bgra32 eyebrowColor,
         (string Text, Action Activated) primary,
         IReadOnlyList<(string Text, ButtonAccent Accent, Action Activated)> secondary,
-        string? eyebrowIcon = null)
+        string? eyebrowIcon = null,
+        UiElement? aside = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(secondary);
@@ -136,7 +142,30 @@ internal static class MissionActions
 
         if (!compact)
         {
-            return column;
+            if (aside is null)
+            {
+                return column;
+            }
+
+            // What the page has to say beside its actions -- the modifiers the run is played under -- held to the right of the
+            // screen, clear of the page's title, which runs wider than the column of actions under it.
+            aside.Width = 560f;
+            aside.VerticalAlignment = VerticalAlignment.Center;
+            aside.Margin = new Thickness(48f, 0f, 80f, 0f);
+            var page = new Grid();
+            page.RowDefinitions.Add(GridLength.Star);
+            page.ColumnDefinitions.Add(GridLength.Auto);
+            page.ColumnDefinitions.Add(GridLength.Star);
+            page.ColumnDefinitions.Add(GridLength.Auto);
+            page.Add(column, 0, 0);
+            page.Add(aside, 0, 2);
+            return page;
+        }
+
+        if (aside is not null)
+        {
+            aside.Margin = new Thickness(0f, 8f, 0f, 0f);
+            column.AddChild(aside);
         }
 
         var scroll = new ScrollView(theme);

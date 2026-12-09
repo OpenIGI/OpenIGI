@@ -31,51 +31,6 @@ public sealed class MissionSetupScreen : ShellScreen
     private const string NoPreset = "None";
     private const string Custom = "Your own";
 
-    private static readonly Dictionary<string, string> LoadoutCaptions = new(StringComparer.Ordinal)
-    {
-        ["off"] = "Mission's own",
-        ["random"] = "Random",
-        ["scavenger"] = "Scavenger",
-    };
-
-    private static readonly Dictionary<string, string> AmmoCaptions = new(StringComparer.Ordinal)
-    {
-        ["normal"] = "Normal",
-        ["lean"] = "Lean",
-        ["scarce"] = "Scarce",
-        ["starved"] = "Starved",
-    };
-
-    private static readonly Dictionary<string, string> DropCaptions = new(StringComparer.Ordinal)
-    {
-        ["normal"] = "Normal",
-        ["half"] = "Half",
-        ["empty"] = "Empty",
-        ["extra"] = "+25%",
-        ["plenty"] = "+50%",
-    };
-
-    // A stepped modifier's steps by what each does: off, and its step's size once and twice.
-    private static Dictionary<string, string> Steps(string one, string two) => new(StringComparer.Ordinal)
-    {
-        ["off"] = "Off",
-        ["one"] = one,
-        ["two"] = two,
-    };
-
-    private static readonly Dictionary<string, string> MinusFifteen = Steps("−15%", "−30%");
-    private static readonly Dictionary<string, string> PlusFifteen = Steps("+15%", "+30%");
-    private static readonly Dictionary<string, string> PlusTwenty = Steps("+20%", "+40%");
-    private static readonly Dictionary<string, string> WaveCaptions = Steps("+1 guard", "+2 guards");
-    private static readonly Dictionary<string, string> RegenCaptions = Steps("1%", "2%");
-
-    private static readonly Dictionary<string, string> FailCaptions = new(StringComparer.Ordinal)
-    {
-        ["off"] = "Off",
-        ["alarm"] = "On alarm",
-        ["spotted"] = "When spotted",
-    };
-
     private readonly MissionInfo _mission;
     private readonly int _difficulty;
     private readonly List<IDisposable> _bindings = [];
@@ -403,7 +358,7 @@ public sealed class MissionSetupScreen : ShellScreen
         rows.AddChild(heading);
         foreach (ModifierInfo modifier in modifiers)
         {
-            if (CVarBinding.CreateControl(theme, modifier.Variable, modifier.Name, _bindings, Captions(modifier), Step(modifier)) is not { } control)
+            if (CVarBinding.CreateControl(theme, modifier.Variable, modifier.Name, _bindings, ModifierCaptions.For(modifier), Step(modifier)) is not { } control)
             {
                 continue;
             }
@@ -444,18 +399,6 @@ public sealed class MissionSetupScreen : ShellScreen
         ModifierCategory.Challenge => "Challenges",
         _ => "Mutators",
     };
-
-    private static Dictionary<string, string>? Captions(ModifierInfo modifier) =>
-        modifier.Variable == ModifierCVars.Loadout ? LoadoutCaptions
-        : modifier.Variable == ModifierCVars.Ammo ? AmmoCaptions
-        : modifier.Variable == ModifierCVars.FailOn ? FailCaptions
-        : modifier.Variable == ModifierCVars.Drops ? DropCaptions
-        : modifier.Variable == ModifierCVars.Frailty || modifier.Variable == ModifierCVars.SteadyAim ? MinusFifteen
-        : modifier.Variable == ModifierCVars.DamageTaken ? PlusFifteen
-        : modifier.Variable == ModifierCVars.GuardHearing || modifier.Variable == ModifierCVars.Bounty ? PlusTwenty
-        : modifier.Variable == ModifierCVars.Waves ? WaveCaptions
-        : modifier.Variable == ModifierCVars.Regeneration ? RegenCaptions
-        : null;
 
     // The steps a share code keeps (ModifierCode): a twentieth for the guards' toughness, a quarter for gravity, a tenth for speed.
     private static float? Step(ModifierInfo modifier) =>
@@ -564,29 +507,9 @@ public sealed class MissionSetupScreen : ShellScreen
             chip.ColumnDefinitions.Add(GridLength.Auto);
             chip.ColumnDefinitions.Add(GridLength.Star);
             chip.Add(new KitGlyph(theme, modifier.Icon, 20f) { IsLit = static () => true, VerticalAlignment = VerticalAlignment.Center }, 0, 0);
-            chip.Add(new Label(theme.Body, ChipText(modifier), 15f, theme.Text) { VerticalAlignment = VerticalAlignment.Center }, 0, 1);
+            chip.Add(new Label(theme.Body, ModifierCaptions.Label(modifier, modifier.Variable.ValueText), 15f, theme.Text) { VerticalAlignment = VerticalAlignment.Center }, 0, 1);
             chips.AddChild(chip);
         }
-    }
-
-    // A modifier as the summary names it: a switch by its name, a choice or an amount by its name and what it is set to.
-    private static string ChipText(ModifierInfo modifier)
-    {
-        ICVar variable = modifier.Variable;
-        string value = variable.ValueText;
-        if (value is "1" or "true" or "True")
-        {
-            return modifier.Name;
-        }
-
-        if (Captions(modifier) is { } captions && captions.TryGetValue(value, out string? caption))
-        {
-            return $"{modifier.Name}: {caption}";
-        }
-
-        return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float amount)
-            ? string.Create(CultureInfo.InvariantCulture, $"{modifier.Name} ×{amount:0.##}")
-            : $"{modifier.Name}: {value}";
     }
 
     private void Release()

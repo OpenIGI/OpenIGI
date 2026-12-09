@@ -7,6 +7,7 @@ using OpenIGI.Engine.Time;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi1.Modifiers;
+using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
@@ -34,7 +35,8 @@ public sealed class LevelRandomizerTests
         GameTask second = LoadLevelOne();
         _ = Igi1LevelModifiers.Rewrite(second, Shuffled, Mission);
 
-        Assert.True(rewrite.GunsSwapped + rewrite.PostsMoved + rewrite.PickupsMoved > 0, $"Nothing changed: {rewrite}.");
+        // Each randomizer changes mission 1 on its own: none may find every guard or pickup protected.
+        Assert.True(rewrite.GunsSwapped > 0 && rewrite.PostsMoved > 0 && rewrite.PickupsMoved > 0, $"A randomizer changed nothing: {rewrite}.");
         Assert.Equal(Layout(first), Layout(second));
     }
 
@@ -62,6 +64,17 @@ public sealed class LevelRandomizerTests
     }
 
     [RequiresGameDataFact]
+    public void Armed_differently_hands_the_guards_other_guns()
+    {
+        GameTask level = LoadLevelOne();
+        string[] before = Guns(level);
+        LevelRewrite rewrite = Igi1LevelModifiers.Rewrite(level, MissionModifiers.None with { Seed = 891328, GuardWeapons = true }, Mission);
+        string[] after = Guns(level);
+        Assert.True(rewrite.GunsSwapped > 0, $"No guard was handed another gun: {rewrite}.");
+        Assert.NotEqual(before, after);
+    }
+
+    [RequiresGameDataFact]
     public void With_the_randomizers_off_the_level_is_as_it_shipped()
     {
         GameTask level = LoadLevelOne();
@@ -70,6 +83,13 @@ public sealed class LevelRandomizerTests
         Assert.Equal(default, rewrite);
         Assert.Equal(shipped, Layout(level));
     }
+
+    // The guns the level's soldiers hold, soldier by soldier.
+    private static string[] Guns(GameTask root) =>
+    [
+        .. root.Descendants().OfType<HumanSoldierTask>()
+            .Select(static soldier => string.Join("+", PlayerLoadout.WeaponsOf(soldier).Select(static w => w.WeaponId))),
+    ];
 
     // What a randomizer may change, task by task: a guard's post and facing, a gun's id, a pickup's place.
     private static string[] Layout(GameTask root, Func<GameTask, bool>? only = null) =>

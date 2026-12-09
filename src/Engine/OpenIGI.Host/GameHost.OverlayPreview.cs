@@ -17,6 +17,9 @@ namespace OpenIGI.Host;
 public sealed partial class GameHost
 {
     // The made-up players: enough of them, on both sides, alive and down, with a host and this player among them.
+    // The modifiers the preview score card was played under, by id.
+    private static readonly string[] PreviewModifiers = ["sharp-guards", "no-medipacks", "guard-posts", "ammo"];
+
     private static readonly ScoreboardLine[] PreviewLines =
     [
         new(0, "Jones", TeamRoster.Good, 0, 14, 3, true, 1, 0, Assists: 4),
@@ -155,7 +158,7 @@ public sealed partial class GameHost
                 new MissionPoints([new("Mission complete", MissionPoints.Completion), new("Rank", 2000), new("Stealth", 600), new("Kills", 1400), new("Headshots", 900), new("Silent kills", 800), new("Accuracy", 820), new("Health", 1140)], 1.5f, 1.3f),
                 [MissionFeats.Headhunter, MissionFeats.NoMedipack],
                 new Playstyle("Surgeon", "Precise, deliberate, one round where one would do."),
-                ["Veterans", "No medipacks", "Shifted posts"],
+                [.. PreviewModifiers.Select(static id => Game.Modifiers.ModifierCatalog.Find(id)!).Select(static m => new Game.Modifiers.ModifierInForce(m, m.Name, m.Description))],
                 "Modern + Veterans + No medipacks + Shifted posts · seed 4821",
                 24_310,
                 [new("Points", "+1,240", true), new("Time", "-0:00:41", true), new("Spotted", "+2", false), new("Health", "0%", null)]),

@@ -22,7 +22,7 @@ public sealed partial class GameHost
         (Ruleset rules, _) = Ruleset.Of(Ruleset.Snapshot(CVarRegistry.Default), CVarRegistry.Default, ExperiencePresetRegistry.Default, title);
         MissionModifiers modifiers = MissionModifiers.Current;
         float multiplier = ModifierCatalog.ScoreMultiplier(modifiers, title);
-        string[] names = [.. ModifierCatalog.On(modifiers).Where(m => m.IsOfferedIn(title)).Select(static m => m.Name)];
+        IReadOnlyList<ModifierInForce> names = ModifierCaptions.InForce(modifiers, title);
         MissionScore? best = null;
         if (_options.SavesUserFiles && !_options.SimulationOnly && rules.IsRanked)
         {

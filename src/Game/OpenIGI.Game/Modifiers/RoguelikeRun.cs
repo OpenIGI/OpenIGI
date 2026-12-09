@@ -203,6 +203,38 @@ public sealed record RoguelikeRun(string TitleId, int Seed, IReadOnlyList<int> M
         return new RoguelikeRun(titleId, seed, [.. missions], 0, [], 0, Math.Clamp(difficulty, 0, 2));
     }
 
+    /// <summary>
+    /// The run with its opening hand dealt: one curse and one boon drawn from its seed, in force from the first mission, so no
+    /// two runs begin alike. Only a first step is dealt, never one that builds on another, and never two that clash.
+    /// </summary>
+    /// <returns>The run, its hand among its picks; unchanged once anything has been picked or played.</returns>
+    public RoguelikeRun DealOpeningHand()
+    {
+        if (Index != 0 || Picks.Count != 0)
+        {
+            return this;
+        }
+
+        // Drawn apart from the missions' seeds and the offers, so the hand says nothing of either.
+        var draw = ModifierRandom.For(Seed, OpeningStream, ModifierDraw.Run);
+        List<RunPick> curses = [.. AllPicks.Where(p => p.Curse && CanPick(p))];
+        List<RunPick> boons = [.. AllPicks.Where(p => !p.Curse && CanPick(p))];
+        ModifierRandom.Shuffle(draw, curses);
+        ModifierRandom.Shuffle(draw, boons);
+        RoguelikeRun dealt = this;
+        foreach (RunPick? card in (RunPick?[])[curses.FirstOrDefault(), boons.FirstOrDefault(b => curses.Count == 0 || !Clash(b, curses[0]))])
+        {
+            if (card is not null)
+            {
+                dealt = dealt.Pick(card.Id);
+            }
+        }
+
+        return dealt;
+    }
+
+    private static bool Clash(RunPick a, RunPick b) => a.Clashes.Contains(b.Id) || b.Clashes.Contains(a.Id);
+
     /// <summary>The modifiers the mission played next is played under: its own layout, and everything picked so far.</summary>
     /// <returns>The modifiers.</returns>
     public MissionModifiers ModifiersFor()
@@ -363,6 +395,9 @@ public sealed record RoguelikeRun(string TitleId, int Seed, IReadOnlyList<int> M
 
     // Where the offers' draws begin, past any run's missions.
     private const int OfferStream = 1 << 16;
+
+    // The opening hand's own stream, past every offer's.
+    private const int OpeningStream = 1 << 17;
 
     // The mission's own seed: the run's, mixed with its place, never nought.
     private int MissionSeed() => 1 + (int)(ModifierRandom.For(Seed, Index, ModifierDraw.Run).NextRaw() % 1_000_000u);

@@ -154,8 +154,9 @@ public static class Igi1LevelModifiers
         int swapped = 0;
         foreach (HumanSoldierTask guard in guards)
         {
-            // Slot 0 is the gun in hand (PlayerLoadout.WeaponsOf); a grenade beside it stays.
-            Igi1GunTask? gun = guard.Children.OfType<Igi1GunTask>().FirstOrDefault(static c =>
+            // Slot 0 is the gun in hand (PlayerLoadout.WeaponsOf), whatever Gun* type the level declares it as (Gun, GunMP5SD);
+            // a grenade beside it stays.
+            DeclaredTask? gun = guard.Children.OfType<DeclaredTask>().FirstOrDefault(static c =>
                 c.TryGetValue("ID", out object? raw) && raw is string id && id.StartsWith("WEAPON_ID_", StringComparison.Ordinal));
             if (gun is null || !gun.TryGetValue("ID", out object? held) || held is not string current)
             {

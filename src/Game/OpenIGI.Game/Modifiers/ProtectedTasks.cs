@@ -61,22 +61,26 @@ public sealed partial class ProtectedTasks
         return new ProtectedTasks(named);
     }
 
-    /// <summary>Whether a task is one the mission reads, by its own id or one of its ancestors'.</summary>
+    /// <summary>Whether a task is one the mission reads: by its own id, or -- for what a human holds, its gun or its brain -- by the
+    /// human's.</summary>
     /// <param name="task">The task.</param>
     /// <returns>Whether a randomizer leaves it be.</returns>
+    /// <remarks>
+    /// A container an expression names (an area switched on, a group whose guards are counted) does not protect what it holds:
+    /// it is the container that is read, and mission 1 names the containers every one of its guards and pickups stand in.
+    /// </remarks>
     public bool IsNamed(GameTask task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        for (GameTask? at = task; at is not null; at = at.Parent)
+        if (Named(task))
         {
-            if (at.Id != GameTask.NoId && _named.Contains(at.Id))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return false;
+        return task.Ancestors().OfType<Player.HumanSoldierTask>().FirstOrDefault() is { } owner && Named(owner);
     }
+
+    private bool Named(GameTask task) => task.Id != GameTask.NoId && _named.Contains(task.Id);
 
     /// <summary>Whether a human holds something besides guns, ammunition and its brain: an item the mission may count.</summary>
     /// <param name="human">The human.</param>
@@ -93,13 +97,13 @@ public sealed partial class ProtectedTasks
                 continue;
             }
 
-            if (child.TryGetScriptValue("ID", out object? raw) && raw is string id
-                && (id.StartsWith("WEAPON_ID_", StringComparison.Ordinal) || id.StartsWith("AMMO_ID_", StringComparison.Ordinal)))
+            // An item is something held by an id of its own: a key card, a document. What carries none -- a patrol route, a
+            // trigger -- is how the human moves, not what it holds, and its guns and rounds are what a randomizer may change.
+            if (child.TryGetScriptValue("ID", out object? raw) && raw is string id && id.Length > 0
+                && !id.StartsWith("WEAPON_ID_", StringComparison.Ordinal) && !id.StartsWith("AMMO_ID_", StringComparison.Ordinal))
             {
-                continue;
+                return true;
             }
-
-            return true;
         }
 
         return false;

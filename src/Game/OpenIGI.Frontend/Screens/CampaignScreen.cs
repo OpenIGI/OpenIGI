@@ -197,6 +197,7 @@ public sealed class CampaignScreen : ShellScreen
         layout.ColumnDefinitions.Add(GridLength.Star);
         layout.RowDefinitions.Add(GridLength.Auto);
         layout.RowDefinitions.Add(GridLength.Auto);
+        layout.RowDefinitions.Add(GridLength.Auto);
         layout.RowDefinitions.Add(GridLength.Star);
 
         // A mod's campaigns beside the game's: one cycler picks which the list shows.
@@ -217,6 +218,13 @@ public sealed class CampaignScreen : ShellScreen
         _header = new CampaignHeader(theme, _missions.Count, title, compact);
         layout.Add(_header, 1, 0);
 
+        // The ways through the game as a whole rather than one mission of it -- the day's challenge, a roguelite run -- at the
+        // top of the list, above the missions, where nothing ties them to the mission shown beside it.
+        if (IsGameCampaign && BuildModes(theme, compact) is { } modes)
+        {
+            layout.Add(modes, 2, 0);
+        }
+
         var rows = new StackPanel { Orientation = Orientation.Vertical };
         for (int i = 0; i < _missions.Count; i++)
         {
@@ -235,7 +243,7 @@ public sealed class CampaignScreen : ShellScreen
 
         var scroll = new ScrollView(theme);
         scroll.SetContent(rows);
-        layout.Add(scroll, 2, 0);
+        layout.Add(scroll, 3, 0);
 
         var panel = new GlassPanel(theme) { Tint = Bgra32.FromRgba(12, 14, 15, compact ? (byte)235 : (byte)199), Border = UiPalette.White(0.12f) };
         panel.AddChild(layout);
@@ -304,92 +312,20 @@ public sealed class CampaignScreen : ShellScreen
             column.AddChild(_recordRow);
         }
 
-        // The ways to play it other than as it ships, a strip of tiles under the record: the modifiers its next run is played
-        // under, the day's challenge and a roguelite run through the campaign. Side by side where there is room, one under
-        // the other on a phone, where the column scrolls.
+        // The modifiers its next run is played under: the mission's own setup, under its record.
         if (ModifierCatalog.All.Any(m => m.IsOfferedIn(Context.ActiveTitleId)))
         {
-            var tiles = new List<ModeTile>(3);
             _modifiersRow = new ModeTile(theme, "Modifiers", "modifiers")
             {
                 Value = ModifierSummary(),
                 IsLit = MissionModifiers.Current.Any,
                 Tooltip = "Randomizers, challenges and mutators for the next run, with a seed and a share code.",
+                MaxWidth = wide ? 760f : 640f,
+                HorizontalAlignment = HorizontalAlignment.Left,
             };
             _modifiersRow.Activated += _ => Context.Stack.Reset(
-                new MissionSetupScreen(Context, _missions[Math.Clamp(_shown, 0, _missions.Count - 1)], _difficulty?.SelectedIndex ?? DefaultDifficultyIndex()));
-            tiles.Add(_modifiersRow);
-
-            // The day's challenge: every player's same mission and set today, on a board of its own. Played at the difficulty
-            // chosen here, as any run is.
-            DailyChallenge daily = DailyChallenge.Today(Context.ActiveTitleId);
-            if (daily.MissionOf([.. Context.Missions.Select(static m => m.Id)]) is { } dailyMission
-                && Context.Missions.FirstOrDefault(m => m.Id == dailyMission) is { } dailyInfo)
-            {
-                ModifierInfo[] on = [.. ModifierCatalog.On(daily.Modifiers).Where(m => m.IsOfferedIn(Context.ActiveTitleId))];
-                string set = string.Join(" · ", on.Select(static m => m.Name));
-                var dailyTile = new ModeTile(theme, "Daily challenge", "daily")
-                {
-                    Value = string.Create(CultureInfo.InvariantCulture, $"Mission {dailyInfo.Number} · {on.Length} modifier{(on.Length == 1 ? string.Empty : "s")}"),
-                    IsLit = ModifierCVars.Daily.Value == daily.Day,
-                    Tooltip = $"{daily.Name}: mission {dailyInfo.Number}, {dailyInfo.Name}, under {set}. Everyone plays the same set today, on a board of its own.",
-                };
-                dailyTile.Activated += _ =>
-                {
-                    daily.Apply();
-                    Context.Host.StartMission(dailyMission, _difficulty?.SelectedIndex ?? DefaultDifficultyIndex());
-                };
-                tiles.Add(dailyTile);
-            }
-
-            // A roguelite run through the campaign: the one in progress taken up, or a new one at the difficulty chosen here.
-            if (Context.Host.RoguelikeRuns is { } runs)
-            {
-                RoguelikeRun? held = runs.Load(Context.ActiveTitleId);
-                var runTile = new ModeTile(theme, "Roguelite run", "roguelite")
-                {
-                    Value = held is null
-                        ? "Every mission, one life"
-                        : string.Create(CultureInfo.InvariantCulture, $"Resume · {held.Index + 1}/{held.Missions.Count} · {held.Points:N0} pts"),
-                    IsLit = held is not null,
-                    Tooltip = "Play the campaign through under modifiers that build up: a choice of curse or boon after each mission, and a failure ends the run.",
-                };
-                runTile.Activated += _ =>
-                {
-                    RoguelikeRun run = runs.Load(Context.ActiveTitleId)
-                        ?? RoguelikeRun.Start(Context.ActiveTitleId, ModifierRandom.NewSeed(), [.. _missions.Select(static m => m.Id)], _difficulty?.SelectedIndex ?? DefaultDifficultyIndex());
-                    runs.Save(run);
-                    run.ModifiersFor().Apply();
-                    if (run.Current is { } mission)
-                    {
-                        Context.Host.StartMission(mission, run.Difficulty);
-                    }
-                };
-                tiles.Add(runTile);
-            }
-
-            if (compact)
-            {
-                var strip = new StackPanel { Orientation = Orientation.Vertical, Spacing = 8f };
-                foreach (ModeTile tile in tiles)
-                {
-                    strip.AddChild(tile);
-                }
-
-                column.AddChild(strip);
-            }
-            else
-            {
-                var strip = new Grid { ColumnSpacing = 12f, MaxWidth = wide ? 1124f : 940f, HorizontalAlignment = HorizontalAlignment.Left };
-                strip.RowDefinitions.Add(GridLength.Auto);
-                for (int i = 0; i < tiles.Count; i++)
-                {
-                    strip.ColumnDefinitions.Add(GridLength.Star);
-                    strip.Add(tiles[i], 0, i);
-                }
-
-                column.AddChild(strip);
-            }
+                new MissionSetupScreen(Context, _missions[Math.Clamp(_shown, 0, _missions.Count - 1)], ChosenDifficulty));
+            column.AddChild(_modifiersRow);
         }
 
         // How the mission is played, chosen right where it is started. Seeded from the context rather than a fresh
@@ -445,6 +381,147 @@ public sealed class CampaignScreen : ShellScreen
         actions.Add(_play);
         column.AddChild(actions);
         return column;
+    }
+
+    // The difficulty chosen beside Play, which every way of starting a run from this page starts at.
+    private int ChosenDifficulty => _difficulty?.SelectedIndex ?? DefaultDifficultyIndex();
+
+    // The mission the detail shows, by id, which a page opened from here comes back to.
+    private int ShownMissionId => _missions[Math.Clamp(_shown, 0, _missions.Count - 1)].Id;
+
+    // The day's challenge and the roguelite run, a compact tile each, or none where the game offers no modifiers.
+    private StackPanel? BuildModes(UiTheme theme, bool compact)
+    {
+        if (!ModifierCatalog.All.Any(m => m.IsOfferedIn(Context.ActiveTitleId)))
+        {
+            return null;
+        }
+
+        float side = compact ? 12f : 28f;
+        var modes = new StackPanel { Orientation = Orientation.Vertical, Spacing = compact ? 6f : 10f, Margin = new Thickness(side, compact ? 8f : 16f, side, compact ? 8f : 16f) };
+        float height = compact ? 52f : 64f;
+
+        // The day's challenge, named by its own mission so it is never read as the one selected below it.
+        DailyChallenge daily = DailyChallenge.Today(Context.ActiveTitleId);
+        if (daily.MissionOf([.. Context.Missions.Select(static m => m.Id)]) is { } dailyMission
+            && Context.Missions.FirstOrDefault(m => m.Id == dailyMission) is { } dailyInfo)
+        {
+            int count = ModifierCaptions.InForce(daily.Modifiers, Context.ActiveTitleId).Count;
+            var dailyTile = new ModeTile(theme, "Daily challenge", "daily")
+            {
+                Value = string.Create(CultureInfo.InvariantCulture, $"Today: {dailyInfo.Name} · {count} modifier{(count == 1 ? string.Empty : "s")}"),
+                IsLit = ModifierCVars.Daily.Value == daily.Day,
+                Height = height,
+                Tooltip = "The same mission and modifiers for everyone today, on a board of its own. Opens a briefing first.",
+            };
+            dailyTile.Activated += _ => Context.Stack.Reset(new ChallengeBriefingScreen(Context, DailyBriefing(daily, dailyInfo), ShownMissionId));
+            modes.AddChild(dailyTile);
+        }
+
+        // A roguelite run through the campaign: the one in progress taken up, or a new one at the difficulty chosen beside Play.
+        if (Context.Host.RoguelikeRuns is { } runs)
+        {
+            RoguelikeRun? held = runs.Load(Context.ActiveTitleId);
+            var runTile = new ModeTile(theme, "Roguelite run", "roguelite")
+            {
+                Value = held is null
+                    ? "Every mission, one life"
+                    : string.Create(CultureInfo.InvariantCulture, $"Resume · {held.Index + 1}/{held.Missions.Count} · {held.Points:N0} pts"),
+                IsLit = held is not null,
+                Height = height,
+                Tooltip = "Play the campaign through under modifiers that build up: a choice of curse or boon after each mission, and a failure ends the run.",
+            };
+            runTile.Activated += _ =>
+            {
+                RoguelikeRun run = runs.Load(Context.ActiveTitleId)
+                    ?? NewRun();
+                if (RunBriefing(runs, run) is { } briefing)
+                {
+                    Context.Stack.Reset(new ChallengeBriefingScreen(Context, briefing, ShownMissionId));
+                }
+            };
+            modes.AddChild(runTile);
+        }
+
+        return modes.Children.Count == 0 ? null : modes;
+    }
+
+    // A new run at the difficulty chosen here: a new seed, every campaign mission, and its opening hand dealt.
+    private RoguelikeRun NewRun() =>
+        RoguelikeRun.Start(Context.ActiveTitleId, ModifierRandom.NewSeed(), [.. _missions.Select(static m => m.Id)], ChosenDifficulty).DealOpeningHand();
+
+    // The day's challenge as its briefing tells it. Played at the difficulty chosen here, as any run is.
+    private ChallengeBriefing DailyBriefing(DailyChallenge daily, MissionInfo mission)
+    {
+        int difficulty = ChosenDifficulty;
+        return new ChallengeBriefing(
+            "Daily challenge · " + daily.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture),
+            "daily",
+            mission.Name,
+            [
+                string.Create(CultureInfo.InvariantCulture, $"Mission {mission.Number}, under today's modifiers. Everyone plays the same mission and set today, on a board of its own."),
+                "Hold Tab in the mission to see the modifiers again.",
+            ],
+            daily.Modifiers,
+            "Play",
+            string.Create(CultureInfo.InvariantCulture, $"Mission {mission.Number} · {Difficulties[difficulty]}"),
+            () =>
+            {
+                daily.Apply();
+                Context.Host.StartMission(mission.Id, difficulty);
+            });
+    }
+
+    // A roguelite run as its briefing tells it: a new one's rules, or where a run under way stands and what it is up against now.
+    private ChallengeBriefing? RunBriefing(RoguelikeRunStore runs, RoguelikeRun run)
+    {
+        if (run.Current is not { } missionId || Context.Missions.FirstOrDefault(m => m.Id == missionId) is not { } mission)
+        {
+            return null;
+        }
+
+        // Not yet kept: a run dealt for this briefing, its opening hand already in its picks.
+        bool fresh = runs.Load(Context.ActiveTitleId) is null;
+        IReadOnlyList<string> lines = fresh
+            ?
+            [
+                "The whole campaign from its first mission, in one life: a failed mission ends the run.",
+                "Every mission is reshuffled: guards' guns, their starting posts and the level's pickups, drawn fresh for each mission and each run.",
+                "It opens with a curse and a boon dealt at random. After each mission, choose another; each stays for the rest of the run, so the rules build up as you go.",
+            ]
+            :
+            [
+                string.Create(CultureInfo.InvariantCulture, $"Mission {run.Index + 1} of {run.Missions.Count}, {run.Points:N0} points so far. A failed mission ends the run."),
+                "Hold Tab in the mission to see the modifiers again.",
+            ];
+        return new ChallengeBriefing(
+            string.Create(CultureInfo.InvariantCulture, $"Roguelite run · {run.Index + 1}/{run.Missions.Count}"),
+            "roguelite",
+            mission.Name,
+            lines,
+            run.ModifiersFor(),
+            fresh ? "Start run" : "Resume run",
+            string.Create(CultureInfo.InvariantCulture, $"Mission {mission.Number} · {Difficulties[Math.Clamp(run.Difficulty, 0, Difficulties.Length - 1)]}"),
+            () =>
+            {
+                runs.Save(run);
+                run.ModifiersFor().Apply();
+                Context.Host.StartMission(missionId, run.Difficulty);
+            },
+            new BriefingAside(
+                fresh ? "Reroll" : "Start over",
+                "roguelite",
+                fresh
+                    ? "Deal a new run: a new opening curse and boon, and new layouts for every mission."
+                    : "Abandon this run and begin a new one from the first mission, with a new opening hand and new layouts.",
+                fresh ? null : "Press again to abandon the run",
+                () =>
+                {
+                    // A new seed: a new hand, new layouts on every mission, new offers after each, at the difficulty chosen now. The
+                    // briefing page stays; only what it says is dealt again.
+                    _ = runs.Clear();
+                    return RunBriefing(runs, NewRun());
+                }));
     }
 
     private void Select(int index)

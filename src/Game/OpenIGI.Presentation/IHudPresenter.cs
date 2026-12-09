@@ -406,6 +406,15 @@ public interface IRemasteredHudPresenter : IDisposable
     {
     }
 
+    /// <summary>Draws the mission modifiers' strip at the left of the screen: their icons, opened out to every line in full.</summary>
+    /// <param name="batch">The batch to draw into.</param>
+    /// <param name="strip">What to show, and how far it has opened.</param>
+    /// <param name="screenWidth">The target width in pixels.</param>
+    /// <param name="screenHeight">The target height in pixels.</param>
+    void DrawModifierStrip(SpriteBatch batch, Hud.ModifierStrip strip, int screenWidth, int screenHeight)
+    {
+    }
+
     /// <summary>Draws the small reminder of the key held for the controls panel, where it keeps out of play's way.</summary>
     /// <param name="batch">The batch to draw into.</param>
     /// <param name="holdKey">The key, as its cap shows it.</param>

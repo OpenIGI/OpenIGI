@@ -65,7 +65,8 @@ public sealed class MissionFailedScreen : ShellScreen
                     Context.Theme.Danger,
                     ("Restart", () => Context.Host.RestartMission()),
                     [.. LoadActions(), ("ABANDON MISSION", ButtonAccent.Destructive, () => Context.Host.AbandonMission())],
-                    ReasonIcon(_reason));
+                    ReasonIcon(_reason),
+                    ModifierList.Build(Context.Theme, "Played under", Game.Modifiers.MissionModifiers.Current, Context.ActiveTitleId));
 
     // The icon beside a reason a rule of the run's own gave: a roguelite run's end, or a modifier's zero tolerance.
     private static string? ReasonIcon(string? reason) => reason switch

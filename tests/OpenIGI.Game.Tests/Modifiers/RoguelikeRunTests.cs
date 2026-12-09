@@ -170,4 +170,32 @@ public sealed class RoguelikeRunTests
             },
             read);
     }
+
+    [Fact]
+    public void A_new_run_opens_with_a_curse_and_a_boon_and_runs_differ()
+    {
+        RoguelikeRun run = RoguelikeRun.Start("igi1", 7, Campaign, 1).DealOpeningHand();
+        Assert.Equal(2, run.Picks.Count);
+        Assert.Single(run.Picks, id => RoguelikeRun.Find(id)!.Curse);
+        Assert.Single(run.Picks, id => !RoguelikeRun.Find(id)!.Curse);
+        Assert.Equal(run.Picks, RoguelikeRun.Start("igi1", 7, Campaign, 1).DealOpeningHand().Picks);
+        Assert.True(
+            Enumerable.Range(1, 20).Select(seed => string.Join(",", RoguelikeRun.Start("igi1", seed, Campaign, 1).DealOpeningHand().Picks)).Distinct().Count() > 5,
+            "Twenty seeds dealt nearly the same hands.");
+        Assert.Equal(run.Picks, run.DealOpeningHand().Picks);
+    }
+
+    [Fact]
+    public void Every_opening_hand_lists_one_against_one_for_and_three_reshuffles()
+    {
+        for (int seed = 1; seed <= 200; seed++)
+        {
+            RoguelikeRun run = RoguelikeRun.Start("igi1", seed, Campaign, 1).DealOpeningHand();
+            IReadOnlyList<ModifierInForce> on = ModifierCaptions.InForce(run.ModifiersFor(), "igi1");
+            string seen = string.Join(", ", on.Select(static m => $"{m.Label}={m.Effect}"));
+            Assert.True(on.Count(static m => m.Effect == ModifierEffect.Shuffle) == 3, $"Seed {seed}: {seen}");
+            Assert.True(on.Count(static m => m.Effect == ModifierEffect.Harder) == 1, $"Seed {seed}: {seen}");
+            Assert.True(on.Count(static m => m.Effect == ModifierEffect.Easier) == 1, $"Seed {seed}: {seen}");
+        }
+    }
 }

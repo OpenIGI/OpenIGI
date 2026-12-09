@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Saves;
 
 namespace OpenIGI.Game.Scoring;
@@ -16,7 +17,7 @@ public readonly record struct MissionScoreDelta(string Label, string Text, bool?
 /// <param name="Points">The points.</param>
 /// <param name="Feats">The feats earned.</param>
 /// <param name="Style">How it was played.</param>
-/// <param name="Modifiers">The modifiers played under, by name; empty for none.</param>
+/// <param name="Modifiers">The modifiers played under, each with its setting; empty for none.</param>
 /// <param name="Rules">The rules the run is ranked by, by name: <c>Modern</c>, or a custom set's.</param>
 /// <param name="BestPoints">The points of the player's best run under the same rules, or <see langword="null"/> for none.</param>
 /// <param name="Deltas">Each figure against that best; empty for none.</param>
@@ -24,7 +25,7 @@ public sealed record MissionScoreFlair(
     MissionPoints Points,
     IReadOnlyList<MissionFeat> Feats,
     Playstyle Style,
-    IReadOnlyList<string> Modifiers,
+    IReadOnlyList<ModifierInForce> Modifiers,
     string Rules,
     int? BestPoints,
     IReadOnlyList<MissionScoreDelta> Deltas)
@@ -36,7 +37,7 @@ public sealed record MissionScoreFlair(
     /// <param name="sheet">How it was played, and what it asks.</param>
     /// <param name="rank">The rank it earned.</param>
     /// <param name="modifierMultiplier">What the modifiers played under multiply its points by.</param>
-    /// <param name="modifiers">The modifiers played under, by name.</param>
+    /// <param name="modifiers">The modifiers played under, each with its setting.</param>
     /// <param name="rules">The rules it is ranked by, by name.</param>
     /// <param name="best">The player's best run's score under the same rules and difficulty, or <see langword="null"/> for none.</param>
     /// <param name="bounty">What the headshot and silent kill lines are multiplied by: one, or the bounty modifier's.</param>
@@ -45,7 +46,7 @@ public sealed record MissionScoreFlair(
         MissionScoreSheet sheet,
         int rank,
         float modifierMultiplier,
-        IReadOnlyList<string> modifiers,
+        IReadOnlyList<ModifierInForce> modifiers,
         string rules,
         MissionScore? best,
         float bounty = 1f)

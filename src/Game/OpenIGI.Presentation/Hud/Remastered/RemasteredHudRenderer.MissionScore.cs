@@ -97,7 +97,10 @@ public sealed partial class RemasteredHudRenderer
         UiRect safe = o.Safe;
         float least = squad.Count > 0 ? ScoreSquadWidth : flair is not null ? ScoreFlairWidth : ScoreMinWidth;
         float width = MathF.Min(MathF.Max(o.Px(least), columns + (pad * 2f)), safe.Width * 0.94f);
-        float flairHeight = flair is null ? 0f : FlairHeight(o, flair);
+        // Where the figures' column starts across the sheet, which the flair's values line up under.
+        float leftInset = squad.Count > 0 ? pad : MathF.Max(pad, (width - columns) * 0.5f);
+        float valueRoom = width - pad - (leftInset + labelWidth + gap);
+        float flairHeight = flair is null ? 0f : FlairHeight(o, flair, valueRoom);
         float fixedHeight = header + o.Px(14f) + heads + (card.Lines.Count * row) + o.Px(14f) + rankBlock + flairHeight + footer;
 
         // The squad's table takes what height is left, its lines as tall as there is room for, the rest told as a count.
@@ -117,7 +120,7 @@ public sealed partial class RemasteredHudRenderer
 
         // The columns' heads, centred in the space the content leaves so a narrow card does not hug the left; over a squad's
         // table, on its left edge, so the sheet reads as one column of figures.
-        float left = squad.Count > 0 ? sheet.X + pad : sheet.X + MathF.Max(pad, (sheet.Width - columns) * 0.5f);
+        float left = sheet.X + leftInset;
         float achievedX = left + labelWidth + gap;
         float targetX = achievedX + achievedWidth + gap;
         float y = strip.Bottom + o.Px(14f);
@@ -186,14 +189,15 @@ public sealed partial class RemasteredHudRenderer
     // The space between the lines under the points.
     private const float FlairGap = 12f;
 
-    private static float FlairHeight(HudOverlay o, MissionScoreFlair flair)
+    private static float FlairHeight(HudOverlay o, MissionScoreFlair flair, float valueRoom)
     {
         float small = o.Text.LineHeightAt(o.Px(HudOverlay.Small));
         float large = o.Text.LineHeightAt(o.Px(HudOverlay.Large));
         float badge = small + o.Px(14f);
         // The lines under the points, each FlairGap apart: feats, playstyle, rules, the modifiers' badges and the best's differences.
         float height = o.Px(14f) + large + o.Px(4f) + small + o.Px(14f) + badge + o.Px(FlairGap) + small + o.Px(FlairGap) + small;
-        float modifiers = flair.Modifiers.Count > 0 ? o.Px(FlairGap) + badge : 0f;
+        int modifierRows = ModifierBadgeRows(o, flair.Modifiers, valueRoom, badge).Rows;
+        float modifiers = modifierRows > 0 ? o.Px(FlairGap) + (modifierRows * badge) + ((modifierRows - 1) * o.Px(ModifierRowGap)) : 0f;
         return height + modifiers + (flair.Deltas.Count > 0 ? o.Px(FlairGap) + small : 0f) + o.Px(12f);
     }
 
@@ -219,6 +223,42 @@ public sealed partial class RemasteredHudRenderer
         : rules.Contains('+', StringComparison.Ordinal) ? "rules-custom"
         : rules.StartsWith("Classic", StringComparison.Ordinal) ? "rules-classic"
         : "rules-modern";
+
+    // The space between rows of the modifiers' badges.
+    private const float ModifierRowGap = 6f;
+
+    // The modifiers' badges laid out in the room the values have, left to right and onto a new row where one would run over;
+    // each box relative to the first badge's corner. A badge wider than the room alone takes the whole row, its text clipped.
+    private static (int Rows, List<(UiRect Box, string Text)> Badges) ModifierBadgeRows(
+        HudOverlay o, IReadOnlyList<ModifierInForce> modifiers, float room, float badgeHeight)
+    {
+        List<(UiRect, string)> badges = new(modifiers.Count);
+        if (modifiers.Count == 0)
+        {
+            return (0, badges);
+        }
+
+        float small = o.Px(HudOverlay.Small);
+        float iconRoom = o.Icons is null ? 0f : badgeHeight - o.Px(8f) + o.Px(6f);
+        float spacing = o.Px(8f);
+        float x = 0f;
+        int row = 0;
+        foreach (ModifierInForce modifier in modifiers)
+        {
+            string text = OverlayText.Capitals(modifier.Label);
+            float width = MathF.Min(room, o.Px(20f) + iconRoom + o.Text.MeasureAt(text, small));
+            if (x > 0f && x + width > room)
+            {
+                row++;
+                x = 0f;
+            }
+
+            badges.Add((new UiRect(x, row * (badgeHeight + o.Px(ModifierRowGap)), width, badgeHeight), text));
+            x += width + spacing;
+        }
+
+        return (row + 1, badges);
+    }
 
     private static void DrawFlair(HudOverlay o, MissionScoreCard card, MissionScoreFlair flair, UiRect area, float valueX, float now, float fade)
     {
@@ -317,37 +357,31 @@ public sealed partial class RemasteredHudRenderer
         o.Text.DrawAt(o.Text.ClipAt(OverlayText.Capitals(flair.Rules), small, area.Right - valueX), valueX, y, small, Ink(o.Ink.Plain, pointsIn));
         y += o.Text.LineHeightAt(small);
 
-        // The modifiers played under, a badge each: its icon and its name.
+        // The modifiers played under, a badge each -- its icon, its name and setting -- wrapping onto more rows rather than
+        // cutting any off, so every one the run was played under is told.
         if (flair.Modifiers.Count > 0)
         {
             y += o.Px(FlairGap);
             Caption(o, "modifiers", "MODIFIERS", area.X, y + ((badgeHeight - o.Text.LineHeightAt(small)) * 0.5f), small, Ink(o.Quiet, pointsIn));
-            x = valueX;
+            (int rows, List<(UiRect Box, string Text)> badges) = ModifierBadgeRows(o, flair.Modifiers, area.Right - valueX, badgeHeight);
             float side = badgeHeight - o.Px(8f);
-            foreach (string modifier in flair.Modifiers)
+            for (int i = 0; i < badges.Count; i++)
             {
-                string name = OverlayText.Capitals(modifier);
-                string? icon = ModifierCatalog.All.FirstOrDefault(m => m.Name == modifier)?.Icon;
-                float iconRoom = icon is not null && o.Icons is not null ? side + o.Px(6f) : 0f;
-                float badgeWidth = o.Px(10f) + iconRoom + o.Text.MeasureAt(name, small) + o.Px(10f);
-                if (x + badgeWidth > area.Right)
+                (UiRect box, string text) = badges[i];
+                var rect = new UiRect(valueX + box.X, y + box.Y, box.Width, box.Height);
+                // Rimmed and marked in its kind's ink, as the in-game strip shows it: harder red, easier green, a shuffle quiet.
+                Bgra32 kind = EffectInk(o, flair.Modifiers[i].Effect);
+                o.Painter.StrokeRect(rect, o.Px(1f), Ink(HudOverlay.Fade(kind, 0.6f), pointsIn));
+                float textX = rect.X + o.Px(10f);
+                if (o.Icons is not null && Icon(o, flair.Modifiers[i].Icon, textX + (side * 0.5f), rect.Y + (badgeHeight * 0.5f), side, Ink(kind, pointsIn)))
                 {
-                    o.Text.DrawAt("…", x, y + ((badgeHeight - o.Text.LineHeightAt(small)) * 0.5f), small, Ink(o.Quiet, pointsIn));
-                    break;
+                    textX += side + o.Px(6f);
                 }
 
-                var rect = new UiRect(x, y, badgeWidth, badgeHeight);
-                o.Painter.StrokeRect(rect, o.Px(1f), Ink(HudOverlay.Fade(o.Ink.Primary, 0.35f), pointsIn));
-                if (iconRoom > 0f)
-                {
-                    _ = o.Icons!.TryDraw(o.Painter, icon!, new UiVec2(x + o.Px(10f) + (side * 0.5f), y + (badgeHeight * 0.5f)), side, Ink(o.Ink.Accent, pointsIn));
-                }
-
-                o.Text.DrawAt(name, x + o.Px(10f) + iconRoom, y + ((badgeHeight - o.Text.LineHeightAt(small)) * 0.5f), small, Ink(o.Ink.Plain, pointsIn));
-                x += badgeWidth + o.Px(8f);
+                o.Text.DrawAt(o.Text.ClipAt(text, small, rect.Right - o.Px(10f) - textX), textX, rect.Y + ((badgeHeight - o.Text.LineHeightAt(small)) * 0.5f), small, Ink(o.Ink.Plain, pointsIn));
             }
 
-            y += badgeHeight;
+            y += (rows * badgeHeight) + ((rows - 1) * o.Px(ModifierRowGap));
         }
 
         // Each figure against the best: the better in the ally's ink, the worse in the danger's.

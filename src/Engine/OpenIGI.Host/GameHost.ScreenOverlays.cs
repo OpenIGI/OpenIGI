@@ -433,6 +433,9 @@ public sealed partial class GameHost
         // A completed mission's rank screen, over the level it stands still.
         DrawScoreScreen(state);
 
+        // The mission modifiers in force, down the left; opened out while the scoreboard's key is held, over the score card too.
+        DrawModifierStrip(state, showPlayerHud);
+
         // The fallen teammates, each marked where it lies: a cross in a disc, its ring the revival; and a fall told as it happens.
         IReadOnlyList<Game.Ai.ReviveMarker> fallen = [.. _soldiers?.ReviveMarkers() ?? [], .. CoopMarks?.ReviveMarkers() ?? []];
         UpdateDownedAlerts(fallen);

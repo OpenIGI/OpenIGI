@@ -35,6 +35,9 @@ public sealed class KitGlyph : UiElement
     /// <summary>Gets or sets whether it is lit, read each frame: lit in the accent, otherwise in the muted text's colour. None is always lit.</summary>
     public Func<bool>? IsLit { get; set; }
 
+    /// <summary>Gets or sets the ink it is drawn in while lit, in place of the accent: a colour that says something of its own.</summary>
+    public Bgra32? Ink { get; set; }
+
     /// <inheritdoc/>
     protected override UiVec2 MeasureContent(LayoutContext context, UiVec2 available)
     {
@@ -46,7 +49,7 @@ public sealed class KitGlyph : UiElement
     protected override void OnDraw(UiPainter painter)
     {
         float side = MathF.Min(Bounds.Width, Bounds.Height);
-        Bgra32 ink = IsLit?.Invoke() is false ? _theme.TextMuted : UiPalette.Accent;
+        Bgra32 ink = IsLit?.Invoke() is false ? _theme.TextMuted : Ink ?? UiPalette.Accent;
         _ = _theme.Icons?.TryDraw(painter, Name, Bounds.Center, side, ink);
     }
 }

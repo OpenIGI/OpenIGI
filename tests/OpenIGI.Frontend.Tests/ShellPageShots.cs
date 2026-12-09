@@ -60,6 +60,9 @@ public sealed class ShellPageShots
         ("15-mission-setup", static context => new MissionSetupScreen(context, new MissionInfo(9, 9, "Missile Trainyard", string.Empty, "mission9.spr"), 1), false),
         ("15-mission-setup-on", static context => new MissionSetupScreen(context, new MissionInfo(9, 9, "Missile Trainyard", string.Empty, "mission9.spr"), 1), false),
         ("02-campaign-on", static context => new CampaignScreen(context), false),
+        ("12-pause-on", static context => new PauseScreen(context), true),
+        ("17-mission-failed-on", static context => new MissionFailedScreen(context, "Spotted: zero tolerance."), true),
+        ("18-daily-briefing", static context => new ChallengeBriefingScreen(context, DailyShot(), 1), false),
     ];
 
     // The account each profile page is drawn with: signed out, waiting on Discord, or signed in.
@@ -73,6 +76,21 @@ public sealed class ShellPageShots
         },
         _ => new FakeAccount(),
     };
+
+    // The daily challenge of a fixed day, briefed as the campaign page opens it, for the briefing's picture.
+    private static ChallengeBriefing DailyShot()
+    {
+        OpenIGI.Game.Modifiers.DailyChallenge daily = OpenIGI.Game.Modifiers.DailyChallenge.For(new DateOnly(2026, 12, 9), GameTitle.Igi1.Id);
+        return new ChallengeBriefing(
+            "Daily challenge · 9 Dec 2026",
+            "daily",
+            "Missile Trainyard",
+            ["Mission 9, under today's modifiers. Everyone plays the same mission and set today, on a board of its own.", "Hold Tab in the mission to see the modifiers again."],
+            daily.Modifiers,
+            "Play",
+            "Mission 9 · Hard",
+            static () => { });
+    }
 
     [Fact]
     public void Draw_every_page()
@@ -121,7 +139,7 @@ public sealed class ShellPageShots
                 OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();
                 if (name.EndsWith("-on", StringComparison.Ordinal))
                 {
-                    (OpenIGI.Game.Modifiers.ModifierPresets.All[1].Modifiers with { Seed = 4821 }).Apply();
+                    (OpenIGI.Game.Modifiers.ModifierPresets.All[1].Modifiers with { Seed = 4821, Frailty = OpenIGI.Game.Modifiers.RuleStep.One, Gravity = 0.75f }).Apply();
                     host.RoguelikeRuns.Save(OpenIGI.Game.Modifiers.RoguelikeRun.Start("igi1", 1234, [1, 2, 3, 4, 5, 6, 7, 8, 9], 1).Advance(8200).Pick("one-hit").Advance(9400));
                 }
                 GameConfig config = GameConfig.CreateDefault();
