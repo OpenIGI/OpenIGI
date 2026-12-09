@@ -72,6 +72,9 @@ public class OptionCycler : Control
     /// </summary>
     public bool Inline { get; set; }
 
+    /// <summary>Gets or sets the name of a kit icon (<see cref="UiTheme.Icons"/>) a row draws before its caption; none for none.</summary>
+    public string? Icon { get; set; }
+
     /// <summary>Gets or sets the selected value's index.</summary>
     public int SelectedIndex
     {
@@ -285,7 +288,7 @@ public class OptionCycler : Control
         float hot = UiRowStyle.Highlight(this);
         if (Inline)
         {
-            UiRowStyle.DrawFrame(painter, this, Caption, hot, _down.X);
+            UiRowStyle.DrawFrame(painter, this, Caption, hot, _down.X, DrawIcon(painter, Bounds.X + context.Px(Theme.RowInset), Interpolate.Lerp(Theme.TextLabel, Theme.Accent, hot), appear));
         }
         else
         {
@@ -352,6 +355,20 @@ public class OptionCycler : Control
     }
 
     // The row: its label on the left, its value centred between the arrows with the pips under it, a hairline beneath.
+    // A row's icon at its left, in the caption's ink; the room it takes, or none.
+    private float DrawIcon(UiPainter painter, float left, Bgra32 ink, float appear)
+    {
+        if (Icon is not { } name || Theme.Icons is not { } icons)
+        {
+            return 0f;
+        }
+
+        float side = painter.Context.Px(22f);
+        return icons.TryDraw(painter, name, new UiVec2(left + (side * 0.5f), Bounds.Center.Y), side, UiPalette.Fade(ink, appear))
+            ? side + painter.Context.Px(12f)
+            : 0f;
+    }
+
     private void DrawInline(UiPainter painter)
     {
         LayoutContext context = painter.Context;
@@ -364,10 +381,11 @@ public class OptionCycler : Control
 
         float labelSize = context.Px(17f);
         Bgra32 label = Interpolate.Lerp(UiPalette.TextBody, Theme.Accent, Visual.Focus);
+        float indent = DrawIcon(painter, Bounds.X + context.Px(InlinePad), label, appear);
         painter.DrawText(
             Theme.Body,
             Caption,
-            new UiVec2(Bounds.X + context.Px(InlinePad), UiRowStyle.CenterY(Theme.Body, labelSize, Bounds)),
+            new UiVec2(Bounds.X + context.Px(InlinePad) + indent, UiRowStyle.CenterY(Theme.Body, labelSize, Bounds)),
             labelSize,
             UiPalette.Fade(label, appear));
 

@@ -125,6 +125,8 @@ internal sealed class FakeHost : IShellHost
     /// <summary>The player's replays the campaign and replays pages show, or null for a build without them.</summary>
     public IShellReplays? Replays { get; set; }
 
+    public OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns { get; set; }
+
     /// <summary>The account the profile page shows, or null for a build without one.</summary>
     public IAccountPanel? Account { get; set; }
 

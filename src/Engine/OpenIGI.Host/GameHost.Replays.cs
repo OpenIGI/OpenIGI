@@ -307,7 +307,7 @@ public sealed partial class GameHost
         string unranked = FirstReason(
             _runUnranked,
             PlaysCutscenes ? string.Empty : "the game was started without its cutscenes",
-            ruleReason,
+            rules.IsRanked ? string.Empty : ruleReason,
             outcome == ReplayOutcome.Abandoned ? why : string.Empty,
             score is { GameLoads: > 0 } ? "a save was loaded" : string.Empty);
 

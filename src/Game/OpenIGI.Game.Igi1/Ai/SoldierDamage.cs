@@ -445,7 +445,7 @@ internal sealed class SoldierDamage(SoldierContext context, SoldierFootsteps foo
                 // The brain hears of the round that kills it too: the event is posted to an AI that is not dead yet,
                 // and the body falls after.
                 brain?.ReceiveDamage(round.Origin, round.Shooter?.Soldier.Id ?? AiDetectionCandidate.PlayerId);
-                round.Credit?.Killed(hit.Zone == HumanDamage.NeckZone);
+                round.Credit?.Killed(hit.Zone == HumanDamage.NeckZone, unaware: brain is { HasCombatRecord: false });
                 Die(struckView, hit, round.Origin, round.End, round.Category, SoldierDeath.ModeFor(round.Category));
             }
             else

@@ -78,6 +78,35 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <summary>Gets or sets the objective runtime.</summary>
     public MissionObjectiveRuntime? Objectives { get; set; }
 
+    /// <summary>Gets or sets the mission's top rank time in seconds, which against the clock allows half as long again; none for no ranks.</summary>
+    public float? TopRankSeconds { get; set; }
+
+    /// <summary>
+    /// Gets the ticks against the clock allows the whole mission (<see cref="OpenIGI.Game.Modifiers.MissionModifiers.TimeLimit"/>):
+    /// half as long again as the top rank's time. <see langword="null"/> while the rule is off or the mission has no ranked time.
+    /// </summary>
+    public int? TimeLimitTicks =>
+        OpenIGI.Game.Modifiers.MissionModifiers.Current.TimeLimit && TopRankSeconds is > 0f and float seconds
+            ? (int)MathF.Ceiling(seconds * 1.5f * OpenIGI.Game.Scoring.MissionScore.TicksPerSecond)
+            : null;
+
+    /// <summary>Gets the ticks against the clock has left, or <see langword="null"/> while it is not running.</summary>
+    public int? TimeLimitRemainingTicks => TimeLimitTicks is int limit ? Math.Max(0, limit - (Soldiers?.TicksRun ?? 0)) : null;
+
+    /// <summary>
+    /// Gets what the HUD's clock shows, in ticks: the sooner of the mission's own timer (<see cref="MissionObjectiveRuntime.InterfaceTimerRemainingTicks"/>)
+    /// and against the clock's, or <see langword="null"/> where neither runs.
+    /// </summary>
+    public int? HudTimerRemainingTicks
+    {
+        get
+        {
+            int? own = Objectives?.InterfaceTimerRemainingTicks;
+            int? clock = TimeLimitRemainingTicks;
+            return own is int a && clock is int b ? Math.Min(a, b) : own ?? clock;
+        }
+    }
+
     /// <inheritdoc/>
     public override IPlacementObjects Placements => _placements ??= new Igi1PlacementObjects(this);
 

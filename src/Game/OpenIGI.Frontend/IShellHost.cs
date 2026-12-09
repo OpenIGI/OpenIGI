@@ -133,6 +133,9 @@ public interface IShellHost
     /// <summary>Gets the player's own replays, where this build keeps them; <see langword="null"/> where it doesn't.</summary>
     IShellReplays? Replays => null;
 
+    /// <summary>Gets where a roguelite run is kept, where this build keeps the player's files; <see langword="null"/> where it doesn't.</summary>
+    OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns => null;
+
     /// <summary>A mission's picture, taken beforehand: what a page shows of a map whose level is not behind the menu.</summary>
     /// <param name="missionId">The mission.</param>
     /// <returns>The picture, or <see langword="null"/> where the host has none of it.</returns>

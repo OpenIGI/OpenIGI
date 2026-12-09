@@ -1,3 +1,5 @@
+using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Frontend;
 using OpenIGI.Game.Replays;
 using OpenIGI.Host.Replays;
@@ -35,7 +37,7 @@ public sealed partial class GameHost
             r.Path,
             DateTimeOffset.FromUnixTimeMilliseconds(r.Header.RecordedAt),
             ((Game.Ai.AiDifficulty)Math.Clamp(r.Header.Difficulty, 0, 2)).ToString(),
-            Ruleset.FromId(r.Header.Ruleset).Name,
+            Ruleset.Recorded(r.Header.Ruleset, r.Header.Settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, r.Header.Title).Name,
             r.Result.Outcome switch { ReplayOutcome.Completed => "Completed", ReplayOutcome.Failed => "Failed", _ => "Left" },
             (r.Result.EndTick + 1) / 30.0,
             best.Contains(r.Path),

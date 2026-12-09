@@ -60,7 +60,8 @@ public static class Igi1HudTheme
             [HudElement.Actions] = new(HudEdgeX.Centre, 0f, HudEdgeY.Bottom, 72f),
             [HudElement.Progress] = new(HudEdgeX.Centre, 0f, HudEdgeY.Bottom, 92f),
 
-            // The status messages centred along the top, as I.G.I. 2's are.
+            // A timed mission's clock at the top, and the status messages centred under it, as I.G.I. 2's are.
+            [HudElement.Timer] = new(HudEdgeX.Centre, 0f, HudEdgeY.Top, 14f),
             [HudElement.Messages] = new(HudEdgeX.Centre, 0f, HudEdgeY.Top, 36f),
         });
 
@@ -93,6 +94,13 @@ public static class Igi1HudTheme
             worldPrompt,
             iconFor,
             model);
+
+        // The mission's clock, its own or against the clock's, at the top as the original's stands.
+        if (mission.Player is not null && mission.HudTimerRemainingTicks is int remaining)
+        {
+            model.Show |= HudParts.Timer;
+            model.TimerSeconds = (remaining + 29) / 30;
+        }
     }
 
     /// <summary>Reads Project I.G.I.'s player into the shared model, wherever it stands.</summary>

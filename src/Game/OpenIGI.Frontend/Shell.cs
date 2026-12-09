@@ -83,6 +83,17 @@ public sealed class Shell
         Stack.Reset(new ExtrasScreen(_context) { CampaignComplete = true }, animate: false);
     }
 
+    /// <summary>
+    /// Opens the shell over the mission a roguelite run has just cleared, as a popup on the paused level: the choice the run
+    /// offers before its next mission, or its end once every one is done.
+    /// </summary>
+    /// <param name="run">The run, the mission just done counted.</param>
+    public void OpenRoguelikeRun(OpenIGI.Game.Modifiers.RoguelikeRun run)
+    {
+        _context.InGame = true;
+        Stack.Reset(new Screens.RunPerkScreen(_context, run), animate: false);
+    }
+
     /// <summary>Opens the shell over a live mission, as the pause menu.</summary>
     /// <remarks>
     /// The whole stack is replaced rather than pushed onto, because the pause menu is a front end in its
@@ -103,10 +114,11 @@ public sealed class Shell
     /// that its choices can be clicked and navigated like every other page, and so the shell's own cursor
     /// is the one on screen.
     /// </remarks>
-    public void OpenMissionFailed()
+    /// <param name="reason">Why a rule of the run's own failed it (the mission modifiers' zero tolerance), or <see langword="null"/>.</param>
+    public void OpenMissionFailed(string? reason = null)
     {
         _context.InGame = true;
-        Stack.Reset(new MissionFailedScreen(_context));
+        Stack.Reset(new MissionFailedScreen(_context, reason));
     }
 
     /// <summary>Opens the shell over a co-op client's mission whose room is gone.</summary>

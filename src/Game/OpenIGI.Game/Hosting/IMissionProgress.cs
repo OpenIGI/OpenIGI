@@ -13,6 +13,10 @@ public interface IMissionProgress
     /// <summary>Gets whether the level's flow has failed the mission.</summary>
     bool IsFailed { get; }
 
+    /// <summary>Gets why a rule of the run's own failed the mission (the mission modifiers' zero tolerance), for the failed page to
+    /// say; <see langword="null"/> for a failure the level decided.</summary>
+    string? FailureReason => null;
+
     /// <summary>Gets or sets whether the mission's objectives and messages are kept off the screen while it still runs them.</summary>
     bool Silenced { get; set; }
 

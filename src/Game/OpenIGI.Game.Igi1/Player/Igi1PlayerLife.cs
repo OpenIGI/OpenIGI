@@ -1,4 +1,5 @@
 using OpenIGI.Game.Igi1.Weapons;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Player;
 
 namespace OpenIGI.Game.Igi1.Player;
@@ -59,11 +60,17 @@ public sealed class Igi1PlayerLife
     /// <param name="difficulty">The profile difficulty the player's own hits are scaled by.</param>
     public void StartFresh(int difficulty)
     {
-        Health = new(HumanHitZoneTable.Player, MaximumHealth) { DamageScale = HumanHealth.DifficultyDamageScale(difficulty) };
+        Health = new(HumanHitZoneTable.Player, MaximumHealth) { DamageScale = DamageScaleFor(difficulty) };
         IsDead = false;
         DamageFlash = new();
         FlashbangFlash = new();
     }
+
+    /// <summary>What the player's own hits are scaled by: the difficulty's, and glass bones' on top (<see cref="MissionModifiers.DamageTakenScale"/>).</summary>
+    /// <param name="difficulty">The profile difficulty.</param>
+    /// <returns>The scale.</returns>
+    public static float DamageScaleFor(int difficulty) =>
+        HumanHealth.DifficultyDamageScale(difficulty) * MissionModifiers.Current.DamageTakenScale;
 
     /// <summary>Clears the red wash, as a player brought back to life starts without one.</summary>
     public void ClearDamageFlash() => DamageFlash = new();
@@ -83,6 +90,6 @@ public sealed class Igi1PlayerLife
         DeltaTranslationScale = tuning.DeltaTranslationScale;
         MaximumHealth = tuning.MaximumHealth;
         ElectricFenceDose = tuning.ElectricFenceDose;
-        Health = new(HumanHitZoneTable.Player, MaximumHealth) { DamageScale = HumanHealth.DifficultyDamageScale(difficulty) };
+        Health = new(HumanHitZoneTable.Player, MaximumHealth) { DamageScale = DamageScaleFor(difficulty) };
     }
 }

@@ -1,9 +1,12 @@
-﻿using OpenIGI.Core.Diagnostics;
+﻿using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Configuration.Presets;
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Events;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Game.Config;
 using OpenIGI.Game.Events;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Replays;
 using OpenIGI.Game.Scoring;
 using OpenIGI.Game.Hosting;
 using OpenIGI.Game.World;
@@ -80,6 +83,27 @@ internal interface IMissionOutcomeHost
 
     /// <summary>Gets the words a mission's score is told in, in the language being played.</summary>
     MissionScoreWords ScoreWords { get; }
+
+    /// <summary>What the remaster's card shows beside retail's figures for a mission just scored; null where it shows none.</summary>
+    /// <param name="sheet">How it was played, and what it asks.</param>
+    /// <param name="rank">The rank it earned.</param>
+    /// <returns>The flair, or null.</returns>
+    MissionScoreFlair? ScoreFlair(MissionScoreSheet sheet, int rank) => null;
+
+    /// <summary>
+    /// Takes a roguelite run on from a mission it just completed: the run counted and kept, and its choice put up in the
+    /// shell. False where the mission was not the run's -- played outside it, or under other modifiers -- and the campaign goes on.
+    /// </summary>
+    /// <param name="state">The frame loop's state, whose shell the choice is put up in.</param>
+    /// <param name="missionId">The mission completed.</param>
+    /// <param name="points">The points it earned.</param>
+    /// <returns>Whether the run took it on.</returns>
+    bool ContinueRoguelikeRun(FrameLoopState state, int missionId, int points) => false;
+
+    /// <summary>Ends a roguelite run at a mission it failed, saying how far it got; null where the mission was not the run's.</summary>
+    /// <param name="missionId">The mission failed.</param>
+    /// <returns>What the failed page says of the run, or null.</returns>
+    string? EndRoguelikeRun(int missionId) => null;
 
     /// <summary>Lets go of the mission being played.</summary>
     void ReleasePlayedMission();
@@ -191,7 +215,13 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
                 logger.Information(
                     "Mission",
                     $"The level's LevelFlow has failed the mission; opening the failed page.");
-                host.OpenOverMission(state.Shell, static shell => shell.OpenMissionFailed());
+                string? reason = host.Objectives?.FailureReason;
+                if (session.Mission is { } runMission && host.EndRoguelikeRun(runMission.Id) is { } runOver)
+                {
+                    reason = reason is null ? runOver : $"{reason} {runOver}";
+                }
+
+                host.OpenOverMission(state.Shell, shell => shell.OpenMissionFailed(reason));
             }
         }
         else
@@ -306,6 +336,9 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
     // The mission completed last, which the rank screen holds the way on from.
     private MissionDescriptor? _completed;
 
+    // The points the mission completed earned, for a roguelite run to count.
+    private int _completedPoints;
+
     /// <summary>
     /// Keeps the campaign as finished in the profile once the mission it has reached, its last, is completed. Retail records
     /// nothing here (<c>Game_RunHandler</c>, 0x416260, goes to the outro with no successor to unlock), so the menu went on
@@ -354,6 +387,8 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
         if (host.PlaysSolo)
         {
             MissionScoreResult score = MissionScoring.Score(sheet, best, host.ScoreWords);
+            score = score with { Card = score.Card with { Flair = host.ScoreFlair(sheet, score.Card.Rank) } };
+            _completedPoints = score.Card.Flair?.Points.Total ?? 0;
             return Keep(mission, score, new ScoreHold(score.Card, DeadlineMilliseconds: null, CanContinue: true));
         }
 
@@ -372,6 +407,7 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
             return false;
         }
 
+        own = own with { Card = own.Card with { Flair = host.ScoreFlair(new MissionScoreSheet(squad.Squad, squad.Requirements), own.Card.Rank) } };
         return Keep(mission, own, new ScoreHold(own.Card, deadline, CanContinue: !host.RunsUnattended));
     }
 
@@ -383,13 +419,23 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
         // Where nothing is drawn, a score nobody can see holds nothing -- unless a co-op squad's countdown has others to wait for.
         MissionScoreCard? card = host.ShowsScoreScreen ? hold.Card : null;
         session.Score = card is null && hold.DeadlineMilliseconds is null ? null : hold with { Card = card };
-        if (score.Record is { } record && host.ActiveProfile is { } profile)
+        // The profile keeps retail's one best a mission, so only a run by a preset's rules may set it: a custom set's runs are
+        // ranked against each other on boards and in the replays kept, and a run with cheats on is no best at all. Not retail,
+        // which kept whatever was played.
+        if (score.Record is { } record && host.ActiveProfile is { } profile && PlaysPresetRules())
         {
             profile.SetMissionRecord(host.TitleId, mission.Id, record);
             return true;
         }
 
         return false;
+    }
+
+    // Whether the settings in force are the Classic or the Modern rules exactly.
+    private bool PlaysPresetRules()
+    {
+        (Ruleset rules, _) = Ruleset.Of(Ruleset.Snapshot(CVarRegistry.Default), CVarRegistry.Default, ExperiencePresetRegistry.Default, host.TitleId);
+        return rules.IsRanked && !rules.IsCustom && !rules.IsDaily;
     }
 
     /// <summary>
@@ -427,6 +473,13 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
         }
 
         _completed = null;
+        int points = _completedPoints;
+        _completedPoints = 0;
+        if (!host.FollowsSession && host.ContinueRoguelikeRun(state, completedMission.Id, points))
+        {
+            return;
+        }
+
         int nextMissionId = completedMission.NextMissionId;
         if (HasNext(completedMission))
         {

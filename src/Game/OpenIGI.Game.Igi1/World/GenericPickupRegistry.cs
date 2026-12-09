@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Level;
+using OpenIGI.Game.Modifiers;
 
 namespace OpenIGI.Game.World;
 
@@ -43,6 +44,7 @@ public sealed class GenericPickupRegistry : ILevelReset, Saves.ISavedStateSource
 
         GenericPickupRegistry registry = new(variables);
         registry.Collect(root, variables);
+        OpenIGI.Game.Igi1.Modifiers.Igi1LevelModifiers.Withhold(registry._items, MissionModifiers.Current);
         foreach (WorldPlacement placement in placements ?? [])
         {
             if (placement.Owner is { } owner

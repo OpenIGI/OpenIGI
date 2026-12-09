@@ -1,4 +1,6 @@
 using System.Net;
+using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Game.Replays;
 using OpenIGI.Game.Scoring;
@@ -50,7 +52,7 @@ public sealed partial class GameHost
         int mission = replay.Header.Mission;
         if (replay.Result.Unranked.Length > 0 || Ruleset.FromId(replay.Header.Ruleset) == Ruleset.Unranked)
         {
-            Offer(mission, $"Not ranked: {(replay.Result.Unranked.Length > 0 ? replay.Result.Unranked : "not played by the Classic or Modern rules")}", false);
+            Offer(mission, $"Not ranked: {(replay.Result.Unranked.Length > 0 ? replay.Result.Unranked : "played with cheats on, or settings this game does not know")}", false);
             return;
         }
 
@@ -75,7 +77,10 @@ public sealed partial class GameHost
             (int)Math.Min(score.Ticks, int.MaxValue),
             sheet is null ? -1 : sheet.Requirements.GetRank(score),
             replay.Header.GameVersion,
-            replay.Header.ContentFingerprint);
+            replay.Header.ContentFingerprint,
+            Ruleset.IsCustomId(replay.Header.Ruleset)
+                ? Ruleset.Recorded(replay.Header.Ruleset, replay.Header.Settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, replay.Header.Title).Name
+                : string.Empty);
         Offer(mission, "Checking your run for the boards", null);
         _ = SubmitRunAsync(signer, claims, bytes, account.Id);
     }

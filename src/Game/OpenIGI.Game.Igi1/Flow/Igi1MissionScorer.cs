@@ -29,7 +29,11 @@ public sealed class Igi1MissionScorer(MissionWorld world, MissionRankRequirement
             return null;
         }
 
-        MissionScore score = ScoreOf(_world, rig.Shots, _world.PlayerLife.Health) with { MissionId = missionId };
+        MissionScore score = ScoreOf(_world, rig.Shots, _world.PlayerLife.Health) with
+        {
+            MissionId = missionId,
+            MedipacksUsed = rig.Weapons?.MedipacksUsed ?? 0,
+        };
         return new MissionScoreSheet(score, requirements);
     }
 
@@ -58,6 +62,8 @@ public sealed class Igi1MissionScorer(MissionWorld world, MissionRankRequirement
             Difficulty = world.PlayerDifficulty,
             GameLoads = world.GameLoads,
             Kills = shots.SoldierKills,
+            Headshots = shots.SoldierHeadshots,
+            SilentKills = shots.SoldierSilentKills,
         };
     }
 }

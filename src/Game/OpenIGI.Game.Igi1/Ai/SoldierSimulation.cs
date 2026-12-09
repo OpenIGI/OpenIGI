@@ -1123,7 +1123,9 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         }
 
         SoldierAgent? corpse = _context.FindAgent(view);
-        if (brain.TickDeadAi(corpse?.DrawnLastRender ?? false, _generators.IsGenerated(view), GameplayCVars.BodiesStay.Value))
+        // Endless waves takes a fifth a step off how long a generator's dead stays before its replacement comes.
+        int sooner = (int)(Igi1HumanAi.BodyStayTicks * 0.2f * (int)OpenIGI.Game.Modifiers.ModifierCVars.Waves.Value);
+        if (brain.TickDeadAi(corpse?.DrawnLastRender ?? false, _generators.IsGenerated(view), GameplayCVars.BodiesStay.Value, sooner))
         {
             // 0x44F410 unregisters the body (0x4609A0) and the Human's own update no longer runs.
             _context.RemoveBody(view);

@@ -165,6 +165,20 @@ internal static class HostOptionsParser
                         $"-difficulty expects easy, normal or hard, got '{value}'.", nameof(args)),
                 };
             }
+            else if (arg.Equals("modifiers", StringComparison.OrdinalIgnoreCase))
+            {
+                // A mission setup's share code: every modifier and the seed, set as the console would set them.
+                string code = Next(args, ref i, "modifiers");
+                if (!Game.Modifiers.ModifierCode.TryDecode(code, out Game.Modifiers.MissionModifiers modifiers))
+                {
+                    throw new ArgumentException($"-modifiers expects a mission setup's share code, got '{code}'.", nameof(args));
+                }
+
+                foreach ((string name, string value) in modifiers.Settings())
+                {
+                    startupCommands.Add($"{name} {value}");
+                }
+            }
             else if (arg.Equals("uiscale", StringComparison.OrdinalIgnoreCase))
             {
                 uiScale = NextInt(args, ref i, "uiscale", 0, "0 for automatic or a positive whole number");

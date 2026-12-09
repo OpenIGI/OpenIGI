@@ -18,7 +18,7 @@ public sealed partial class MissionBoardView
     {
         IReadOnlyList<(int Id, string Name)> missions = _source.MissionsOf(_feed.Title);
         string difficulty = DifficultyNames[Math.Clamp(_feed.Difficulty, 0, 2)];
-        string rules = RulesetNames[Math.Max(0, IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset))];
+        string rules = RulesName;
         int number = _feed.Mission is { } id ? missions.ToList().FindIndex(m => m.Id == id) + 1 : 0;
         int covered = board?.Rows.Count > 0 ? board.Rows.Max(static row => row.Missions) : 0;
         string eyebrow = Overall

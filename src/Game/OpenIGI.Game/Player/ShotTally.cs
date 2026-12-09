@@ -23,6 +23,12 @@ public sealed class ShotTally
     /// <summary>Gets how many rounds the player has fired from its guns: what its accuracy is reckoned against.</summary>
     public int RoundsFired { get; private set; }
 
+    /// <summary>Gets how many of <see cref="SoldierKills"/> were by a round to the head.</summary>
+    public int SoldierHeadshots { get; private set; }
+
+    /// <summary>Gets how many of <see cref="SoldierKills"/> were of a soldier with no fight on: taken unaware.</summary>
+    public int SoldierSilentKills { get; private set; }
+
     /// <summary>Gets a value indicating whether the last hit was to the head.</summary>
     public bool LastHitHead { get; private set; }
 
@@ -74,9 +80,12 @@ public sealed class ShotTally
 
     /// <summary>Counts a kill.</summary>
     /// <param name="head">Whether the killing round struck the head.</param>
-    public void Killed(bool head)
+    /// <param name="unaware">Whether the soldier had no fight on when he was killed, for the score card's silent kills.</param>
+    public void Killed(bool head, bool unaware = false)
     {
         SoldierKills++;
+        SoldierHeadshots += head ? 1 : 0;
+        SoldierSilentKills += unaware ? 1 : 0;
         Kills++;
         LastKillHead = head;
     }

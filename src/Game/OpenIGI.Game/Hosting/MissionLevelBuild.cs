@@ -124,6 +124,12 @@ public class MissionLevelBuild : LevelBuild
 /// </remarks>
 public static class MissionSystemNames
 {
+    /// <summary>
+    /// The mission modifiers' rewrite of the level's tree: the guards' guns and posts and where the pickups lie, before anything
+    /// reads them. A game's own step, set first.
+    /// </summary>
+    public const string Modifiers = "Modifiers";
+
     /// <summary>The terrain, the sounds and the score.</summary>
     public const string Sounds = "Sounds";
 

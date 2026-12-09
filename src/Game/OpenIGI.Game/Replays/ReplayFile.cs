@@ -21,10 +21,13 @@ public sealed record ReplayFile(ReplayHeader Header, ReplayResult Result, InputT
     public const string Extension = ".oigr";
 
     /// <summary>The format this build writes.</summary>
-    public const ushort FormatVersion = 2;
+    public const ushort FormatVersion = 3;
 
     // The first format, before a replay could carry its ghost: read still.
     private const ushort GhostlessVersion = 1;
+
+    // The last format whose result kept no score card counts: read still, its counts nought.
+    private const ushort CountlessVersion = 2;
 
     /// <summary>Gets the runner as a race against the run shows it, or <see langword="null"/> where the file carries none.</summary>
     public GhostTrack? Ghost { get; init; }
@@ -98,9 +101,9 @@ public sealed record ReplayFile(ReplayHeader Header, ReplayResult Result, InputT
         }
 
         ushort version = (ushort)(bytes[4] | (bytes[5] << 8));
-        if (version is not (FormatVersion or GhostlessVersion))
+        if (version is not (FormatVersion or CountlessVersion or GhostlessVersion))
         {
-            throw new InvalidDataException($"A replay of format {version}; this build reads {GhostlessVersion} and {FormatVersion}.");
+            throw new InvalidDataException($"A replay of format {version}; this build reads {GhostlessVersion} to {FormatVersion}.");
         }
 
         int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes[6..10]);
@@ -120,7 +123,7 @@ public sealed record ReplayFile(ReplayHeader Header, ReplayResult Result, InputT
         try
         {
             ReplayHeader header = ReplayHeader.Read(reader);
-            ReplayResult result = ReplayResult.Read(reader);
+            ReplayResult result = ReplayResult.Read(reader, withCounts: version >= FormatVersion);
             InputTape tape = InputTapeCodec.Read(reader);
             GhostTrack? ghost = null;
             if (version != GhostlessVersion)

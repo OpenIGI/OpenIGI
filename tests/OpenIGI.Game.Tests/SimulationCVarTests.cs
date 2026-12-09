@@ -21,7 +21,7 @@ public sealed partial class SimulationCVarTests
     private static readonly Type[] Containers =
     [
         typeof(GameplayCVars), typeof(ModernAimCVars), typeof(AdsTuningCVars), typeof(PlayerCheatCVars), typeof(CoopCVars),
-        typeof(NetCVars), typeof(LanguageCVars), typeof(AudioCVars), typeof(PlayerControlCVars),
+        typeof(NetCVars), typeof(LanguageCVars), typeof(AudioCVars), typeof(PlayerControlCVars), typeof(OpenIGI.Game.Modifiers.ModifierCVars),
     ];
 
     // Read by the simulation, and changing nothing it does: each with the reason.
@@ -30,6 +30,8 @@ public sealed partial class SimulationCVarTests
         ["AudioCVars.Preset"] = "names which file a death cry plays; the draw that picks it is the same either way",
         ["GameplayCVars.Igi1Saves"] = "offers the save menus; a recorded run that loads a save is no longer ranked anyway",
         ["GameplayCVars.ImpactSounds"] = "only whether a round's landing is played; its picks are drawn either way",
+        ["ModifierCVars.HeadshotSlowMotion"] = "only how fast the host's clock brings the ticks; what each does is the same",
+        ["ModifierCVars.NoHud"] = "only whether the HUD is drawn",
         ["NetCVars.ShotLog"] = "logs the shots a server resolved",
         ["PlayerCheatCVars.CheatsEnabled"] = "only lets the cheats be set; each cheat is flagged itself",
         ["PlayerCheatCVars.UnlockAllLevels"] = "opens the campaign's missions in the menu",
@@ -123,6 +125,6 @@ public sealed partial class SimulationCVarTests
         throw new DirectoryNotFoundException("The tests run outside the repository.");
     }
 
-    [GeneratedRegex(@"\b(GameplayCVars|ModernAimCVars|AdsTuningCVars|PlayerCheatCVars|CoopCVars|NetCVars|LanguageCVars|AudioCVars|PlayerControlCVars)\.[A-Z]\w*")]
+    [GeneratedRegex(@"\b(GameplayCVars|ModernAimCVars|AdsTuningCVars|PlayerCheatCVars|CoopCVars|NetCVars|LanguageCVars|AudioCVars|PlayerControlCVars|ModifierCVars)\.[A-Z]\w*")]
     private static partial Regex Read();
 }

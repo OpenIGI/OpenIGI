@@ -34,8 +34,9 @@ public sealed partial class ServerSession
         Welcome(slot, WatcherEntity);
     }
 
-    // The welcome: the client's entity, the tick rate, the map, the level's epoch, the mode, and whether the server plays with
-    // modern aim -- which every player then plays by, as it changes where rounds go and how fast a body moves.
+    // The welcome: the client's entity, the tick rate, the map, the level's epoch, the mode, whether the server plays with
+    // modern aim -- which every player then plays by, as it changes where rounds go and how fast a body moves -- and the mission
+    // modifiers it plays under (SessionRules).
     private void Welcome(int slot, int entity)
     {
         _writer.Reset();
@@ -46,6 +47,7 @@ public sealed partial class ServerSession
         _writer.WriteBits(_epoch, 8);
         _writer.WriteString(Mode.Id, 16);
         _writer.WriteBits(Player.Aim.ModernAimCVars.Enabled.Value ? 1u : 0u, 1);
+        SessionRules.Write(_writer);
         _net.Send(slot, NetChannel.Reliable, _writer.AsSpan());
 
         // And the files the map plays from: a client that synced before it joined finds them its own already.

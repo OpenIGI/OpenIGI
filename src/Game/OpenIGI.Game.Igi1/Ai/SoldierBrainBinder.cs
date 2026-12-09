@@ -378,6 +378,9 @@ internal sealed class SoldierBrainBinder(SoldierContext context, SoldierSightQue
         int bound = 0;
         var arms = new Dictionary<AiCombatArm, int>();
 
+        // The mission modifiers' veterans fight from the hard column, sharpened, whatever the run's difficulty.
+        bool veterans = Game.Modifiers.MissionModifiers.Current.SharpGuards;
+
         // The resolved accuracy per AI type actually in the level, so "I die too fast even on Easy" can be
         // read straight off the log: point-blank / cone-end hit chance is the row's HitProbability pair, and
         // a guard that shows 1.000 / 0.250 got the built-in default -- settings.qsc did not supply a row for
@@ -393,7 +396,7 @@ internal sealed class SoldierBrainBinder(SoldierContext context, SoldierSightQue
                     continue;
                 }
 
-                AiCombatParameters row = config.Parameters(type, difficulty);
+                AiCombatParameters row = veterans ? config.Parameters(type, AiDifficulty.Hard).Sharpened() : config.Parameters(type, difficulty);
                 member.View.Combat = row;
             _context.Keep(member.View);
                 bound++;

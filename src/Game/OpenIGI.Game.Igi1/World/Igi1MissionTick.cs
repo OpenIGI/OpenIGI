@@ -329,6 +329,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
 
     private void EndTick()
     {
+        ApplyModifierRules();
         RunModsAtTickEnd();
 
         // The damage wash fades a forty-fifth a tick whatever the frame rate -- decayed here, on the

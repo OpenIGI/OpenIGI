@@ -133,6 +133,12 @@ internal sealed class Igi1HudOverlay(IGraphicsDevice device, Igi1Gameplay gamepl
         Igi1HudSections.Status(
             batch, retailStatus, retailPlayer, mission.PlayerLife.Health.RemainingFraction, mission.Objectives?.InterfaceTimerRemainingTicks,
             frame.Width, frame.Height, frame.RetailUiScale);
+
+        // Against the clock's countdown, an instrument of the display's own beside the mission's timer line.
+        if (mission.TimeLimitRemainingTicks is int clockLeft && mission.TimeLimitTicks is int clockTotal)
+        {
+            retailStatus.DrawMissionClock(batch, clockLeft, clockTotal, frame.Width, frame.Height, frame.RetailUiScale);
+        }
         batch.End();
     }
     }

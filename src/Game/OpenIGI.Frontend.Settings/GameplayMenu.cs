@@ -319,5 +319,35 @@ public static class GameplayMenu
         // What the game was last asked to be. The Experience band across the top of the Gameplay and Interface pages is its
         // menu form, and reads the settings themselves rather than this.
         "g_preset",
+
+        // The mission modifiers: a run's rules, chosen for one run on the campaign's mission setup page rather than kept as a
+        // setting, and never saved.
+        "g_mut_seed",
+        "g_mut_daily",
+        "g_mut_guard_weapons",
+        "g_mut_guard_posts",
+        "g_mut_loadout",
+        "g_mut_pickups",
+        "g_mut_one_hit",
+        "g_mut_no_medipacks",
+        "g_mut_ammo",
+        "g_mut_fail_on",
+        "g_mut_sharp_guards",
+        "g_mut_guard_health",
+        "g_mut_infinite_ammo",
+        "g_mut_gravity",
+        "g_mut_speed",
+        "g_mut_explosive_rounds",
+        "g_mut_no_hud",
+        "g_mut_headshot_slowmo",
+        "g_mut_frailty",
+        "g_mut_damage_taken",
+        "g_mut_guard_hearing",
+        "g_mut_time_limit",
+        "g_mut_drops",
+        "g_mut_waves",
+        "g_mut_regen",
+        "g_mut_steady_aim",
+        "g_mut_bounty",
     ];
 }

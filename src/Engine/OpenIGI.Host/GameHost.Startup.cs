@@ -574,7 +574,10 @@ public sealed partial class GameHost
                     // have them.
                     bool arena = TickObserver is Multiplayer.ISessionMode { Mode: var sessionMode }
                         && Game.Multiplayer.Modes.ArenaLevel.IsVersus(sessionMode);
-                    if (_menuBackdrop.Preview is { } backdrop && backdrop.MissionId == id && (!_options.Lockstep || PromotesBackdropUnderLockstep) && !arena)
+                    // Nor a run whose modifiers are built into the level -- its guards moved, its kit changed, its guards'
+                    // rows sharpened: the backdrop was built without them.
+                    bool rewritten = Game.Modifiers.MissionModifiers.Current.RewritesLevel;
+                    if (_menuBackdrop.Preview is { } backdrop && backdrop.MissionId == id && (!_options.Lockstep || PromotesBackdropUnderLockstep) && !arena && !rewritten)
                     {
                         BeginWatchingFramePasses($"Entering mission {id}");
 
@@ -785,6 +788,7 @@ public sealed partial class GameHost
                 bestScore: BestScore,
                 leaderboard: LeaderboardSourceFor(),
                 replays: new ShellReplays(this, state),
+                roguelikeRuns: RoguelikeRuns,
                 touchScreen: () => _window.Input.Touch.InUse,
                 editTouchLayout: () =>
                 {

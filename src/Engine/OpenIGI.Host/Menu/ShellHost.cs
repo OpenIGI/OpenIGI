@@ -45,6 +45,7 @@ namespace OpenIGI.Host.Menu;
 /// <param name="bestScore">The card of the best the active profile has done in a mission of the running game, or <see langword="null"/>.</param>
 /// <param name="leaderboard">The official servers' leaderboards, where the build can reach the servers.</param>
 /// <param name="replays">The player's own replays, where the build keeps them.</param>
+/// <param name="roguelikeRuns">Where a roguelite run is kept, where the build keeps the player's files.</param>
 public sealed class ShellHost(
     Action<int, int> startMission,
     Action<MissionConditions> setMissionConditions,
@@ -75,8 +76,12 @@ public sealed class ShellHost(
     Func<int, UiPicture?>? missionPicture = null,
     Func<int, OpenIGI.Game.Scoring.MissionScoreCard?>? bestScore = null,
     OpenIGI.UI.Kit.Leaderboards.ILeaderboardSource? leaderboard = null,
-    IShellReplays? replays = null) : IShellHost
+    IShellReplays? replays = null,
+    OpenIGI.Game.Modifiers.RoguelikeRunStore? roguelikeRuns = null) : IShellHost
 {
+    /// <inheritdoc/>
+    public OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns => roguelikeRuns;
+
     /// <inheritdoc/>
     public IShellReplays? Replays => replays;
 

@@ -81,7 +81,7 @@ public sealed partial class RemasteredHudRenderer : IRemasteredHudPresenter
         var context = new LayoutContext(Math.Max(1, screenWidth), Math.Max(1, screenHeight));
         var painter = UiPainter.Create(batch, context);
         text.Begin(painter);
-        return new HudOverlay(painter, context, _look, text, Environment.TickCount64 / 1000f);
+        return new HudOverlay(painter, context, _look, text, Environment.TickCount64 / 1000f) { Icons = UiFontLibrary.Icons(_device) };
     }
 
     /// <inheritdoc/>

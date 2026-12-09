@@ -172,6 +172,31 @@ public sealed partial class MultiplayerScreen
             Context.Host.SaveSettings();
         };
         column.AddChild(toughness);
+
+        // The mission modifiers the squad plays under: every player is handed them as they join, and as each map is gone to.
+        // A preset with a fresh seed, or the set chosen on the campaign's setup page, kept as it is.
+        OpenIGI.Game.Modifiers.MissionModifiers current = OpenIGI.Game.Modifiers.MissionModifiers.Current;
+        bool own = current.Any && OpenIGI.Game.Modifiers.ModifierPresets.Matching(current) is null;
+        string[] sets = [.. (string[])["Off"], .. OpenIGI.Game.Modifiers.ModifierPresets.All.Select(static p => p.Name), .. own ? (string[])["Your set"] : []];
+        int at = !current.Any ? 0
+            : OpenIGI.Game.Modifiers.ModifierPresets.Matching(current) is { } preset ? 1 + OpenIGI.Game.Modifiers.ModifierPresets.All.ToList().IndexOf(preset)
+            : sets.Length - 1;
+        OptionCycler modifiers = Row(theme, "Modifiers", sets, at, "Mission modifiers every player plays under; set your own on a mission's setup page from the campaign.");
+        modifiers.SelectionChanged += index =>
+        {
+            if (index == 0)
+            {
+                OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();
+            }
+            else if (index <= OpenIGI.Game.Modifiers.ModifierPresets.All.Count)
+            {
+                (OpenIGI.Game.Modifiers.ModifierPresets.All[index - 1].Modifiers with { Seed = OpenIGI.Game.Modifiers.ModifierRandom.NewSeed() }).Apply();
+            }
+
+            Invalidate();
+        };
+        modifiers.Icon = "modifiers";
+        column.AddChild(modifiers);
         return FormPanel(theme, column);
     }
 
@@ -287,7 +312,9 @@ public sealed partial class MultiplayerScreen
         if (HostingCoop)
         {
             int difficulty = Math.Clamp(_difficulty < 0 ? Context.Config.Active?.Difficulty ?? 1 : _difficulty, 0, Difficulties.Length - 1);
-            return $"Co-op, {Difficulties[difficulty].ToLowerInvariant()} difficulty, friendly fire {(CoopCVars.FriendlyFire.Value ? "on" : "off")}. {listed}, up to 4 players.";
+            OpenIGI.Game.Modifiers.MissionModifiers modifiers = OpenIGI.Game.Modifiers.MissionModifiers.Current;
+            string under = modifiers.Any ? $" Modifiers: {OpenIGI.Game.Modifiers.ModifierCatalog.Summary(modifiers)}." : string.Empty;
+            return $"Co-op, {Difficulties[difficulty].ToLowerInvariant()} difficulty, friendly fire {(CoopCVars.FriendlyFire.Value ? "on" : "off")}.{under} {listed}, up to 4 players.";
         }
 
         int most = Coop?.CanHostServer == true && _runsOn == 1 ? 32 : 16;

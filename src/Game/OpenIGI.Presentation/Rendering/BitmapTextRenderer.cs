@@ -87,6 +87,31 @@ public sealed class BitmapTextRenderer
         return (Math.Max(width, lineWidth), lines * LineHeight * scaleY);
     }
 
+    /// <summary>Measures the box a single line's glyphs actually cover, from the pen position, rather than its advance and line height.</summary>
+    /// <param name="text">The text, one line.</param>
+    /// <param name="scaleX">The horizontal scale.</param>
+    /// <param name="scaleY">The vertical scale.</param>
+    /// <returns>The covered box's left and top relative to the pen, and its size, in pixels; all zero for text that draws nothing.</returns>
+    public (float Left, float Top, float Width, float Height) MeasureInk(ReadOnlySpan<char> text, float scaleX = 1.0f, float scaleY = 1.0f)
+    {
+        float cursor = 0f, left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        foreach (char c in text)
+        {
+            SpriteFrame glyph = _font.Asset.GetGlyph(c);
+            if (!glyph.IsEmpty)
+            {
+                left = Math.Min(left, cursor + (glyph.OffsetX * scaleX));
+                right = Math.Max(right, cursor + ((glyph.OffsetX + glyph.Width) * scaleX));
+                top = Math.Min(top, glyph.OffsetY * scaleY);
+                bottom = Math.Max(bottom, (glyph.OffsetY + glyph.Height) * scaleY);
+            }
+
+            cursor += AdvanceOf(c) * scaleX;
+        }
+
+        return left > right ? (0f, 0f, 0f, 0f) : (left, top, right - left, bottom - top);
+    }
+
     /// <summary>Draws a string.</summary>
     /// <param name="batch">The batch to draw into.</param>
     /// <param name="text">The text to draw. A line feed starts a new line at the original left edge.</param>

@@ -62,6 +62,13 @@ public sealed partial class GameHost
         // back, is the camera's own call -- see ThirdPersonCamera.ShowsViewModel.
         bool showViewModel = showFirstPersonHud && Viewpoint?.ShowsViewModel != false;
 
+        // The mission modifiers' no HUD: nothing drawn over the view, the hands and the gun still held in it.
+        if (Game.Modifiers.ModifierCVars.NoHud.Value)
+        {
+            showPlayerHud = false;
+            showFirstPersonHud = false;
+        }
+
         // What the interaction resolver is offering, advanced on its own wall clock so the
         // marker fades at the same rate whatever the frame rate. Gated on showPlayerHud rather
         // than showFirstPersonHud on purpose: a timed interaction hides the hands and the

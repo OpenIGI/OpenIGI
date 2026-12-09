@@ -115,6 +115,17 @@ public interface IHudPresenter : IDisposable
         int screenHeight,
         int scale = UiScale.Native);
 
+    /// <summary>Draws a mission modifier's clock in the original display's look: what is left of the time it allows.</summary>
+    /// <param name="batch">The batch to draw into.</param>
+    /// <param name="remainingTicks">Ticks left.</param>
+    /// <param name="totalTicks">Ticks it allowed from the start.</param>
+    /// <param name="screenWidth">The target width in pixels.</param>
+    /// <param name="screenHeight">The target height in pixels.</param>
+    /// <param name="scale">The interface scale to draw at.</param>
+    void DrawMissionClock(SpriteBatch batch, int remainingTicks, int totalTicks, int screenWidth, int screenHeight, int scale = UiScale.Native)
+    {
+    }
+
     /// <summary>Draws the sniper scope over the frame.</summary>
     /// <param name="batch">The batch to draw into.</param>
     /// <param name="screenWidth">The target width in pixels.</param>

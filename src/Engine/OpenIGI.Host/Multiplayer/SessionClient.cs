@@ -34,6 +34,10 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
     private NetClient? _netClient;
     private ClientSession? _session;
     private bool _welcomed;
+
+    // The server's rules last taken, by their revision, and the player's own modifiers to put back when the session ends.
+    private int _rulesSeen;
+    private Game.Modifiers.MissionModifiers? _ownModifiers;
     // The level the session was last bound to.
     private object? _level;
     private string? _ended;
@@ -159,9 +163,17 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
         }
 
         ClientReplication.Tick(_session!, _world!, now);
+        bool relaid = TakeServerRules();
         if (!_welcomed && _session!.EntityId is { } id)
         {
             _welcomed = true;
+
+            // A level brought up under other modifiers than the server's was laid out otherwise: loaded again, the server's way.
+            if (relaid && _levelMode is not null)
+            {
+                _logger.Information(LogCategory, $"{Where} plays under other mission modifiers; the level is loaded again under them.");
+                _session.ReloadMap();
+            }
 
             // Brought up as a co-op level for a versus server, or the other way: loaded again, the server's way.
             if (_levelMode is { } loadedAs
@@ -699,6 +711,29 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
     /// <inheritdoc/>
     public Int3? WhereIs(int entity) => _session?.Latest is { } last && last.TryGet(entity, out ReplicatedHuman human) ? human.Position : null;
 
+    // Puts the server's mission modifiers in force as it says them, the player's own kept to be put back when the session ends.
+    // True where what lays the level out changed with them.
+    private bool TakeServerRules()
+    {
+        if (_session is not { } session || session.ServerRulesRevision == _rulesSeen)
+        {
+            return false;
+        }
+
+        _rulesSeen = session.ServerRulesRevision;
+        Game.Modifiers.MissionModifiers before = Game.Modifiers.MissionModifiers.Current;
+        _ownModifiers ??= before;
+        Game.Modifiers.MissionModifiers server = Game.Multiplayer.SessionRules.For(session.ServerRules, _ownModifiers);
+        if (server == before)
+        {
+            return false;
+        }
+
+        server.Apply();
+        _logger.Information(LogCategory, $"Playing under {Where}'s mission modifiers: {Game.Modifiers.ModifierCatalog.Summary(server)}.");
+        return server.RewritesLevel || before.RewritesLevel;
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -709,6 +744,10 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
         }
 
         _disposed = true;
+
+        // The player's own modifiers back, the server's let go with it.
+        _ownModifiers?.Apply();
+        _ownModifiers = null;
         EndFetch();
         Files?.Clear();
         if (_netClient is { } client)

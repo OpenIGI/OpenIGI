@@ -5,8 +5,10 @@ using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Ai;
+using OpenIGI.Game.Igi1.Modifiers;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.Weapons;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
@@ -99,10 +101,19 @@ public sealed partial class Igi1PlayerSetup(
             return false;
         }
 
+        loadout = Modified(loadout);
         host.Logger.Information("Player", $"Carrying {loadout}.");
         carried = Carry(Candidate, loadout, Weapons, Ammunition);
         return true;
     }
+
+    /// <summary>The kit a level declares, as the mission modifiers hand it out (<see cref="Igi1LoadoutModifiers"/>).</summary>
+    /// <param name="declared">What the level declares.</param>
+    /// <returns>What the player is handed.</returns>
+    internal PlayerLoadout Modified(PlayerLoadout declared) =>
+        Weapons is null || Ammunition is null
+            ? declared
+            : Igi1LoadoutModifiers.Apply(declared, MissionModifiers.Current, mission.MissionId, Weapons, Ammunition);
 
     /// <summary>Offers the rig's rounds to the level's soldiers, when it has any.</summary>
     /// <param name="deflected">Where a glancing round whizzes.</param>
@@ -265,7 +276,10 @@ public sealed partial class Igi1PlayerSetup(
             // Every drop is drawn, a soldier's here or a co-op server's laid down on a client.
             gunPickups.Spawned += pickup => host.WeaponDropped(loaded, pickup);
             gunPickups.Removed += host.WeaponRemoved;
-            mission.Soldiers?.SetWeaponDropSink((weapon, position, orientation, velocity) => gunPickups.Spawn(position, orientation, weapon, velocity));
+            // What the dead's guns hold is the run's (MissionModifiers.DropScale): a full magazine as the game drops it, or less, or more.
+            float dropScale = MissionModifiers.Current.DropScale;
+            mission.Soldiers?.SetWeaponDropSink((weapon, position, orientation, velocity) =>
+                gunPickups.Spawn(position, orientation, weapon, velocity, rounds: dropScale == 1f ? null : (int)MathF.Round(weapon.RoundsPerClip * dropScale)));
 
             // What a dropped gun lands on: the same solids and terrain a round strikes, as triangles
             // for the realistic body and as one ray for the original's fifty-metre drop probe.
@@ -425,12 +439,12 @@ public sealed partial class Igi1PlayerSetup(
 
         if (PlayerLoadout.TryRead(levelRoot, out PlayerLoadout? loadout) && loadout is not null && Weapons is not null && Ammunition is not null)
         {
-            Carry(extra, loadout, Weapons, Ammunition);
+            Carry(extra, Modified(loadout), Weapons, Ammunition);
         }
 
         HumanHealth health = new(HumanHitZoneTable.Player, mission.PlayerLife.MaximumHealth)
         {
-            DamageScale = HumanHealth.DifficultyDamageScale(mission.PlayerDifficulty),
+            DamageScale = Igi1PlayerLife.DamageScaleFor(mission.PlayerDifficulty),
         };
         extra.UseHealth(health);
         extra.Body.SetFallImpactSink(impact => harm.ResolvePlayerFallImpact(extra, impact));

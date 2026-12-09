@@ -257,6 +257,7 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
         }
 
         _tick = _start.Tick;
+        ModifierFailure = null;
         _messages.ResetToLevelStart();
         _areas.ResetToLevelStart();
     }
@@ -431,8 +432,30 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
     /// </summary>
     public int? LevelTick => _levelFlow?.Tick;
 
-    /// <summary>Gets LevelFlow's <c>isFailed</c> byte, the one <c>LevelFlow_LevelFailed</c> (<c>0x488E50</c>) returns.</summary>
-    public bool IsFailed => _levelFlow is { Failed: not 0 };
+    /// <summary>
+    /// Gets LevelFlow's <c>isFailed</c> byte, the one <c>LevelFlow_LevelFailed</c> (<c>0x488E50</c>) returns, or a failure the
+    /// mission modifiers latched (<see cref="FailByModifier"/>).
+    /// </summary>
+    public bool IsFailed => _levelFlow is { Failed: not 0 } || ModifierFailure is not null;
+
+    /// <summary>Gets why the mission modifiers failed the mission, or <see langword="null"/> while they have not.</summary>
+    /// <remarks>
+    /// Not retail. Latched here rather than written to LevelFlow's byte, which its own expression overwrites every update;
+    /// it holds until the level is begun again (<see cref="ResetToLevelStart"/>). A save is never made after it, since the
+    /// mission ends on it, so no save keeps it.
+    /// </remarks>
+    public string? ModifierFailure { get; private set; }
+
+    /// <inheritdoc/>
+    public string? FailureReason => ModifierFailure;
+
+    /// <summary>Fails the mission for a rule of the mission modifiers: an alarm raised, the player seen.</summary>
+    /// <param name="reason">What the failed page says.</param>
+    public void FailByModifier(string reason)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        ModifierFailure ??= reason;
+    }
 
     /// <summary>Releases the script fields this runtime adds to the loaded mission.</summary>
     /// <remarks>

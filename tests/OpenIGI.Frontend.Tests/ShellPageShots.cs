@@ -54,6 +54,12 @@ public sealed class ShellPageShots
         ("12-pause", static context => new PauseScreen(context), true),
         ("13-maps", static context => new MapsScreen(context), false),
         ("14-replays", static context => new ReplaysScreen(context, new FakeReplays(), new MissionInfo(9, 9, "Missile Trainyard", string.Empty, "mission9.spr")), false),
+        ("16-roguelite-pick", static context => new RunPerkScreen(context, OpenIGI.Game.Modifiers.RoguelikeRun.Start("igi1", 1234, [1, 2, 3, 4, 5, 6, 7, 8, 9], 1).Advance(8200).Pick("one-hit").Advance(9400).Pick("fast-feet").Advance(7100)), true),
+        ("16-roguelite-done", static context => new RunPerkScreen(context, OpenIGI.Game.Modifiers.RoguelikeRun.Start("igi1", 1234, [1, 2, 3], 1).Advance(8200).Pick("one-hit").Advance(9400).Pick("fast-feet").Advance(7100)), true),
+        ("17-mission-failed", static context => new MissionFailedScreen(context, "Spotted: zero tolerance."), true),
+        ("15-mission-setup", static context => new MissionSetupScreen(context, new MissionInfo(9, 9, "Missile Trainyard", string.Empty, "mission9.spr"), 1), false),
+        ("15-mission-setup-on", static context => new MissionSetupScreen(context, new MissionInfo(9, 9, "Missile Trainyard", string.Empty, "mission9.spr"), 1), false),
+        ("02-campaign-on", static context => new CampaignScreen(context), false),
     ];
 
     // The account each profile page is drawn with: signed out, waiting on Discord, or signed in.
@@ -108,7 +114,16 @@ public sealed class ShellPageShots
                     Replays = new FakeReplays(),
                     Account = AccountFor(name),
                     Scores = SampleScore,
+                    RoguelikeRuns = new OpenIGI.Game.Modifiers.RoguelikeRunStore(Path.Combine(folder, "runs", name + ".json")),
                 };
+
+                // A page whose name ends "-on" is drawn with a preset in force, the others with every modifier off.
+                OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();
+                if (name.EndsWith("-on", StringComparison.Ordinal))
+                {
+                    (OpenIGI.Game.Modifiers.ModifierPresets.All[1].Modifiers with { Seed = 4821 }).Apply();
+                    host.RoguelikeRuns.Save(OpenIGI.Game.Modifiers.RoguelikeRun.Start("igi1", 1234, [1, 2, 3, 4, 5, 6, 7, 8, 9], 1).Advance(8200).Pick("one-hit").Advance(9400));
+                }
                 GameConfig config = GameConfig.CreateDefault();
                 if (config.Active is { } active)
                 {
@@ -137,7 +152,11 @@ public sealed class ShellPageShots
                 var layout = new LayoutContext(width, height, userScale: OpenIGI.Core.Graphics.UiScale.MenuBoost(width, height, density));
                 UiFont.MinimumPixelHeight = OpenIGI.Core.Graphics.UiScale.MenuSmallestTextPixels * MathF.Max(1f, density);
                 var input = new InputState();
-                for (int frame = 0; frame < 90; frame++)
+                // OPENIGI_SHELL_SHOT_SECONDS stops the clock early, to see an entrance part-way through.
+                int frames = float.TryParse(Environment.GetEnvironmentVariable("OPENIGI_SHELL_SHOT_SECONDS"), System.Globalization.CultureInfo.InvariantCulture, out float at)
+                    ? Math.Max(1, (int)(at * 30f))
+                    : 90;
+                for (int frame = 0; frame < frames; frame++)
                 {
                     input.BeginFrame();
                     shell.Update(layout, input, 1f / 30f);
@@ -171,6 +190,8 @@ public sealed class ShellPageShots
                 png.SaveTo(file);
             }
         }
+
+        OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();
     }
 
     // The game's own settings, so the settings page has its rows.

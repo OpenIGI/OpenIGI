@@ -149,7 +149,17 @@ public sealed partial class GameHost
             "Rank:",
             "Covert Operative",
             1,
-            3);
+            3)
+        {
+            Flair = new MissionScoreFlair(
+                new MissionPoints([new("Mission complete", MissionPoints.Completion), new("Rank", 2000), new("Stealth", 600), new("Kills", 1400), new("Headshots", 900), new("Silent kills", 800), new("Accuracy", 820), new("Health", 1140)], 1.5f, 1.3f),
+                [MissionFeats.Headhunter, MissionFeats.NoMedipack],
+                new Playstyle("Surgeon", "Precise, deliberate, one round where one would do."),
+                ["Veterans", "No medipacks", "Shifted posts"],
+                "Modern + Veterans + No medipacks + Shifted posts · seed 4821",
+                24_310,
+                [new("Points", "+1,240", true), new("Time", "-0:00:41", true), new("Spotted", "+2", false), new("Health", "0%", null)]),
+        };
         return asked == "missionscore"
             ? card
             : card with

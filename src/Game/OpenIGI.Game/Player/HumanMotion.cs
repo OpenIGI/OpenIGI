@@ -60,6 +60,13 @@ public static class HumanMotion
     public static Vector3f Integrate(Vector3f velocity) =>
         new(velocity.X, velocity.Y, velocity.Z - GravityPerTick);
 
+    /// <summary>Advances an airborne velocity by one tick under a scaled gravity: the mission modifiers' low gravity.</summary>
+    /// <param name="velocity">The current velocity, in world units per tick.</param>
+    /// <param name="scale">The multiplier on gravity; one is <see cref="Integrate(Vector3f)"/> exactly.</param>
+    /// <returns>The velocity after gravity.</returns>
+    public static Vector3f Integrate(Vector3f velocity, float scale) =>
+        scale == 1f ? Integrate(velocity) : new(velocity.X, velocity.Y, velocity.Z - (GravityPerTick * scale));
+
     /// <summary>Advances a ladder slide's velocity by one tick.</summary>
     /// <param name="velocity">The current velocity.</param>
     /// <returns>The velocity after the slide's own gravity and damping.</returns>

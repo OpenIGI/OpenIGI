@@ -21,6 +21,10 @@ namespace OpenIGI.Game.Scoring;
 /// <param name="Squad">
 /// In a co-op mission, every player's part in the squad's score, this player's among them; empty for a mission played alone.
 /// </param>
+/// <param name="Flair">
+/// What the remaster shows beside retail's figures -- points, feats, playstyle, modifiers and the comparison with the player's
+/// best -- or <see langword="null"/> for a card retail's alone (a kept best's, the classic menus').
+/// </param>
 public sealed record MissionScoreCard(
     string Title,
     string CategoryHeading,
@@ -32,7 +36,8 @@ public sealed record MissionScoreCard(
     int Rank,
     int RankCount,
     bool IsCompleted = true,
-    IReadOnlyList<MissionSquadLine>? Squad = null)
+    IReadOnlyList<MissionSquadLine>? Squad = null,
+    MissionScoreFlair? Flair = null)
 {
     /// <summary>Gets every co-op player's part in the squad's score; empty for a mission played alone.</summary>
     public IReadOnlyList<MissionSquadLine> SquadLines => Squad ?? [];

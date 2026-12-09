@@ -2,6 +2,7 @@ using System.Globalization;
 using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Game.Ai;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Rendering;
@@ -60,6 +61,7 @@ public sealed class CampaignScreen : ShellScreen
     private ShellRecord? _record;
     private PrimaryAction? _play;
     private OptionCycler? _difficulty;
+    private ModeTile? _modifiersRow;
     private int _selected = -1;
     private int _shown;
 
@@ -240,6 +242,20 @@ public sealed class CampaignScreen : ShellScreen
         return panel;
     }
 
+    // The modifiers in force, as the campaign page's row names them: "Off", or the set, its seed and its worth.
+    private string ModifierSummary()
+    {
+        if (DailyChallenge.TryDay(ModifierCVars.Daily.Value, out DateOnly day))
+        {
+            return DailyChallenge.For(day, Context.ActiveTitleId).Name;
+        }
+
+        MissionModifiers modifiers = MissionModifiers.Current;
+        string summary = ModifierCatalog.Summary(modifiers);
+        float worth = ModifierCatalog.ScoreMultiplier(modifiers, Context.ActiveTitleId);
+        return worth == 1f ? summary : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{summary} · ×{worth:0.00}");
+    }
+
     // The player's replays, where the game being played offers its runs (GameTitle.RunsHeld): none to watch or race elsewhere.
     private IShellReplays? Replays => OpenIGI.Core.Titles.GameTitle.RunsOffered(Context.ActiveTitleId) ? Context.Host.Replays : null;
 
@@ -286,6 +302,94 @@ public sealed class CampaignScreen : ShellScreen
             };
             _recordRow.Activated += _ => PlayRecord(race: false);
             column.AddChild(_recordRow);
+        }
+
+        // The ways to play it other than as it ships, a strip of tiles under the record: the modifiers its next run is played
+        // under, the day's challenge and a roguelite run through the campaign. Side by side where there is room, one under
+        // the other on a phone, where the column scrolls.
+        if (ModifierCatalog.All.Any(m => m.IsOfferedIn(Context.ActiveTitleId)))
+        {
+            var tiles = new List<ModeTile>(3);
+            _modifiersRow = new ModeTile(theme, "Modifiers", "modifiers")
+            {
+                Value = ModifierSummary(),
+                IsLit = MissionModifiers.Current.Any,
+                Tooltip = "Randomizers, challenges and mutators for the next run, with a seed and a share code.",
+            };
+            _modifiersRow.Activated += _ => Context.Stack.Reset(
+                new MissionSetupScreen(Context, _missions[Math.Clamp(_shown, 0, _missions.Count - 1)], _difficulty?.SelectedIndex ?? DefaultDifficultyIndex()));
+            tiles.Add(_modifiersRow);
+
+            // The day's challenge: every player's same mission and set today, on a board of its own. Played at the difficulty
+            // chosen here, as any run is.
+            DailyChallenge daily = DailyChallenge.Today(Context.ActiveTitleId);
+            if (daily.MissionOf([.. Context.Missions.Select(static m => m.Id)]) is { } dailyMission
+                && Context.Missions.FirstOrDefault(m => m.Id == dailyMission) is { } dailyInfo)
+            {
+                ModifierInfo[] on = [.. ModifierCatalog.On(daily.Modifiers).Where(m => m.IsOfferedIn(Context.ActiveTitleId))];
+                string set = string.Join(" · ", on.Select(static m => m.Name));
+                var dailyTile = new ModeTile(theme, "Daily challenge", "daily")
+                {
+                    Value = string.Create(CultureInfo.InvariantCulture, $"Mission {dailyInfo.Number} · {on.Length} modifier{(on.Length == 1 ? string.Empty : "s")}"),
+                    IsLit = ModifierCVars.Daily.Value == daily.Day,
+                    Tooltip = $"{daily.Name}: mission {dailyInfo.Number}, {dailyInfo.Name}, under {set}. Everyone plays the same set today, on a board of its own.",
+                };
+                dailyTile.Activated += _ =>
+                {
+                    daily.Apply();
+                    Context.Host.StartMission(dailyMission, _difficulty?.SelectedIndex ?? DefaultDifficultyIndex());
+                };
+                tiles.Add(dailyTile);
+            }
+
+            // A roguelite run through the campaign: the one in progress taken up, or a new one at the difficulty chosen here.
+            if (Context.Host.RoguelikeRuns is { } runs)
+            {
+                RoguelikeRun? held = runs.Load(Context.ActiveTitleId);
+                var runTile = new ModeTile(theme, "Roguelite run", "roguelite")
+                {
+                    Value = held is null
+                        ? "Every mission, one life"
+                        : string.Create(CultureInfo.InvariantCulture, $"Resume · {held.Index + 1}/{held.Missions.Count} · {held.Points:N0} pts"),
+                    IsLit = held is not null,
+                    Tooltip = "Play the campaign through under modifiers that build up: a choice of curse or boon after each mission, and a failure ends the run.",
+                };
+                runTile.Activated += _ =>
+                {
+                    RoguelikeRun run = runs.Load(Context.ActiveTitleId)
+                        ?? RoguelikeRun.Start(Context.ActiveTitleId, ModifierRandom.NewSeed(), [.. _missions.Select(static m => m.Id)], _difficulty?.SelectedIndex ?? DefaultDifficultyIndex());
+                    runs.Save(run);
+                    run.ModifiersFor().Apply();
+                    if (run.Current is { } mission)
+                    {
+                        Context.Host.StartMission(mission, run.Difficulty);
+                    }
+                };
+                tiles.Add(runTile);
+            }
+
+            if (compact)
+            {
+                var strip = new StackPanel { Orientation = Orientation.Vertical, Spacing = 8f };
+                foreach (ModeTile tile in tiles)
+                {
+                    strip.AddChild(tile);
+                }
+
+                column.AddChild(strip);
+            }
+            else
+            {
+                var strip = new Grid { ColumnSpacing = 12f, MaxWidth = wide ? 1124f : 940f, HorizontalAlignment = HorizontalAlignment.Left };
+                strip.RowDefinitions.Add(GridLength.Auto);
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    strip.ColumnDefinitions.Add(GridLength.Star);
+                    strip.Add(tiles[i], 0, i);
+                }
+
+                column.AddChild(strip);
+            }
         }
 
         // How the mission is played, chosen right where it is started. Seeded from the context rather than a fresh

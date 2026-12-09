@@ -5,7 +5,9 @@ using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.Ai;
 using OpenIGI.Game.Events;
 using OpenIGI.Game.Hosting;
+using OpenIGI.Game.Igi1.Modifiers;
 using OpenIGI.Game.Level;
+using OpenIGI.Game.Modifiers;
 
 namespace OpenIGI.Game.Igi1.World;
 
@@ -35,6 +37,15 @@ public static class Igi1MissionSystems
         ArgumentNullException.ThrowIfNull(host);
 
         systems
+            .InsertBefore(MissionSystemNames.Sounds, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Modifiers, b =>
+            {
+                MissionModifiers modifiers = MissionModifiers.Current;
+                LevelRewrite rewrite = Igi1LevelModifiers.Rewrite(b.LevelRoot, modifiers, b.Id);
+                if (modifiers.Randomizes)
+                {
+                    host.Logger.Information("Modifiers", $"Seed {modifiers.Seed}: {rewrite}.");
+                }
+            }))
             .InsertBefore(MissionSystemNames.TestCaptures, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Cutscenes, b =>
             {
                 game.World.LevelRoot = b.LevelRoot;

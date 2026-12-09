@@ -511,6 +511,8 @@ public readonly record struct HostOptions(
                            hold, 0.5 for a walk, 1.5 for a run.
           -difficulty <d>  easy, normal or hard - the settings.qsc rows GD_1, GD_2 and GD_3
                            every soldier reads its combat numbers from. Default normal.
+          -modifiers <c>   Play under a mission setup's share code (IGI-XXXX-...): its modifiers
+                           and the seed its randomizers draw from, as +g_mut_* would set them.
           -vanilla         The whole remaster track off: the retail menu system and the original's
                            picture, pacing and mix (implies -vanillamenu, +gfx_preset vanilla and
                            +snd_preset vanilla, including its 32-voice flat-panned audio). The

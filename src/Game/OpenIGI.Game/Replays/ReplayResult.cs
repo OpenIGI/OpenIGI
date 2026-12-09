@@ -51,13 +51,28 @@ public sealed record ReplayResult(ReplayOutcome Outcome, int EndTick, MissionSco
         }
 
         ReplayBinary.WriteText(writer, Unranked, ReplayHeader.MaxText);
+
+        // Format 3's own: the score card's counts, after everything format 2 wrote.
+        if (Score is { } counted)
+        {
+            writer.Write(counted.Headshots);
+            writer.Write(counted.SilentKills);
+            writer.Write(counted.MedipacksUsed);
+        }
     }
 
     /// <summary>Reads a result.</summary>
     /// <param name="reader">Where it comes from.</param>
     /// <returns>The result.</returns>
     /// <exception cref="InvalidDataException">The bytes are not a result.</exception>
-    public static ReplayResult Read(BinaryReader reader)
+    public static ReplayResult Read(BinaryReader reader) => Read(reader, withCounts: true);
+
+    /// <summary>Reads a result as a format wrote it.</summary>
+    /// <param name="reader">Where it comes from.</param>
+    /// <param name="withCounts">Whether the format keeps the score card's counts (format 3 on); without, they read nought.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="InvalidDataException">The bytes are not a result.</exception>
+    public static ReplayResult Read(BinaryReader reader, bool withCounts)
     {
         ArgumentNullException.ThrowIfNull(reader);
         byte outcome = reader.ReadByte();
@@ -80,6 +95,12 @@ public sealed record ReplayResult(ReplayOutcome Outcome, int EndTick, MissionSco
             };
         }
 
-        return new ReplayResult((ReplayOutcome)outcome, end, score, ReplayBinary.ReadText(reader, ReplayHeader.MaxText));
+        string unranked = ReplayBinary.ReadText(reader, ReplayHeader.MaxText);
+        if (withCounts && score is { } read)
+        {
+            score = read with { Headshots = reader.ReadInt32(), SilentKills = reader.ReadInt32(), MedipacksUsed = reader.ReadInt32() };
+        }
+
+        return new ReplayResult((ReplayOutcome)outcome, end, score, unranked);
     }
 }

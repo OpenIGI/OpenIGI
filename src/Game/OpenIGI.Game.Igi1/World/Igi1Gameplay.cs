@@ -114,6 +114,12 @@ public sealed class Igi1Gameplay : IHostedMission, IShotTallySource, OpenIGI.Gam
     /// </remarks>
     public ITitlePlayer? CreatePlayer(in TitlePlayerRequest request)
     {
+        // The mission's ranks score it, and give against the clock its time: half as long again as the top rank's.
+        Scoring.MissionRankRequirements? ranks = MissionRanks(request.World);
+        World.TopRankSeconds = ranks is { } table && table.Weighs(Scoring.MissionRankItem.Time)
+            ? table[Scoring.MissionRankRequirements.RankCount - 1, Scoring.MissionRankItem.Time]
+            : null;
+
         if (World.Player is not { } rig)
         {
             return null;
@@ -129,7 +135,7 @@ public sealed class Igi1Gameplay : IHostedMission, IShotTallySource, OpenIGI.Gam
                 World.PlayerTicked &= stepped;
                 return stepped;
             },
-            Scorer = new Flow.Igi1MissionScorer(World, MissionRanks(request.World)),
+            Scorer = new Flow.Igi1MissionScorer(World, ranks),
         };
     }
 

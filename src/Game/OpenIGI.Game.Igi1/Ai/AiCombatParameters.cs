@@ -103,10 +103,10 @@ public sealed class AiCombatParameters
     public float EvasiveKneelRollSideProbability { get; }
 
     /// <summary><c>HumanAI+15720</c> — the chance a round hits at point-blank range.</summary>
-    public float HitProbabilityAtMinimumRange { get; }
+    public float HitProbabilityAtMinimumRange { get; private set; }
 
     /// <summary><c>HumanAI+15724</c> — the chance a round hits at the end of the view cone.</summary>
-    public float HitProbabilityAtMaximumRange { get; }
+    public float HitProbabilityAtMaximumRange { get; private set; }
 
     /// <summary><c>HumanAI+15728</c> — the smallest fraction of a clip a burst spends.</summary>
     public float MinimumClipFraction { get; }
@@ -121,11 +121,11 @@ public sealed class AiCombatParameters
     /// duration gets, and no instruction anywhere reads <c>+15828</c> back — eleven writes, no reads.
     /// So the pair is carried faithfully and, like the original, changes nothing.
     /// </remarks>
-    public float MinimumFiringDelaySeconds { get; }
+    public float MinimumFiringDelaySeconds { get; private set; }
 
     /// <summary><c>HumanAI+15740</c> — the random extra gap between bursts, in seconds.</summary>
     /// <remarks>See <see cref="MinimumFiringDelaySeconds"/>: the counter it feeds is never read.</remarks>
-    public float RandomFiringDelaySeconds { get; }
+    public float RandomFiringDelaySeconds { get; private set; }
 
     /// <summary><c>HumanAI+15744</c> — the smallest gap between single shots, in seconds.</summary>
     /// <remarks><c>0x48D8E0</c> does multiply this pair by 30, so it really is seconds at the use site.</remarks>
@@ -184,4 +184,20 @@ public sealed class AiCombatParameters
     /// <param name="seconds">The duration.</param>
     /// <returns>The tick count, truncated toward zero.</returns>
     public static int ToTicks(float seconds) => (int)(seconds * TicksPerSecond);
+
+    /// <summary>
+    /// The row a veteran fights from: the mission modifiers' sharper guards. A quarter more likely to hit at either end of the
+    /// cone, never past certain, a quarter quicker to open fire.
+    /// </summary>
+    /// <returns>A sharpened copy; this row is left as the settings made it.</returns>
+    /// <remarks>Not the original's: no difficulty of its own goes past hard.</remarks>
+    public AiCombatParameters Sharpened()
+    {
+        AiCombatParameters sharp = (AiCombatParameters)MemberwiseClone();
+        sharp.HitProbabilityAtMinimumRange = Math.Min(1f, HitProbabilityAtMinimumRange * 1.25f);
+        sharp.HitProbabilityAtMaximumRange = Math.Min(1f, HitProbabilityAtMaximumRange * 1.25f);
+        sharp.MinimumFiringDelaySeconds = MinimumFiringDelaySeconds * 0.75f;
+        sharp.RandomFiringDelaySeconds = RandomFiringDelaySeconds * 0.75f;
+        return sharp;
+    }
 }

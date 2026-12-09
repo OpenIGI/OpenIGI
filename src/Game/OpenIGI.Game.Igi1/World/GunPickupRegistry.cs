@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Level;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Physics;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
@@ -83,6 +84,7 @@ public sealed class GunPickupRegistry : ILevelReset
 
         GunPickupRegistry registry = new(ammunition) { _variables = variables };
         Collect(root, registry, weapons, ammunition);
+        OpenIGI.Game.Igi1.Modifiers.Igi1LevelModifiers.Withhold(registry._items, MissionModifiers.Current);
         if (variables is not null)
         {
             foreach (GunPickup pickup in registry._items)

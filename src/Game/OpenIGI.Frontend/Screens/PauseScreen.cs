@@ -81,7 +81,8 @@ internal static class MissionActions
         string title,
         Core.Graphics.Bgra32 eyebrowColor,
         (string Text, Action Activated) primary,
-        IReadOnlyList<(string Text, ButtonAccent Accent, Action Activated)> secondary)
+        IReadOnlyList<(string Text, ButtonAccent Accent, Action Activated)> secondary,
+        string? eyebrowIcon = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(secondary);
@@ -103,6 +104,7 @@ internal static class MissionActions
         {
             TitleSize = compact ? 40f : 112f,
             EyebrowColor = eyebrowColor,
+            EyebrowIcon = eyebrowIcon,
             Margin = new Thickness(0f, 0f, 0f, compact ? 8f : 28f),
         });
 

@@ -132,6 +132,60 @@ public sealed class ReplayRoundTripTests : IDisposable
     }
 
     /// <summary>
+    /// A mission played under mission modifiers -- its guards rearmed and moved, its caches moved, its guards tougher and its
+    /// rounds scarcer -- keeps them in its replay, and plays back the same from the file alone: the modifiers are off again
+    /// before it is played, so what lays its level out comes from the replay's own settings, as on the server's checker.
+    /// </summary>
+    [RequiresGameDataFact]
+    public void A_mission_played_under_modifiers_plays_the_same_from_its_replay()
+    {
+        PlayerCheatCVars.CheatsEnabled.Override(true);
+        PlayerCheatCVars.InfiniteHealth.Override(true);
+        ReplayFile recorded;
+        try
+        {
+            Game.Modifiers.ModifierCVars.Seed.Override(4821);
+            Game.Modifiers.ModifierCVars.GuardWeapons.Override(true);
+            Game.Modifiers.ModifierCVars.GuardPosts.Override(true);
+            Game.Modifiers.ModifierCVars.Pickups.Override(true);
+            Game.Modifiers.ModifierCVars.GuardHealth.Override(1.5f);
+            Game.Modifiers.ModifierCVars.Ammo.Override(Game.Modifiers.AmmoSupply.Scarce);
+            recorded = Record(1);
+        }
+        finally
+        {
+            Game.Modifiers.ModifierCVars.Seed.ClearOverride();
+            Game.Modifiers.ModifierCVars.GuardWeapons.ClearOverride();
+            Game.Modifiers.ModifierCVars.GuardPosts.ClearOverride();
+            Game.Modifiers.ModifierCVars.Pickups.ClearOverride();
+            Game.Modifiers.ModifierCVars.GuardHealth.ClearOverride();
+            Game.Modifiers.ModifierCVars.Ammo.ClearOverride();
+        }
+
+        try
+        {
+            Assert.Contains(("g_mut_guard_posts", "1"), recorded.Header.Settings);
+            Assert.Contains(("g_mut_seed", "4821"), recorded.Header.Settings);
+            Assert.False(Game.Modifiers.MissionModifiers.Current.Any, "The modifiers were still on as the replay was played.");
+
+            string file = Path.Combine(_scratch, $"modified{ReplayFile.Extension}");
+            File.WriteAllBytes(file, recorded.ToBytes());
+            (int? partedAt, int matched, bool finished) = Play(file, simulationOnly: true);
+
+            Assert.True(
+                partedAt is null,
+                $"The modified run's replay parted from its recording at tick {partedAt} ({partedAt / 30.0:0.0} s), after {matched} of {recorded.Tape.Digests.Count} seconds agreed.");
+            Assert.True(finished, $"The modified run's replay never reached its end ({recorded.Tape.Length} ticks).");
+            Assert.Equal(recorded.Tape.Digests.Count, matched);
+        }
+        finally
+        {
+            PlayerCheatCVars.InfiniteHealth.ClearOverride();
+            PlayerCheatCVars.CheatsEnabled.ClearOverride();
+        }
+    }
+
+    /// <summary>
     /// A replay with one of the solver's blasts set off elsewhere is not the run it recorded: it parts from it, on or after that
     /// blast. The solver gives its player no input -- it stands it where it wants it and blows up what it must -- so these
     /// replays are proved by its moves, and a blast moved a hundred metres spares what it was set off at.

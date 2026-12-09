@@ -46,6 +46,9 @@ internal sealed class HudOverlay
     /// <summary>Gets the frame's layout.</summary>
     public LayoutContext Context { get; }
 
+    /// <summary>Gets the interface kit's icons -- a mission modifier's beside its name -- or none where they are not loaded.</summary>
+    public IUiIcons? Icons { get; init; }
+
     /// <summary>Gets the played title's look.</summary>
     public HudTheme Theme { get; }
 

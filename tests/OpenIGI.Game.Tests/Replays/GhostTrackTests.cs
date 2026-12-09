@@ -73,8 +73,7 @@ public sealed class GhostTrackTests
     [Fact]
     public void A_replay_of_the_first_format_reads_with_no_ghost()
     {
-        byte[] bytes = ReplayFileTests.Sample(seed: 4, ticks: 300).ToBytes();
-        byte[] first = FirstFormat(bytes);
+        byte[] first = FirstFormat(ReplayFileTests.Sample(seed: 4, ticks: 300));
         ReplayFile read = ReplayFile.Read(first);
         Assert.Null(read.Ghost);
         Assert.Equal(300, read.Tape.Length);
@@ -123,11 +122,26 @@ public sealed class GhostTrackTests
     }
 
     // The same replay as the first format wrote it: no byte for a ghost after the inputs.
-    private static byte[] FirstFormat(byte[] bytes)
+    // The body as the first format wrote it: the header, the result without the score card's counts (format 3 on), and the
+    // tape, with no ghost after it.
+    private static byte[] FirstFormat(ReplayFile file)
     {
-        byte[] body = Inflated(bytes);
-        Assert.Equal(0, body[^1]);
-        return Rewrapped(body[..^1], 1);
+        using MemoryStream body = new();
+        using (BinaryWriter writer = new(body, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            file.Header.Write(writer);
+            file.Result.Write(writer);
+            writer.Flush();
+            if (file.Result.Score is not null)
+            {
+                body.SetLength(body.Length - (3 * sizeof(int)));
+                body.Position = body.Length;
+            }
+
+            InputTapeCodec.Write(writer, file.Tape);
+        }
+
+        return Rewrapped(body.ToArray(), 1);
     }
 
     private static byte[] Inflated(byte[] bytes)

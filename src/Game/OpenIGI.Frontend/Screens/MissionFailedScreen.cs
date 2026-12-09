@@ -15,10 +15,14 @@ public sealed class MissionFailedScreen : ShellScreen
 {
     /// <summary>Initializes a new instance of the <see cref="MissionFailedScreen"/> class.</summary>
     /// <param name="context">The shared shell context.</param>
-    public MissionFailedScreen(ShellContext context)
+    /// <param name="reason">Why a rule of the run's own failed it, said above the title, or <see langword="null"/>.</param>
+    public MissionFailedScreen(ShellContext context, string? reason = null)
         : base(context)
     {
+        _reason = reason;
     }
+
+    private readonly string? _reason;
 
     /// <inheritdoc/>
     protected override ShellTab Tab => ShellTab.Home;
@@ -56,11 +60,20 @@ public sealed class MissionFailedScreen : ShellScreen
                     ])
                 : MissionActions.Build(
                     Context.Theme,
-                    "Operation",
+                    _reason ?? "Operation",
                     "Mission failed",
                     Context.Theme.Danger,
                     ("Restart", () => Context.Host.RestartMission()),
-                    [.. LoadActions(), ("ABANDON MISSION", ButtonAccent.Destructive, () => Context.Host.AbandonMission())]);
+                    [.. LoadActions(), ("ABANDON MISSION", ButtonAccent.Destructive, () => Context.Host.AbandonMission())],
+                    ReasonIcon(_reason));
+
+    // The icon beside a reason a rule of the run's own gave: a roguelite run's end, or a modifier's zero tolerance.
+    private static string? ReasonIcon(string? reason) => reason switch
+    {
+        null => null,
+        _ when reason.Contains("Run over", StringComparison.OrdinalIgnoreCase) => "roguelite",
+        _ => "mod-fail-on",
+    };
 
     // The mission's newest save, when it has one, as I.G.I. 2's menu offers a failed mission its saves beside its restart
     // (Game_GetNewestSaveGameSlot): it is read onto the level that is up, which then plays on.

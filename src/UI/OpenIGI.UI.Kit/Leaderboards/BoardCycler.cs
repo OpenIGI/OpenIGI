@@ -46,6 +46,10 @@ public sealed class BoardCycler : Control
     /// <summary>Gets or sets the most pips drawn: more choices than this draw none.</summary>
     public int MaxPips { get; set; } = 16;
 
+    /// <summary>Gets or sets an icon before each value, by its name in <see cref="UiTheme.Icons"/>, as the options are ordered;
+    /// none for none.</summary>
+    public IReadOnlyList<string?>? Icons { get; set; }
+
     /// <inheritdoc/>
     public override bool HandleNavigate(NavDirection direction)
     {
@@ -129,10 +133,19 @@ public sealed class BoardCycler : Control
 
         float valueSize = context.Px(16f);
         float centre = (_down.Right + _up.X) / 2f;
-        string value = Theme.Heading.Fit(_options[SelectedIndex].ToUpperInvariant(), valueSize, context.Px(ValueWidth - 8f));
+        string? icon = Icons is { } icons && SelectedIndex < icons.Count && Theme.Icons is not null ? icons[SelectedIndex] : null;
+        float side = icon is null ? 0f : valueSize * 1.2f;
+        float iconRoom = icon is null ? 0f : side + context.Px(6f);
+        string value = Theme.Heading.Fit(_options[SelectedIndex].ToUpperInvariant(), valueSize, context.Px(ValueWidth - 8f) - iconRoom);
         float width = UiPainter.MeasureLabel(Theme.Heading, value, valueSize, 0.1f);
         float valueTop = bounds.Center.Y - (valueSize * 0.62f);
-        painter.DrawLabel(Theme.Display, value, new UiVec2(centre - (width / 2f), valueTop), valueSize, UiPalette.Fade(Theme.TextBright, appear), 0.1f);
+        float left = centre - ((width + iconRoom) / 2f);
+        if (icon is not null)
+        {
+            _ = Theme.Icons!.TryDraw(painter, icon, new UiVec2(left + (side * 0.5f), valueTop + (valueSize * 0.5f)), side, UiPalette.Fade(Theme.TextBright, appear));
+        }
+
+        painter.DrawLabel(Theme.Display, value, new UiVec2(left + iconRoom, valueTop), valueSize, UiPalette.Fade(Theme.TextBright, appear), 0.1f);
         if (_options.Count > MaxPips)
         {
             return;

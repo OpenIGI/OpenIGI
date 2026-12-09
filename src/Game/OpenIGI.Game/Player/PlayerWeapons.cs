@@ -452,9 +452,16 @@ public sealed class PlayerWeapons
             return new WeaponPickupResult(AddedWeapon: false, AddedReserveRounds: rounds);
         }
 
+        // A gun dropped holding more than a magazine (a modifier's generous drops) fills the magazine and puts the rest by.
+        int spare = ammo is not null && rounds > weapon.RoundsPerClip ? rounds - weapon.RoundsPerClip : 0;
         HeldGun gun = Carry(weapon, ammo);
-        gun.State.RoundsInClip = rounds;
-        return new WeaponPickupResult(AddedWeapon: true, AddedReserveRounds: 0);
+        gun.State.RoundsInClip = rounds - spare;
+        if (spare > 0)
+        {
+            Ammunition.Add(ammo!.AmmoId, spare);
+        }
+
+        return new WeaponPickupResult(AddedWeapon: true, AddedReserveRounds: spare);
     }
 
     /// <summary>Advances the weapon machine by one tick.</summary>
@@ -513,8 +520,17 @@ public sealed class PlayerWeapons
     public bool TryUseMedipack(HumanHealth health, float animationProgress = 1f)
     {
         ArgumentNullException.ThrowIfNull(health);
-        return _machine.TryUseMedipack(health);
+        if (!_machine.TryUseMedipack(health))
+        {
+            return false;
+        }
+
+        MedipacksUsed++;
+        return true;
     }
+
+    /// <summary>Gets how many medipacks the player has used since the level came up, for the score card.</summary>
+    public int MedipacksUsed { get; private set; }
 
     /// <summary>
     /// Synchronizes this weapon machine with the map-computer owner. The human state transition itself
@@ -732,7 +748,7 @@ public sealed class PlayerWeapons
 
         held.Gun.Tick(_machine.WantFire);
 
-        held.Gun.SpreadScale = AimSpreadScale;
+        held.Gun.SpreadScale = AimSpreadScale * _cheats.AimScale;
         GunFireResult result = held.Gun.Fire(_machine.WantFire, eye, forward, right, up, _random);
         _firedThisTick = result.Fired;
 
@@ -753,7 +769,7 @@ public sealed class PlayerWeapons
         // The scale is the Dragunov's scoped 0.05, or one. It multiplies the ROUND'S OWN kick and
         // not the accumulated angles, exactly where 0x472E50 applies it -- damping what is already
         // accumulated would make opening the scope mid-burst yank the view back down.
-        recoilScale *= AimRecoilScale;
+        recoilScale *= AimRecoilScale * _cheats.AimScale;
         if (_cheats.NoRecoil)
         {
             recoilScale = 0f;

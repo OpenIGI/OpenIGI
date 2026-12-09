@@ -22,8 +22,9 @@ public sealed partial class Igi1PlayerSetup
             return;
         }
 
-        if (_bringUp is { } b && PlayerLoadout.TryRead(b.LevelRoot, out PlayerLoadout? loadout) && loadout is not null)
+        if (_bringUp is { } b && PlayerLoadout.TryRead(b.LevelRoot, out PlayerLoadout? read) && read is not null)
         {
+            PlayerLoadout loadout = Modified(read);
             foreach (LoadoutWeapon declared in loadout.Weapons)
             {
                 Hand(rig, weapons, declared.WeaponId, 0);

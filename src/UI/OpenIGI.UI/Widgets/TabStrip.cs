@@ -58,6 +58,10 @@ public class TabStrip : Control
     /// <summary>Gets or sets the horizontal padding either side of each segment's caption, in design units.</summary>
     public float TabPadding { get; set; } = 28f;
 
+    /// <summary>Gets or sets an icon before each tab's caption, by its name in <see cref="UiTheme.Icons"/>: null for none, or a
+    /// list as long as the tabs with null where a tab has none.</summary>
+    public IReadOnlyList<string?>? Icons { get; set; }
+
     /// <summary>Gets or sets a segment's height, in design units.</summary>
     public float SegmentHeight { get; set; } = 44f;
 
@@ -225,7 +229,7 @@ public class TabStrip : Control
         float width = gap;
         for (int i = 0; i < _tabs.Count; i++)
         {
-            width += UiPainter.MeasureLabel(Theme.Heading, Upper(_tabs[i]), sizePx, CaptionTracking) + NoteWidth(context, i) + (pad * 2f) + gap;
+            width += UiPainter.MeasureLabel(Theme.Heading, Upper(_tabs[i]), sizePx, CaptionTracking) + NoteWidth(context, i) + IconWidth(sizePx, i) + (pad * 2f) + gap;
         }
 
         return new UiVec2(Stretch && !float.IsPositiveInfinity(available.X) ? available.X : width, context.Px(SegmentHeight) + (gap * 2f));
@@ -246,7 +250,7 @@ public class TabStrip : Control
         float x = contentRect.X + gap;
         for (int i = 0; i < _tabs.Count; i++)
         {
-            float w = UiPainter.MeasureLabel(Theme.Heading, Upper(_tabs[i]), sizePx, CaptionTracking) + NoteWidth(context, i);
+            float w = UiPainter.MeasureLabel(Theme.Heading, Upper(_tabs[i]), sizePx, CaptionTracking) + NoteWidth(context, i) + IconWidth(sizePx, i);
             _tabWidths[i] = w;
             _tabRects[i] = new UiRect(x, contentRect.Y + gap, w + (pad * 2f), height);
             _tabCenters[i] = _tabRects[i].Center.X;
@@ -307,10 +311,18 @@ public class TabStrip : Control
             Bgra32 color = Interpolate.Lerp(rest, Theme.OnAccent, covered);
 
             string caption = Upper(_tabs[i]);
+            float left = rect.X + ((rect.Width - _tabWidths[i]) * 0.5f);
+            if (IconWidth(sizePx, i) is > 0f and float iconWidth)
+            {
+                float side = sizePx * IconScale;
+                _ = Theme.Icons!.TryDraw(painter, IconOf(i)!, new UiVec2(left + (side * 0.5f), rect.Center.Y), side, UiPalette.Fade(color, appear));
+                left += iconWidth;
+            }
+
             UiVec2 end = painter.DrawLabel(
                 Theme.Heading,
                 caption,
-                new UiVec2(rect.X + ((rect.Width - _tabWidths[i]) * 0.5f), UiRowStyle.CapsCenterY(Theme.Heading, sizePx, rect)),
+                new UiVec2(left, UiRowStyle.CapsCenterY(Theme.Heading, sizePx, rect)),
                 sizePx,
                 UiPalette.Fade(color, appear),
                 CaptionTracking);
@@ -322,6 +334,14 @@ public class TabStrip : Control
             }
         }
     }
+
+    // A tab's icon, sized to its caption, and the room it takes before it; none where the tab has none or the theme no icons.
+    private const float IconScale = 1.35f;
+
+    private string? IconOf(int index) => Icons is { } icons && index < icons.Count ? icons[index] : null;
+
+    private float IconWidth(float captionPx, int index) =>
+        IconOf(index) is not null && Theme.Icons is not null ? (captionPx * IconScale) + (captionPx * 0.5f) : 0f;
 
     // Puts the block down the first time there is a layout: on the selected tab, or on the one it is to slide from.
     private void PlaceBlock()

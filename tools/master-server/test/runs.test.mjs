@@ -347,4 +347,42 @@ board = await get("/v1/runs/board?title=igi1&mission=1&difficulty=2&ruleset=mode
 assert.equal(board.players, 0);
 assert.equal((await ask(new Request(`https://master/v1/runs/${faster.id}`))).status, 404);
 
+// A custom set's board and a day's challenge: ranked like a preset's, the set's name kept from its first run, listed among a
+// mission's custom boards, and neither summed over every mission. A ruleset of no such shape, or a day not yet begun, is refused.
+const customs = new Runs({ storage: fakeStorage() }, env, () => now);
+await customs.fetch(new Request("https://master/v1/admin/run-verifiers", { method: "POST", body: JSON.stringify({ key: checker.wire, name: "sh-de" }) }));
+const customId = "custom-modern-0123456789ab";
+const customClaims = (ruleset, extra = "") => `/v1/runs?title=igi1&mission=3&difficulty=1&ruleset=${ruleset}&ticks=1200&rank=1${extra}`;
+async function checkOn(server) {
+  const next = await server.fetch(await signed(checker, "GET", "/v1/verifier/next"));
+  assert.equal(next.status, 200);
+  const id = next.headers.get("x-openigi-run");
+  const stored = await server.storage.get(`run:${id}`);
+  const verdict = { verified: true, reason: "", title: stored.title, mission: stored.mission, difficulty: stored.difficulty, ruleset: stored.ruleset, player: stored.key, score: { ticks: stored.ticks }, rank: stored.rank };
+  const json = new TextEncoder().encode(JSON.stringify(verdict));
+  const body = new Uint8Array(4 + json.length + 100);
+  new DataView(body.buffer).setUint32(0, json.length, true);
+  body.set(json, 4);
+  return (await server.fetch(await signed(checker, "POST", `/v1/verifier/runs/${id}`, body))).json();
+}
+
+assert.equal((await customs.fetch(await signed(players[21].key, "POST", customClaims("custom-modern-XYZ"), bytes(500)))).status, 400);
+assert.equal((await customs.fetch(await signed(players[21].key, "POST", customClaims("custom-hard-0123456789ab"), bytes(500)))).status, 400);
+assert.equal((await customs.fetch(await signed(players[21].key, "POST", customClaims("daily-29991231"), bytes(500)))).status, 400);
+assert.equal((await customs.fetch(await signed(players[21].key, "POST", customClaims(customId, "&rulesName=Modern%20%2B%20Chaos%20%C2%B7%20seed%204821"), bytes(500)))).status, 202);
+assert.equal((await checkOn(customs)).status, "verified");
+assert.equal((await customs.fetch(await signed(players[22].key, "POST", customClaims(customId, "&rulesName=Something%20else"), bytes(500)))).status, 202);
+assert.equal((await checkOn(customs)).status, "verified");
+const customBoard = await (await customs.fetch(new Request(`https://master/v1/runs/board?title=igi1&mission=3&difficulty=1&ruleset=${customId}&metric=time`))).json();
+assert.equal(customBoard.players, 2);
+assert.equal(customBoard.rulesName, "Modern + Chaos · seed 4821");
+const listed = await (await customs.fetch(new Request("https://master/v1/runs/custom?title=igi1&mission=3&difficulty=1"))).json();
+assert.deepEqual(listed.boards, [{ ruleset: customId, name: "Modern + Chaos · seed 4821", players: 2 }]);
+assert.equal((await customs.fetch(new Request(`https://master/v1/runs/board?title=igi1&mission=all&difficulty=1&ruleset=${customId}&metric=time`))).status, 400);
+const today = new Date(now).toISOString().slice(0, 10).replaceAll("-", "");
+assert.equal((await customs.fetch(await signed(players[23].key, "POST", customClaims(`daily-${today}`), bytes(500)))).status, 202);
+assert.equal((await checkOn(customs)).status, "verified");
+const overallModern = await (await customs.fetch(new Request("https://master/v1/runs/board?title=igi1&mission=all&difficulty=1&ruleset=modern&metric=time"))).json();
+assert.equal(overallModern.players, 0);
+
 console.log("runs: ok");

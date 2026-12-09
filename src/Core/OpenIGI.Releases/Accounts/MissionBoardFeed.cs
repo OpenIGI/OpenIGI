@@ -15,6 +15,15 @@ public interface IRunBoardReader
     /// <param name="cancel">Stops it.</param>
     /// <returns>The board.</returns>
     Task<RunBoard> BoardAsync(string title, int? mission, int difficulty, string ruleset, string metric, string? you, CancellationToken cancel);
+
+    /// <summary>A mission's custom boards, the most played first.</summary>
+    /// <param name="title">The game.</param>
+    /// <param name="mission">The mission.</param>
+    /// <param name="difficulty">The difficulty.</param>
+    /// <param name="cancel">Stops it.</param>
+    /// <returns>The boards; none where the reader has no custom boards.</returns>
+    Task<CustomBoards> CustomBoardsAsync(string title, int mission, int difficulty, CancellationToken cancel) =>
+        Task.FromResult(new CustomBoards(title, mission, difficulty, []));
 }
 
 /// <summary>
@@ -26,15 +35,19 @@ public interface IRunBoardReader
 /// <param name="reader">What the boards are read through.</param>
 /// <param name="title">The game shown first.</param>
 /// <param name="now">The clock; the system's when omitted.</param>
-public sealed class MissionBoardFeed(IRunBoardReader reader, string title, Func<DateTimeOffset>? now = null)
+public sealed partial class MissionBoardFeed(IRunBoardReader reader, string title, Func<DateTimeOffset>? now = null)
 {
     /// <summary>The rules the boards rank, by id, as they are offered.</summary>
     public static readonly IReadOnlyList<string> Rulesets = ["classic", "modern"];
+
+    /// <summary>The rules shown while a mission's custom boards are read, before the most played of them is shown.</summary>
+    public const string CustomTab = "custom";
 
     /// <summary>The metrics the boards rank by, by id, as they are offered: the fastest, then the best rank.</summary>
     public static readonly IReadOnlyList<string> Metrics = ["time", "rank"];
 
     private readonly PolledCache<RunBoard> _boards = new(TimeSpan.FromSeconds(30), now ?? (() => DateTimeOffset.UtcNow));
+    private readonly PolledCache<CustomBoards> _customs = new(TimeSpan.FromSeconds(60), now ?? (() => DateTimeOffset.UtcNow));
     private string? _you;
 
     /// <summary>Gets the game shown.</summary>
@@ -70,11 +83,24 @@ public sealed class MissionBoardFeed(IRunBoardReader reader, string title, Func<
     /// <summary>Gets a number that moves whenever anything shown changes.</summary>
     public int Revision { get; private set; }
 
-    /// <summary>Gets the board shown, or null while it has not been read.</summary>
-    public RunBoard? Board => _boards.Get(Key);
+    /// <summary>Gets the board shown, or null while it has not been read; while the custom boards are asked after, an empty one
+    /// once they are read and there are none.</summary>
+    public RunBoard? Board => Ruleset != CustomTab
+        ? _boards.Get(Key)
+        : _customs.Get(CustomKey) is { Boards.Count: 0 }
+            ? new RunBoard(Title, Mission?.ToString(CultureInfo.InvariantCulture) ?? "all", Difficulty, CustomTab, Metric, 0, [], null)
+            : null;
 
     /// <summary>Gets how the board shown stands.</summary>
-    public FeedState BoardState => _boards.State(Key);
+    public FeedState BoardState => Ruleset == CustomTab ? _customs.State(CustomKey) : _boards.State(Key);
+
+    /// <summary>Gets whether a custom set's board is shown, or asked after.</summary>
+    public bool ShowsCustom => Ruleset == CustomTab || Ruleset.StartsWith("custom-", StringComparison.Ordinal);
+
+    /// <summary>Gets the mission's custom boards at the difficulty shown, the most played first; none over every mission.</summary>
+    public IReadOnlyList<CustomBoard> CustomChoices => Mission is null ? [] : _customs.Get(CustomKey)?.Boards ?? [];
+
+    private string CustomKey => string.Create(CultureInfo.InvariantCulture, $"{Title}/{Mission}/{Difficulty}");
 
     private string Key => string.Create(CultureInfo.InvariantCulture, $"{Title}/{Mission?.ToString(CultureInfo.InvariantCulture) ?? "all"}/{Difficulty}/{Ruleset}/{Metric}");
 
@@ -92,15 +118,62 @@ public sealed class MissionBoardFeed(IRunBoardReader reader, string title, Func<
 
     /// <summary>Shows one mission's board, or every mission's together.</summary>
     /// <param name="mission">The mission, or null.</param>
-    public void ShowMission(int? mission) => Set(() => Mission = mission, Mission != mission);
+    /// <remarks>Every mission together is ranked by a preset's rules only: a custom board shown goes back to the first preset's.</remarks>
+    public void ShowMission(int? mission) => Set(
+        () =>
+        {
+            Mission = mission;
+            if (mission is null && ShowsCustom)
+            {
+                Ruleset = Rulesets[0];
+            }
+        },
+        Mission != mission);
 
     /// <summary>Shows another difficulty's board.</summary>
     /// <param name="difficulty">The difficulty, nought to two.</param>
-    public void ShowDifficulty(int difficulty) => Set(() => Difficulty = Math.Clamp(difficulty, 0, 2), Difficulty != difficulty);
+    /// <remarks>A custom set's board is the difficulty's own: shown at another, the most played set there is asked after again.</remarks>
+    public void ShowDifficulty(int difficulty) => Set(
+        () =>
+        {
+            Difficulty = Math.Clamp(difficulty, 0, 2);
+            if (ShowsCustom)
+            {
+                Ruleset = CustomTab;
+            }
+        },
+        Difficulty != difficulty);
 
     /// <summary>Shows another rules' board.</summary>
     /// <param name="ruleset">The rules, by id.</param>
-    public void ShowRuleset(string ruleset) => Set(() => Ruleset = Rulesets.Contains(ruleset) ? ruleset : Rulesets[0], Ruleset != ruleset);
+    /// <remarks>A custom set's board or a day's is shown by its own id, a mission's alone: neither is summed over every mission.</remarks>
+    public void ShowRuleset(string ruleset) => Set(() => Ruleset = IsBoard(ruleset) || ruleset == CustomTab ? ruleset : Rulesets[0], Ruleset != ruleset);
+
+    /// <summary>Shows the mission's custom boards: the most played, or the one so many steps on from the one shown.</summary>
+    /// <param name="step">How many boards on; nought for the most played.</param>
+    /// <returns>Whether a custom board is shown, or asked after; not over every mission, which none is.</returns>
+    public bool ShowCustom(int step = 0)
+    {
+        if (Mission is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<CustomBoard> choices = CustomChoices;
+        int at = choices.ToList().FindIndex(c => c.Ruleset == Ruleset);
+        string next = choices.Count == 0 ? CustomTab : choices[step == 0 || at < 0 ? 0 : ((at + step) % choices.Count + choices.Count) % choices.Count].Ruleset;
+        Set(() => Ruleset = next, Ruleset != next);
+        return true;
+    }
+
+    /// <summary>Whether an id names rules a board ranks: a preset's, a custom set's or a day's challenge.</summary>
+    /// <param name="ruleset">The id.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool IsBoard(string? ruleset) =>
+        ruleset is not null && (Rulesets.Contains(ruleset) || BoardPattern().IsMatch(ruleset));
+
+    [System.Text.RegularExpressions.GeneratedRegex("^(custom-(classic|modern)-[0-9a-f]{12}|daily-[0-9]{8})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex BoardPattern();
 
     /// <summary>Ranks by another metric.</summary>
     /// <param name="metric">The metric, by id.</param>
@@ -109,6 +182,7 @@ public sealed class MissionBoardFeed(IRunBoardReader reader, string title, Func<
     /// <summary>Forgets the board shown, for it to be read again now.</summary>
     public void Refresh()
     {
+        _customs.Forget(CustomKey);
         _boards.Forget(Key);
         Revision++;
     }
@@ -122,7 +196,29 @@ public sealed class MissionBoardFeed(IRunBoardReader reader, string title, Func<
             Revision++;
         }
 
-        if (watching && _boards.Ask(Key, Read(Title, Mission, Difficulty, Ruleset, Metric, You)))
+        if (_customs.Collect())
+        {
+            Revision++;
+        }
+
+        // The custom boards asked after for the tab: the most played shown as soon as they are read.
+        if (ShowsCustom && Mission is { } mission)
+        {
+            string title = Title;
+            int difficulty = Difficulty;
+            if (watching && _customs.Ask(CustomKey, () => reader.CustomBoardsAsync(title, mission, difficulty, CancellationToken.None)))
+            {
+                Revision++;
+            }
+
+            if (Ruleset == CustomTab && CustomChoices is [{ } most, ..])
+            {
+                Ruleset = most.Ruleset;
+                Revision++;
+            }
+        }
+
+        if (watching && Ruleset != CustomTab && _boards.Ask(Key, Read(Title, Mission, Difficulty, Ruleset, Metric, You)))
         {
             Revision++;
         }
@@ -148,4 +244,8 @@ public sealed class MasterRunBoardReader(RunsService runs) : IRunBoardReader
     /// <inheritdoc/>
     public Task<RunBoard> BoardAsync(string title, int? mission, int difficulty, string ruleset, string metric, string? you, CancellationToken cancel) =>
         runs.BoardAsync(title, mission, difficulty, ruleset, metric, you, cancel);
+
+    /// <inheritdoc/>
+    public Task<CustomBoards> CustomBoardsAsync(string title, int mission, int difficulty, CancellationToken cancel) =>
+        runs.CustomBoardsAsync(title, mission, difficulty, cancel);
 }

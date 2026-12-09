@@ -80,6 +80,9 @@ public sealed record SquadScore(
                 Difficulty = host.Difficulty,
                 MissionId = host.MissionId,
                 Kills = members.Sum(static m => m.Score.Kills),
+                Headshots = members.Sum(static m => m.Score.Headshots),
+                SilentKills = members.Sum(static m => m.Score.SilentKills),
+                MedipacksUsed = members.Sum(static m => m.Score.MedipacksUsed),
                 GameLoads = members.Max(static m => m.Score.GameLoads),
                 TimesAlarmTriggered = members.Max(static m => m.Score.TimesAlarmTriggered),
             };

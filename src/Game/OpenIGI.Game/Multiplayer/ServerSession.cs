@@ -835,6 +835,7 @@ public sealed partial class ServerSession : IModeHost
         _writer.WriteBits((uint)SessionMessage.Going, 8);
         _writer.WriteBits(_going, 8);
         _writer.WriteString(map, 64);
+        SessionRules.Write(_writer);
         foreach ((int slot, ClientState client) in _clients)
         {
             client.ReadyFor = null;

@@ -152,6 +152,7 @@ public sealed partial class Igi1HumanAi
     /// <param name="bodiesStay">
     /// Whether a body that is not a generator's stays for good (<c>g_bodies_stay</c>) rather than leaving once it is out of sight.
     /// </param>
+    /// <param name="generatedSooner">Ticks a generated guard's body leaves before its time, for its replacement to come; a modifier's.</param>
     /// <returns>Whether the body leaves the world on this tick (<c>0x4609A0</c>).</returns>
     /// <remarks>
     /// HumanAI+0x3E10 starts at 300 (<c>0x44F060</c>, its only writer besides the countdown) and runs down one a tick
@@ -159,7 +160,7 @@ public sealed partial class Igi1HumanAi
     /// from E+302 the body leaves on the first tick the last render did not draw it -- a corpse in view stays, one out
     /// of view goes. Every soldier's body does this, not only a generator's; a generator's goes on E+302 regardless.
     /// </remarks>
-    public bool TickDeadAi(bool drawnLastRender, bool generated, bool bodiesStay = false)
+    public bool TickDeadAi(bool drawnLastRender, bool generated, bool bodiesStay = false, int generatedSooner = 0)
     {
         if (Activity != AiSoldierActivity.Dead || !_deathClipEnded || HasLeftWorld)
         {
@@ -173,7 +174,7 @@ public sealed partial class Igi1HumanAi
             _occupancy?.ReleaseDead(this);
         }
 
-        if (_bodyStayTicks >= 0)
+        if (_bodyStayTicks >= (generated ? generatedSooner : 0))
         {
             _bodyStayTicks--;
             return false;

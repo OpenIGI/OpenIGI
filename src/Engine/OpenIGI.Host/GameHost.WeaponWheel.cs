@@ -110,7 +110,7 @@ public sealed partial class GameHost
         wheel?.Animate(elapsed);
         float openness = _options.Lockstep ? 0f : wheel?.Openness ?? 0f;
         // A play-test run slower or faster from the editor scales the clock the same way.
-        float scale = (1f + ((WheelTimeScale - 1f) * openness)) * PlaytestTimeScale;
+        float scale = (1f + ((WheelTimeScale - 1f) * openness)) * PlaytestTimeScale * HeadshotTimeScale(elapsed);
 
         // Faster than real time, never more ticks a frame than the clock may catch up on: past that the clock fell behind its
         // own schedule, and a replay run through at speed -- its opening cutscene, a seek -- went on at the catch-up's pace
@@ -172,6 +172,11 @@ public sealed partial class GameHost
             return;
         }
 
+        if (tally.Kills > _heardKills && tally.LastKillHead)
+        {
+            BeginHeadshotSlowMotion();
+        }
+
         if (HudCVars.SoundsHits)
         {
             PlayHitPools(HitSounds.Current, tally);
@@ -179,6 +184,35 @@ public sealed partial class GameHost
 
         _heardHits = tally.Hits;
         _heardKills = tally.Kills;
+    }
+
+    // The mission modifiers' headshot slow motion: the clock stretched to a third for a moment of real time, eased back. Only
+    // how fast the ticks come, never what they do, so a run's replay is the same either way; never where the clock is shared
+    // (a lockstep test, a multiplayer session, which holds the cheats off for the same reason).
+    private const float HeadshotSlowSeconds = 1.2f;
+    private const float HeadshotSlowScale = 0.33f;
+    private float _headshotSlowLeft;
+
+    private void BeginHeadshotSlowMotion()
+    {
+        if (Game.Modifiers.ModifierCVars.HeadshotSlowMotion.Value && !_options.Lockstep && !Game.Player.PlayerCheatLock.IsHeld)
+        {
+            _headshotSlowLeft = HeadshotSlowSeconds;
+        }
+    }
+
+    private float HeadshotTimeScale(float elapsed)
+    {
+        if (_headshotSlowLeft <= 0f)
+        {
+            return 1f;
+        }
+
+        _headshotSlowLeft = MathF.Max(0f, _headshotSlowLeft - elapsed);
+
+        // Held for the first half, then eased back to speed over the second.
+        float back = Math.Clamp(1f - (_headshotSlowLeft / (HeadshotSlowSeconds * 0.5f)), 0f, 1f);
+        return HeadshotSlowScale + ((1f - HeadshotSlowScale) * back);
     }
 
     // A hit or a kill draws one sound from its own pool, and one from each impact pool: the round's strike plays with either.

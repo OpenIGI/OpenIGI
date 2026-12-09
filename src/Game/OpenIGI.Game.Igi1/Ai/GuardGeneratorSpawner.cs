@@ -81,6 +81,13 @@ internal sealed class GuardGeneratorSpawner(
             }
 
             GuardGenerators[generator] = view;
+
+            // Endless waves: a guard more a step from every generator that replaces its dead (MissionModifiers.Waves).
+            int waves = (int)OpenIGI.Game.Modifiers.MissionModifiers.Current.Waves;
+            if (waves > 0 && generator.MaxSpawns > 0)
+            {
+                generator.MaxSpawns += waves;
+            }
         }
 
         if (GuardGenerators.Count > 0)

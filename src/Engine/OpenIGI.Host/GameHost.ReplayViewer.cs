@@ -1,4 +1,6 @@
 using System.Globalization;
+using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game;
@@ -218,7 +220,7 @@ public sealed partial class GameHost
             : string.Create(CultureInfo.InvariantCulture, $"Mission {header.Mission}");
         string difficulty = ((Game.Ai.AiDifficulty)Math.Clamp(header.Difficulty, 0, 2)).ToString();
         string who = header.PlayerName.Length > 0 ? $"{header.PlayerName} · " : string.Empty;
-        string heading = $"{who}{mission} · {difficulty} · {Ruleset.FromId(header.Ruleset).Name}";
+        string heading = $"{who}{mission} · {difficulty} · {Ruleset.Recorded(header.Ruleset, header.Settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, header.Title).Name}";
         string? ending = !ReplayAtEnd ? null : (_replayDecided ?? (replay.Result.Outcome == ReplayOutcome.Completed ? true : replay.Result.Outcome == ReplayOutcome.Failed ? false : null)) switch
         {
             true => "Mission complete · Space plays it again · Esc for the menu",

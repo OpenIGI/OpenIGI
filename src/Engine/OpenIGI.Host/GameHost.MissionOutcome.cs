@@ -97,6 +97,12 @@ public sealed partial class GameHost
 
         public Game.Scoring.MissionScoreWords ScoreWords => host.ScoreWords;
 
+        public Game.Scoring.MissionScoreFlair? ScoreFlair(Game.Scoring.MissionScoreSheet sheet, int rank) => host.ScoreFlairFor(sheet, rank);
+
+        public bool ContinueRoguelikeRun(FrameLoopState state, int missionId, int points) => host.ContinueRoguelikeRun(state, missionId, points);
+
+        public string? EndRoguelikeRun(int missionId) => host.EndRoguelikeRun(missionId);
+
         public void ReleasePlayedMission() => host.ReleasePlayedMission();
     }
 }

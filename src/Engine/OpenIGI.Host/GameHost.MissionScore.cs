@@ -19,6 +19,13 @@ public sealed partial class GameHost
     // Whether a finger was down on the last frame, so a tap is told from a touch held on from play.
     private bool _scoreTouchWasDown;
 
+    // Whether the card's reveal was cut short by a press, and how many of its beats have sounded.
+    private bool _scoreRevealSkipped;
+    private int _scoreBeats;
+
+    // The menus' sounds, which the card's beats are played with; made when first wanted.
+    private UI.IUiSoundSink? _scoreSounds;
+
     /// <summary>
     /// The rank screen's half of the frame. A co-op client puts up the score its server tells. While a score holds the level it
     /// takes the frame's input: where this end may go on -- a single player, a co-op host -- Space, the original's key
@@ -43,9 +50,20 @@ public sealed partial class GameHost
         if (_scoreFrames++ == 0)
         {
             _scoreShownAt = _loop.TimeSource.Milliseconds;
+            _scoreRevealSkipped = false;
+            _scoreBeats = 0;
         }
 
-        bool goOn = hold.CanContinue && _scoreFrames > 1 && !state.Console.IsOpen && ContinuePressed(_window.Input);
+        // The first press while the card is still coming in brings it in whole; the next goes on.
+        bool pressed = _scoreFrames > 1 && !state.Console.IsOpen && ContinuePressed(_window.Input);
+        if (pressed && hold.Card is { } shown && ScoreReveal() < Presentation.MissionScoreReveal.EndsAt(shown))
+        {
+            _scoreRevealSkipped = true;
+            pressed = false;
+        }
+
+        SoundScoreBeats(hold.Card);
+        bool goOn = hold.CanContinue && pressed;
         goOn |= hold.DeadlineMilliseconds is { } deadline && _loop.TimeSource.Milliseconds >= deadline && TickObserver is not Multiplayer.ISessionFollower;
         goOn |= hold.DeadlineMilliseconds is null && _options.Lockstep && _scoreFrames >= LockstepScoreFrames;
 
@@ -59,6 +77,37 @@ public sealed partial class GameHost
         }
 
         return true;
+    }
+
+    // The seconds the card has been coming in for: all of it at once under lockstep, whose captures must not catch it half in,
+    // and once a press has cut it short.
+    private float ScoreReveal() =>
+        _options.Lockstep || _scoreRevealSkipped || _session.Score is null
+            ? float.PositiveInfinity
+            : (_loop.TimeSource.Milliseconds - _scoreShownAt) / 1000f;
+
+    // Each figure a tick as it comes in, and the rank and each feat a choice: the menus' own sounds. None once cut short.
+    private void SoundScoreBeats(Game.Scoring.MissionScoreCard? card)
+    {
+        if (card is null || _options.SimulationOnly || _scoreRevealSkipped || _options.Lockstep)
+        {
+            return;
+        }
+
+        float now = ScoreReveal();
+        List<(float At, string Sound)> beats = [.. card.Lines.Select((_, i) => (Presentation.MissionScoreReveal.LineAt(i), UI.UiSounds.Move))];
+        beats.Add((Presentation.MissionScoreReveal.RankAt(card), UI.UiSounds.Choose));
+        if (card.Flair is { } flair)
+        {
+            beats.Add((Presentation.MissionScoreReveal.PointsAt(card), UI.UiSounds.Move));
+            beats.AddRange(flair.Feats.Select((_, i) => (Presentation.MissionScoreReveal.FeatAt(card, i), UI.UiSounds.Choose)));
+        }
+
+        while (_scoreBeats < beats.Count && now >= beats[_scoreBeats].At)
+        {
+            (_scoreSounds ??= new ShellSounds(this)).Play(beats[_scoreBeats].Sound);
+            _scoreBeats++;
+        }
     }
 
     // Space, Return, Escape, a click, a fresh tap or the pad's confirm.
@@ -104,7 +153,12 @@ public sealed partial class GameHost
             ? (int)Math.Max(0L, (deadline - _loop.TimeSource.Milliseconds + 999L) / 1000L)
             : null;
         return new Presentation.MissionScorePrompt(
-            hold.CanContinue ? ContinueKey : null, secondsLeft, WaitsForHost: hold.HostCanContinue, Board: ShownRunOffer?.Text, BoardGood: ShownRunOffer?.Good);
+            hold.CanContinue ? ContinueKey : null,
+            secondsLeft,
+            WaitsForHost: hold.HostCanContinue,
+            Board: ShownRunOffer?.Text,
+            BoardGood: ShownRunOffer?.Good,
+            Reveal: ScoreReveal());
     }
 
     // The key the screen's cap names.

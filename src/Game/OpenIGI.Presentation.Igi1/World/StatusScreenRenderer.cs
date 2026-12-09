@@ -357,6 +357,67 @@ internal sealed class StatusScreenRenderer : IHudPresenter, OpenIGI.Presentation
         }
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <b>Not retail</b>: against the clock's countdown, drawn as the status screen would have drawn an instrument of its own --
+    /// the phosphor green of its text in its own face, a large readout alone on dark glass inside corner brackets, as the
+    /// remastered display's timer stands. The last minute turns the frame the alarm's red, and the last ten seconds blink the digits. A mission's own timer keeps the original's line (<see cref="DrawPlayerStatus"/>).
+    /// </remarks>
+    public void DrawMissionClock(SpriteBatch batch, int remainingTicks, int totalTicks, int screenWidth, int screenHeight, int scale = UiScale.Native)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(batch);
+        if (_archive is null || Font() is not { } font)
+        {
+            return;
+        }
+
+        float s = Math.Max(UiScale.Native, scale);
+        int whole = (Math.Max(0, remainingTicks) + 29) / 30;
+        string digits = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{whole / 60:00}:{whole % 60:00}");
+        bool urgent = whole <= 60;
+        bool dark = whole <= 10 && remainingTicks % 30 < 12;
+        Bgra32 ink = urgent ? ClockAlarm : ClockPhosphor;
+
+        float big = 2f * s;
+        // Centred on the glyphs' own ink, so the face's spacing and empty line height do not push the digits off the middle; the
+        // widest reading sizes the box so it does not twitch as digits change.
+        (float inkLeft, float inkTop, float inkWidth, float inkHeight) = font.MeasureInk(digits, big, big);
+        float digitsWidth = font.MeasureInk("00:00", big, big).Width;
+        float digitsHeight = inkHeight;
+        float padX = 10f * s, padY = 6f * s, line = Math.Max(1f, s);
+        float width = padX + digitsWidth + padX;
+        float height = padY + digitsHeight + padY;
+        float x = MathF.Round((screenWidth - width) * 0.5f);
+        float y = MathF.Round(screenHeight * 0.025f);
+
+        // Dark glass, a faint rule all round, and brighter brackets at the corners.
+        batch.FillRect(new RectF(x, y, width, height), Bgra32.FromRgba(3, 16, 6, 200));
+        Bgra32 faint = ink.WithAlpha(70);
+        float cut = 4f * s;
+        batch.FillRect(new RectF(x + cut, y, width - (2f * cut), line), faint);
+        batch.FillRect(new RectF(x + cut, y + height - line, width - (2f * cut), line), faint);
+        batch.FillRect(new RectF(x, y + cut, line, height - (2f * cut)), faint);
+        batch.FillRect(new RectF(x + width - line, y + cut, line, height - (2f * cut)), faint);
+        float arm = 9f * s;
+        foreach ((float cx, float cy, float dx, float dy) in new[] { (x, y, 1f, 1f), (x + width, y, -1f, 1f), (x, y + height, 1f, -1f), (x + width, y + height, -1f, -1f) })
+        {
+            // Each corner's bracket: an arm along each edge, meeting at the corner.
+            batch.FillRect(new RectF(dx > 0 ? cx : cx - arm, dy > 0 ? cy : cy - line, arm, line), ink);
+            batch.FillRect(new RectF(dx > 0 ? cx : cx - line, dy > 0 ? cy : cy - arm, line, arm), ink);
+        }
+
+        // The digits large and alone.
+        if (!dark)
+        {
+            font.Draw(batch, digits, MathF.Round(x + ((width - inkWidth) * 0.5f) - inkLeft), MathF.Round(y + ((height - inkHeight) * 0.5f) - inkTop), BitmapTextRenderer.NeutralColor, big, big);
+        }
+    }
+
+    // The status screen's text green, as its face draws it, and the alarm's red the remastered display shares.
+    private static readonly Bgra32 ClockPhosphor = Bgra32.FromRgba(75, 181, 70, 255);
+    private static readonly Bgra32 ClockAlarm = Bgra32.FromRgba(255, 62, 48, 255);
+
     /// <summary>Draws the Dragunov's scope overlay: the circular mask and the two hairlines.</summary>
     /// <param name="batch">The 2D batch, already begun.</param>
     /// <param name="screenWidth">The window width in pixels.</param>

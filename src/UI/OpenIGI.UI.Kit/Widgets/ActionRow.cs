@@ -92,6 +92,9 @@ public class ActionRow : Control
     /// <summary>Gets or sets the field's width, in design units.</summary>
     public float FieldWidth { get; set; } = 260f;
 
+    /// <summary>Gets or sets the name of a kit icon (<see cref="UiTheme.Icons"/>) drawn before the caption; none for a row without one.</summary>
+    public string? Icon { get; set; }
+
     /// <inheritdoc/>
     public override void PointerMoved(UiVec2 point) => _feedback.PointerAt(point);
 
@@ -149,7 +152,8 @@ public class ActionRow : Control
         }
 
         UiRect? field = Value.Length == 0 ? null : FieldRect(context, leftmost, top, height);
-        UiRowStyle.DrawFrame(painter, this, Caption, highlight, field?.X ?? leftmost.X);
+        float indent = DrawIcon(painter, highlight, appear);
+        UiRowStyle.DrawFrame(painter, this, Caption, highlight, field?.X ?? leftmost.X, indent);
         Bgra32 border = Interpolate.Lerp(UiPalette.White(0.18f), Theme.Accent, highlight);
         Bgra32 ink = Interpolate.Lerp(Theme.Text, Theme.Accent, highlight);
         DrawButton(painter, button, _action, labelSize, border, ink, appear);
@@ -170,6 +174,21 @@ public class ActionRow : Control
         painter.PushClip(box.Deflate(new Thickness(context.Px(12f), 0f)));
         painter.DrawText(Theme.Mono, Value, new UiVec2(box.X + context.Px(12f), UiRowStyle.CenterY(Theme.Mono, valueSize, box)), valueSize, UiPalette.Fade(UiPalette.TextBody, appear));
         painter.PopClip();
+    }
+
+    // The icon before the caption, lit as the caption is; the room it takes, or none where there is no such icon.
+    private float DrawIcon(UiPainter painter, float highlight, float appear)
+    {
+        if (Icon is not { } name || Theme.Icons is not { } icons)
+        {
+            return 0f;
+        }
+
+        LayoutContext context = painter.Context;
+        float side = context.Px(22f);
+        var centre = new UiVec2(Bounds.X + context.Px(Theme.RowInset) + (side * 0.5f), Bounds.Center.Y);
+        Bgra32 ink = UiPalette.Fade(Interpolate.Lerp(Theme.TextLabel, Theme.Accent, highlight), appear);
+        return icons.TryDraw(painter, name, centre, side, ink) ? side + context.Px(12f) : 0f;
     }
 
     // A button: lit where the pointer is over it or it was just pressed, its outline and its caption.

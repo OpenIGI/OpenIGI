@@ -21,7 +21,36 @@ namespace OpenIGI.UI.Kit.Leaderboards;
 public sealed partial class MissionBoardView
 {
     private static readonly string[] DifficultyNames = ["Easy", "Normal", "Hard"];
-    private static readonly string[] RulesetNames = ["Classic", "Modern"];
+    private static readonly string[] RulesetNames = ["Classic", "Modern", "Custom"];
+
+    // Each rules' icon on its tab: the original's disk, the remaster's sparkle, and the modifiers' sliders.
+    private static readonly string?[] RulesetIcons = ["rules-classic", "rules-modern", "rules-custom"];
+
+    // Where the custom boards' tab stands among the rules', after the presets'.
+    private static int CustomIndex => MissionBoardFeed.Rulesets.Count;
+
+    // The rules' tab the board shown is under.
+    private int RulesIndex => _feed.ShowsCustom ? CustomIndex : Math.Max(0, IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset));
+
+    // The rules shown, by name: a custom set's own name where its board keeps one.
+    private string RulesName => !_feed.ShowsCustom
+        ? RulesetNames[RulesIndex]
+        : _feed.Board?.RulesName ?? _feed.CustomChoices.FirstOrDefault(c => c.Ruleset == _feed.Ruleset)?.Name ?? "Custom";
+
+    // A rules' tab chosen: a preset's board, or the mission's most played custom one. Every mission together has none, so the
+    // tab goes back to the rules shown.
+    private void ChooseRules(int index)
+    {
+        if (index < CustomIndex)
+        {
+            _feed.ShowRuleset(MissionBoardFeed.Rulesets[index]);
+        }
+        else if (!_feed.ShowCustom())
+        {
+            _rules.SelectedIndex = RulesIndex;
+            _rulesCycler.SelectedIndex = RulesIndex;
+        }
+    }
     private static readonly string[] MetricNames = ["Fastest", "Best rank"];
 
     private readonly UiTheme _theme;
@@ -74,11 +103,13 @@ public sealed partial class MissionBoardView
         _difficulty = LeaderboardModes.Segmented(theme, compact ? DifficultyNames.Select(static d => d.ToUpperInvariant()) : DifficultyNames, compact);
         _difficulty.SelectionChanged += _feed.ShowDifficulty;
         _rules = LeaderboardModes.Segmented(theme, RulesetNames, compact);
-        _rules.SelectionChanged += i => _feed.ShowRuleset(MissionBoardFeed.Rulesets[i]);
+        _rules.Icons = RulesetIcons;
+        _rules.SelectionChanged += ChooseRules;
         _difficultyCycler = new BoardCycler(theme, string.Empty, DifficultyNames, _feed.Difficulty) { ValueWidth = 70f };
         _difficultyCycler.SelectionChanged += _feed.ShowDifficulty;
-        _rulesCycler = new BoardCycler(theme, string.Empty, RulesetNames, Math.Max(0, IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset))) { ValueWidth = 84f };
-        _rulesCycler.SelectionChanged += i => _feed.ShowRuleset(MissionBoardFeed.Rulesets[i]);
+        _rulesCycler = new BoardCycler(theme, string.Empty, RulesetNames, RulesIndex) { ValueWidth = 84f };
+        _rulesCycler.Icons = RulesetIcons;
+        _rulesCycler.SelectionChanged += ChooseRules;
         _rulesNote = new Label(theme.Mono, string.Empty, 11f, theme.TextMuted) { VerticalAlignment = VerticalAlignment.Center };
         _metrics = LeaderboardModes.Segmented(theme, compact ? ["Fastest", "Best"] : MetricNames, compact);
         _metrics.SelectionChanged += i => _feed.ShowMetric(MissionBoardFeed.Metrics[i]);
@@ -235,8 +266,24 @@ public sealed partial class MissionBoardView
     /// <summary>Shows the next difficulty's board.</summary>
     public void StepDifficulty() => _feed.ShowDifficulty((_feed.Difficulty + 1) % DifficultyNames.Length);
 
-    /// <summary>Shows the other rules' board.</summary>
-    public void StepRules() => _feed.ShowRuleset(MissionBoardFeed.Rulesets[Wrap(IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset) + 1, MissionBoardFeed.Rulesets.Count)]);
+    /// <summary>Shows the next rules' board: Classic, Modern, then a mission's custom sets one by one, the most played first.</summary>
+    public void StepRules()
+    {
+        IReadOnlyList<CustomBoard> customs = _feed.CustomChoices;
+        int at = customs.ToList().FindIndex(c => c.Ruleset == _feed.Ruleset);
+        if (_feed.ShowsCustom && at >= 0 && at < customs.Count - 1)
+        {
+            _feed.ShowCustom(1);
+        }
+        else if (RulesIndex + 1 == CustomIndex && _feed.Mission is not null)
+        {
+            _feed.ShowCustom();
+        }
+        else
+        {
+            _feed.ShowRuleset(MissionBoardFeed.Rulesets[Wrap(RulesIndex + 1, MissionBoardFeed.Rulesets.Count + (_feed.ShowsCustom ? 1 : 0)) % MissionBoardFeed.Rulesets.Count]);
+        }
+    }
 
     /// <summary>Ranks by the other metric.</summary>
     public void StepMetric() => _feed.ShowMetric(MissionBoardFeed.Metrics[Wrap(IndexOf(MissionBoardFeed.Metrics, _feed.Metric) + 1, MissionBoardFeed.Metrics.Count)]);
@@ -275,11 +322,11 @@ public sealed partial class MissionBoardView
         }
 
         _difficulty.SelectedIndex = Math.Clamp(_feed.Difficulty, 0, 2);
-        _rules.SelectedIndex = Math.Max(0, IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset));
+        _rules.SelectedIndex = RulesIndex;
         _difficultyCycler.SelectedIndex = _difficulty.SelectedIndex;
         _rulesCycler.SelectedIndex = _rules.SelectedIndex;
         _metrics.SelectedIndex = Math.Max(0, IndexOf(MissionBoardFeed.Metrics, _feed.Metric));
-        _rulesNote.Text = _feed.Ruleset == "classic" ? "original values" : "remastered values";
+        _rulesNote.Text = _feed.ShowsCustom ? RulesName : _feed.Ruleset == "classic" ? "original values" : "remastered values";
         if (_missionHost.Children.Count > 0 && _missionHost.Children[0] is BoardCycler picker)
         {
             int at = _feed.Mission is { } shown ? Math.Max(0, _source.MissionsOf(_feed.Title).ToList().FindIndex(m => m.Id == shown) + 1) : 0;
@@ -356,7 +403,7 @@ public sealed partial class MissionBoardView
         string mission = MissionName();
         string detail = Overall
             ? "Nobody has a verified time on every mission at this difficulty and these rules yet."
-            : $"Nobody has a verified time on {mission} · {DifficultyNames[_feed.Difficulty]} · {RulesetNames[Math.Max(0, IndexOf(MissionBoardFeed.Rulesets, _feed.Ruleset))]}. Finish it and you set the world record.";
+            : $"Nobody has a verified time on {mission} · {DifficultyNames[_feed.Difficulty]} · {RulesName}. Finish it and you set the world record.";
         var parts = new StackPanel { Orientation = Orientation.Vertical, Spacing = 20f, Margin = new Thickness(0f, Compact ? 10f : 40f, 0f, 0f) };
         parts.AddChild(new BoardMessage(_theme, KitIcon.History, Overall ? "No overall times yet" : "No runs on this mission yet", detail));
         var buttons = new FlexPanel { Orientation = Orientation.Horizontal, Gap = 10f, HorizontalAlignment = HorizontalAlignment.Center };
@@ -367,7 +414,7 @@ public sealed partial class MissionBoardView
             buttons.Add(play);
         }
 
-        string other = _feed.Ruleset == "classic" ? "modern" : "classic";
+        string other = _feed.Ruleset == "classic" || _feed.ShowsCustom ? "modern" : "classic";
         var rules = new BoardButton(_theme, $"Try {other} rules", BoardButtonLook.Outline) { Key = "C", ButtonHeight = 40f };
         rules.Activated += _ => _feed.ShowRuleset(other);
         buttons.Add(rules);

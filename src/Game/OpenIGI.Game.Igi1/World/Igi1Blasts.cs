@@ -805,6 +805,7 @@ public sealed partial class Igi1Blasts(
     public void ApplyRounds(PlayerCamera player)
     {
         ArgumentNullException.ThrowIfNull(player);
+        bool explosive = Game.Modifiers.MissionModifiers.Current.ExplosiveRounds;
         foreach (GunImpact playerImpact in player.Impacts)
         {
             if (playerImpact.HitSomething)
@@ -814,7 +815,30 @@ public sealed partial class Igi1Blasts(
                     playerImpact.Owner,
                     playerImpact.Placement,
                     player.HeldWeaponType?.DamageFactor ?? 1f);
+                if (explosive)
+                {
+                    BurstRound(player, playerImpact.Position);
+                }
             }
         }
+    }
+
+    // The mission modifiers' explosive rounds: a small grenade's blast where a round lands, credited to the gun that fired it.
+    // Not retail. A knife's cut is no round.
+    private const float RoundBlastRadiusUnits = 1.5f * 4096f;
+    private const float RoundBlastFalloffUnits = 2f * 4096f;
+    private const float RoundBlastDamage = 0.6f;
+
+    private void BurstRound(PlayerCamera player, Vector3d at)
+    {
+        if (player.HeldWeaponType is not { CalibreId: >= 0 } weapon)
+        {
+            return;
+        }
+
+        string id = weapon.ScriptId;
+        ShowFrag(at, RoundBlastRadiusUnits, RoundBlastFalloffUnits, RoundBlastDamage,
+            () => Explode(at, RoundBlastRadiusUnits, RoundBlastFalloffUnits, RoundBlastDamage, WeaponCategory.Grenade, credit: player.Shots, weapon: id));
+        Record(ReplicatedBlastKind.Grenade, at, default, RoundBlastRadiusUnits, RoundBlastFalloffUnits);
     }
 }

@@ -63,7 +63,8 @@ public static class UiRowStyle
     /// Where the row's control begins, in pixels. The caption and its hint are cut short with an ellipsis
     /// before it, so a narrow window never draws them under the control; omitted, they may use the whole row.
     /// </param>
-    public static void DrawFrame(UiPainter painter, Control control, string caption, float highlight, float controlLeft = float.PositiveInfinity)
+    /// <param name="captionIndent">How far right of the row's inset the caption begins, in pixels: room for an icon before it.</param>
+    public static void DrawFrame(UiPainter painter, Control control, string caption, float highlight, float controlLeft = float.PositiveInfinity, float captionIndent = 0f)
     {
         ArgumentNullException.ThrowIfNull(painter);
         ArgumentNullException.ThrowIfNull(control);
@@ -95,7 +96,7 @@ public static class UiRowStyle
 
         float sizePx = painter.Context.Px(theme.BodyTextSize);
         Bgra32 color = !control.IsEnabled ? theme.TextDisabled : Interpolate.Lerp(theme.TextLabel, theme.TextBright, highlight);
-        float x = bounds.X + painter.Context.Px(theme.RowInset);
+        float x = bounds.X + painter.Context.Px(theme.RowInset) + captionIndent;
         float room = MathF.Min(bounds.Right - painter.Context.Px(theme.RowInset), controlLeft - painter.Context.Px(Gap)) - x;
         // The large look sets a row's caption a weight up, so it leads the row, and as a sentence rather than a title.
         Text.UiFont face = theme.Large ? theme.BodyStrong : theme.Body;

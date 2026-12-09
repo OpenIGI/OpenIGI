@@ -147,7 +147,9 @@ public sealed partial class PlayerBody
     // Also run by UseHealth, so a mission's fresh health object takes the cheats already in force.
     private void ApplyHealthCheats()
     {
-        Health.RescaleMaximumHealth(Health.BaseMaximumHealth * Cheats.HealthMultiplier);
+        // One hit holds the player to a sliver of his health, so the first hit that lands is more than it.
+        float share = Cheats.OneHit && !Cheats.InfiniteHealth ? PlayerCheatOptions.OneHitHealthShare : 1f;
+        Health.RescaleMaximumHealth(Health.BaseMaximumHealth * Cheats.HealthMultiplier * share);
         Health.Invulnerable = Cheats.InfiniteHealth;
     }
 
@@ -550,7 +552,7 @@ public sealed partial class PlayerBody
             {
                 // Gravity, then air control - the integrator adds the steering to the velocity rather
                 // than replacing it, so holding a direction through a jump bends the arc a little.
-                Velocity = HumanMotion.Integrate(Velocity);
+                Velocity = HumanMotion.Integrate(Velocity, Cheats.GravityMultiplier);
 
                 if (AirControlSpeed != 0.0)
                 {
@@ -981,7 +983,7 @@ public sealed partial class PlayerBody
         // The airborne state runs once more on the tick after the collision flag was raised. It applies
         // gravity before it notices that flag, so retail measures one final gravity step in the impact.
         HumanFallImpact impact = HumanFallDamage.Calculate(
-            landingVelocityZ - HumanMotion.GravityPerTick,
+            landingVelocityZ - (HumanMotion.GravityPerTick * Cheats.GravityMultiplier),
             Health.MaximumHealth);
 
         Health.ApplyDirect(HumanDamage.FrontZone, impact.Damage);

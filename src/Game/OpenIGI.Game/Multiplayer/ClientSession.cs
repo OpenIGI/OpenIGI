@@ -68,6 +68,12 @@ public sealed partial class ClientSession
     /// <summary>Gets whether the server plays with modern aim (<c>g_modern_aim</c>), once welcomed: every player then does.</summary>
     public bool ServerModernAim { get; private set; }
 
+    /// <summary>Gets the mission modifiers the server plays under (<see cref="SessionRules"/>), as it last said them; empty before.</summary>
+    public IReadOnlyList<(string Name, string Value)> ServerRules { get; private set; } = [];
+
+    /// <summary>Gets a number that moves each time the server says its rules.</summary>
+    public int ServerRulesRevision { get; private set; }
+
     /// <summary>Has the map loaded again, as the server's Travel to it does: for a level brought up under the wrong mode.</summary>
     public void ReloadMap()
     {
@@ -741,6 +747,12 @@ public sealed partial class ClientSession
                 Epoch = (byte)reader.ReadBits(8);
                 ServerMode = reader.ReadString(16);
                 ServerModernAim = reader.ReadBits(1) != 0;
+                if (SessionRules.Read(ref reader) is { } welcomeRules)
+                {
+                    ServerRules = welcomeRules;
+                    ServerRulesRevision++;
+                }
+
                 ForgetEvents();
                 Clock = new TickClockSync(Math.Max(1, TickRate));
                 break;
@@ -756,6 +768,12 @@ public sealed partial class ClientSession
             case SessionMessage.Going:
                 _goingId = (byte)reader.ReadBits(8);
                 string going = reader.ReadString(64);
+                if (SessionRules.Read(ref reader) is { } goingRules)
+                {
+                    ServerRules = goingRules;
+                    ServerRulesRevision++;
+                }
+
                 if (!reader.IsOverflowed)
                 {
                     _going = going;

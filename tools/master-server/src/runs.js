@@ -9,6 +9,8 @@
 //                                         (each player's total over every mission the board has); metric time (fewest ticks)
 //                                         or rank (highest rank, then fewest ticks); with how many are ranked (players) and,
 //                                         with you (an account's id), that player's own row wherever it stands
+//   GET  /v1/runs/custom?title=&mission=&difficulty=   a mission's custom boards, the most played first: each ruleset's id,
+//                                         its name as its first run gave it (rulesName on the POST), and how many play it
 //   GET  /v1/runs/<id>                    a run: whose, of what, its status and, checked, its score and whether its replay is kept
 //   GET  /v1/runs/<id>/replay             a checked run's replay with the checker's ghost, while it is kept
 //   GET  /v1/players/<account>/runs?title=   a player's bests in one game, board by board, each with its place on its board
@@ -56,6 +58,14 @@ import { Refusal, json, signedBy } from "./signed.js";
 
 export const TITLES = ["igi1", "igi2"];
 export const RULESETS = ["classic", "modern"];
+
+// The rules a board may rank by: a preset's; a custom set's, the preset it changed and a fingerprint of what it changed; or a
+// day's challenge. Only the presets' boards are summed over every mission -- a custom set or a day is a board of its own.
+export const RULESET_PATTERN = /^(classic|modern|custom-(classic|modern)-[0-9a-f]{12}|daily-\d{8})$/;
+export const isRanked = (ruleset) => typeof ruleset === "string" && RULESET_PATTERN.test(ruleset);
+export const isPreset = (ruleset) => RULESETS.includes(ruleset);
+const MAX_RULES_NAME = 120;
+const CUSTOM_LISTED = 20;
 export const METRICS = ["time", "rank"];
 export const KEPT = 20;
 export const PROTECTED = 3;
@@ -174,7 +184,13 @@ export function claimsOf(url) {
   };
 
   if (!TITLES.includes(title)) throw new Refusal(400, `A title is one of ${TITLES.join(", ")}.`);
-  if (!RULESETS.includes(ruleset)) throw new Refusal(400, `Only the ${RULESETS.join(" and ")} rules are ranked.`);
+  if (!isRanked(ruleset)) throw new Refusal(400, `Only the ${RULESETS.join(" and ")} rules, a custom set's and a day's challenge are ranked.`);
+  if (ruleset.startsWith("daily-") && ruleset.slice(6) > dayOf(Date.now() + 24 * 3600 * 1000).replaceAll("-", "")) {
+    throw new Refusal(400, "That day's challenge has not begun.");
+  }
+
+  // What a custom set is called, as the game names it; a board keeps the first it is sent.
+  const rulesName = cleanRulesName(url.searchParams.get("rulesName"));
   const version = url.searchParams.get("version") ?? "";
   if (!/^[0-9A-Za-z.+-]{0,64}$/.test(version)) throw new Refusal(400, "A version is a build's version.");
   const fingerprint = url.searchParams.get("fingerprint") ?? "";
@@ -182,6 +198,7 @@ export function claimsOf(url) {
   return {
     title,
     ruleset,
+    rulesName,
     version,
     fingerprint,
     mission: number("mission", 1, 999),
@@ -189,6 +206,14 @@ export function claimsOf(url) {
     ticks: number("ticks", 1, 2 * 3600 * 30),
     rank: number("rank", -1, 99),
   };
+}
+
+// A custom set's name as it is shown: its printable characters, trimmed and held to a length.
+export function cleanRulesName(name) {
+  return String(name ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, MAX_RULES_NAME);
 }
 
 // A checker's verdict and its replay, from the body it sends: the JSON's length, the JSON, the bytes.
@@ -236,6 +261,7 @@ export class Runs {
       if (parts[1] === "runs" && parts.length === 2 && request.method === "POST") return await this.submit(request, url);
       if (parts[1] === "runs" && parts[2] && parts[3] === "report" && request.method === "POST") return await this.report(request, url, parts[2]);
       if (parts[1] === "runs" && parts[2] === "board") return json(await this.board(url));
+      if (parts[1] === "runs" && parts[2] === "custom") return json(await this.customBoards(url));
       if (parts[1] === "runs" && parts[2] && parts[3] === "replay") return await this.replay(parts[2]);
       if (parts[1] === "runs" && parts[2] && parts.length === 3) return await this.one(parts[2]);
       return json({ error: "Not found." }, 404);
@@ -490,6 +516,9 @@ export class Runs {
     await this.storage.put(key, entries);
     const boards = (await this.storage.get("boards")) ?? [];
     if (!boards.includes(key)) await this.storage.put("boards", [...boards, key]);
+    if (!isPreset(run.ruleset) && run.rulesName && !(await this.storage.get(`rules:${run.ruleset}`))) {
+      await this.storage.put(`rules:${run.ruleset}`, { name: run.rulesName });
+    }
 
     // A run the player bettered on every metric is no longer on the board at all.
     const still = new Set([row.time?.run, row.best?.run]);
@@ -612,9 +641,11 @@ export class Runs {
     const difficulty = Number(url.searchParams.get("difficulty") ?? 1);
     const mission = url.searchParams.get("mission") ?? "all";
     const you = url.searchParams.get("you");
-    if (!TITLES.includes(title) || !RULESETS.includes(ruleset) || !METRICS.includes(metric) || ![0, 1, 2].includes(difficulty)) {
+    if (!TITLES.includes(title) || !isRanked(ruleset) || !METRICS.includes(metric) || ![0, 1, 2].includes(difficulty)) {
       throw new Refusal(400, "Name a title, a ruleset, a metric and a difficulty the boards have.");
     }
+
+    if (mission === "all" && !isPreset(ruleset)) throw new Refusal(400, "Only the Classic and Modern boards are summed over every mission.");
 
     const rows = mission === "all" ? await this.overall(title, difficulty, ruleset, metric) : await this.missionRows(title, Number(mission), difficulty, ruleset, metric);
     const numbered = rows.map((row, i) => ({ place: i + 1, ...row }));
@@ -623,11 +654,36 @@ export class Runs {
       mission,
       difficulty,
       ruleset,
+      rulesName: isPreset(ruleset) ? null : ((await this.storage.get(`rules:${ruleset}`))?.name ?? null),
       metric,
       players: numbered.length,
       rows: numbered.slice(0, BOARD_SIZE),
       you: you ? (numbered.find((row) => row.account === you) ?? null) : null,
     };
+  }
+
+  // A mission's custom boards at a difficulty, the most played first: each by its id, its name and how many play it.
+  async customBoards(url) {
+    const title = url.searchParams.get("title") ?? TITLES[0];
+    const mission = Number(url.searchParams.get("mission"));
+    const difficulty = Number(url.searchParams.get("difficulty") ?? 1);
+    if (!TITLES.includes(title) || !Number.isInteger(mission) || mission < 1 || ![0, 1, 2].includes(difficulty)) {
+      throw new Refusal(400, "Name a title, a mission and a difficulty the boards have.");
+    }
+
+    const prefix = `board:${title}:${mission}:${difficulty}:`;
+    const out = [];
+    for (const key of (await this.storage.get("boards")) ?? []) {
+      if (!key.startsWith(prefix)) continue;
+      const ruleset = key.slice(prefix.length);
+      if (!ruleset.startsWith("custom-")) continue;
+      const players = ((await this.storage.get(key)) ?? []).length;
+      if (players === 0) continue;
+      out.push({ ruleset, name: (await this.storage.get(`rules:${ruleset}`))?.name ?? null, players });
+    }
+
+    out.sort((a, b) => b.players - a.players || a.ruleset.localeCompare(b.ruleset));
+    return { title, mission, difficulty, boards: out.slice(0, CUSTOM_LISTED) };
   }
 
   // A mission's rows by a metric: who, their ticks and rank, the run, its splits and whether its replay is kept to watch and race.

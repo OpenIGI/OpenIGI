@@ -116,6 +116,13 @@ public abstract class ShellScreen : Screen
     /// <inheritdoc/>
     protected override UiElement? Chrome => _chrome;
 
+    /// <summary>
+    /// Gets a value indicating whether the page is a popup over a paused mission rather than a page of the menu: no tabs and
+    /// no footer, the game darkened behind it, and its content laid over the whole screen to centre itself. Its key hints are
+    /// its own to show (<see cref="PopupHints"/>).
+    /// </summary>
+    protected virtual bool IsPopup => false;
+
     /// <summary>Builds the page's content, laid out between the header and the footer, or <see langword="null"/> for none.</summary>
     /// <param name="context">The layout context.</param>
     /// <returns>The content element, or <see langword="null"/>.</returns>
@@ -131,6 +138,24 @@ public abstract class ShellScreen : Screen
         ShellSizes.Apply(Context.Theme, Size);
         var canvas = new Canvas();
         bool compact = Size == ShellSize.Compact;
+        if (IsPopup)
+        {
+            // The mission frozen under it, darkened so the choice is what the eye falls on; nothing of the menu around it.
+            canvas.Add(new Scrim(), new Anchor(UiVec2.Zero, UiVec2.One, default));
+            if (BuildContent(context) is { } popup)
+            {
+                // The card comes up into place a beat after the dark falls, everything in it with it.
+                var frame = new PopupFrame { Delay = 0.08f };
+                frame.AddChild(popup);
+                canvas.Add(frame, new Anchor(UiVec2.Zero, UiVec2.One, default));
+            }
+
+            _hints = null;
+            _title = null;
+            _chrome = new Canvas { IsHitTestTransparent = true };
+            canvas.Add(_chrome);
+            return canvas;
+        }
 
         // Content first in tree order so focus starts on it rather than on a tab.
         if (BuildContent(context) is { } content)
@@ -157,6 +182,15 @@ public abstract class ShellScreen : Screen
 
         canvas.Add(_chrome);
         return canvas;
+    }
+
+    /// <summary>A popup's key hints, as a bar it lays inside itself where a page has the footer's.</summary>
+    /// <returns>The bar.</returns>
+    protected KeyHintBar PopupHints()
+    {
+        var bar = new KeyHintBar(Context.Theme) { HorizontalAlignment = HorizontalAlignment.Right };
+        bar.SetHints(Hints);
+        return bar;
     }
 
     /// <summary>Puts a compact page's content in a viewport that scrolls, inside the page's margins.</summary>
@@ -591,6 +625,38 @@ public abstract class ShellScreen : Screen
             painter.FillRect(
                 new UiRect(Bounds.X, lineAtBottom ? Bounds.Bottom - t : Bounds.Y, Bounds.Width, t),
                 UiPalette.White(lineAtBottom ? 0.12f : 0.07f));
+        }
+    }
+
+    // The darkening under a popup: the paused mission still there, but well behind the choice. It falls over a third of a
+    // second, deeper at the top and the foot of the screen than across its middle, where the card sits.
+    private sealed class Scrim : UiElement
+    {
+        private readonly OpenIGI.UI.Animation.Tween _fall = new(0f, 0.34f, OpenIGI.UI.Animation.Ease.OutCubic);
+        private bool _started;
+
+        protected override UiVec2 MeasureContent(LayoutContext context, UiVec2 available) => UiVec2.Zero;
+
+        protected override void OnUpdate(float elapsedSeconds)
+        {
+            if (!_started)
+            {
+                _started = true;
+                _fall.Retarget(1f);
+            }
+
+            _fall.Update(elapsedSeconds);
+        }
+
+        protected override void OnDraw(UiPainter painter)
+        {
+            float dark = _fall.Value;
+            painter.FillRect(Bounds, UiPalette.InkAt(0.66f * dark));
+            float band = Bounds.Height * 0.28f;
+            Span<OpenIGI.UI.Drawing.UiGradientStop> down = [new(0f, UiPalette.InkAt(0.5f * dark)), new(1f, UiPalette.InkAt(0f))];
+            painter.FillGradient(new UiRect(Bounds.X, Bounds.Y, Bounds.Width, band), down, OpenIGI.UI.Drawing.UiGradientDirection.Vertical);
+            Span<OpenIGI.UI.Drawing.UiGradientStop> up = [new(0f, UiPalette.InkAt(0f)), new(1f, UiPalette.InkAt(0.5f * dark))];
+            painter.FillGradient(new UiRect(Bounds.X, Bounds.Bottom - band, Bounds.Width, band), up, OpenIGI.UI.Drawing.UiGradientDirection.Vertical);
         }
     }
 }

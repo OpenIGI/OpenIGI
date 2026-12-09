@@ -8,4 +8,8 @@ namespace OpenIGI.Presentation;
 /// </param>
 /// <param name="Board">What became of the run sent to the boards -- checking, placed, not ranked and why -- or null for none.</param>
 /// <param name="BoardGood">Whether that went well, badly, or neither yet (null).</param>
-public readonly record struct MissionScorePrompt(string? ContinueKey, int? SecondsLeft = null, bool WaitsForHost = false, string? Board = null, bool? BoardGood = null);
+/// <param name="Reveal">
+/// The seconds since the card went up, which its parts come in by (<see cref="MissionScoreReveal"/>); infinite for the whole card
+/// at once.
+/// </param>
+public readonly record struct MissionScorePrompt(string? ContinueKey, int? SecondsLeft = null, bool WaitsForHost = false, string? Board = null, bool? BoardGood = null, float Reveal = float.PositiveInfinity);

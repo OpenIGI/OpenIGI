@@ -29,6 +29,15 @@ public readonly record struct MissionScore(uint Ticks, int TimesSpotted, int Hea
     /// <summary>Gets the alarms set off, <c>nTimesAlarmTriggered</c>.</summary>
     public int TimesAlarmTriggered { get; init; }
 
+    /// <summary>Gets the enemies killed by a round to the head. Not retail, which kept no such count.</summary>
+    public int Headshots { get; init; }
+
+    /// <summary>Gets the enemies killed with no fight on: taken unaware. Not retail.</summary>
+    public int SilentKills { get; init; }
+
+    /// <summary>Gets the medipacks used. Not retail.</summary>
+    public int MedipacksUsed { get; init; }
+
     /// <summary>Gets the hits per hundred rounds, at most a hundred, or <see langword="null"/> with none fired.</summary>
     public int? Accuracy => Shots == 0 ? null : (int)Math.Min(100u, 100u * Hits / Shots);
 

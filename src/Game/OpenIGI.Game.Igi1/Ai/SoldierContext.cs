@@ -527,9 +527,13 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
         HumanHealth health = new(
             soldier.Soldier.Class.HitZones,
             soldier.Combat is { } row ? row.MaximumHealth : HumanHitZoneTable.MaximumHealth);
-        health.RescaleMaximumHealth(health.BaseMaximumHealth * _healthScale);
+        health.RescaleMaximumHealth(health.BaseMaximumHealth * Toughness);
         return health;
     }
+
+    // A squad's toughness times the mission modifiers' (MissionModifiers.GuardHealth), read as each health is made so a run's
+    // rules hold for every guard, a generator's replacement included.
+    private float Toughness => _healthScale * Game.Modifiers.MissionModifiers.Current.GuardHealth;
 
     private float _healthScale = 1f;
 
@@ -554,7 +558,7 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
             {
                 if (_bodies[i].Health is { IsDead: false } health)
                 {
-                    health.RescaleMaximumHealth(health.BaseMaximumHealth * value);
+                    health.RescaleMaximumHealth(health.BaseMaximumHealth * Toughness);
                 }
             }
         }

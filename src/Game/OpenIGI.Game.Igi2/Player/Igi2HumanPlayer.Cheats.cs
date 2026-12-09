@@ -36,7 +36,8 @@ public sealed partial class Igi2HumanPlayer
     public void TakeCheats(in Game.Player.PlayerCheatOptions cheats, Igi2WeaponFiring? firing)
     {
         Damage.IsUnharmed = cheats.InfiniteHealth;
-        Damage.Toughness = cheats.HealthMultiplier > 0f ? cheats.HealthMultiplier : 1f;
+        Damage.Toughness = (cheats.HealthMultiplier > 0f ? cheats.HealthMultiplier : 1f)
+            * (cheats.OneHit ? Game.Player.PlayerCheatOptions.OneHitHealthShare : 1f);
         MoveScale = cheats.SpeedMultiplier > 0f ? cheats.SpeedMultiplier : 1f;
         JumpScale = cheats.JumpMultiplier > 0f ? cheats.JumpMultiplier : 1f;
 

@@ -46,7 +46,9 @@ public static class Igi1PlayerHearing
 
         Matrix3f view = player.Camera.Orientation;
         float reach = weapon.EffectiveRange * (float)WorldScene.UnitsPerMetre;
-        soldiers.NotifyGunshot(player.Body.Eye, weapon.AiDetectionRange, line: new Vector3f(view.M31 * reach, view.M32 * reach, view.M33 * reach));
+        // Sharp ears carry the shot further (MissionModifiers.HearingScale): a suppressed round's small radius grows with it.
+        float heard = weapon.AiDetectionRange * OpenIGI.Game.Modifiers.MissionModifiers.Current.HearingScale;
+        soldiers.NotifyGunshot(player.Body.Eye, heard, line: new Vector3f(view.M31 * reach, view.M32 * reach, view.M33 * reach));
     }
 
     /// <summary>Has the soldiers hear a step the player took, unless it crouches.</summary>

@@ -9,13 +9,15 @@ namespace OpenIGI.Releases.Accounts;
 /// <param name="Title">The game, by title id.</param>
 /// <param name="Mission">The mission.</param>
 /// <param name="Difficulty">The difficulty, nought to two.</param>
-/// <param name="Ruleset">The rules, by id: classic or modern.</param>
+/// <param name="Ruleset">The rules, by id: classic, modern, a custom set's (<c>custom-modern-1a2b3c4d5e6f</c>) or a day's
+/// challenge (<c>daily-20261209</c>).</param>
 /// <param name="Ticks">The mission's time, in ticks.</param>
 /// <param name="Rank">The rank it earned, -1 for none.</param>
 /// <param name="Version">The build that recorded it, whose checker alone can play it again; empty where unknown.</param>
 /// <param name="Fingerprint">The fingerprint of the game files its mission was played from; empty where unknown.</param>
+/// <param name="RulesName">A custom set's name as the game shows it, which its board keeps from its first run; empty for a preset's.</param>
 /// <remarks>The claims only decide whether the run is worth keeping and checking: the boards take the checker's numbers.</remarks>
-public sealed record RunClaims(string Title, int Mission, int Difficulty, string Ruleset, int Ticks, int Rank, string Version = "", string Fingerprint = "");
+public sealed record RunClaims(string Title, int Mission, int Difficulty, string Ruleset, int Ticks, int Rank, string Version = "", string Fingerprint = "", string RulesName = "");
 
 /// <summary>
 /// A build's official game files, as its checker holds them: every mission's fingerprint in each edition it plays runs in. A
@@ -168,7 +170,21 @@ public sealed record MissionStanding(int Difficulty, string Ruleset, IReadOnlyLi
 /// <param name="Players">How many are ranked.</param>
 /// <param name="Rows">The best of them.</param>
 /// <param name="You">The asking player's own row, wherever it stands, or null.</param>
-public sealed record RunBoard(string Title, string Mission, int Difficulty, string Ruleset, string Metric, int Players, IReadOnlyList<RunBoardRow> Rows, RunBoardRow? You);
+/// <param name="RulesName">A custom set's name as its board keeps it; null for a preset's, or one its first run did not name.</param>
+public sealed record RunBoard(string Title, string Mission, int Difficulty, string Ruleset, string Metric, int Players, IReadOnlyList<RunBoardRow> Rows, RunBoardRow? You, string? RulesName = null);
+
+/// <summary>One of a mission's custom boards.</summary>
+/// <param name="Ruleset">Its rules, by id.</param>
+/// <param name="Name">Its name, as its first run gave it; null for none.</param>
+/// <param name="Players">How many play it.</param>
+public sealed record CustomBoard(string Ruleset, string? Name, int Players);
+
+/// <summary>A mission's custom boards at a difficulty, the most played first.</summary>
+/// <param name="Title">The game.</param>
+/// <param name="Mission">The mission.</param>
+/// <param name="Difficulty">The difficulty.</param>
+/// <param name="Boards">The boards.</param>
+public sealed record CustomBoards(string Title, int Mission, int Difficulty, IReadOnlyList<CustomBoard> Boards);
 
 /// <summary>
 /// The master's single-player runs: a completed run submitted for the boards (signed by the player's installation key, which must
@@ -196,7 +212,8 @@ public sealed class RunsService(HttpClient http, Uri master)
             CultureInfo.InvariantCulture,
             $"/v1/runs?title={claims.Title}&mission={claims.Mission}&difficulty={claims.Difficulty}&ruleset={claims.Ruleset}&ticks={claims.Ticks}&rank={claims.Rank}")
             + (claims.Version.Length > 0 ? "&version=" + Uri.EscapeDataString(claims.Version) : string.Empty)
-            + (claims.Fingerprint.Length > 0 ? "&fingerprint=" + Uri.EscapeDataString(claims.Fingerprint) : string.Empty);
+            + (claims.Fingerprint.Length > 0 ? "&fingerprint=" + Uri.EscapeDataString(claims.Fingerprint) : string.Empty)
+            + (claims.RulesName.Length > 0 ? "&rulesName=" + Uri.EscapeDataString(claims.RulesName) : string.Empty);
         using HttpRequestMessage request = await SignedRequest.CreateAsync(player, HttpMethod.Post, master, path, replay, "application/octet-stream").ConfigureAwait(false);
         using HttpResponseMessage response = await http.SendAsync(request, cancel).ConfigureAwait(false);
         await MasterAnswers.ThrowIfRefusedAsync(response, "runs", cancel).ConfigureAwait(false);
@@ -280,6 +297,20 @@ public sealed class RunsService(HttpClient http, Uri master)
         return await ReadAsync(response, RunsJsonContext.Default.RunBoard, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>A mission's custom boards: the sets of rules its players changed, the most played first.</summary>
+    /// <param name="title">The game.</param>
+    /// <param name="mission">The mission.</param>
+    /// <param name="difficulty">The difficulty.</param>
+    /// <param name="cancel">Stops it.</param>
+    /// <returns>The boards.</returns>
+    public async Task<CustomBoards> CustomBoardsAsync(string title, int mission, int difficulty, CancellationToken cancel = default)
+    {
+        string path = string.Create(CultureInfo.InvariantCulture, $"/v1/runs/custom?title={title}&mission={mission}&difficulty={difficulty}");
+        using HttpResponseMessage response = await http.GetAsync(new Uri(master, path), cancel).ConfigureAwait(false);
+        await MasterAnswers.ThrowIfRefusedAsync(response, "runs", cancel).ConfigureAwait(false);
+        return await ReadAsync(response, RunsJsonContext.Default.CustomBoards, cancel).ConfigureAwait(false);
+    }
+
     /// <summary>A player's bests in one game, board by board, each with its place there.</summary>
     /// <param name="account">The player's account.</param>
     /// <param name="title">The game.</param>
@@ -326,5 +357,6 @@ public sealed class RunsService(HttpClient http, Uri master)
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RunStatus))]
 [JsonSerializable(typeof(RunBoard))]
+[JsonSerializable(typeof(CustomBoards))]
 [JsonSerializable(typeof(IReadOnlyList<PlayerBest>))]
 internal sealed partial class RunsJsonContext : JsonSerializerContext;

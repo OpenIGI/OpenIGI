@@ -58,6 +58,26 @@ keeps it up to date. Switch to the **beta** channel in Settings for builds from 
 **Browser.** Open [openigi.com](https://openigi.com) in a browser with WebGPU and choose your Project I.G.I. folder.
 The files are read on your machine and never uploaded.
 
+### Replaying missions
+
+All of these are optional, and a mission plays as it shipped until you turn one on.
+
+- **Modifiers.** Choose them on a mission's **Setup** page, under **Modifiers** on the campaign page.
+  - **Randomizers** shuffle guard guns, guard posts, your kit and the pickups. A seed drives them, so the same seed lays a
+    mission out the same way. Anything a mission needs to complete is never touched.
+  - **Challenges** include one hit, no medipacks, scarce ammunition, failing on an alarm or on being spotted, and sharper
+    or tougher guards.
+  - **Mutators** include low gravity, fast feet, explosive rounds, no HUD and headshot slow motion.
+  - A **share code** (`IGI-XXXX-…`) carries a whole set and its seed. To play a friend's set from the command line, run
+    `-modifiers <code>`.
+- **Boards.** A run with settings or modifiers changed is ranked on a **Custom** board against everyone who changed exactly
+  the same things. Classic and Modern stay as they were. Only cheats keep a run off the boards.
+- **Daily challenge.** One mission and one set each day, the same for every player, on a board of its own.
+- **Roguelite run.** Play the campaign straight through with every mission shuffled. After each mission, pick a curse or a
+  boon. One failure ends the run.
+- **Score card.** After each mission you see points (multiplied by the difficulty and your modifiers), feats, your
+  playstyle, and a comparison with your best under the same rules.
+
 ## Building from source
 
 You need the **.NET 10 SDK** (the version is pinned in [`global.json`](global.json)).
@@ -95,6 +115,7 @@ dotnet run -c Release --project apps/OpenIGI.Desktop -- -title igi1
 | `-mission <n>` | Start in a mission, skipping the menus |
 | `-window`, `-size WxH`, `-fullscreen` | Window mode. Borderless is the default |
 | `-difficulty easy\|normal\|hard` | Difficulty |
+| `-modifiers <code>` | Play under a mission setup's share code: its modifiers and seed |
 | `-vanilla` | The original menus, picture, pacing and audio |
 | `-content <dir>` | Load a content pack folder |
 | `+<command>` | Run a console command at startup, for example `+gfx_preset ultra` |
