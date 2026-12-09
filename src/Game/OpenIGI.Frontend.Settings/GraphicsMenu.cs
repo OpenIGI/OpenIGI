@@ -89,7 +89,7 @@ public static class GraphicsMenu
                         ("r_sdf_resolution", "40"),
                         ("r_gi_amortize", "32"),
                         ("r_gi_temporal_frames", "24"),
-                        ("r_screen_gi_cadence", "1"),
+                        ("r_screen_gi_cadence", "2"),
                         ("r_screen_gi_filter", "2")),
                     new QualityLevel(
                         "Ultra",
