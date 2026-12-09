@@ -128,10 +128,13 @@ public static class ReconstructionCVars
             CVarOptions.Archive,
             "Temporal upscaler history per rendered pixel: 0 = auto (1 at native, 2 when upscaling), 1 or 2 to force."),
 
-        // Automatic at every tier: the render scale each preset sets already decides which one is worth it.
+        // One at the upscaled tiers, since 2026-12-09. The doubled history was the upscaler's largest cost there --
+        // at 1440p 0.8 ms of enhanced's 7.9 and 0.9 of high's 12.4 -- for detail finer than the rendered frame
+        // that a card those tiers are for cannot afford. Vanilla and ultra render at native, where automatic is
+        // one already; set it to 2 by hand for the finer upscale.
         vanilla: "0",
-        enhanced: "0",
-        high: "0",
+        enhanced: "1",
+        high: "1",
         ultra: "0");
 
     /// <summary>How much of the resolved pixel is this frame, or 1 for no accumulation.</summary>

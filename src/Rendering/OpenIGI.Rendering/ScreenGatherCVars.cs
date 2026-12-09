@@ -178,9 +178,11 @@ public static class ScreenGatherCVars
             "Frames between screen probe gather re-traces. 1 is every frame; higher is cheaper, fills in slower."),
         vanilla: "1",
         enhanced: "2",
-        high: "1",
+        high: "2",
 
-        // ONE at high, where the accuracy is the point; TWO at ultra, which since the far-refresh idle is the
+        // TWO at high as well, since 2026-12-09: high's gather traced every frame and was its largest pass (2.44 of
+        // 12.44 ms at 1440p), and halving it measured 1.15 ms -- the step that matters on a card a seventh of the
+        // size of the one measured. TWO at ultra, which since the far-refresh idle is the
         // tier where the gather is the largest single pass (2.7 of ~15.4 ms at 1440p) and halving it measured
         // about a millisecond. It is not free: the probe grid is anchored to the SCREEN, so an atlas
         // carried over from the previous frame is misaligned with the depth buffer the resolve upsamples it
@@ -189,8 +191,7 @@ public static class ScreenGatherCVars
         // whole image by a mean of 1.7/255 with visible structure across every surface -- a systematic bias
         // rather than noise, though still inside this project's own 2/255 acceptance.
         //
-        // Enhanced and ultra take that trade; high keeps every-frame tracing. Set it to 1 by hand for the
-        // unbiased indirect at ultra.
+        // Every tier above vanilla takes that trade. Set it to 1 by hand for the unbiased indirect.
         ultra: "2");
 
     /// <summary>How far the screen probe gather's spatial denoise blur reaches, in probes. Zero is off.</summary>
