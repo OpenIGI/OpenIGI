@@ -768,6 +768,7 @@ public sealed partial class GameHost : IDisposable
                 RunSessionCycles(state);
                 HandleReplayViewer(state);
                 CollectBoardReplay(state);
+                CollectHardcoreStart();
                 HandleEscape(state);
                 RunDeferredCommands(state);
                 UpdatePlayerDevices(state);
@@ -1051,6 +1052,7 @@ public sealed partial class GameHost : IDisposable
         _remasteredHud?.Dispose();
         _touchIcons?.Dispose();
         _missionPictures?.Dispose();
+        _weaponPictures?.Dispose();
         _debugOverlay?.Dispose();
         _mapComputer?.Dispose();
         _mapComputerDevice?.Dispose();

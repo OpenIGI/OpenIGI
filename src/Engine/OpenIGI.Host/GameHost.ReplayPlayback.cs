@@ -34,6 +34,7 @@ public sealed partial class GameHost
     private int? _playbackDecidedAt;
     private Game.Scoring.MissionScore? _playbackScore;
     private int _playbackRank = -1;
+    private string _playbackEndKit = string.Empty;
     private GhostTrack? _playbackGhost;
 
     /// <summary>Gets the tick the level of the replay being played completed its mission on here, or null while it has not.</summary>
@@ -44,6 +45,9 @@ public sealed partial class GameHost
 
     /// <summary>Gets the rank the score of the replay being played earns, as its level weighs it; -1 for none.</summary>
     public int ReplayRank => _replayDecided == true ? _playbackRank : -1;
+
+    /// <summary>Gets the code of the kit a hardcore mission played back ended carrying, once it completed; empty otherwise.</summary>
+    public string ReplayEndKit => _replayDecided == true ? _playbackEndKit : string.Empty;
 
     /// <summary>Gets the runner of the replay being played as it moved here, tick by tick, with what happened along the way.</summary>
     public GhostTrack? ReplayGhost => _playbackGhost;
@@ -65,6 +69,9 @@ public sealed partial class GameHost
         Game.Scoring.MissionScoreSheet? sheet = _playback is { } replay ? TitlePlayer?.ScoreSheet(replay.Header.Mission) : null;
         _playbackScore = sheet?.Score;
         _playbackRank = sheet is { Score: { } scored } ? sheet.Requirements.GetRank(scored) : -1;
+
+        // What a hardcore run's mission ended carrying, for the boards to chain to what its next mission starts with.
+        _playbackEndKit = completed && Game.Hardcore.HardcoreCVars.IsOn && _hosted.CaptureKit() is { } kit ? kit.ToCode() : string.Empty;
         if (completed)
         {
             _playbackGhost?.Event(TickOfLevel, GhostEventKind.End, 1);

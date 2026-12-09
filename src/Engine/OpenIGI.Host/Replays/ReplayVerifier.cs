@@ -25,6 +25,10 @@ public sealed record ReplayVerdict(
     /// <summary>Gets the rank the score earns in the mission, from nought up, as the level's own requirements weigh it; -1 for none.</summary>
     public int Rank { get; init; } = -1;
 
+    /// <summary>Gets the code of the kit a hardcore run's mission ended carrying here (<see cref="Game.Hardcore.CarriedKit"/>);
+    /// empty for any other run. The boards hold the run's next mission to starting with exactly this.</summary>
+    public string EndKit { get; init; } = string.Empty;
+
     /// <summary>
     /// Gets the run's splits as the boards keep them: the played ticks (<see cref="GhostTrack.PlayTicksAt"/>, as the score
     /// counts its time) each objective was first done at, in the order they were done; none without a ghost.
@@ -126,7 +130,8 @@ public static class ReplayVerifier
     /// <param name="ghost">The runner as it moved here.</param>
     /// <returns>The verdict.</returns>
     /// <param name="rank">The rank the score earns, as the level's requirements weigh it.</param>
-    public static ReplayVerdict After(ReplayFile replay, int? partedAt, bool finished, int? completedAt, MissionScore? score, GhostTrack? ghost, int rank = -1)
+    /// <param name="endKit">The code of the kit a hardcore mission ended carrying here; empty for any other.</param>
+    public static ReplayVerdict After(ReplayFile replay, int? partedAt, bool finished, int? completedAt, MissionScore? score, GhostTrack? ghost, int rank = -1, string endKit = "")
     {
         ArgumentNullException.ThrowIfNull(replay);
         string rules = replay.Header.Ruleset;
@@ -146,6 +151,6 @@ public static class ReplayVerifier
             return new ReplayVerdict(false, "the score it claims is not the one its run comes to" + parted, rules, end, computed, partedAt, null);
         }
 
-        return new ReplayVerdict(true, string.Empty, rules, end, computed, partedAt, ghost) { Rank = rank };
+        return new ReplayVerdict(true, string.Empty, rules, end, computed, partedAt, ghost) { Rank = rank, EndKit = endKit };
     }
 }

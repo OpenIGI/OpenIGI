@@ -9,6 +9,9 @@
 //                                         (each player's total over every mission the board has); metric time (fewest ticks)
 //                                         or rank (highest rank, then fewest ticks); with how many are ranked (players) and,
 //                                         with you (an account's id), that player's own row wherever it stands
+//   GET  /v1/runs/hardcore?title=&difficulty=&preset=&you=   the hardcore board (hardcore.js): a mission of a hardcore run is
+//                                         taken whatever it scores, checked as any run is, and chained to its run, never placed
+//                                         on a mission's board
 //   GET  /v1/runs/custom?title=&mission=&difficulty=   a mission's custom boards, the most played first: each ruleset's id,
 //                                         its name as its first run gave it (rulesName on the POST), and how many play it
 //   GET  /v1/runs/<id>                    a run: whose, of what, its status and, checked, its score and whether its replay is kept
@@ -53,6 +56,7 @@
 // real time, and a new first place is always looked at.
 
 import { dropBlob, getBlob, putBlob } from "./blobs.js";
+import { HARDCORE_QUEUE, Hardcore, hardcoreWaiting, isHardcore, routeHardcore } from "./hardcore.js";
 import { cleanName } from "./names.js";
 import { Refusal, json, signedBy } from "./signed.js";
 
@@ -61,7 +65,7 @@ export const RULESETS = ["classic", "modern"];
 
 // The rules a board may rank by: a preset's; a custom set's, the preset it changed and a fingerprint of what it changed; or a
 // day's challenge. Only the presets' boards are summed over every mission -- a custom set or a day is a board of its own.
-export const RULESET_PATTERN = /^(classic|modern|custom-(classic|modern)-[0-9a-f]{12}|daily-\d{8})$/;
+export const RULESET_PATTERN = /^(classic|modern|custom-(classic|modern)-[0-9a-f]{12}|daily-\d{8}|hardcore-(classic|modern))$/;
 export const isRanked = (ruleset) => typeof ruleset === "string" && RULESET_PATTERN.test(ruleset);
 export const isPreset = (ruleset) => RULESETS.includes(ruleset);
 const MAX_RULES_NAME = 120;
@@ -237,6 +241,7 @@ export class Runs {
     this.env = env;
     this.storage = state.storage;
     this.now = now;
+    this.hardcore = new Hardcore(this.storage, now);
   }
 
   get budget() {
@@ -262,6 +267,7 @@ export class Runs {
       if (parts[1] === "runs" && parts[2] && parts[3] === "report" && request.method === "POST") return await this.report(request, url, parts[2]);
       if (parts[1] === "runs" && parts[2] === "board") return json(await this.board(url));
       if (parts[1] === "runs" && parts[2] === "custom") return json(await this.customBoards(url));
+      if (parts[1] === "runs" && parts[2] === "hardcore") return await routeHardcore(this, request, url, parts, TITLES);
       if (parts[1] === "runs" && parts[2] && parts[3] === "replay") return await this.replay(parts[2]);
       if (parts[1] === "runs" && parts[2] && parts.length === 3) return await this.one(parts[2]);
       return json({ error: "Not found." }, 404);
@@ -295,20 +301,17 @@ export class Runs {
       }
     }
     if (holder.day === today && holder.count >= DAILY) throw new Refusal(429, `At most ${DAILY} runs a day.`);
-    if (holder.pending && (await this.storage.get(`run:${holder.pending}`))?.status === "pending") {
+    // One run waits at a time -- but a hardcore run's missions queue behind each other, each cleared while the last is checked,
+    // and are checked in the order they were sent (next).
+    if (isHardcore(claims.ruleset)) {
+      if ((await hardcoreWaiting(this.storage, account.id)) >= HARDCORE_QUEUE) throw new Refusal(429, `At most ${HARDCORE_QUEUE} hardcore missions wait to be checked.`);
+    } else if (holder.pending && (await this.storage.get(`run:${holder.pending}`))?.status === "pending") {
       throw new Refusal(409, "A run of yours is being checked: send the next when it is done.");
     }
 
-    // Only a run that betters the player's own best and would place in the board's kept top is worth the room.
-    const entries = (await this.storage.get(boardKey(claims.title, claims.mission, claims.difficulty, claims.ruleset))) ?? [];
-    const mine = entries.find((e) => e.account === account.id);
-    const improves = betters(claims, mine?.time, "time") || betters(claims, mine?.best, "rank");
-    if (!improves) throw new Refusal(409, "It is no better than your best on this board; it stays on your machine.");
-    const places = METRICS.some((metric) => {
-      const rows = ranked(entries.filter((e) => e.account !== account.id), metric);
-      return rows.length < KEPT || betters(claims, metric === "time" ? rows[KEPT - 1].time : rows[KEPT - 1].best, metric);
-    });
-    if (!places) throw new Refusal(409, `It would not place in the top ${KEPT}; it stays on your machine.`);
+    // Only a run that betters the player's own best and would place in the board's kept top is worth the room -- but every
+    // mission of a hardcore run is, for the run to be chained through it.
+    if (!isHardcore(claims.ruleset)) await this.worthKeeping(claims, account);
 
     if (!(await this.makeRoom(body.length))) throw new Refusal(507, "The boards are full for now; it stays on your machine.");
 
@@ -331,11 +334,24 @@ export class Runs {
     };
     await this.storage.put({
       [`run:${id}`]: run,
-      [`acct:${account.id}`]: { ...holder, day: today, count: holder.day === today ? holder.count + 1 : 1, pending: id },
+      [`acct:${account.id}`]: { ...holder, day: today, count: holder.day === today ? holder.count + 1 : 1, pending: isHardcore(claims.ruleset) ? holder.pending : id },
       pending: [...((await this.storage.get("pending")) ?? []), id],
       bytes: ((await this.storage.get("bytes")) ?? 0) + body.length,
     });
     return json({ id, status: "pending" }, 202);
+  }
+
+  // Whether a run is worth the room on its board: it betters the player's own best and would place in the board's kept top.
+  async worthKeeping(claims, account) {
+    const entries = (await this.storage.get(boardKey(claims.title, claims.mission, claims.difficulty, claims.ruleset))) ?? [];
+    const mine = entries.find((e) => e.account === account.id);
+    const improves = betters(claims, mine?.time, "time") || betters(claims, mine?.best, "rank");
+    if (!improves) throw new Refusal(409, "It is no better than your best on this board; it stays on your machine.");
+    const places = METRICS.some((metric) => {
+      const rows = ranked(entries.filter((e) => e.account !== account.id), metric);
+      return rows.length < KEPT || betters(claims, metric === "time" ? rows[KEPT - 1].time : rows[KEPT - 1].best, metric);
+    });
+    if (!places) throw new Refusal(409, `It would not place in the top ${KEPT}; it stays on your machine.`);
   }
 
   // The next run to check, to a registered checker: the oldest waiting that no checker has taken lately, of the checker's own
@@ -344,9 +360,18 @@ export class Runs {
     await this.checker(request, url, new Uint8Array());
     await this.sweep();
     const version = url.searchParams.get("version");
+    const hardcoreAhead = new Set();
     for (const id of (await this.storage.get("pending")) ?? []) {
       const run = await this.storage.get(`run:${id}`);
-      if (run?.status !== "pending" || this.now() - (run.taken ?? 0) < LEASE_MS) continue;
+      if (run?.status !== "pending") continue;
+
+      // An account's hardcore missions one at a time, oldest first: each is chained to the one before it.
+      if (isHardcore(run.ruleset)) {
+        if (hardcoreAhead.has(run.account)) continue;
+        hardcoreAhead.add(run.account);
+      }
+
+      if (this.now() - (run.taken ?? 0) < LEASE_MS) continue;
       if (version && run.version && run.version !== version) continue;
       run.taken = this.now();
       await this.storage.put(`run:${id}`, run);
@@ -418,6 +443,8 @@ export class Runs {
       return json({ id, status: "rejected", reason: mismatch });
     }
 
+    if (isHardcore(run.ruleset)) return await this.hardcoreVerdict(run, verdict);
+
     // The checker's replay, with its ghost, in place of the one submitted.
     await dropBlob(this.storage, `blob:${id}`, run.chunks);
     const chunks = await putBlob(this.storage, `blob:${id}`, replay);
@@ -441,6 +468,24 @@ export class Runs {
     if (await this.leads(run)) why.push("a new first place");
     if (why.length > 0 && (await this.storage.get(`run:${id}`))) await this.queue(id, why);
     return json({ id, status: "verified" });
+  }
+
+  // A verified mission of a hardcore run: chained to its run, or refused where it does not fit; its replay is not kept, the
+  // hardcore board ranking runs, not missions.
+  async hardcoreVerdict(run, verdict) {
+    const refused = await this.hardcore.take(run, verdict);
+    if (refused) {
+      await this.refuse(run, refused);
+      return json({ id: run.id, status: "rejected", reason: refused });
+    }
+
+    await dropBlob(this.storage, `blob:${run.id}`, run.chunks);
+    await this.storage.put({
+      [`run:${run.id}`]: { ...run, status: "verified", verified: this.now(), ticks: verdict.score.ticks, score: verdict.score, kept: false },
+      bytes: ((await this.storage.get("bytes")) ?? 0) - run.size,
+    });
+    await this.release(run.account);
+    return json({ id: run.id, status: "verified" });
   }
 
   // Whether a run leads its board on either metric.
@@ -646,6 +691,7 @@ export class Runs {
     }
 
     if (mission === "all" && !isPreset(ruleset)) throw new Refusal(400, "Only the Classic and Modern boards are summed over every mission.");
+    if (isHardcore(ruleset)) throw new Refusal(400, "Hardcore runs are ranked on the hardcore board.");
 
     const rows = mission === "all" ? await this.overall(title, difficulty, ruleset, metric) : await this.missionRows(title, Number(mission), difficulty, ruleset, metric);
     const numbered = rows.map((row, i) => ({ place: i + 1, ...row }));
@@ -803,6 +849,7 @@ export class Runs {
     }
 
     for (const account of accounts) await this.removeAccount(account);
+    await this.hardcore.forget(accounts);
     return accounts.size;
   }
 

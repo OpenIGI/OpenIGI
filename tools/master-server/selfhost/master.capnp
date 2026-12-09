@@ -32,6 +32,7 @@ const master :Workerd.Worker = (
     (name = "accounts.js", esModule = embed "../src/accounts.js"),
     (name = "stats.js", esModule = embed "../src/stats.js"),
     (name = "runs.js", esModule = embed "../src/runs.js"),
+    (name = "hardcore.js", esModule = embed "../src/hardcore.js"),
     (name = "blobs.js", esModule = embed "../src/blobs.js"),
     (name = "medals.js", esModule = embed "../src/medals.js"),
     (name = "names.js", esModule = embed "../src/names.js"),

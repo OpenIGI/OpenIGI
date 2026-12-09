@@ -134,6 +134,18 @@ public abstract class CVar<T> : ICVar, IScopedCVar
     public bool IsDefault => EqualityComparer<T>.Default.Equals(_value, DefaultValue);
 
     /// <inheritdoc/>
+    public bool TryOverrideText(string text)
+    {
+        if (!TryParse(text ?? string.Empty, out T parsed))
+        {
+            return false;
+        }
+
+        Override(parsed);
+        return true;
+    }
+
+    /// <inheritdoc/>
     public bool TrySetText(string text, out string? reason)
     {
         if (!TryParse(text ?? string.Empty, out T parsed))

@@ -24,6 +24,8 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
         Presenters = new PresenterRegistry()
             .Add<RetailMenusRequest, IRetailMenus>(static (in RetailMenusRequest request) =>
                 new Igi1RetailMenus(request))
+            .Add<WeaponPicturesRequest, IWeaponPictures>(static (in WeaponPicturesRequest request) =>
+                new Igi1WeaponPictures(request.FileSystem))
             .Add<MissionEffectsRequest, IMissionImpactView>(static (in MissionEffectsRequest request) =>
                 request.Gameplay is Igi1Gameplay gameplay
                     ? new Igi1ImpactView(

@@ -535,7 +535,7 @@ public sealed partial class GameHost
 
             _restartMission = () =>
             {
-                if (_session.Mission is { } mission)
+                if (!HardcoreRefusesRestart() && _session.Mission is { } mission)
                 {
                     GoIntoMission(state, mission.Id);
                 }
@@ -576,7 +576,7 @@ public sealed partial class GameHost
                         && Game.Multiplayer.Modes.ArenaLevel.IsVersus(sessionMode);
                     // Nor a run whose modifiers are built into the level -- its guards moved, its kit changed, its guards'
                     // rows sharpened: the backdrop was built without them.
-                    bool rewritten = Game.Modifiers.MissionModifiers.Current.RewritesLevel;
+                    bool rewritten = Game.Modifiers.MissionModifiers.Current.RewritesLevel || Game.Hardcore.HardcoreCVars.IsOn;
                     if (_menuBackdrop.Preview is { } backdrop && backdrop.MissionId == id && (!_options.Lockstep || PromotesBackdropUnderLockstep) && !arena && !rewritten)
                     {
                         BeginWatchingFramePasses($"Entering mission {id}");
@@ -789,6 +789,11 @@ public sealed partial class GameHost
                 leaderboard: LeaderboardSourceFor(),
                 replays: new ShellReplays(this, state),
                 roguelikeRuns: RoguelikeRuns,
+                hardcoreRuns: HardcoreRuns,
+                hardcorePreset: HardcorePresetNow,
+                kit: new KitCatalogue(this),
+                startHardcore: run => StartHardcore(state, run),
+                hardcoreOffBoards: id => _hardcoreOffBoards is { } off && off.Run == id ? off.Why : null,
                 touchScreen: () => _window.Input.Touch.InUse,
                 editTouchLayout: () =>
                 {

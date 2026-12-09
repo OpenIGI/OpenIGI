@@ -28,6 +28,9 @@ public sealed class LeaderboardScreen : ShellScreen
     // Whether the mission boards are shown rather than the matches' (kept as the page is built again).
     private bool _showMissions;
 
+    // Whether the keys under the page were last put up for the hardcore boards.
+    private bool _hardcoreHinted;
+
     /// <summary>Initializes a new instance of the <see cref="LeaderboardScreen"/> class.</summary>
     /// <param name="context">The shared shell context.</param>
     public LeaderboardScreen(ShellContext context)
@@ -50,9 +53,14 @@ public sealed class LeaderboardScreen : ShellScreen
     {
         get
         {
+            if (ShowingMissions && _missions?.ShowingHardcore == true)
+            {
+                return [new("M", "Multiplayer"), new("H", "Missions"), new("D", "Difficulty"), new("C", "Rules"), new("Esc", "Back")];
+            }
+
             if (ShowingMissions)
             {
-                List<KeyHint> missions = [new("M", "Multiplayer"), new("← →", "Mission"), new("D", "Difficulty"), new("C", "Rules"), new("Tab", "Board"), new("↑ ↓", "Select"), new("R", "Race"), new("Enter", "Watch")];
+                List<KeyHint> missions = [new("M", "Multiplayer"), new("H", "Hardcore"), new("← →", "Mission"), new("D", "Difficulty"), new("C", "Rules"), new("Tab", "Board"), new("↑ ↓", "Select"), new("R", "Race"), new("Enter", "Watch")];
                 if (Context.Host.Leaderboard?.CanReport == true)
                 {
                     missions.Add(new("X", "Report"));
@@ -144,6 +152,13 @@ public sealed class LeaderboardScreen : ShellScreen
             if (_missions!.Update(shown: true))
             {
                 RequestLayout();
+            }
+
+            // The keys under the page follow the boards shown: the hardcore boards have no missions, rows to race or metric.
+            if (_missions.ShowingHardcore != _hardcoreHinted)
+            {
+                _hardcoreHinted = _missions.ShowingHardcore;
+                RefreshHints();
             }
 
             return;
@@ -243,8 +258,11 @@ public sealed class LeaderboardScreen : ShellScreen
     {
         MissionBoardView missions = _missions!;
         bool onRow = Focus?.Focused is MissionRow;
+        bool hardcore = missions.ShowingHardcore;
         Action? act = keys switch
         {
+            _ when keys.WasPressed(KeyCode.H) => () => missions.ShowHardcore(!hardcore),
+            _ when hardcore && (keys.WasPressed(KeyCode.Tab) || keys.WasPressed(KeyCode.X) || keys.WasPressed(KeyCode.R)) => static () => { },
             _ when keys.WasPressed(KeyCode.Tab) => missions.StepMetric,
             _ when keys.WasPressed(KeyCode.D) => missions.StepDifficulty,
             _ when keys.WasPressed(KeyCode.C) => missions.StepRules,

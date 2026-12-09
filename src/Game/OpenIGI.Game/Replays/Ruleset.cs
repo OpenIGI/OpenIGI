@@ -33,6 +33,9 @@ public sealed record Ruleset(string Id, string Name)
     /// <summary>The prefix of a custom ruleset's id.</summary>
     public const string CustomPrefix = "custom-";
 
+    /// <summary>The prefix of a hardcore run's ruleset id: <c>hardcore-classic</c>, <c>hardcore-modern</c>.</summary>
+    public const string HardcorePrefix = "hardcore-";
+
     /// <summary>The original game's rules: every setting as the Vanilla experience has it.</summary>
     public static readonly Ruleset Classic = new("classic", "Classic");
 
@@ -54,10 +57,13 @@ public sealed record Ruleset(string Id, string Name)
     /// <summary>Gets whether these are a custom set's rules: a preset with settings or modifiers changed.</summary>
     public bool IsCustom => IsCustomId(Id);
 
+    /// <summary>Gets whether these are a hardcore run's rules: a preset's, played as a mission of a hardcore run.</summary>
+    public bool IsHardcore => IsHardcoreId(Id);
+
     /// <summary>Gets the preset a custom set is changed from, or this ruleset itself for a preset's; <see cref="Unranked"/> for none.</summary>
     public Ruleset Base =>
-        Id.StartsWith(CustomPrefix + Modern.Id + "-", StringComparison.Ordinal) ? Modern
-        : Id.StartsWith(CustomPrefix + Classic.Id + "-", StringComparison.Ordinal) ? Classic
+        Id.StartsWith(CustomPrefix + Modern.Id + "-", StringComparison.Ordinal) || Id == HardcorePrefix + Modern.Id ? Modern
+        : Id.StartsWith(CustomPrefix + Classic.Id + "-", StringComparison.Ordinal) || Id == HardcorePrefix + Classic.Id ? Classic
         : FromId(Id);
 
     /// <summary>Gets whether an id is a custom set's: <c>custom-</c>, a preset's id, and twelve hexadecimal digits.</summary>
@@ -68,6 +74,20 @@ public sealed record Ruleset(string Id, string Name)
         && (id.StartsWith(CustomPrefix + Classic.Id + "-", StringComparison.Ordinal) || id.StartsWith(CustomPrefix + Modern.Id + "-", StringComparison.Ordinal))
         && id.Length - id.LastIndexOf('-') - 1 == FingerprintDigits
         && id[(id.LastIndexOf('-') + 1)..].All(static c => char.IsAsciiHexDigitLower(c) || char.IsAsciiDigit(c));
+
+    /// <summary>Gets whether an id is a hardcore run's: <c>hardcore-</c> and a preset's id.</summary>
+    /// <param name="id">The id.</param>
+    /// <returns>Whether it is.</returns>
+    public static bool IsHardcoreId(string? id) => id == HardcorePrefix + Classic.Id || id == HardcorePrefix + Modern.Id;
+
+    /// <summary>A hardcore run's rules on a preset's.</summary>
+    /// <param name="preset">The preset: <see cref="Classic"/> or <see cref="Modern"/>.</param>
+    /// <returns>The ruleset.</returns>
+    public static Ruleset Hardcore(Ruleset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return new Ruleset(HardcorePrefix + preset.Id, "Hardcore · " + preset.Name);
+    }
 
     /// <summary>Gets whether an id is a day's challenge's: <c>daily-</c> and the day as <c>yyyyMMdd</c>.</summary>
     /// <param name="id">The id.</param>
@@ -82,6 +102,7 @@ public sealed record Ruleset(string Id, string Name)
         Ranked.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal))
         ?? (IsCustomId(id) ? new Ruleset(id!, string.IsNullOrEmpty(name) ? "Custom" : name)
             : Modifiers.DailyChallenge.TryParseRuleset(id, out DateOnly date) ? new Ruleset(id!, "Daily · " + date.ToString("d MMM yyyy", CultureInfo.InvariantCulture))
+            : IsHardcoreId(id) ? Hardcore(id == HardcorePrefix + Classic.Id ? Classic : Modern)
             : Unranked);
 
     /// <summary>The rules a run recorded, named: a custom set's name is made again from its settings, which the id fingerprints.</summary>
@@ -157,6 +178,11 @@ public sealed record Ruleset(string Id, string Name)
             return (Modern, string.Empty);
         }
 
+        if ((HardcoreOf(classic, Classic) ?? HardcoreOf(modern, Modern)) is { } hardcore)
+        {
+            return (hardcore, string.Empty);
+        }
+
         if (DailyOf(modern, title) is { } daily)
         {
             return (daily, string.Empty);
@@ -191,6 +217,15 @@ public sealed record Ruleset(string Id, string Name)
         Modifiers.MissionModifiers asked = challenge.Modifiers.Randomizes ? challenge.Modifiers : challenge.Modifiers with { Seed = played.Seed };
         return played == asked ? new Ruleset(challenge.RulesetId, challenge.Name) : null;
     }
+
+    // A hardcore run's mission: a preset's rules exactly, with only the run's own settings said and the run on. A hardcore setting
+    // beside anything else changed is only one more setting of a custom set.
+    private static Ruleset? HardcoreOf(List<Mismatch> changed, Ruleset preset) =>
+        changed.Count > 0
+        && changed.All(static m => !m.Cheat && !m.Unknown && OpenIGI.Game.Hardcore.HardcoreCVars.IsHardcore(m.Name))
+        && changed.Any(static m => m.Name == OpenIGI.Game.Hardcore.HardcoreCVars.Enabled.Name && m.Value is "1" or "true" or "True")
+            ? Hardcore(preset)
+            : null;
 
     // The modifiers' seed counts only where a randomizer draws from it: a seed rolled with nothing to lay out changes nothing.
     private static List<Mismatch> Unseeded(List<Mismatch> changed)
@@ -242,6 +277,24 @@ public sealed record Ruleset(string Id, string Name)
         }
 
         return name.Length <= MaximumNameLength ? name : string.Concat(name.AsSpan(0, MaximumNameLength - 1), "…");
+    }
+
+    /// <summary>Every setting a preset's rules hold in a game, at the value those rules ask: what a run held to them is set to.</summary>
+    /// <param name="preset">The rules, <see cref="Classic"/> or <see cref="Modern"/>.</param>
+    /// <param name="cvars">The registry.</param>
+    /// <param name="presets">The experience presets.</param>
+    /// <param name="title">The game, by id: only the settings its single player reads.</param>
+    /// <returns>Each setting and its value.</returns>
+    public static IReadOnlyList<(ICVar Variable, string Value)> Held(Ruleset preset, CVarRegistry cvars, ExperiencePresetRegistry presets, string title)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(cvars);
+        ArgumentNullException.ThrowIfNull(presets);
+        Dictionary<ICVar, string> asked = presets.ValuesOf(preset.Base == Classic ? ExperiencePreset.Vanilla : ExperiencePreset.Enhanced)
+            .ToDictionary(static p => p.Variable, static p => p.Value);
+        return [.. cvars.All
+            .Where(v => (v.Flags & CVarOptions.Simulation) != 0 && v.IsReadIn([title]))
+            .Select(v => (v, asked.TryGetValue(v, out string? value) ? value : v.DefaultText))];
     }
 
     // What a replay's header keeps of a text.

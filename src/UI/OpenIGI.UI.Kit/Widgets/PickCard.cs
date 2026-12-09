@@ -91,8 +91,30 @@ public class PickCard : Control
     }
 
     /// <inheritdoc/>
-    protected override UiVec2 MeasureContent(LayoutContext context, UiVec2 available) =>
-        new(float.IsFinite(available.X) ? available.X : context.Px(300f), context.Px(Low ? 148f : 272f));
+    /// <remarks>As tall as its words need, never less than the card's own height: a long description wraps onto more lines
+    /// rather than being cut. Cards side by side in one row of a grid all take the tallest's height.</remarks>
+    protected override UiVec2 MeasureContent(LayoutContext context, UiVec2 available)
+    {
+        float width = float.IsFinite(available.X) ? available.X : context.Px(300f);
+        float least = context.Px(Low ? 148f : 272f);
+        if (Description.Length == 0)
+        {
+            return new UiVec2(width, least);
+        }
+
+        // The same room DrawCard gives the words: the padding, the foot under them, and above them the tag, the icon and the
+        // name -- or, where the card is low, the icon beside them and the name over them.
+        float pad = context.Px(Low ? 16f : 24f);
+        float below = context.Px(22f) + context.Px(18f) + pad;
+        float bodySize = context.Px(Low ? 14f : 15f);
+        float wordsWidth = width - (pad * 2f) - (Low ? context.Px(48f) + context.Px(14f) : 0f);
+        float above = pad + context.Px(3f) + (Low
+            ? MathF.Max(context.Px(18f) * 0.74f, context.Px(20f)) + context.Px(12f)
+            : context.Px(20f) + context.Px(20f) + context.Px(64f) + context.Px(20f) + (context.Px(24f) * 0.74f) + context.Px(12f));
+        int lines = Theme.Body.WrapText(Description, bodySize, MathF.Max(1f, wordsWidth)).Count(static c => c == '\n') + 1;
+        float words = lines * Theme.Body.LineHeight(bodySize);
+        return new UiVec2(width, MathF.Max(least, MathF.Ceiling(above + words + below)));
+    }
 
     /// <inheritdoc/>
     protected override void OnDraw(UiPainter painter)

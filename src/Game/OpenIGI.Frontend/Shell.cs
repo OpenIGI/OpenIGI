@@ -94,6 +94,14 @@ public sealed class Shell
         Stack.Reset(new Screens.RunPerkScreen(_context, run), animate: false);
     }
 
+    /// <summary>Opens a hardcore run's page between its missions, over the mission just cleared.</summary>
+    /// <param name="run">The run, the mission counted.</param>
+    public void OpenHardcoreRun(OpenIGI.Game.Hardcore.HardcoreRun run)
+    {
+        _context.InGame = true;
+        Stack.Reset(new Screens.HardcoreRunScreen(_context, run), animate: false);
+    }
+
     /// <summary>Opens the shell over a live mission, as the pause menu.</summary>
     /// <remarks>
     /// The whole stack is replaced rather than pushed onto, because the pause menu is a front end in its

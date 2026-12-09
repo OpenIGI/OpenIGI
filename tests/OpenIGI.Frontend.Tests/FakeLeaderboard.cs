@@ -183,4 +183,21 @@ internal sealed class FakeRunBoards(int count) : IRunBoardReader
         RunBoardRow? own = you is null ? null : rows.FirstOrDefault(r => r.Account == you);
         return Task.FromResult(new RunBoard(title, mission?.ToString(CultureInfo.InvariantCulture) ?? "all", difficulty, ruleset, metric, count * 7, rows, own));
     }
+
+    // Hardcore runs: the first two through the whole campaign, the rest fewer missions in, each a little slower.
+    public Task<HardcoreBoard> HardcoreBoardAsync(string title, int difficulty, string preset, string? you, CancellationToken cancel)
+    {
+        List<HardcoreBoardRow> rows =
+        [
+            .. Enumerable.Range(0, count).Select(i => new HardcoreBoardRow(
+                i + 1,
+                (900000000000000000L + i).ToString(CultureInfo.InvariantCulture),
+                Names[i % Names.Length],
+                $"{i:x16}",
+                Math.Max(1, 14 - (i < 2 ? 0 : (i / 2) + 1)),
+                98000 + (i * 6100))),
+        ];
+        HardcoreBoardRow? own = you is null ? null : new HardcoreBoardRow(31, you, "Jones", "ffffffffffffffff", 4, 61200);
+        return Task.FromResult(new HardcoreBoard(title, difficulty, preset, 14, count + 9, rows, own));
+    }
 }

@@ -173,6 +173,26 @@ public sealed record MissionStanding(int Difficulty, string Ruleset, IReadOnlyLi
 /// <param name="RulesName">A custom set's name as its board keeps it; null for a preset's, or one its first run did not name.</param>
 public sealed record RunBoard(string Title, string Mission, int Difficulty, string Ruleset, string Metric, int Players, IReadOnlyList<RunBoardRow> Rows, RunBoardRow? You, string? RulesName = null);
 
+/// <summary>One player's best hardcore run on its board.</summary>
+/// <param name="Place">Its place, from one.</param>
+/// <param name="Account">The player's account.</param>
+/// <param name="Name">The player's name.</param>
+/// <param name="Run">The run, by id.</param>
+/// <param name="Cleared">How many missions it cleared.</param>
+/// <param name="Ticks">The played ticks of every mission it cleared, added up.</param>
+/// <param name="At">When it last went further, in Unix milliseconds.</param>
+public sealed record HardcoreBoardRow(int Place, string Account, string Name, string Run, int Cleared, int Ticks, long At = 0);
+
+/// <summary>A hardcore board: each player's best run, the most missions cleared first, then the fastest.</summary>
+/// <param name="Title">The game.</param>
+/// <param name="Difficulty">The difficulty.</param>
+/// <param name="Preset">The rules, <c>classic</c> or <c>modern</c>.</param>
+/// <param name="Missions">How many missions a run has to clear.</param>
+/// <param name="Players">How many players it ranks.</param>
+/// <param name="Rows">The best rows.</param>
+/// <param name="You">The asking player's own row, wherever it stands; null for none.</param>
+public sealed record HardcoreBoard(string Title, int Difficulty, string Preset, int Missions, int Players, IReadOnlyList<HardcoreBoardRow> Rows, HardcoreBoardRow? You);
+
 /// <summary>One of a mission's custom boards.</summary>
 /// <param name="Ruleset">Its rules, by id.</param>
 /// <param name="Name">Its name, as its first run gave it; null for none.</param>
@@ -297,6 +317,50 @@ public sealed class RunsService(HttpClient http, Uri master)
         return await ReadAsync(response, RunsJsonContext.Default.RunBoard, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Records a hardcore run's mission begun, signed by the player's key, before it is played: the master takes its clear only
+    /// if it was begun exactly once, so a mission lost and played again is not ranked.
+    /// </summary>
+    /// <param name="player">The player's key.</param>
+    /// <param name="title">The game.</param>
+    /// <param name="run">The run, by id.</param>
+    /// <param name="index">The mission's place in the run, from nought.</param>
+    /// <param name="mission">The mission.</param>
+    /// <param name="difficulty">The difficulty.</param>
+    /// <param name="ruleset">The run's ruleset: <c>hardcore-classic</c> or <c>hardcore-modern</c>.</param>
+    /// <param name="cancel">Stops it.</param>
+    /// <returns>A task that completes once the master has recorded it.</returns>
+    /// <exception cref="AccountRefusedException">The master refused it: why is its message.</exception>
+    public async Task StartHardcoreAsync(IRequestSigner player, string title, string run, int index, int mission, int difficulty, string ruleset, CancellationToken cancel = default)
+    {
+        string path = string.Create(
+            CultureInfo.InvariantCulture,
+            $"/v1/runs/hardcore/start?title={title}&run={Uri.EscapeDataString(run)}&index={index}&mission={mission}&difficulty={difficulty}&ruleset={Uri.EscapeDataString(ruleset)}");
+        using HttpRequestMessage request = await SignedRequest.CreateAsync(player, HttpMethod.Post, master, path, [], "application/octet-stream").ConfigureAwait(false);
+        using HttpResponseMessage response = await http.SendAsync(request, cancel).ConfigureAwait(false);
+        await MasterAnswers.ThrowIfRefusedAsync(response, "runs", cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>A hardcore board: each player's best run through the campaign on one life.</summary>
+    /// <param name="title">The game.</param>
+    /// <param name="difficulty">The difficulty.</param>
+    /// <param name="preset">The rules, <c>classic</c> or <c>modern</c>.</param>
+    /// <param name="you">The asking player's account, for their own row; null for none.</param>
+    /// <param name="cancel">Stops it.</param>
+    /// <returns>The board.</returns>
+    public async Task<HardcoreBoard> HardcoreBoardAsync(string title, int difficulty, string preset, string? you, CancellationToken cancel = default)
+    {
+        string path = string.Create(CultureInfo.InvariantCulture, $"/v1/runs/hardcore?title={title}&difficulty={difficulty}&preset={preset}");
+        if (you is { Length: > 0 })
+        {
+            path += "&you=" + Uri.EscapeDataString(you);
+        }
+
+        using HttpResponseMessage response = await http.GetAsync(new Uri(master, path), cancel).ConfigureAwait(false);
+        await MasterAnswers.ThrowIfRefusedAsync(response, "runs", cancel).ConfigureAwait(false);
+        return await ReadAsync(response, RunsJsonContext.Default.HardcoreBoard, cancel).ConfigureAwait(false);
+    }
+
     /// <summary>A mission's custom boards: the sets of rules its players changed, the most played first.</summary>
     /// <param name="title">The game.</param>
     /// <param name="mission">The mission.</param>
@@ -358,5 +422,6 @@ public sealed class RunsService(HttpClient http, Uri master)
 [JsonSerializable(typeof(RunStatus))]
 [JsonSerializable(typeof(RunBoard))]
 [JsonSerializable(typeof(CustomBoards))]
+[JsonSerializable(typeof(HardcoreBoard))]
 [JsonSerializable(typeof(IReadOnlyList<PlayerBest>))]
 internal sealed partial class RunsJsonContext : JsonSerializerContext;

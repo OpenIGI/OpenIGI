@@ -46,6 +46,12 @@ namespace OpenIGI.Host.Menu;
 /// <param name="leaderboard">The official servers' leaderboards, where the build can reach the servers.</param>
 /// <param name="replays">The player's own replays, where the build keeps them.</param>
 /// <param name="roguelikeRuns">Where a roguelite run is kept, where the build keeps the player's files.</param>
+/// <param name="hardcoreRuns">Where a hardcore run is kept, where the build keeps the player's files.</param>
+/// <param name="kit">The running game's weapons and ammunition, for a carried kit's panel.</param>
+/// <param name="startHardcore">Begins a hardcore run's next mission, its start recorded with the servers beside it
+/// (<see cref="BeginHardcore"/>); null begins it alone.</param>
+/// <param name="hardcoreOffBoards">Why a hardcore run went off the boards since it was read, by its id; null for nothing.</param>
+/// <param name="hardcorePreset">The preset a hardcore run started now is played under, by its ruleset id.</param>
 public sealed class ShellHost(
     Action<int, int> startMission,
     Action<MissionConditions> setMissionConditions,
@@ -77,8 +83,56 @@ public sealed class ShellHost(
     Func<int, OpenIGI.Game.Scoring.MissionScoreCard?>? bestScore = null,
     OpenIGI.UI.Kit.Leaderboards.ILeaderboardSource? leaderboard = null,
     IShellReplays? replays = null,
-    OpenIGI.Game.Modifiers.RoguelikeRunStore? roguelikeRuns = null) : IShellHost
+    OpenIGI.Game.Modifiers.RoguelikeRunStore? roguelikeRuns = null,
+    OpenIGI.Game.Hardcore.HardcoreRunStore? hardcoreRuns = null,
+    Func<string>? hardcorePreset = null,
+    IKitCatalogue? kit = null,
+    Action<OpenIGI.Game.Hardcore.HardcoreRun>? startHardcore = null,
+    Func<string, string?>? hardcoreOffBoards = null) : IShellHost
 {
+    /// <inheritdoc/>
+    public string? HardcoreOffBoards(string runId) => hardcoreOffBoards?.Invoke(runId);
+
+    /// <inheritdoc/>
+    public IKitCatalogue? Kit => kit;
+
+    /// <inheritdoc/>
+    public OpenIGI.Game.Hardcore.HardcoreRunStore? HardcoreRuns => hardcoreRuns;
+
+    /// <inheritdoc/>
+    public string HardcorePreset => hardcorePreset?.Invoke() ?? OpenIGI.Game.Replays.Ruleset.Modern.Id;
+
+    /// <inheritdoc/>
+    public void StartHardcore(OpenIGI.Game.Hardcore.HardcoreRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (startHardcore is not null)
+        {
+            startHardcore(run);
+            return;
+        }
+
+        BeginHardcore(run);
+    }
+
+    /// <summary>Begins a hardcore run's next mission: kept as entered, every modifier off, the run's rules and kit in force.</summary>
+    /// <param name="run">The run.</param>
+    public void BeginHardcore(OpenIGI.Game.Hardcore.HardcoreRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (hardcoreRuns is null || run.Current is not { } mission)
+        {
+            return;
+        }
+
+        // Kept as entered before the level is: left before it is cleared -- quit, or the game closed -- the run is lost.
+        _ = hardcoreRuns.Save(run.Entering());
+        OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();
+        OpenIGI.Game.Hardcore.HardcoreRules.Hold(run.Preset, run.TitleId);
+        OpenIGI.Game.Hardcore.HardcoreCVars.Apply(run);
+        startMission(mission, run.Difficulty);
+    }
+
     /// <inheritdoc/>
     public OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns => roguelikeRuns;
 
@@ -110,7 +164,12 @@ public sealed class ShellHost(
     public OpenIGI.Game.Player.ITitleSaveGames? MissionSaves => missionSaves?.Invoke();
 
     /// <inheritdoc/>
-    public void StartMission(int missionId, int difficulty) => startMission(missionId, difficulty);
+    public void StartMission(int missionId, int difficulty)
+    {
+        // Any start but a hardcore run's own is not one of its missions.
+        OpenIGI.Game.Hardcore.HardcoreCVars.Clear();
+        startMission(missionId, difficulty);
+    }
 
     /// <inheritdoc/>
     public void SetMissionConditions(MissionConditions conditions) => setMissionConditions(conditions);
@@ -122,7 +181,11 @@ public sealed class ShellHost(
     public void RestartMission() => restartMission();
 
     /// <inheritdoc/>
-    public void AbandonMission() => abandonMission();
+    public void AbandonMission()
+    {
+        OpenIGI.Game.Hardcore.HardcoreCVars.Clear();
+        abandonMission();
+    }
 
     /// <inheritdoc/>
     public bool SwitchTitle(string titleId) => switchTitle(titleId);

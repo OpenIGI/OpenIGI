@@ -143,8 +143,11 @@ public sealed partial class GameHost
 
     /// <summary>The mission is decided: its run is finished with how it ended and its score.</summary>
     /// <param name="completed">Whether it was completed.</param>
-    internal void MissionDecided(bool completed) =>
+    internal void MissionDecided(bool completed)
+    {
+        HardcoreMissionDecided(completed);
         FinishRun(completed ? ReplayOutcome.Completed : ReplayOutcome.Failed, string.Empty);
+    }
 
     /// <summary>A save was read onto the level: the run from its start is over where the save took over.</summary>
     private void RunSaveLoaded() => FinishRun(ReplayOutcome.Abandoned, "a save was loaded");

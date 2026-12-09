@@ -443,6 +443,12 @@ public sealed class CampaignScreen : ShellScreen
             modes.AddChild(runTile);
         }
 
+        // A hardcore run: one life through the campaign, its kit and health carried from each mission into the next.
+        if (HardcoreBriefing.Tile(Context, [.. _missions.Select(static m => m.Id)], () => ChosenDifficulty, height, () => ShownMissionId) is { } hardcore)
+        {
+            modes.AddChild(hardcore);
+        }
+
         return modes.Children.Count == 0 ? null : modes;
     }
 

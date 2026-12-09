@@ -1,6 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Hardcore;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Hosting;
@@ -96,7 +97,20 @@ public sealed partial class Igi1PlayerSetup(
     public bool CarryDeclaredLoadout(LevelTask levelRoot, out bool carried)
     {
         carried = false;
-        if (!PlayerLoadout.TryRead(levelRoot, out PlayerLoadout? loadout) || loadout is null)
+        bool declares = PlayerLoadout.TryRead(levelRoot, out PlayerLoadout? loadout) && loadout is not null;
+
+        // A hardcore run's later missions start with what the run carries in, and the health it has left.
+        if (HardcoreCVars.StartingKit is { } kit && Weapons is { } roster && Ammunition is { } ammunition)
+        {
+            EnsureM203(Candidate, ammunition);
+            (IReadOnlyList<CarriedGun> guns, IReadOnlyList<CarriedAmmo> rounds) = Igi1HardcoreKit.WithTools(kit, loadout, roster, ammunition);
+            carried = Candidate.View is not null && Igi1PlayerArms.Arm(Candidate, guns, rounds, kit.InHand, roster, ammunition);
+            mission.PlayerLife.Health.CarryOver(kit.HealthFraction);
+            host.Logger.Information("Player", $"Hardcore: carrying {kit.Describe()} in.");
+            return true;
+        }
+
+        if (!declares || loadout is null)
         {
             return false;
         }
@@ -508,6 +522,17 @@ public sealed partial class Igi1PlayerSetup(
         }
     }
 
+    // The M16A2's launcher fires whatever AMMO_ID_M203 the player has (0x40F4A0 looks the record up in its ammo list each press),
+    // not only rounds its loadout declared: an M16A2 or grenades picked up in the level -- mission 2's barracks -- fire too. So
+    // the record is known from the start, whatever the loadout says.
+    private static void EnsureM203(PlayerCamera candidate, AmmoTypeRegistry ammunition)
+    {
+        if (ammunition.Types.FirstOrDefault(a => string.Equals(a.ScriptId, "AMMO_ID_M203", StringComparison.Ordinal)) is { } m203)
+        {
+            candidate.Weapons?.SetM203Ammunition(m203);
+        }
+    }
+
     /// <summary>Hands the player everything the mission declares, with the ammunition each weapon draws from.</summary>
     /// <param name="candidate">The player's rig.</param>
     /// <param name="loadout">What the level's <c>HumanPlayer</c> declares.</param>
@@ -525,13 +550,7 @@ public sealed partial class Igi1PlayerSetup(
         ArgumentNullException.ThrowIfNull(roster);
         ArgumentNullException.ThrowIfNull(ammunition);
 
-        // The M16A2's launcher fires whatever AMMO_ID_M203 the player has (0x40F4A0 looks the record up in its ammo list each
-        // press), not only rounds its loadout declared: an M16A2 or grenades picked up in the level -- mission 2's barracks --
-        // fire too. So the record is known from the start, whatever the loadout says.
-        if (ammunition.Types.FirstOrDefault(a => string.Equals(a.ScriptId, "AMMO_ID_M203", StringComparison.Ordinal)) is { } m203)
-        {
-            candidate.Weapons?.SetM203Ammunition(m203);
-        }
+        EnsureM203(candidate, ammunition);
 
         if (candidate.View is null || loadout.Weapons.Count == 0)
         {

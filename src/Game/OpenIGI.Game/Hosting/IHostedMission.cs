@@ -48,6 +48,16 @@ public interface IHostedMission : IMissionGameplay, ITitleGameplay
     /// <summary>Gets the save games of the mission that is up, or <see langword="null"/> when it keeps none.</summary>
     ITitleSaveGames? SaveGames => null;
 
+    /// <summary>What the player carries now, and the health it has left, for a hardcore run to carry into its next mission;
+    /// <see langword="null"/> for a game that keeps no such run, or with no player.</summary>
+    /// <returns>The kit.</returns>
+    Hardcore.CarriedKit? CaptureKit() => null;
+
+    /// <summary>The game's weapons and ammunition, mission or none: the loaded mission's tables, else read from the game's
+    /// files -- for the menu to show a carried kit before a mission is loaded; <see langword="null"/> where they cannot be.</summary>
+    /// <returns>The tables.</returns>
+    (Weapons.WeaponTypeRegistry Weapons, Weapons.AmmoTypeRegistry Ammunition)? Arsenal() => null;
+
     /// <summary>Gets what an editor previews the mission's cutscenes with on the level itself, or <see langword="null"/> where it has none.</summary>
     IMissionCutscenePreview? CutscenePreview => null;
 

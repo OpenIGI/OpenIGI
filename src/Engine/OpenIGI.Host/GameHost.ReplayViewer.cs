@@ -173,6 +173,7 @@ public sealed partial class GameHost
         _playbackDecidedAt = null;
         _playbackScore = null;
         _playbackRank = -1;
+        _playbackEndKit = string.Empty;
         RestoreReplayThirdPerson();
     }
 

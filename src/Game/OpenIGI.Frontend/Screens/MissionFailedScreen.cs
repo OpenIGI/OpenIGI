@@ -31,7 +31,11 @@ public sealed class MissionFailedScreen : ShellScreen
     private bool FollowsHost => Context.Host.Coop?.Status is { Phase: CoopPhase.Playing, Hosting: false };
 
     /// <inheritdoc/>
-    protected override IReadOnlyList<KeyHint> Hints => FollowsHost ? [new("Esc", "Leave room")] : [new("Enter", "Restart"), new("Esc", "Abandon")];
+    protected override IReadOnlyList<KeyHint> Hints =>
+        FollowsHost ? [new("Esc", "Leave room")] : _hardcore ? [new("Esc", "Campaign")] : [new("Enter", "Restart"), new("Esc", "Abandon")];
+
+    // A hardcore run's mission failed: the run is over, and nothing is retried.
+    private readonly bool _hardcore = HardcoreLine.InRun;
 
     /// <inheritdoc/>
     protected override UiElement? BuildContent(LayoutContext context) =>
@@ -43,6 +47,15 @@ public sealed class MissionFailedScreen : ShellScreen
                 Context.Theme.Danger,
                 ("Leave room", () => Context.Host.AbandonMission()),
                 [])
+            : _hardcore
+                ? MissionActions.Build(
+                    Context.Theme,
+                    _reason ?? "Hardcore run",
+                    "Run over",
+                    Context.Theme.Danger,
+                    ("Back to the campaign", () => Context.Host.AbandonMission()),
+                    [],
+                    "mod-one-hit")
             : Context.Host.Coop is { CanRetryFromCheckpoint: true } coop
                 ? MissionActions.Build(
                     Context.Theme,

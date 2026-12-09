@@ -95,6 +95,16 @@ public interface ICVar
     /// </remarks>
     bool MatchesText(string text) => string.Equals(text, ValueText, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Makes the running code read a value given as text, the stored value untouched, until <see cref="ClearOverride"/>.</summary>
+    /// <param name="text">The value, parsed as <see cref="TrySetText"/> would.</param>
+    /// <returns><see langword="true"/> when it parsed and is in force; a variable that keeps no override refuses.</returns>
+    bool TryOverrideText(string text) => false;
+
+    /// <summary>Lets the running code read the stored value again.</summary>
+    void ClearOverride()
+    {
+    }
+
     /// <summary>Works out what <see cref="ValueText"/> would read after <see cref="TrySetText"/>, without assigning.</summary>
     /// <param name="text">The value to parse.</param>
     /// <param name="normalized">Receives the text the variable would hold: parsed, clamped and rendered.</param>

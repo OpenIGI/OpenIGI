@@ -186,7 +186,7 @@ public sealed class RunPerkScreen : ShellScreen
                 Effect = percent switch
                 {
                     > 0 => string.Create(CultureInfo.InvariantCulture, $"+{percent}% points"),
-                    < 0 => string.Create(CultureInfo.InvariantCulture, $"−{-percent}% points"),
+                    < 0 => string.Create(CultureInfo.InvariantCulture, $"-{-percent}% points"),
                     _ => "Points unchanged",
                 },
                 EffectIsGain = percent > 0,

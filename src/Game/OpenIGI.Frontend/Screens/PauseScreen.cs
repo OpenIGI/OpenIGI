@@ -54,6 +54,14 @@ public sealed class PauseScreen : ShellScreen
             actions.Add(("LOAD GAME", ButtonAccent.Ghost, () => Context.Stack.Reset(new MissionSavesScreen(Context, saves))));
         }
 
+        // A hardcore run's one life has no restart, and leaving its mission loses the run.
+        if (HardcoreLine.InRun)
+        {
+            actions.Add(("ABANDON RUN", ButtonAccent.Destructive, () => Context.Host.AbandonMission()));
+            return MissionActions.Build(
+                Context.Theme, "Hardcore", "Paused", Context.Theme.Danger, ("Resume", () => Context.Host.ResumeMission()), actions, aside: HardcoreLine.Build(Context.Theme, Context));
+        }
+
         actions.Add(("RESTART MISSION", ButtonAccent.Ghost, () => Context.Host.RestartMission()));
         actions.Add(("ABANDON MISSION", ButtonAccent.Destructive, () => Context.Host.AbandonMission()));
         return MissionActions.Build(

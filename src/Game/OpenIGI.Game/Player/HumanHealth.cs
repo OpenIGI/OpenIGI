@@ -210,6 +210,11 @@ public sealed class HumanHealth : Saves.IExchangedState
         Hits = 0;
     }
 
+    /// <summary>Sets how much of the human is left, as a hardcore run carries it from one mission into the next.</summary>
+    /// <param name="remainingFraction">What is left, from one down to nought.</param>
+    public void CarryOver(float remainingFraction) =>
+        Damage = MaximumHealth * (1f - Math.Clamp(remainingFraction, 0f, 1f));
+
     /// <summary>Restores a fraction of this human's maximum health.</summary>
     /// <param name="fraction">The fraction of <see cref="MaximumHealth"/> to restore.</param>
     /// <returns>The damage removed from the accumulator.</returns>

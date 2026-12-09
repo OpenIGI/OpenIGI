@@ -105,6 +105,20 @@ internal interface IMissionOutcomeHost
     /// <returns>What the failed page says of the run, or null.</returns>
     string? EndRoguelikeRun(int missionId) => null;
 
+    /// <summary>
+    /// Takes a hardcore run on from a mission it just cleared: the kit and health it ended on carried into the run, and the run's
+    /// page put up in the shell. False where the mission was not the run's.
+    /// </summary>
+    /// <param name="state">The frame loop's state, whose shell the page is put up in.</param>
+    /// <param name="missionId">The mission cleared.</param>
+    /// <returns>Whether the run took it on.</returns>
+    bool ContinueHardcoreRun(FrameLoopState state, int missionId) => false;
+
+    /// <summary>Ends a hardcore run at a mission it failed, saying how far it got; null where the mission was not the run's.</summary>
+    /// <param name="missionId">The mission failed.</param>
+    /// <returns>What the failed page says of the run, or null.</returns>
+    string? EndHardcoreRun(int missionId) => null;
+
     /// <summary>Lets go of the mission being played.</summary>
     void ReleasePlayedMission();
 
@@ -216,7 +230,7 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
                     "Mission",
                     $"The level's LevelFlow has failed the mission; opening the failed page.");
                 string? reason = host.Objectives?.FailureReason;
-                if (session.Mission is { } runMission && host.EndRoguelikeRun(runMission.Id) is { } runOver)
+                if (session.Mission is { } runMission && (host.EndHardcoreRun(runMission.Id) ?? host.EndRoguelikeRun(runMission.Id)) is { } runOver)
                 {
                     reason = reason is null ? runOver : $"{reason} {runOver}";
                 }
@@ -435,7 +449,7 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
     private bool PlaysPresetRules()
     {
         (Ruleset rules, _) = Ruleset.Of(Ruleset.Snapshot(CVarRegistry.Default), CVarRegistry.Default, ExperiencePresetRegistry.Default, host.TitleId);
-        return rules.IsRanked && !rules.IsCustom && !rules.IsDaily;
+        return rules.IsRanked && !rules.IsCustom && !rules.IsDaily && !rules.IsHardcore;
     }
 
     /// <summary>
@@ -475,7 +489,7 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
         _completed = null;
         int points = _completedPoints;
         _completedPoints = 0;
-        if (!host.FollowsSession && host.ContinueRoguelikeRun(state, completedMission.Id, points))
+        if (!host.FollowsSession && (host.ContinueHardcoreRun(state, completedMission.Id) || host.ContinueRoguelikeRun(state, completedMission.Id, points)))
         {
             return;
         }

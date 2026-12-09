@@ -34,7 +34,7 @@ public sealed class LeaderboardScreenshots
 
     private static readonly string[] States =
     [
-        "board", "record", "loading", "empty", "failed", "alltime", "signedout", "notranked", "home", "missions", "missions-all", "missions-empty",
+        "board", "record", "loading", "empty", "failed", "alltime", "signedout", "notranked", "home", "missions", "missions-all", "missions-empty", "missions-hardcore",
     ];
 
     [Fact]
@@ -80,6 +80,11 @@ public sealed class LeaderboardScreenshots
                 else if (state is "missions" or "missions-empty")
                 {
                     boards.Missions.ShowMission(1);
+                }
+                else if (state == "missions-hardcore")
+                {
+                    boards.Missions.ShowsHardcore = true;
+                    boards.Missions.You = "900000000000000099";
                 }
                 else if (state == "alltime")
                 {

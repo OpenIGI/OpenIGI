@@ -1,5 +1,6 @@
 using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Configuration.Presets;
+using OpenIGI.Game.Hardcore;
 using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Multiplayer;
 using OpenIGI.Game.Player;
@@ -26,6 +27,76 @@ public sealed class RulesetTests
         _ = CoopCVars.FriendlyFire;
         _ = NetCVars.TimeLimit;
         _ = ModifierCVars.Seed;
+        _ = HardcoreCVars.Enabled;
+    }
+
+    [Fact]
+    public void A_hardcore_mission_is_ranked_on_its_presets_hardcore_board()
+    {
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Enhanced);
+        Set(settings, HardcoreCVars.Enabled.Name, "1");
+        Set(settings, HardcoreCVars.Run.Name, "0123456789abcdef");
+        Set(settings, HardcoreCVars.Index.Name, "3");
+        Set(settings, HardcoreCVars.Kit.Name, "1.rs.1-a..1");
+
+        (Ruleset rules, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(rules.IsHardcore, why);
+        Assert.Equal("hardcore-modern", rules.Id);
+        Assert.Equal(Ruleset.Modern, rules.Base);
+        Assert.Equal(rules, Ruleset.FromId(rules.Id));
+    }
+
+    [Theory]
+    [InlineData("classic")]
+    [InlineData("modern")]
+    public void A_presets_held_settings_are_its_rules_exactly(string preset)
+    {
+        // What a hardcore run's missions are held to: every setting as the preset asks, read as that preset's rules.
+        List<(string Name, string Value)> settings =
+            [.. Ruleset.Held(Ruleset.FromId(preset), CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1").Select(static h => (h.Variable.Name, h.Value))];
+        (Ruleset rules, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(rules.Id == preset, why);
+
+        Set(settings, HardcoreCVars.Enabled.Name, "1");
+        Set(settings, HardcoreCVars.Run.Name, "0123456789abcdef");
+        (Ruleset hardcore, string reason) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(hardcore.Id == "hardcore-" + preset, reason);
+    }
+
+    [Fact]
+    public void An_override_is_read_and_the_stored_value_kept()
+    {
+        // A variable of the test's own, outside the rules, so no other test's settings are touched.
+        NumericCVar<int> variable = CVar.Int("hc_test_override", 3, 0, 10, CVarOptions.None, "A test's.");
+        ICVar any = variable;
+        Assert.True(any.TryOverrideText("7"));
+        Assert.Equal(7, variable.Value);
+        Assert.Equal("3", any.ValueText);
+        Assert.Equal("7", any.EffectiveText);
+        any.ClearOverride();
+        Assert.Equal(3, variable.Value);
+    }
+
+    [Fact]
+    public void A_cheat_in_a_hardcore_mission_leaves_every_board()
+    {
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Vanilla);
+        Set(settings, HardcoreCVars.Enabled.Name, "1");
+        Set(settings, PlayerCheatCVars.InfiniteHealth.Name, "1");
+
+        (Ruleset rules, _) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.False(rules.IsHardcore);
+        Assert.False(rules.IsRanked);
+    }
+
+    [Fact]
+    public void Hardcore_settings_without_the_switch_are_no_hardcore_run()
+    {
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Vanilla);
+        Set(settings, HardcoreCVars.Kit.Name, "1.rs.1-a..1");
+
+        (Ruleset rules, _) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.False(rules.IsHardcore);
     }
 
     [Fact]

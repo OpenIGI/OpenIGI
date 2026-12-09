@@ -78,6 +78,13 @@ public sealed partial class MissionBoardView
     private readonly Label _rulesNote;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     private TabStrip? _games;
+
+    // The hardcore boards, shown in the mission boards' place by the switch beside the boards' own.
+    private readonly HardcoreBoardView _hardcore;
+    private readonly TabStrip _kind;
+    private readonly Panel _content = new();
+    private readonly UiElement _missionsContent;
+    private bool _showingHardcore;
     private string _builtTitle = string.Empty;
     private string _builtList = string.Empty;
     private string _builtSide = string.Empty;
@@ -122,6 +129,12 @@ public sealed partial class MissionBoardView
         {
             top.Add(mode);
         }
+
+        _hardcore = new HardcoreBoardView(theme, _feed.Hardcore, size);
+        _kind = LeaderboardModes.Segmented(theme, ["Missions", "Hardcore"], compact);
+        _kind.SelectedIndex = _feed.ShowsHardcore ? 1 : 0;
+        _kind.SelectionChanged += index => ShowHardcore(index == 1);
+        top.Add(_kind);
 
         top.Add(new Panel(), grow: 1f);
         if (GameTabs() is { } games)
@@ -180,14 +193,29 @@ public sealed partial class MissionBoardView
             body.Add(_side, 0, 1);
         }
 
-        _root = new Grid { RowSpacing = compact ? 8f : 18f };
-        _root.ColumnDefinitions.Add(GridLength.Star);
-        UiElement[] parts = compact ? [top, filters, body] : [top, _hero, filters, body];
+        var missions = new Grid { RowSpacing = compact ? 8f : 18f };
+        missions.ColumnDefinitions.Add(GridLength.Star);
+        UiElement[] parts = compact ? [filters, body] : [_hero, filters, body];
         for (int i = 0; i < parts.Length; i++)
         {
-            _root.RowDefinitions.Add(i == parts.Length - 1 ? GridLength.Star : GridLength.Auto);
-            _root.Add(parts[i], i, 0);
+            missions.RowDefinitions.Add(i == parts.Length - 1 ? GridLength.Star : GridLength.Auto);
+            missions.Add(parts[i], i, 0);
         }
+
+        _missionsContent = missions;
+        _content.AddChild(missions);
+        if (_feed.ShowsHardcore)
+        {
+            _showingHardcore = true;
+            _content.ClearChildren();
+            _content.AddChild(_hardcore.Root);
+        }
+        _root = new Grid { RowSpacing = compact ? 8f : 18f };
+        _root.ColumnDefinitions.Add(GridLength.Star);
+        _root.RowDefinitions.Add(GridLength.Auto);
+        _root.RowDefinitions.Add(GridLength.Star);
+        _root.Add(top, 0, 0);
+        _root.Add(_content, 1, 0);
 
         Sync(entrance: false);
     }
@@ -199,11 +227,40 @@ public sealed partial class MissionBoardView
 
     private bool Overall => _feed.Mission is null;
 
+    /// <summary>Gets whether the hardcore boards are shown in the mission boards' place.</summary>
+    public bool ShowingHardcore => _showingHardcore;
+
+    /// <summary>Shows the hardcore boards in the missions' place, or the missions' again.</summary>
+    /// <param name="hardcore">Whether to show the hardcore boards.</param>
+    public void ShowHardcore(bool hardcore)
+    {
+        if (_showingHardcore == hardcore)
+        {
+            return;
+        }
+
+        _kind.SelectedIndex = hardcore ? 1 : 0;
+
+        _showingHardcore = hardcore;
+        _feed.ShowsHardcore = hardcore;
+        _content.ClearChildren();
+        _content.AddChild(hardcore ? _hardcore.Root : _missionsContent);
+        Screen.PlayEntrance(_content);
+        _seen = -1;
+    }
+
     /// <summary>Takes in what the master has sent, and asks for what is shown when it is missing or old.</summary>
     /// <param name="shown">Whether the page is the one up.</param>
     /// <returns><see langword="true"/> when the page changed and is to be laid out again.</returns>
     public bool Update(bool shown)
     {
+        if (_showingHardcore)
+        {
+            bool changed = _hardcore.Update(shown) || _seen == -1;
+            _seen = _feed.Revision;
+            return changed;
+        }
+
         // A game whose runs are held for now (GameTitle.RunsHeld) has no boards to show: the first game offered stands in,
         // whichever game the page that holds this was asked to show -- the one being played, the launcher's.
         if (GameTitle.RunsOfferedFor(_feed.Title) is var offered && offered != _feed.Title)
@@ -264,11 +321,26 @@ public sealed partial class MissionBoardView
     }
 
     /// <summary>Shows the next difficulty's board.</summary>
-    public void StepDifficulty() => _feed.ShowDifficulty((_feed.Difficulty + 1) % DifficultyNames.Length);
+    public void StepDifficulty()
+    {
+        if (_showingHardcore)
+        {
+            _hardcore.StepDifficulty();
+            return;
+        }
+
+        _feed.ShowDifficulty((_feed.Difficulty + 1) % DifficultyNames.Length);
+    }
 
     /// <summary>Shows the next rules' board: Classic, Modern, then a mission's custom sets one by one, the most played first.</summary>
     public void StepRules()
     {
+        if (_showingHardcore)
+        {
+            _hardcore.StepRules();
+            return;
+        }
+
         IReadOnlyList<CustomBoard> customs = _feed.CustomChoices;
         int at = customs.ToList().FindIndex(c => c.Ruleset == _feed.Ruleset);
         if (_feed.ShowsCustom && at >= 0 && at < customs.Count - 1)
@@ -305,7 +377,16 @@ public sealed partial class MissionBoardView
     }
 
     /// <summary>Reads the board again now.</summary>
-    public void Refresh() => _feed.Refresh();
+    public void Refresh()
+    {
+        if (_showingHardcore)
+        {
+            _hardcore.Refresh();
+            return;
+        }
+
+        _feed.Refresh();
+    }
 
     // Everything shown made to match the feed.
     private void Sync(bool entrance)

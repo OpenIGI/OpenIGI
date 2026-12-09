@@ -21,6 +21,9 @@ namespace OpenIGI.Frontend.Screens;
 /// <param name="PlaySubtitle">The line under it: the mission and the difficulty.</param>
 /// <param name="Aside">A quieter action under Play: for a run under way, starting over; for one not yet begun, dealing again.</param>
 /// <param name="Start">Puts the challenge in force and starts its mission.</param>
+/// <param name="Panel">What is shown in place of the modifier list, for a challenge played under none: a hardcore run's kit.</param>
+/// <param name="Headline">The stat over Play in place of the points multiplier, with what is said under it.</param>
+/// <param name="Status">A line said under Play that may change while the page is open; null for nothing.</param>
 public sealed record ChallengeBriefing(
     string Eyebrow,
     string Icon,
@@ -30,7 +33,16 @@ public sealed record ChallengeBriefing(
     string Play,
     string PlaySubtitle,
     Action Start,
-    BriefingAside? Aside = null);
+    BriefingAside? Aside = null,
+    Func<UiTheme, UiElement>? Panel = null,
+    BriefingHeadline? Headline = null,
+    Func<string?>? Status = null);
+
+/// <summary>The stat a briefing shows over Play in place of the points multiplier.</summary>
+/// <param name="Caption">What the stat is.</param>
+/// <param name="Value">Its value.</param>
+/// <param name="Note">What is said under it.</param>
+public sealed record BriefingHeadline(string Caption, string Value, string Note);
 
 /// <summary>A briefing's quieter action under Play.</summary>
 /// <param name="Caption">What it says.</param>
@@ -55,6 +67,7 @@ public sealed class ChallengeBriefingScreen : ShellScreen
     private StackPanel? _column;
     private PrimaryAction? _play;
     private Button? _aside;
+    private StartStatus? _status;
     private Stat? _worth;
     private bool _asked;
 
@@ -78,6 +91,16 @@ public sealed class ChallengeBriefingScreen : ShellScreen
     private bool Compact => Size == ShellSize.Compact;
 
     /// <inheritdoc/>
+    protected override void OnUpdate(float elapsedSeconds)
+    {
+        base.OnUpdate(elapsedSeconds);
+        if (_status?.Update() == true)
+        {
+            RequestLayout();
+        }
+    }
+
+    /// <inheritdoc/>
     protected override UiElement? BuildContent(LayoutContext context)
     {
         UiTheme theme = Context.Theme;
@@ -90,6 +113,7 @@ public sealed class ChallengeBriefingScreen : ShellScreen
         };
         _play.Activated += _ => _briefing.Start();
         _aside = AsideButton(theme);
+        _status = new StartStatus(theme, () => _briefing.Status?.Invoke());
         FillColumn(theme);
         if (compact)
         {
@@ -148,7 +172,7 @@ public sealed class ChallengeBriefingScreen : ShellScreen
             _column.AddChild(new Label(theme.Body, line, compact ? 15f : 20f, theme.TextSecondary) { Wrap = true });
         }
 
-        if (ModifierList.Build(theme, "Played under", _briefing.Modifiers, Context.ActiveTitleId, withPoints: compact) is { } list)
+        if ((_briefing.Panel?.Invoke(theme) ?? ModifierList.Build(theme, "Played under", _briefing.Modifiers, Context.ActiveTitleId, withPoints: compact)) is { } list)
         {
             list.Margin = new Thickness(0f, compact ? 4f : 12f, 0f, 0f);
             _column.AddChild(list);
@@ -160,6 +184,11 @@ public sealed class ChallengeBriefingScreen : ShellScreen
             if (_aside is not null)
             {
                 _column.AddChild(_aside);
+            }
+
+            if (_status is not null)
+            {
+                _column.AddChild(_status.Line);
             }
         }
     }
@@ -238,6 +267,13 @@ public sealed class ChallengeBriefingScreen : ShellScreen
     // What the set makes the run worth, in the stat over Play.
     private void SetWorth(UiTheme theme, Stat stat)
     {
+        if (_briefing.Headline is { } headline)
+        {
+            stat.Value = headline.Value;
+            stat.ValueColor = theme.Accent;
+            return;
+        }
+
         float multiplier = ModifierCatalog.ScoreMultiplier(_briefing.Modifiers, Context.ActiveTitleId);
         stat.Value = string.Create(CultureInfo.InvariantCulture, $"×{multiplier:0.00}");
         stat.ValueColor = multiplier == 1f ? theme.TextMuted : theme.Accent;
@@ -247,10 +283,10 @@ public sealed class ChallengeBriefingScreen : ShellScreen
     private GlassPanel BuildSummary(UiTheme theme)
     {
         var stack = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(28f) };
-        _worth = new Stat(theme, "Points multiplier") { ValueSize = 56f };
+        _worth = new Stat(theme, _briefing.Headline?.Caption ?? "Points multiplier") { ValueSize = 56f };
         SetWorth(theme, _worth);
         stack.AddChild(_worth);
-        stack.AddChild(new Label(theme.Body, "Ranked on a board of its own", 15f, theme.TextSecondary) { Margin = new Thickness(0f, 14f, 0f, 0f) });
+        stack.AddChild(new Label(theme.Body, _briefing.Headline?.Note ?? "Ranked on a board of its own", 15f, theme.TextSecondary) { Wrap = true, Margin = new Thickness(0f, 14f, 0f, 0f) });
         if (_play is not null)
         {
             _play.Width = float.NaN;
@@ -261,6 +297,11 @@ public sealed class ChallengeBriefingScreen : ShellScreen
         if (_aside is not null)
         {
             stack.AddChild(_aside);
+        }
+
+        if (_status is not null)
+        {
+            stack.AddChild(_status.Line);
         }
 
         var panel = new GlassPanel(theme)

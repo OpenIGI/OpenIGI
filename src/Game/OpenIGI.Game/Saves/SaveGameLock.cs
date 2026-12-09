@@ -20,8 +20,9 @@ public static class SaveGameLock
 {
     private static int _holds;
 
-    /// <summary>Gets a value indicating whether a session holds the save games shut.</summary>
-    public static bool IsHeld => Volatile.Read(ref _holds) > 0;
+    /// <summary>Gets a value indicating whether a session holds the save games shut -- or a hardcore run's mission is played,
+    /// whose one life no save may give back.</summary>
+    public static bool IsHeld => Volatile.Read(ref _holds) > 0 || Hardcore.HardcoreCVars.IsOn;
 
     /// <summary>Takes one hold, for a session that has begun.</summary>
     public static void Hold() => Interlocked.Increment(ref _holds);

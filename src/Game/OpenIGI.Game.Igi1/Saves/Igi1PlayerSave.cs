@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Hardcore;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Player;
@@ -107,31 +108,12 @@ internal static class Igi1PlayerSave
             return;
         }
 
-        // Out of death first, when the level the save is read onto had killed it: only a living hand is armed.
-        rig.ReviveWeapons();
-        weapons.Disarm();
-        foreach ((int weaponId, int rounds) in carried)
-        {
-            if (!types.TryGet(weaponId, out WeaponType type))
-            {
-                continue;
-            }
-
-            AmmoType? ammo = ammoTypes is { } ammunition && ammunition.TryGetByCalibre(type.CalibreId, out AmmoType found) ? found : null;
-            if (rig.Carry(type, ammo) && weapons.Carried.Count > 0 && weapons.Carried[^1].Gun is { } gun && gun.Weapon.WeaponId == weaponId)
-            {
-                gun.State.RoundsInClip = rounds;
-            }
-        }
-
-        foreach ((int ammoId, int count) in pool)
-        {
-            weapons.Ammunition.Add(ammoId, count - weapons.Ammunition.Count(ammoId));
-        }
-
-        if (inHand >= 0)
-        {
-            weapons.RequestWeapon(inHand);
-        }
+        _ = Igi1PlayerArms.Arm(
+            rig,
+            carried.Select(static c => new CarriedGun(c.Weapon, c.Rounds)),
+            pool.Select(static p => new CarriedAmmo(p.Ammo, p.Count)),
+            inHand,
+            types,
+            ammoTypes);
     }
 }

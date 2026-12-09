@@ -136,6 +136,27 @@ public interface IShellHost
     /// <summary>Gets where a roguelite run is kept, where this build keeps the player's files; <see langword="null"/> where it doesn't.</summary>
     OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns => null;
 
+    /// <summary>Gets where a hardcore run is kept, where the build keeps the player's files.</summary>
+    OpenIGI.Game.Hardcore.HardcoreRunStore? HardcoreRuns => null;
+
+    /// <summary>Gets the preset a hardcore run started now is played under, by its ruleset id: the rules the player's settings make.</summary>
+    string HardcorePreset => OpenIGI.Game.Replays.Ruleset.Modern.Id;
+
+    /// <summary>Gets the running game's weapons and ammunition, for a carried kit's panel; null where the game has none loaded.</summary>
+    IKitCatalogue? Kit => null;
+
+    /// <summary>Why a hardcore run went off the boards since it was last read -- a mission's start the servers never recorded --
+    /// or null while nothing has; the run's own file says why for anything before.</summary>
+    /// <param name="runId">The run, by id.</param>
+    /// <returns>Why, or null.</returns>
+    string? HardcoreOffBoards(string runId) => null;
+
+    /// <summary>Starts a hardcore run's next mission: kept as entered, every modifier off, and the run's kit in force.</summary>
+    /// <param name="run">The run.</param>
+    void StartHardcore(OpenIGI.Game.Hardcore.HardcoreRun run)
+    {
+    }
+
     /// <summary>A mission's picture, taken beforehand: what a page shows of a map whose level is not behind the menu.</summary>
     /// <param name="missionId">The mission.</param>
     /// <returns>The picture, or <see langword="null"/> where the host has none of it.</returns>

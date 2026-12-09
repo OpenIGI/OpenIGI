@@ -30,4 +30,19 @@ public readonly record struct UiPicture(UiImage Image, int Width, int Height)
             : new UiRect(0f, (1f - (Aspect / frame)) * 0.5f, 1f, Aspect / frame);
         painter.DrawSprite(Image, box, source, UiPalette.Fade(Bgra32.FromRgb(255, 255, 255), opacity));
     }
+
+    /// <summary>Draws it whole inside a box, as large as fits, in one colour: a silhouette inked as the box asks.</summary>
+    /// <param name="painter">The painter.</param>
+    /// <param name="box">The box, in pixels.</param>
+    /// <param name="ink">The colour it is drawn in.</param>
+    /// <param name="alignX">Where it sits across a box wider than it: 0 left, 0.5 the middle, 1 right.</param>
+    public void DrawFit(UiPainter painter, UiRect box, Bgra32 ink, float alignX = 0.5f)
+    {
+        ArgumentNullException.ThrowIfNull(painter);
+        float scale = MathF.Min(box.Width / MathF.Max(1, Width), box.Height / MathF.Max(1, Height));
+        float width = Width * scale;
+        float height = Height * scale;
+        var shown = new UiRect(box.X + ((box.Width - width) * Math.Clamp(alignX, 0f, 1f)), box.Y + ((box.Height - height) * 0.5f), width, height);
+        painter.DrawSprite(Image, shown, new UiRect(0f, 0f, 1f, 1f), ink);
+    }
 }

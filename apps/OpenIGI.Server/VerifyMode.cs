@@ -183,6 +183,7 @@ internal static class VerifyMode
                 // When the run began by the player's clock: a run that reaches the boards sooner after it than it lasts was not
                 // played as it ran, which the boards flag for a person to look at.
                 json.WriteNumber("recordedAt", header.RecordedAt);
+                WriteHardcore(json, header, verdict);
             }
 
             // What the file says of itself beside what was found: how many ticks it holds, and the mission time it claims.
@@ -236,5 +237,23 @@ internal static class VerifyMode
     {
         int at = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+    }
+
+    // A hardcore run's mission: which run, its place in it, the kit it started with as its settings recorded, and the kit it
+    // ended with here -- what the boards chain one mission of the run to the next by.
+    private static void WriteHardcore(System.Text.Json.Utf8JsonWriter json, Game.Replays.ReplayHeader header, Host.Replays.ReplayVerdict? verdict)
+    {
+        string Setting(string name) => header.Settings.FirstOrDefault(s => s.Name == name).Value ?? string.Empty;
+        if (Setting(Game.Hardcore.HardcoreCVars.Enabled.Name) is not ("1" or "true" or "True"))
+        {
+            return;
+        }
+
+        json.WriteStartObject("hardcore");
+        json.WriteString("run", Setting(Game.Hardcore.HardcoreCVars.Run.Name));
+        json.WriteNumber("index", int.TryParse(Setting(Game.Hardcore.HardcoreCVars.Index.Name), System.Globalization.CultureInfo.InvariantCulture, out int index) ? index : -1);
+        json.WriteString("startKit", Setting(Game.Hardcore.HardcoreCVars.Kit.Name));
+        json.WriteString("endKit", verdict?.EndKit ?? string.Empty);
+        json.WriteEndObject();
     }
 }

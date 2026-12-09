@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\UI\OpenIGI.UI.Skia\OpenIGI.UI.Skia.csproj" />
     <ProjectReference Include="..\..\src\Game\OpenIGI.Game\OpenIGI.Game.csproj" />
     <ProjectReference Include="..\..\src\Game\OpenIGI.Frontend\OpenIGI.Frontend.csproj" />
+    <ProjectReference Include="..\..\src\Game\OpenIGI.Presentation.Igi1\OpenIGI.Presentation.Igi1.csproj" />
     <ProjectReference Include="..\OpenIGI.TestSupport\OpenIGI.TestSupport.csproj" />
   </ItemGroup>
 

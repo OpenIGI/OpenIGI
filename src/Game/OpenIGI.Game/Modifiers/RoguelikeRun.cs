@@ -407,27 +407,16 @@ public sealed record RoguelikeRun(string TitleId, int Seed, IReadOnlyList<int> M
 /// <param name="path">The file.</param>
 public sealed class RoguelikeRunStore(string path)
 {
+    private readonly Saves.RunFile _file = new(path);
+
     /// <summary>Gets the file.</summary>
-    public string Path { get; } = path ?? throw new ArgumentNullException(nameof(path));
+    public string Path => _file.Path;
 
     /// <summary>Reads the run in progress.</summary>
     /// <param name="titleId">The game being played: another game's run is not this one's.</param>
     /// <returns>The run, or <see langword="null"/> for none, a finished one, or one that cannot be read.</returns>
-    public RoguelikeRun? Load(string titleId)
-    {
-        try
-        {
-            return File.Exists(Path) && RoguelikeRun.FromJson(File.ReadAllText(Path)) is { IsFinished: false } run && run.TitleId == titleId ? run : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    public RoguelikeRun? Load(string titleId) =>
+        _file.Read() is { } json && RoguelikeRun.FromJson(json) is { IsFinished: false } run && run.TitleId == titleId ? run : null;
 
     /// <summary>Keeps a run.</summary>
     /// <param name="run">The run.</param>
@@ -435,30 +424,10 @@ public sealed class RoguelikeRunStore(string path)
     public bool Save(RoguelikeRun run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        try
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path) ?? ".");
-            File.WriteAllText(Path, run.ToJson());
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        return _file.Write(run.ToJson());
     }
 
     /// <summary>Lets the run go: it is over.</summary>
     /// <returns>Whether it is gone.</returns>
-    public bool Clear()
-    {
-        try
-        {
-            File.Delete(Path);
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
+    public bool Clear() => _file.Clear();
 }

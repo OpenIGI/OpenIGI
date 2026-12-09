@@ -63,7 +63,30 @@ public sealed class ShellPageShots
         ("12-pause-on", static context => new PauseScreen(context), true),
         ("17-mission-failed-on", static context => new MissionFailedScreen(context, "Spotted: zero tolerance."), true),
         ("18-daily-briefing", static context => new ChallengeBriefingScreen(context, DailyShot(), 1), false),
+        ("19-hardcore-cleared", static context => new HardcoreRunScreen(context, Hardcore(3)), true),
+        ("19-hardcore-done", static context => new HardcoreRunScreen(context, Hardcore(14)), true),
+        ("19-hardcore-cleared-status", static context => new HardcoreRunScreen(context, Hardcore(3)), true),
+        ("20-hardcore-briefing-status", static context => new ChallengeBriefingScreen(context, HardcoreBriefing.For(context, context.Host.HardcoreRuns!, Hardcore(3), static () => Hardcore(0))!, 1), false),
+        ("20-hardcore-briefing-hc", static context => new ChallengeBriefingScreen(context, HardcoreBriefing.For(context, context.Host.HardcoreRuns!, Hardcore(3), static () => Hardcore(0))!, 1), false),
+        ("20-hardcore-briefing-new", static context => new ChallengeBriefingScreen(context, HardcoreBriefing.For(context, context.Host.HardcoreRuns!, Hardcore(0), static () => Hardcore(0))!, 1), false),
+        ("02-campaign-hc", static context => new CampaignScreen(context), false),
+        ("12-pause-hc", static context => new PauseScreen(context), true),
+        ("17-mission-failed-hc", static context => new MissionFailedScreen(context, "Hardcore run over: 3 of 14 missions cleared."), true),
     ];
+
+    // A hardcore run so many missions in, each ended carrying a little less.
+    private static OpenIGI.Game.Hardcore.HardcoreRun Hardcore(int cleared)
+    {
+        var run = OpenIGI.Game.Hardcore.HardcoreRun.Start("igi1", "modern", [.. Enumerable.Range(1, 14)], 1);
+        for (int i = 0; i < cleared; i++)
+        {
+            run = run.Entering().Advance(
+                FakeKitCatalogue.Sample(0.82f - (i * 0.05f)),
+                9000 + (i * 1300));
+        }
+
+        return run;
+    }
 
     // The account each profile page is drawn with: signed out, waiting on Discord, or signed in.
     private static FakeAccount AccountFor(string page) => page switch
@@ -113,6 +136,7 @@ public sealed class ShellPageShots
         KitIcons.Baked = icons;
         using SkiaFontCache fonts = new();
         Dictionary<int, UiPicture?> pictures = [];
+        var kit = new FakeKitCatalogue(images);
 
         foreach ((int width, int height, float density) in Sizes)
         {
@@ -128,12 +152,30 @@ public sealed class ShellPageShots
                     Coop = new MultiplayerScreenshots.FakeRooms { Listing = MultiplayerScreenshots.Games() },
                     Party = new MultiplayerScreenshots.FakeParty { Party = MultiplayerScreenshots.Squad() },
                     Pictures = mission => MultiplayerScreenshots.Picture(images, pictures, mission),
+                    Kit = kit,
                     Maps = new FakeMaps(),
                     Replays = new FakeReplays(),
                     Account = AccountFor(name),
                     Scores = SampleScore,
                     RoguelikeRuns = new OpenIGI.Game.Modifiers.RoguelikeRunStore(Path.Combine(folder, "runs", name + ".json")),
+                    HardcoreRuns = new OpenIGI.Game.Hardcore.HardcoreRunStore(Path.Combine(folder, "hardcore", name + ".json")),
                 };
+
+                if (name.EndsWith("-status", StringComparison.Ordinal))
+                {
+                    host.OffBoards = "a mission's start could not reach the OpenIGI servers";
+                }
+
+                // A page whose name ends "-hc" is drawn with a hardcore run three missions in, and over a mission, inside it.
+                OpenIGI.Game.Hardcore.HardcoreCVars.Clear();
+                if (name.EndsWith("-hc", StringComparison.Ordinal))
+                {
+                    host.HardcoreRuns.Save(Hardcore(3));
+                    if (inGame)
+                    {
+                        OpenIGI.Game.Hardcore.HardcoreCVars.Apply(Hardcore(3));
+                    }
+                }
 
                 // A page whose name ends "-on" is drawn with a preset in force, the others with every modifier off.
                 OpenIGI.Game.Modifiers.MissionModifiers.None.Apply();

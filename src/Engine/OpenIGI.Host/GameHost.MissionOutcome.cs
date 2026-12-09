@@ -103,6 +103,10 @@ public sealed partial class GameHost
 
         public string? EndRoguelikeRun(int missionId) => host.EndRoguelikeRun(missionId);
 
+        public bool ContinueHardcoreRun(FrameLoopState state, int missionId) => host.ContinueHardcoreRun(state, missionId);
+
+        public string? EndHardcoreRun(int missionId) => host.EndHardcoreRun(missionId);
+
         public void ReleasePlayedMission() => host.ReleasePlayedMission();
     }
 }

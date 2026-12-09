@@ -2,6 +2,7 @@ using System.Net;
 using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Game.Hardcore;
 using OpenIGI.Game.Replays;
 using OpenIGI.Game.Scoring;
 using OpenIGI.Releases;
@@ -50,6 +51,12 @@ public sealed partial class GameHost
         }
 
         int mission = replay.Header.Mission;
+        if (HardcoreCVars.IsOn && _hardcoreClearedOffBoards is { } offBoards)
+        {
+            Offer(mission, $"Not ranked: this hardcore run is off the boards, as {offBoards}", false);
+            return;
+        }
+
         if (replay.Result.Unranked.Length > 0 || Ruleset.FromId(replay.Header.Ruleset) == Ruleset.Unranked)
         {
             Offer(mission, $"Not ranked: {(replay.Result.Unranked.Length > 0 ? replay.Result.Unranked : "played with cheats on, or settings this game does not know")}", false);

@@ -151,6 +151,38 @@ public sealed class Igi1Gameplay : IHostedMission, IShotTallySource, OpenIGI.Gam
     MissionState IHostedMission.World => World;
 
     /// <inheritdoc/>
+    OpenIGI.Game.Hardcore.CarriedKit? IHostedMission.CaptureKit() =>
+        World.Player is { } rig && !World.PlayerLife.IsDead ? Player.Igi1PlayerArms.Capture(rig, World.PlayerLife) : null;
+
+    /// <inheritdoc/>
+    (OpenIGI.Game.Weapons.WeaponTypeRegistry Weapons, OpenIGI.Game.Weapons.AmmoTypeRegistry Ammunition)? IHostedMission.Arsenal()
+    {
+        if (World is { WeaponTypes: { } weapons, AmmoTypes: { } ammunition })
+        {
+            return (weapons, ammunition);
+        }
+
+        if (_menuArsenal is null)
+        {
+            try
+            {
+                IPlayerSetupHost setup = _host;
+                Weapons.Igi1Arsenal arsenal = Weapons.Igi1Arsenal.Load(setup.Game, setup.FileSystem, setup.Resources, setup.Logger);
+                _menuArsenal = (arsenal.Weapons, arsenal.Ammunition);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException)
+            {
+                ((IPlayerSetupHost)_host).Logger.Warning("Run", $"The weapon tables could not be read for the menu: {ex.Message}");
+            }
+        }
+
+        return _menuArsenal;
+    }
+
+    // The weapon tables read for the menu, with no mission loaded: once, then kept.
+    private (OpenIGI.Game.Weapons.WeaponTypeRegistry, OpenIGI.Game.Weapons.AmmoTypeRegistry)? _menuArsenal;
+
+    /// <inheritdoc/>
     IMissionTick IHostedMission.Tick => Tick;
 
     /// <inheritdoc/>

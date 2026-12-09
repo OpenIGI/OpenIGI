@@ -24,6 +24,16 @@ public interface IRunBoardReader
     /// <returns>The boards; none where the reader has no custom boards.</returns>
     Task<CustomBoards> CustomBoardsAsync(string title, int mission, int difficulty, CancellationToken cancel) =>
         Task.FromResult(new CustomBoards(title, mission, difficulty, []));
+
+    /// <summary>Reads a hardcore board; an empty one where the reader keeps none.</summary>
+    /// <param name="title">The game.</param>
+    /// <param name="difficulty">The difficulty.</param>
+    /// <param name="preset">The rules.</param>
+    /// <param name="you">The asking player's account, or null.</param>
+    /// <param name="cancel">Stops it.</param>
+    /// <returns>The board.</returns>
+    Task<HardcoreBoard> HardcoreBoardAsync(string title, int difficulty, string preset, string? you, CancellationToken cancel) =>
+        Task.FromResult(new HardcoreBoard(title, difficulty, preset, 0, 0, [], null));
 }
 
 /// <summary>
@@ -53,6 +63,18 @@ public sealed partial class MissionBoardFeed(IRunBoardReader reader, string titl
     /// <summary>Gets the game shown.</summary>
     public string Title { get; private set; } = title;
 
+    /// <summary>Gets the hardcore boards, read by the same reader and following the same game and player.</summary>
+    public HardcoreBoardFeed Hardcore { get; } = new(reader, title, now);
+
+    /// <summary>Gets or sets whether the hardcore boards are shown in the missions' place; kept here so a page built again keeps it.</summary>
+    public bool ShowsHardcore
+    {
+        get => _showsHardcore;
+        set => Set(() => _showsHardcore = value, _showsHardcore != value);
+    }
+
+    private bool _showsHardcore;
+
     /// <summary>Gets the mission shown, or null for every mission together.</summary>
     public int? Mission { get; private set; }
 
@@ -75,6 +97,7 @@ public sealed partial class MissionBoardFeed(IRunBoardReader reader, string titl
             {
                 _you = value;
                 _boards.Clear();
+                Hardcore.You = value;
                 Revision++;
             }
         }
@@ -108,6 +131,7 @@ public sealed partial class MissionBoardFeed(IRunBoardReader reader, string titl
     /// <param name="title">The game.</param>
     public void ShowTitle(string title)
     {
+        Hardcore.ShowTitle(title);
         if (Title != title)
         {
             Title = title;
@@ -248,4 +272,8 @@ public sealed class MasterRunBoardReader(RunsService runs) : IRunBoardReader
     /// <inheritdoc/>
     public Task<CustomBoards> CustomBoardsAsync(string title, int mission, int difficulty, CancellationToken cancel) =>
         runs.CustomBoardsAsync(title, mission, difficulty, cancel);
+
+    /// <inheritdoc/>
+    public Task<HardcoreBoard> HardcoreBoardAsync(string title, int difficulty, string preset, string? you, CancellationToken cancel) =>
+        runs.HardcoreBoardAsync(title, difficulty, preset, you, cancel);
 }

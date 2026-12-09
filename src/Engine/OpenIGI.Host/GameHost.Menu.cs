@@ -15,6 +15,12 @@ public sealed partial class GameHost
 {
     // The missions' pictures the menu shows of maps whose level is not behind it; made when the first is asked for.
     private Menu.MissionPictures? _missionPictures;
+    private Menu.WeaponPictures? _weaponPictures;
+
+    // The played game's weapon pictures for the menu, read from its files the first time one is asked for.
+    private Menu.WeaponPictures WeaponPictures => _weaponPictures ??= new Menu.WeaponPictures(
+        MenuPictures,
+        () => _presentation.Presenters.Create<Presentation.WeaponPicturesRequest, Presentation.IWeaponPictures>(new Presentation.WeaponPicturesRequest(_resources.FileSystem)));
 
     /// <summary>
     /// Makes a preview built on a worker the live backdrop, doing on the render thread only what has to

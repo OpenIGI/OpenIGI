@@ -53,6 +53,47 @@ public sealed class HudSilhouettes : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// A picture's first frame cut out of its texture as a silhouette, for a display that draws from pixels of its own -- the
+    /// menu's: turned left to right where asked.
+    /// </summary>
+    /// <param name="asset">The picture.</param>
+    /// <param name="mirror">Whether it is turned left to right.</param>
+    /// <returns>The silhouette, or <see langword="null"/> for a picture with no frame to cut.</returns>
+    public static TextureImage? FirstFrame(SpriteAsset asset, bool mirror)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (asset.Frames.Count == 0 || asset.Frames[0] is not { IsEmpty: false } frame || frame.TextureIndex >= asset.Textures.Count)
+        {
+            return null;
+        }
+
+        // Cut by the frame's texture coordinates, not its size: a texture pack's sharper picture keeps the frame's size in the
+        // game's own pixels while its texture holds several times as many.
+        TextureImage texture = asset.GetTexture(frame);
+        int left = Math.Clamp((int)MathF.Round(MathF.Min(frame.U0, frame.U1) * texture.Width), 0, texture.Width);
+        int top = Math.Clamp((int)MathF.Round(MathF.Min(frame.V0, frame.V1) * texture.Height), 0, texture.Height);
+        int width = Math.Min((int)MathF.Round(MathF.Abs(frame.U1 - frame.U0) * texture.Width), texture.Width - left);
+        int height = Math.Min((int)MathF.Round(MathF.Abs(frame.V1 - frame.V0) * texture.Height), texture.Height - top);
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<Bgra32> pixels = texture.GetLevel(0);
+        Bgra32[] cut = new Bgra32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<Bgra32> row = pixels.Slice(((top + y) * texture.Width) + left, width);
+            for (int x = 0; x < width; x++)
+            {
+                cut[(y * width) + (mirror ? width - 1 - x : x)] = White(row[x]);
+            }
+        }
+
+        return TextureImage.FromPixels(width, height, cut);
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -66,6 +107,9 @@ public sealed class HudSilhouettes : IDisposable
 
         _copies.Clear();
     }
+
+    // A texel made white, its coverage kept.
+    private static Bgra32 White(Bgra32 texel) => Bgra32.FromRgba(255, 255, 255, texel.A);
 
     // The silhouette copies of a picture's textures, made the first time it is asked for; null when they could not be made.
     private TextureHandle[]? Get(SpriteResource source)
@@ -84,7 +128,7 @@ public sealed class HudSilhouettes : IDisposable
                 Bgra32[] white = new Bgra32[pixels.Length];
                 for (int i = 0; i < pixels.Length; i++)
                 {
-                    white[i] = Bgra32.FromRgba(255, 255, 255, pixels[i].A);
+                    white[i] = White(pixels[i]);
                 }
 
                 TextureImage silhouette = TextureImage.FromPixels(image.Width, image.Height, white).WithMipChain();

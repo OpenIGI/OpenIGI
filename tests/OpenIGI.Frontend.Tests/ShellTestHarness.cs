@@ -127,6 +127,14 @@ internal sealed class FakeHost : IShellHost
 
     public OpenIGI.Game.Modifiers.RoguelikeRunStore? RoguelikeRuns { get; set; }
 
+    public OpenIGI.Game.Hardcore.HardcoreRunStore? HardcoreRuns { get; set; }
+
+    public string? OffBoards { get; set; }
+
+    public string? HardcoreOffBoards(string runId) => OffBoards;
+
+    public IKitCatalogue? Kit { get; set; }
+
     /// <summary>The account the profile page shows, or null for a build without one.</summary>
     public IAccountPanel? Account { get; set; }
 

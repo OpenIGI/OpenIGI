@@ -11,7 +11,8 @@ public static class PlayerCheatLock
     private static int _holds;
 
     /// <summary>Gets a value indicating whether a session holds cheats off.</summary>
-    public static bool IsHeld => Volatile.Read(ref _holds) > 0;
+    // A hardcore run's mission holds it too: its board ranks one life played straight.
+    public static bool IsHeld => Volatile.Read(ref _holds) > 0 || Hardcore.HardcoreCVars.IsOn;
 
     /// <summary>Takes one hold, for a session that has begun.</summary>
     public static void Hold() => Interlocked.Increment(ref _holds);
