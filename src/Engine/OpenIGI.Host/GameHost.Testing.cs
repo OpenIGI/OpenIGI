@@ -1,3 +1,4 @@
+using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.World;

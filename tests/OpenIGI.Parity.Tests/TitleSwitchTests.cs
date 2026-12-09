@@ -128,27 +128,29 @@ public sealed class TitleSwitchTests
         {
             Assert.True(host.Step(), "the host stopped");
         }
+    }
 
-        private sealed class BlankRootCatalog(ITitleCatalog inner, GameTitle blankTitle, string? blankRoot) : ITitleCatalog
+    private sealed class BlankRootCatalog(ITitleCatalog inner, GameTitle blankTitle, string? blankRoot) : ITitleCatalog
+    {
+        public IReadOnlyList<GameTitle> Titles => inner.Titles;
+
+        public bool TryResolve(
+            GameTitle title,
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TitleBinding? binding)
         {
-            public IReadOnlyList<GameTitle> Titles => inner.Titles;
-
-            public bool TryResolve(GameTitle title, out TitleBinding? binding)
+            if (!inner.TryResolve(title, out binding))
             {
-                if (!inner.TryResolve(title, out binding))
-                {
-                    return false;
-                }
-
-                if (title == blankTitle)
-                {
-                    binding = binding with { DataRoot = blankRoot! };
-                }
-
-                return true;
+                return false;
             }
 
-            public IHostedMission CreateHostedMission(IMissionHostServices services) => inner.CreateHostedMission(services);
+            if (title == blankTitle)
+            {
+                binding = binding with { DataRoot = blankRoot! };
+            }
+
+            return true;
         }
+
+        public IHostedMission CreateHostedMission(IMissionHostServices services) => inner.CreateHostedMission(services);
     }
 }
