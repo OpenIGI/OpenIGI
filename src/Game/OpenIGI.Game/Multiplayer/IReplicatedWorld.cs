@@ -531,6 +531,21 @@ public interface IReplicatedClientWorld
     /// projected on into its present, so drawn where the snapshots had them they stood under its floor or in its roof.
     /// </remarks>
     Vector3d? PlatformOrigin(int index) => null;
+
+    /// <summary>Gets where the server's copy of a platform stood as a snapshot was taken, in world units, or <see langword="null"/>.</summary>
+    /// <param name="snapshot">The snapshot.</param>
+    /// <param name="index">The platform, as <see cref="LocalPlatform"/> names it.</param>
+    /// <returns>Where it stood: a lift as the snapshot carries it, unless the title has platforms of its own.</returns>
+    Vector3d? ServerPlatformOrigin(Snapshot snapshot, int index) => ReplicatedLift.OriginIn(snapshot, index);
+
+    /// <summary>
+    /// Gets where the server's copy of a platform stood at a moment between snapshots, for a title whose platforms are not lifts the
+    /// snapshots carry, or <see langword="null"/> to sample the snapshots' lifts.
+    /// </summary>
+    /// <param name="index">The platform.</param>
+    /// <param name="tick">The moment, a fractional tick.</param>
+    /// <returns>Where it stood.</returns>
+    Vector3d? PlatformOriginThen(int index, double tick) => null;
 }
 
 /// <summary>The kinds of message a session sends, the first byte of each.</summary>

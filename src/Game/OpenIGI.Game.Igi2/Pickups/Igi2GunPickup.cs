@@ -164,6 +164,13 @@ public sealed partial class Igi2GunPickup
     public bool IsLanded { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether it lies still: no longer falling, or landed flat with no speed left. Only the ground or a
+    /// building's room ends the fall (<see cref="Fall"/>), so one at rest on anything else -- a crate, a deck, a floor of the
+    /// level's objects -- falls on still, a tick at a time, onto where it lies.
+    /// </summary>
+    public bool IsAtRest => !IsMoving || (IsLanded && Speed == default);
+
+    /// <summary>
     /// A weapon thrown into the level, <c>GunPickup_New</c> (<c>igi2 0x46C2F0</c>): lying turned as it was held, about Z as it was
     /// and on its side (a C4 bomb as it was but flat), moving along a heading at 614.4 a tick and up at 273.07, a short throw a
     /// quarter as far and 68.27 up.

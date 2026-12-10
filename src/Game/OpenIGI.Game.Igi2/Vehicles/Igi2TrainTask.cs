@@ -240,6 +240,11 @@ public sealed partial class Igi2TrainTask : Igi2Task, IIgi2Mover, IIgi2AnimTarge
         ArgumentNullException.ThrowIfNull(update.Program);
         if (IsPuppet)
         {
+            if (update.Time != 0)
+            {
+                RunOnAsPuppet(update.FlowTick);
+            }
+
             return;
         }
 
@@ -258,7 +263,7 @@ public sealed partial class Igi2TrainTask : Igi2Task, IIgi2Mover, IIgi2AnimTarge
 
             _realThrust = ((((Fpu)_idealThrust - _realThrust) * Acceleration) + _realThrust).F;
             _speed = ((Fpu)_realThrust * MaxSpeed * 4096000.0 * 9.259259059035685e-06).F;
-            _position = ((Fpu)(FlipDirection ? -_speed : _speed) + _position).F;
+            _position = ((Fpu)Signed(_speed) + _position).F;
             Move(update.FlowTick);
             return;
         }
@@ -335,13 +340,7 @@ public sealed partial class Igi2TrainTask : Igi2Task, IIgi2Mover, IIgi2AnimTarge
             return;
         }
 
-        float[] steps = new float[_rake.Length];
-        for (int i = 0; i < _rake.Length; i++)
-        {
-            steps[i] = FlipDirection ? _rake[i]._length : -_rake[i]._length;
-        }
-
-        if (!_path.TryWalk(_position, steps, out Vector3d[] points))
+        if (!_path.TryWalk(_position, CouplingSteps(), out Vector3d[] points))
         {
             return;
         }
@@ -355,6 +354,22 @@ public sealed partial class Igi2TrainTask : Igi2Task, IIgi2Mover, IIgi2AnimTarge
         }
     }
 
+    // Each car's step from one coupling to the next along the spline, the locomotive's way.
+    private float[] CouplingSteps()
+    {
+        float[] steps = new float[_rake.Length];
+        for (int i = 0; i < _rake.Length; i++)
+        {
+            steps[i] = FlipDirection ? _rake[i]._length : -_rake[i]._length;
+        }
+
+        return steps;
+    }
+
+    // Where a car spanning two couplings stands: at the forward one, set off it across and up by its displacement.
+    private Vector3d OriginBetween(Vector3d front, Vector3d back) =>
+        Igi2Train.Offset(front, Igi2Train.Facing(front, back), DisplacementX, DisplacementZ);
+
     // Train_MoveCarriage: turned to span its couplings, standing at the forward one and set off it across and up by its displacement;
     // where it stood at the tick's start kept for drawing between.
     private void Place(Vector3d front, Vector3d back, int flowTick)
@@ -367,7 +382,7 @@ public sealed partial class Igi2TrainTask : Igi2Task, IIgi2Mover, IIgi2AnimTarge
         }
 
         Matrix3f facing = Igi2Train.Facing(front, back);
-        _at = Igi2Train.Offset(front, facing, DisplacementX, DisplacementZ);
+        _at = OriginBetween(front, back);
         _orientation = [facing.M11, facing.M12, facing.M13, facing.M21, facing.M22, facing.M23, facing.M31, facing.M32, facing.M33];
         _isValidPosition = true;
         if (_solids.Count > 0 && Models is { } models)

@@ -36,7 +36,8 @@ public sealed partial class Igi2ReplicatedWorld
             }
         }
 
-        return replicated;
+        // A train's car the same: drawn on the client's own copy of the car, which runs ahead of the snapshots it is drawn from.
+        return _vehicles.PlatformOf(ground) is { } car ? replicated with { Platform = (byte)(car + 1) } : replicated;
     }
 
     // The guns lying that the level did not place, numbered for the clients.

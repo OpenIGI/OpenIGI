@@ -72,8 +72,11 @@ public sealed class RetailIgi2NetworkHumanTests
         Vector3d host = level.Human.Position, joined = world.PlayerOf(0)!.Human.Position;
         Vector3d up = new(0, 0, 4096);
 
-        Assert.False(level.CollisionWorld.Cast(host + up, joined + up, out _), $"the host cannot see the joiner at {joined} from {host}");
-        Assert.True(level.CollisionWorld.Cast(joined + up, joined - new Vector3d(0, 0, 8192), out _), $"no ground under the joiner at {joined}");
+        // Apart, not stood in the host: the sight line once began inside the host's body, every spot seemed walled off, and the
+        // joiner was put in the host -- which a line of no length passed as in sight. The two bodies are no walls to the lines.
+        Assert.True(Math.Sqrt(((joined.X - host.X) * (joined.X - host.X)) + ((joined.Y - host.Y) * (joined.Y - host.Y))) > 4096, $"the joiner stands at {joined}, in the host at {host}");
+        Assert.False(level.CollisionWorld.Cast(host + up, joined + up, NoHumans, out _), $"the host cannot see the joiner at {joined} from {host}");
+        Assert.True(level.CollisionWorld.Cast(joined + up, joined - new Vector3d(0, 0, 8192), NoHumans, out _), $"no ground under the joiner at {joined}");
     }
 
     /// <summary>
@@ -160,6 +163,8 @@ public sealed class RetailIgi2NetworkHumanTests
         Assert.Empty(level.NetworkHumans);
         Assert.Equal(level.Human, Assert.Single(level.Ai!.Players));
     }
+
+    private static readonly Func<object, bool> NoHumans = static owner => owner is not Humans.Igi2Human;
 
     internal static Igi2TitlePlayer StandMission1() => StandLevel("location1", "level1", 11)!;
 

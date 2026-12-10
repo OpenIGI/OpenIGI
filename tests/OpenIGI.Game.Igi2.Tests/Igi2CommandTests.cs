@@ -80,6 +80,18 @@ public sealed class Igi2CommandTests
         Assert.Equal(new Igi2CommandEnd(-1, true, 0.5f, 0.6f, climb), end);
     }
 
+    /// <summary>The charge the client's player finished on the command comes with it, for the server's copy to finish it too.</summary>
+    [Fact]
+    public void The_charge_the_player_finished_comes_with_the_command()
+    {
+        float[] command = new float[Igi2Command.ChannelCount];
+        Igi2Command.Pack(new float[Igi2HumanChannels.Count], default, new Igi2CommandEnd(-1, Walk: false, 0.5f, 0.6f, Worked: 7), command);
+
+        Igi2Command.Unpack(command, new float[Igi2HumanChannels.Count], out Igi2CommandEnd? end);
+
+        Assert.Equal(7, end?.Worked);
+    }
+
     [Fact]
     public void A_chosen_weapon_is_the_pick_and_the_weapon_keys_are_taken_out()
     {

@@ -2,6 +2,7 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Vehicles;
 using OpenIGI.Game.Igi2.Weapons;
+using OpenIGI.Game.Multiplayer;
 using OpenIGI.Net;
 
 namespace OpenIGI.Game.Igi2.Multiplayer;
@@ -23,6 +24,16 @@ internal sealed class Igi2VehicleStates
     private readonly Igi2StationaryGunTask[] _mounted;
     private readonly BitWriter _writer = new(512);
 
+    // Every car of every train, the locomotives' order and each rake's: the platforms a player rides, by (train, place in its rake).
+    private readonly (int Train, int Car)[] _rideable;
+
+    // The server's trains' distances along their rails, by the snapshot that carried them, oldest first.
+    private readonly List<(long Tick, float[] Distances)> _served = [];
+    private const int ServedKept = 64;
+
+    /// <summary>The platform index of a level's first train car: lifts come first (<see cref="ReplicatedLift.MaxPerSnapshot"/>).</summary>
+    public const int FirstCarPlatform = ReplicatedLift.MaxPerSnapshot;
+
     /// <summary>Initializes a new instance of the <see cref="Igi2VehicleStates"/> class over a level's vehicles and guns.</summary>
     /// <param name="level">The level.</param>
     public Igi2VehicleStates(Igi2TitlePlayer level)
@@ -33,7 +44,81 @@ internal sealed class Igi2VehicleStates
         _trains = [.. tasks.OfType<Igi2TrainTask>().Where(static t => !t.IsCarriage)];
         _turrets = [.. tasks.OfType<Igi2AiStationaryGunHolderTask>()];
         _mounted = [.. tasks.OfType<Igi2StationaryGunTask>()];
+        _rideable = [.. _trains.SelectMany(static (train, t) => train.Rake.Select((_, c) => (t, c)))
+            .Take(byte.MaxValue - FirstCarPlatform)];
     }
+
+    /// <summary>The platform a player standing on a collider rides, when it is a train car's.</summary>
+    /// <param name="ground">What the player stands on.</param>
+    /// <returns>The car's platform index (<see cref="FirstCarPlatform"/> on), or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// A rider's prediction is weighed on its car, as a lift's is: the server runs a client's commands a tick or two earlier or later
+    /// in the train's run than the client did, and at a train's speed every tick of it in the world was a correction many times
+    /// what one allows, which put the rider sideways through the car's wall and off it.
+    /// </remarks>
+    public int? PlatformOf(OpenIGI.Game.Physics.IWorldCollider? ground)
+    {
+        if (ground is null)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < _rideable.Length; i++)
+        {
+            if (Car(i).Carries(ground))
+            {
+                return FirstCarPlatform + i;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Where this machine's copy of a train car stands now.</summary>
+    /// <param name="platform">The car's platform index.</param>
+    /// <returns>Its origin, or <see langword="null"/> for no car of this level.</returns>
+    public Vector3d? CarNow(int platform) => RideableIndex(platform) is { } i ? Car(i).CurrentPosition : null;
+
+    /// <summary>Where the server's copy of a train car stood at a moment, between the snapshots either side of it.</summary>
+    /// <param name="platform">The car's platform index.</param>
+    /// <param name="tick">The moment, a fractional snapshot tick; past the newest, the newest is held, as a lift's is.</param>
+    /// <returns>Its origin, or <see langword="null"/> before any snapshot carried it.</returns>
+    public Vector3d? ServedCarAt(int platform, double tick)
+    {
+        if (RideableIndex(platform) is not { } i)
+        {
+            return null;
+        }
+
+        (int train, int car) = _rideable[i];
+        int after = _served.FindIndex(s => s.Tick > tick);
+        int before = (after < 0 ? _served.Count : after) - 1;
+        if (before < 0 || train >= _served[before].Distances.Length)
+        {
+            return null;
+        }
+
+        (long fromTick, float[] from) = _served[before];
+        double distance = from[train];
+        if (after >= 0 && train < _served[after].Distances.Length)
+        {
+            (long toTick, float[] to) = _served[after];
+            distance += (to[train] - from[train]) * ((tick - fromTick) / (toTick - fromTick));
+        }
+
+        return _trains[train].CarOriginsAt((float)distance) is { } origins && car < origins.Length ? origins[car] : null;
+    }
+
+    private Igi2TrainTask Car(int rideable) => _trains[_rideable[rideable].Train].Rake[_rideable[rideable].Car];
+
+    private int? PlatformOfCar(int train, int car)
+    {
+        int i = Array.IndexOf(_rideable, (train, car));
+        return i < 0 ? null : FirstCarPlatform + i;
+    }
+
+    private int? RideableIndex(int platform) =>
+        (uint)(platform - FirstCarPlatform) < (uint)_rideable.Length ? platform - FirstCarPlatform : null;
 
     /// <summary>Gets each car's, turret's and mounted gun's weapon, by the source a launch from it is noted under.</summary>
     /// <returns>Each weapon, with its source.</returns>
@@ -144,8 +229,11 @@ internal sealed class Igi2VehicleStates
     /// <param name="state">The bytes, as <see cref="Capture"/> wrote them.</param>
     /// <param name="leadTicks">The ticks this client's own player runs ahead of the snapshot.</param>
     /// <param name="flowTick">The level's tick.</param>
-    public void Apply(byte[] state, int leadTicks, int flowTick)
+    /// <param name="snapshotTick">The tick of the snapshot that carried them, by which the trains' runs are kept (<see cref="ServedCarAt"/>).</param>
+    /// <returns>Each train car that was put back where the server's leads it, with how far it moved.</returns>
+    public IReadOnlyList<(int Platform, Vector3d Moved)> Apply(byte[] state, int leadTicks, int flowTick, long snapshotTick)
     {
+        List<(int Platform, Vector3d Moved)> snapped = [];
         ArgumentNullException.ThrowIfNull(state);
         BitReader r = new(state);
         uint cars = r.ReadVarUInt();
@@ -161,12 +249,33 @@ internal sealed class Igi2VehicleStates
         }
 
         uint trains = r.ReadVarUInt();
+        float[] distances = new float[trains > (uint)_trains.Length ? _trains.Length : (int)trains];
         for (int i = 0; i < trains && !r.IsOverflowed; i++)
         {
             Igi2TrainLeg leg = new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             if (!r.IsOverflowed && i < _trains.Length)
             {
-                _trains[i].Hold(leg, leadTicks, flowTick);
+                distances[i] = leg.Distance;
+                Vector3d[] before = [.. _trains[i].Rake.Select(static car => car.CurrentPosition)];
+                if (_trains[i].Hold(leg, leadTicks, flowTick))
+                {
+                    for (int c = 0; c < before.Length; c++)
+                    {
+                        if (PlatformOfCar(i, c) is { } platform)
+                        {
+                            snapped.Add((platform, _trains[i].Rake[c].CurrentPosition - before[c]));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (distances.Length > 0 && !r.IsOverflowed && (_served.Count == 0 || _served[^1].Tick < snapshotTick))
+        {
+            _served.Add((snapshotTick, distances));
+            if (_served.Count > ServedKept)
+            {
+                _served.RemoveAt(0);
             }
         }
 
@@ -190,6 +299,8 @@ internal sealed class Igi2VehicleStates
                 _mounted[i].Hold(held);
             }
         }
+
+        return snapped;
     }
 
     /// <summary>Makes every vehicle and gun of this client's level the server's puppet, before any snapshot is taken.</summary>

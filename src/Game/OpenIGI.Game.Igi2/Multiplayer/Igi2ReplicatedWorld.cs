@@ -220,11 +220,15 @@ public sealed partial class Igi2ReplicatedWorld : IReplicatedWorld
     // see in a straight line at chest height and that has ground under it within a metre and a half, stood as high over it as
     // the host stands over its own; the host's own spot when none has. A joiner was once stood two metres along the world's
     // first axis whatever lay there -- inside a wall, over a drop -- and stuck or fell.
+    // The casts meet no human: the first began inside the host's own body and met it, every spot seemed walled off, and every
+    // joiner was stood in the host. The two then pushed each other about as soon as either moved.
+    private static readonly Func<object, bool> NoHumans = static owner => owner is not Humans.Igi2Human;
+
     private Vector3d BesideHost(Igi2HumanPlayer host, int slot)
     {
         Collision.Igi2CollisionWorld world = _level.CollisionWorld;
         Vector3d chest = host.Position + new Vector3d(0, 0, ChestHeight);
-        double over = world.Cast(chest, host.Position - new Vector3d(0, 0, GroundReach), out OpenIGI.Game.World.WorldRayHit under)
+        double over = world.Cast(chest, host.Position - new Vector3d(0, 0, GroundReach), NoHumans, out OpenIGI.Game.World.WorldRayHit under)
             ? host.Position.Z - under.Position.Z
             : 0;
         for (int i = 0; i < 8; i++)
@@ -232,12 +236,12 @@ public sealed partial class Igi2ReplicatedWorld : IReplicatedWorld
             double angle = host.Gamma + ((slot + i) * Math.PI / 4);
             Vector3d spot = host.Position + new Vector3d(SimMath.Cos(angle) * SpawnSpacing, SimMath.Sin(angle) * SpawnSpacing, 0);
             Vector3d spotChest = spot + new Vector3d(0, 0, ChestHeight);
-            if (world.Cast(chest, spotChest, out _))
+            if (world.Cast(chest, spotChest, NoHumans, out _))
             {
                 continue;
             }
 
-            if (world.Cast(spotChest, spot - new Vector3d(0, 0, GroundReach), out OpenIGI.Game.World.WorldRayHit ground))
+            if (world.Cast(spotChest, spot - new Vector3d(0, 0, GroundReach), NoHumans, out OpenIGI.Game.World.WorldRayHit ground))
             {
                 return new Vector3d(spot.X, spot.Y, ground.Position.Z + over);
             }

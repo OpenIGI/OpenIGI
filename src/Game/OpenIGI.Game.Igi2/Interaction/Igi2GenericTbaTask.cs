@@ -167,6 +167,9 @@ public sealed partial class Igi2GenericTbaTask
     /// <summary>Gets a value indicating whether it is finished, <c>isFinished</c>.</summary>
     public bool IsFinished => _isFinished != 0;
 
+    /// <summary>Gets a value indicating whether it is finished, or will be from the next tick (<see cref="Finish"/>).</summary>
+    public bool IsFinishing => _isSetFinished || _isFinished != 0;
+
     /// <summary>Gets a value indicating whether it was finished this tick, <c>isFinishedThisTick</c>.</summary>
     public bool IsFinishedThisTick => _isFinishedThisTick != 0;
 

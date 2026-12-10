@@ -399,6 +399,7 @@ public sealed partial class Igi2HumanPlayer
 
         if (finished)
         {
+            WorkFinished = action;
             action.Finish();
             if (finishedSound is not null)
             {
@@ -407,6 +408,45 @@ public sealed partial class Igi2HumanPlayer
         }
 
         EndTimedAction();
+    }
+
+    /// <summary>Gets the timed action -- a charge, a terminal -- the player finished on its last tick, or <see langword="null"/>.</summary>
+    /// <remarks>A co-op client's command says it, for the server's copy of the player to finish it too (<see cref="FinishWorkAsClientDid"/>).</remarks>
+    public IIgi2WorkedActivatable? WorkFinished { get; private set; }
+
+    /// <summary>The farthest a co-op client's player may stand from a charge it says it planted, in world units: three metres.</summary>
+    private const double ClientWorkReach = 12288.0;
+
+    /// <summary>
+    /// Finishes, on a co-op server, the charge its client's player finished on a command this copy did not: the key held through a
+    /// command lost on the way, or a hit this copy flinched at and its client never felt, let this copy go before the end. Left so,
+    /// the server's charge was never set, the level's state put the client's back, and the client planted it again.
+    /// </summary>
+    /// <param name="action">The charge the client finished.</param>
+    /// <remarks>
+    /// Taken only while the charge still asks to be worked and this copy stands within reach of it; one this copy is still working
+    /// is ended as finishing ends it. <b>Not retail</b>: the original's client ran every activation on the server's word.
+    /// </remarks>
+    public void FinishWorkAsClientDid(Igi2GenericTbaTask action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (IsDead || action.IsFinishing || !action.IsActive || action.IsDestroyed)
+        {
+            return;
+        }
+
+        Vector3d d = action.MagicVertex - Position;
+        if ((d.X * d.X) + (d.Y * d.Y) + (d.Z * d.Z) > ClientWorkReach * ClientWorkReach)
+        {
+            return;
+        }
+
+        WorkFinished = action;
+        action.Finish();
+        if (ReferenceEquals(ActivatingTarget, action) && Locomotion.CurrentState == Igi2PlayerState.ActivateGenericTba)
+        {
+            EndTimedAction();
+        }
     }
 
     // The timer and view the door's and the action's states share: so many ticks a second of work, the progress bar on, the

@@ -90,6 +90,7 @@ public sealed partial class Igi2HumanPlayer
     /// </remarks>
     public void Update()
     {
+        WorkFinished = null;
         if ((Signal & Igi2PlayerSignal.Grounded) == 0 || (Signal & Igi2PlayerSignal.Hit) != 0)
         {
             AllowedStance &= ~Igi2AllowedStance.Jump;

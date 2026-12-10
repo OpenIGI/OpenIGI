@@ -46,7 +46,9 @@ internal sealed class Igi2DroppedGuns
         {
             foreach (Igi2GunPickup gun in pickups.Items)
             {
-                if (gun.Task is not null || gun.IsDelete || gun.IsMoving || !gun.IsInWorld || lying.Count >= MostWritten)
+                // At rest, not only done falling: a gun landed on anything but the ground or a room's floor falls on forever where
+                // it lies, and a dead guard's gun on a crate or a deck, or one a player threw down there, never reached a client.
+                if (gun.Task is not null || gun.IsDelete || !gun.IsAtRest || !gun.IsInWorld || lying.Count >= MostWritten)
                 {
                     continue;
                 }

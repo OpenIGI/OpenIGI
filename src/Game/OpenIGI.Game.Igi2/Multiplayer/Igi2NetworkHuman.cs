@@ -223,8 +223,17 @@ public sealed class Igi2NetworkHuman
             Human.View.FieldOfView = left.FieldOfView;
             Human.View.ObjectFieldOfView = left.ObjectFieldOfView;
             FollowClimb(left.Climb);
+
+            // A charge its client planted on this command that this copy let go of before the end, planted here too.
+            if (left.Worked > 0 && Human.WorkFinished is null && TimedActionAt?.Invoke(left.Worked) is { } worked)
+            {
+                Human.FinishWorkAsClientDid(worked);
+            }
         }
     }
+
+    /// <summary>Gets or sets what finds the level's timed action a command's number names (<see cref="Igi2CommandEnd.Worked"/>).</summary>
+    internal Func<int, Interaction.Igi2GenericTbaTask?>? TimedActionAt { get; set; }
 
     /// <summary>How many commands running it may hang on a ladder or a wire its client says it is off before it lets go.</summary>
     internal const int ClimbPatience = 8;

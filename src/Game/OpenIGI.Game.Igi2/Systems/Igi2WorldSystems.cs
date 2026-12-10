@@ -275,18 +275,20 @@ internal static class Igi2WorldSystems
             humans.Add(human);
         }
 
+        // A co-op partner is in the way as the level's own player is, on every machine (Project I.G.I.'s SessionHumans.Meet):
+        // the server's copy of a client's player met the host's, while the client's own player passed through its copy of the
+        // host -- the server held it at the host's back while its client ran on, and put it back there again and again.
+        Igi2TitlePlayer level = b.Player;
         Igi1FootWorld feet = new(
-            solids.PlayerCaster(), WorldTrace.AsRayCast(trace, WorldTraceMask.Terrain), world.Ground, () => humans);
+            solids.PlayerCaster(),
+            WorldTrace.AsRayCast(trace, WorldTraceMask.Terrain),
+            world.Ground,
+            () => humans.Concat(level.NetworkHumans.Select(static partner => (Igi2Human)partner.Human)));
         human.Igi1Feet = new Igi1FootMotion(feet, human);
 
         PlacementCollisionFollower follower = new(solids, b.Request.Built.Scene.Placements, b.Player.Motions, b.Player.Presence);
         follower.Follow();
-        b.Level.AddTickEnd(() =>
-        {
-            if (feet.TakeUse())
-            {
-                follower.Follow();
-            }
-        });
+        feet.CatchUp = follower.Follow;
+        b.Level.AddTickEnd(() => feet.TakeUse());
     }
 }

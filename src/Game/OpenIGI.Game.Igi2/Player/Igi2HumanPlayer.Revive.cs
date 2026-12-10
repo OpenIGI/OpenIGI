@@ -14,7 +14,7 @@ public sealed partial class Igi2HumanPlayer
     /// <param name="gamma">The heading it faces.</param>
     /// <remarks>
     /// The death's own work undone (<see cref="EnterDie"/>): the dead latch and signal, the locked action and look, the death
-    /// camera; the damage cleared as a new player's is (<see cref="Create"/>), and the body stood in its first state. A player
+    /// camera, the collision with objects the falling body gave up; the damage cleared as a new player's is (<see cref="Create"/>), and the body stood in its first state. A player
     /// still alive is only healed.
     /// </remarks>
     public void Revive(Vector3d at, float gamma)
@@ -36,9 +36,24 @@ public sealed partial class Igi2HumanPlayer
         CameraMode = 1;
         IsDeathAnimationDone = false;
         IsDeathPositionStabilized = false;
+        DeathStabilizationTimer = 0;
+        BoneCollisionDelta = default;
+
+        // A falling body stops meeting objects (Human_HandleDeathCollision): left off, the revived player walked through every
+        // wall and crate, and with nothing under it but the terrain never stood grounded to jump. Retail's network respawn
+        // (HumanPlayer_Spawn, igi2-decomp humanplayer.c) turns it back on, with every speed zeroed and the ground let go.
+        IsObjectCollision = true;
+        IsGroundCollision = true;
+        IsHumanCollision = true;
+        IsDisableCollision = false;
+        Igi1Feet?.Unseat();
         Speed = default;
         TotalSpeed = default;
         ImpactSpeed = default;
+        SlidingSpeed = default;
+        AccumulatedSpeed = default;
+        DeltaTranslation = default;
+        DropGround();
         Position = at;
         Gamma = gamma;
         IdealGamma = gamma;

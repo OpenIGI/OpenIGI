@@ -50,7 +50,16 @@ public sealed partial class Igi2ClientWorld
         // The vehicles and guns, where the server's are.
         if (snapshot.Vehicles is { } vehicles)
         {
-            _vehicles.Apply(vehicles, ticksAhead, _level.Level?.LevelFlow?.Tick ?? 0);
+            // A car this client's player stands on takes the player with it when it is put back, as Project I.G.I.'s client
+            // shifts a lift's rider (Igi1ClientWorld.ApplyLifts): left where it stood, the car's walls came through it.
+            int? riding = LocalPlatform?.Index;
+            foreach ((int platform, Core.Numerics.Vector3d moved) in _vehicles.Apply(vehicles, ticksAhead, _level.Level?.LevelFlow?.Tick ?? 0, snapshot.Tick))
+            {
+                if (platform == riding)
+                {
+                    _level.Human.Shift(moved);
+                }
+            }
         }
 
         // The lifts, on the server's travel, each led by as far as this client's own player runs ahead.
@@ -73,6 +82,7 @@ public sealed partial class Igi2ClientWorld
     /// The car this client's player stands on, as Project I.G.I.'s client names it: a prediction made in a lift is weighed as a
     /// place in the car, since the server ran the command a tick or two earlier or later in the car's travel. Weighed in the
     /// world, every ride was an error of that many ticks of travel, and the player was put back through the floor again and again.
+    /// A train's car is weighed the same (<see cref="Igi2VehicleStates.PlatformOf"/>).
     /// </remarks>
     public PlatformFrame? LocalPlatform
     {
@@ -93,11 +103,20 @@ public sealed partial class Igi2ClientWorld
                 }
             }
 
-            return null;
+            return _vehicles.PlatformOf(ground) is { } car && _vehicles.CarNow(car) is { } at ? new PlatformFrame(car, at) : null;
         }
     }
 
     /// <inheritdoc/>
     public Core.Numerics.Vector3d? PlatformOrigin(int index) =>
-        (uint)index < (uint)Lifts.Length ? Lifts[index].CurrentPosition : null;
+        (uint)index < (uint)Lifts.Length ? Lifts[index].CurrentPosition : _vehicles.CarNow(index);
+
+    /// <inheritdoc/>
+    /// <remarks>A train's car from the trains' runs the snapshots carried (<see cref="Igi2VehicleStates.ServedCarAt"/>).</remarks>
+    public Core.Numerics.Vector3d? ServerPlatformOrigin(Snapshot snapshot, int index) =>
+        index < Igi2VehicleStates.FirstCarPlatform ? ReplicatedLift.OriginIn(snapshot, index) : _vehicles.ServedCarAt(index, snapshot.Tick);
+
+    /// <inheritdoc/>
+    public Core.Numerics.Vector3d? PlatformOriginThen(int index, double tick) =>
+        index < Igi2VehicleStates.FirstCarPlatform ? null : _vehicles.ServedCarAt(index, tick);
 }

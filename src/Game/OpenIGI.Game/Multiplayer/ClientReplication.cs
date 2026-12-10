@@ -62,11 +62,10 @@ public static class ClientReplication
         // The server's word on where this client's player was after its newest command it has run, against the prediction.
         if (session.EntityId is { } self && session.Latest is { } newest && newest.TryGet(self, out ReplicatedHuman own))
         {
-            // A prediction made in a lift is weighed against the server's word as a place in the server's car, the car taken
-            // from the same snapshot: the two ran the command at a different moment of the car's travel.
-            ReplicatedLift[]? serverLifts = newest.Lifts;
-            Func<int, Core.Numerics.Vector3d?> serverPlatform = index =>
-                serverLifts is not null && (uint)index < (uint)serverLifts.Length ? serverLifts[index].Position.ToVector() : null;
+            // A prediction made in a lift (or a title's other platform: a train's car) is weighed against the server's word as a
+            // place in the server's car, the car taken from the same snapshot: the two ran the command at a different moment of
+            // the car's travel.
+            Func<int, Core.Numerics.Vector3d?> serverPlatform = index => world.ServerPlatformOrigin(newest, index);
             if (session.Reconciler.Check(session.LastRunCommandTick, own.Position.ToVector(), serverPlatform, world.LocalHeightIsWorlds) is { } correction)
             {
                 world.MoveLocal(correction, (own.Flags & ReplicatedHumanCondition.OnGround) != 0);
@@ -138,7 +137,7 @@ public static class ClientReplication
             // the snapshots had it, it stood under the floor of a car going up and in the roof of one coming down.
             if (shown.Platform > 0
                 && world.PlatformOrigin(shown.Platform - 1) is { } car
-                && session.Remote.SampleLift(moment, shown.Platform - 1, out Core.Numerics.Vector3d carThen))
+                && PlatformThen(session, world, shown.Platform - 1, moment) is { } carThen)
             {
                 shown = shown with { Position = Int3.From(shown.Position.ToVector() + (car - carThen)) };
             }
@@ -154,6 +153,12 @@ public static class ClientReplication
             world.Hide(id);
         }
     }
+
+    // Where the server's copy of a platform stood at the moment the others are drawn at: the title's own, else the lifts sampled.
+    private static Core.Numerics.Vector3d? PlatformThen(ClientSession session, IReplicatedClientWorld world, int index, double moment) =>
+        world.PlatformOriginThen(index, moment) is { } own ? own
+        : session.Remote.SampleLift(moment, index, out Core.Numerics.Vector3d lift) ? lift
+        : null;
 
     private static int? TeamOf(Scoreboard board, int entity)
     {

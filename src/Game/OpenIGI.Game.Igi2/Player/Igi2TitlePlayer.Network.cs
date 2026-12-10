@@ -376,6 +376,7 @@ public sealed partial class Igi2TitlePlayer : IReplicatedTitle, ICoopMarks
     {
         foreach (Igi2NetworkHuman other in _networkHumans)
         {
+            other.TimedActionAt ??= TimedActionAt;
             other.RunDelayed(_ticks, RunNetworkGunShot, NetworkRewind);
         }
     }
@@ -385,7 +386,24 @@ public sealed partial class Igi2TitlePlayer : IReplicatedTitle, ICoopMarks
 
     /// <summary>Gets what the level's own player's last tick left it with, which a client's command carries.</summary>
     internal Igi2CommandEnd CommandEnd =>
-        new(Human.ChosenWeaponNumber, Human.IsWalk, Human.View.FieldOfView, Human.View.ObjectFieldOfView, Human.ClimbMode);
+        new(Human.ChosenWeaponNumber, Human.IsWalk, Human.View.FieldOfView, Human.View.ObjectFieldOfView, Human.ClimbMode,
+            Human.WorkFinished is Interaction.Igi2GenericTbaTask finished ? TimedActionNumber(finished) : 0);
+
+    // The level's charges and the like, in its tree's order, which every machine playing the level shares.
+    private Interaction.Igi2GenericTbaTask[]? _timedActions;
+
+    private Interaction.Igi2GenericTbaTask[] TimedActions => _timedActions ??= [.. LevelTasks().OfType<Interaction.Igi2GenericTbaTask>()];
+
+    /// <summary>Gets a timed action's number among the level's, as a command carries it (<see cref="Igi2CommandEnd.Worked"/>).</summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Its place, from one, or nought for none of the level's.</returns>
+    internal int TimedActionNumber(Interaction.Igi2GenericTbaTask action) => Array.IndexOf(TimedActions, action) + 1;
+
+    /// <summary>Gets the timed action a command's number names, or <see langword="null"/>.</summary>
+    /// <param name="number">Its place, from one.</param>
+    /// <returns>The action.</returns>
+    internal Interaction.Igi2GenericTbaTask? TimedActionAt(int number) =>
+        (uint)(number - 1) < (uint)TimedActions.Length ? TimedActions[number - 1] : null;
 
     /// <summary>
     /// Gets or sets whether the level's own player's stream is set from each tick's command seed: on a co-op client, whose

@@ -206,6 +206,33 @@ public sealed class Igi2HumanMoveTests
         Assert.Equal(0, player.DeathStabilizationTimer);
     }
 
+    /// <summary>
+    /// A co-op player revived meets objects again, as retail's network respawn (<c>HumanPlayer_Spawn</c>) puts it back: the fall
+    /// turned its object collision off, and kept off, the revived player walked through every wall and crate.
+    /// </summary>
+    [Fact]
+    public void A_revived_player_meets_objects_again()
+    {
+        (Igi2HumanPlayer player, _) = Body();
+        player.Position = new Vector3d(0.0, 0.0, 10000.0);
+        player.Damage.MaxDamage = 100f;
+        player.Damage.Damage = 100f;
+        player.UpdateDie();
+        Vector3d start = player.Position, to = start;
+        player.HandleDeathCollision(start, ref to);
+        player.HandleDeathCollision(start, ref to);
+        Assert.False(player.IsObjectCollision);
+
+        player.Revive(new Vector3d(100.0, 0.0, 0.0), 0f);
+
+        Assert.False(player.IsDead);
+        Assert.True(player.IsObjectCollision && player.IsGroundCollision && player.IsHumanCollision);
+        Assert.False(player.IsDisableCollision);
+        Assert.Equal(0, player.DeathStabilizationTimer);
+        Assert.Equal(default, player.SlidingSpeed);
+        Assert.Equal(default, player.Speed);
+    }
+
     /// <summary>On the ground a dead body counts its ticks there, and a slow slide stops (under 27.3 a tick).</summary>
     [Fact]
     public void A_dead_body_on_the_ground_stops_a_slow_slide()

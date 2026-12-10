@@ -29,6 +29,18 @@ public sealed class Igi1FootWorld(
     /// <remarks>What the level's collision is kept up to date for: while no body walks it, nothing needs it moved.</remarks>
     public bool IsInUse { get; private set; }
 
+    /// <summary>
+    /// Gets or sets what brings the collision to where the level's doors, lifts and trains stand now, run before each body's step
+    /// (<see cref="Use"/>), or <see langword="null"/> for a world nothing moves in.
+    /// </summary>
+    /// <remarks>
+    /// Brought up only as the tick ended, a body stepped against the level as the last tick left it, while the platform under it
+    /// had already carried it on this tick's move: on mission 12's train, its car's walls stood a tick's travel back from the
+    /// car the rider was carried in -- far more than a lift's -- and came through the rider, shoving it out of the car and off
+    /// the map.
+    /// </remarks>
+    public Action? CatchUp { get; set; }
+
     /// <summary>Where the living humans other than one stand, their feet in world units.</summary>
     /// <param name="self">The human asking, who is not in its own way.</param>
     /// <returns>Their feet.</returns>
@@ -36,8 +48,12 @@ public sealed class Igi1FootWorld(
         ? []
         : humans().Where(h => !ReferenceEquals(h, self) && !h.IsDead).Select(static h => h.Position);
 
-    /// <summary>Notes that a body has stepped.</summary>
-    public void Use() => IsInUse = true;
+    /// <summary>Notes that a body is stepping, the collision first brought to where the level stands now (<see cref="CatchUp"/>).</summary>
+    public void Use()
+    {
+        CatchUp?.Invoke();
+        IsInUse = true;
+    }
 
     /// <summary>Whether a body has stepped since the last asking, and starts the count again.</summary>
     /// <returns><see langword="true"/> when one has.</returns>

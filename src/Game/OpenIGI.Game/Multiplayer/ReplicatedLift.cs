@@ -16,6 +16,16 @@ public readonly record struct ReplicatedLift(Int3 Position, int Floor, int Targe
     /// <summary>The most a snapshot carries.</summary>
     public const int MaxPerSnapshot = 64;
 
+    /// <summary>Where a lift's car stood as a snapshot was taken.</summary>
+    /// <param name="snapshot">The snapshot.</param>
+    /// <param name="index">The lift, in the snapshot's order.</param>
+    /// <returns>Where its car stood, in world units, or <see langword="null"/> for a lift the snapshot does not carry.</returns>
+    public static Core.Numerics.Vector3d? OriginIn(Snapshot snapshot, int index)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return snapshot.Lifts is { } lifts && (uint)index < (uint)lifts.Length ? lifts[index].Position.ToVector() : null;
+    }
+
     /// <summary>Writes one.</summary>
     /// <param name="writer">Where to.</param>
     public void Write(BitWriter writer)

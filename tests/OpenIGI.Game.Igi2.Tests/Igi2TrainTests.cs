@@ -254,6 +254,66 @@ public sealed class Igi2TrainTests
         }
     }
 
+    /// <summary>
+    /// A co-op client's copy of mission 12's train runs on at the speed the server last gave it, once a level tick, until the
+    /// server's next word: held still between snapshots, it leapt each one's travel outside its rider's tick, which left the rider
+    /// behind and put the car's wall through it. Its anim task catching up several commands in one level tick carries it once.
+    /// </summary>
+    [RequiresTitleDataFact("igi2")]
+    public void A_client_train_runs_on_at_the_servers_speed_once_a_level_tick()
+    {
+        (Igi2AnimTask animation, Igi2TrainTask train, Igi2LevelRun run) = RunningTrain(60);
+        Igi2TrainLeg leg = train.Leg();
+        Assert.NotEqual(0f, leg.Speed);
+
+        train.Hold(leg, leadTicks: 0, flowTick: -1);
+        Assert.Equal(leg.Distance, train.Distance);
+
+        animation.Run(run);
+        float once = ((Fpu)(train.FlipDirection ? -leg.Speed : leg.Speed) + leg.Distance).F;
+        Assert.Equal(once, train.Distance);
+
+        animation.Run(run);
+        Assert.Equal(once, train.Distance);
+    }
+
+    /// <summary>
+    /// Where the cars would stand at a distance is where they stand at it: what a client weighs its rider's prediction against
+    /// (the server's car, from the distance the snapshot carried).
+    /// </summary>
+    [RequiresTitleDataFact("igi2")]
+    public void The_cars_stand_where_the_trains_distance_puts_them()
+    {
+        (_, Igi2TrainTask train, _) = RunningTrain(120);
+
+        Vector3d[] origins = Assert.IsType<Vector3d[]>(train.CarOriginsAt(train.Distance));
+
+        Assert.Equal(train.Rake.Count, origins.Length);
+        for (int i = 0; i < origins.Length; i++)
+        {
+            Assert.True((origins[i] - train.Rake[i].CurrentPosition).Length < 1e-6, $"car {i} at {origins[i]}, stands {train.Rake[i].CurrentPosition}");
+        }
+    }
+
+    // Mission 12's train, driven a number of ticks along its spline by its own anim task.
+    private static (Igi2AnimTask Animation, Igi2TrainTask Train, Igi2LevelRun Run) RunningTrain(int ticks)
+    {
+        Igi2Level level = Igi2Level.Find("location1", "level2");
+        Igi2AnimTask animation = All(level.Root).OfType<Igi2AnimTask>().Single(t => t.Id == 4039);
+        Igi2TrainTask train = All(level.Root).OfType<Igi2TrainTask>().Single(t => t.Id == animation.TargetId);
+        GameTask rails = All(level.Root).Single(t => t.Id == train.RailroadId);
+        train.Prepare(level.ModelFor, Igi2SplineObject.Read(rails).Path);
+        animation.Begin();
+        animation.RunExpression = string.Empty;
+        Igi2LevelRun run = new(level.Root, new OpenIGI.Scripting.Runtime.NativeRegistry(), new Scripting.Igi2ScriptFunctions());
+        for (int tick = 0; tick < ticks; tick++)
+        {
+            animation.Run(run);
+        }
+
+        return (animation, train, run);
+    }
+
     private static IEnumerable<GameTask> All(GameTask task)
     {
         yield return task;

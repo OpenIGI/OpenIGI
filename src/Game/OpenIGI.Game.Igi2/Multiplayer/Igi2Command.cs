@@ -43,7 +43,11 @@ public readonly record struct Igi2CommandStart(
 /// <param name="FieldOfView">The view's field of view, which the look's turn is scaled by.</param>
 /// <param name="ObjectFieldOfView">The first-person weapon's field of view.</param>
 /// <param name="Climb">What it hangs on, <see cref="Player.Igi2HumanPlayer.ClimbMode"/>: nought for nothing.</param>
-public readonly record struct Igi2CommandEnd(int Chosen, bool Walk, float FieldOfView, float ObjectFieldOfView, int Climb = 0);
+/// <param name="Worked">
+/// The timed action the command finished -- a charge planted -- by its number among the level's
+/// (<see cref="Player.Igi2TitlePlayer.TimedActionNumber"/>), or nought for none. <b>Not retail.</b>
+/// </param>
+public readonly record struct Igi2CommandEnd(int Chosen, bool Walk, float FieldOfView, float ObjectFieldOfView, int Climb = 0, int Worked = 0);
 
 /// <summary>
 /// An I.G.I. 2 client's command as it goes to the server: the player's channel frame, how the player stood as it began, and what
@@ -79,9 +83,10 @@ public static class Igi2Command
     private const int ObjectFieldOfViewAt = FieldOfViewAt + 1;
     private const int FeltHitAt = ObjectFieldOfViewAt + 1;
     private const int AimAt = FeltHitAt + 1;
+    private const int WorkedAt = AimAt + AimRayChannels.Count;
 
     /// <summary>The command's length.</summary>
-    public const int ChannelCount = AimAt + AimRayChannels.Count;
+    public const int ChannelCount = WorkedAt + 1;
 
     // The flags. A blank command, all noughts, carries none of the state and changes nobody's.
     private const int HasState = 1;
@@ -145,6 +150,7 @@ public static class Igi2Command
         command[ObjectFieldOfViewAt] = end.ObjectFieldOfView;
         command[FeltHitAt] = start.FeltHit;
         AimRayChannels.Pack(command.Slice(AimAt, AimRayChannels.Count), start.Aim);
+        command[WorkedAt] = Math.Max(0, end.Worked);
     }
 
     /// <summary>
@@ -182,6 +188,7 @@ public static class Igi2Command
         float fieldOfView = command[FieldOfViewAt];
         float objectFieldOfView = command[ObjectFieldOfViewAt];
         float feltHit = command[FeltHitAt];
+        float worked = command[WorkedAt];
         if (float.IsFinite(fieldOfView) && fieldOfView > 0f && float.IsFinite(objectFieldOfView) && objectFieldOfView > 0f)
         {
             end = new Igi2CommandEnd(
@@ -189,7 +196,8 @@ public static class Igi2Command
                 (flags & WalkFlag) != 0,
                 Math.Clamp(fieldOfView, MinFieldOfView, MaxFieldOfView),
                 Math.Clamp(objectFieldOfView, MinFieldOfView, MaxFieldOfView),
-                (flags >> ClimbShift) & ClimbMask);
+                (flags >> ClimbShift) & ClimbMask,
+                float.IsFinite(worked) && worked is >= 1f and <= ushort.MaxValue ? (int)worked : 0);
         }
 
         return new Igi2CommandStart(
