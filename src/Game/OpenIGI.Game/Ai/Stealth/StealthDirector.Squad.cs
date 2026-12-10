@@ -1,0 +1,533 @@
+using OpenIGI.Core.Numerics;
+
+namespace OpenIGI.Game.Ai.Stealth;
+
+/// <content>
+/// The squad: the guards fighting one enemy dealt roles once a second -- two keep his head down, one goes round his side out of
+/// his sight, the rest close on him one at a time, cover to cover; a grenade where he has dug in; the badly hurt fall back -- and
+/// where each is best to stand, weighed by cover, a line of fire, range, spacing and the walk there (F.E.A.R.'s and Killzone's
+/// way). <b>Not retail.</b>
+/// </content>
+public sealed partial class StealthDirector
+{
+    // The height a tactical sight line is cast from and to: a standing man's eye, and an enemy's chest.
+    private const double TacticalEyeHeight = 1.6 * StealthTuning.Metre;
+    private const double TacticalTargetHeight = 1.0 * StealthTuning.Metre;
+
+    // How near another guard a place may be and still be counted well spaced; how far a flank keeps from the group.
+    private const double SpacingMetres = 5.0 * StealthTuning.Metre;
+    private const double FlankApart = 6.0 * StealthTuning.Metre;
+
+    // How much better a place must score than where he stands for him to move to it.
+    private const double MoveMargin = 0.5;
+
+    private readonly Dictionary<SearchGraph, CoverMap> _cover = [];
+    private readonly Dictionary<SearchGraph, GraphPathSearch> _paths = [];
+    private readonly Dictionary<SearchGraph, float[]> _exposure = [];
+    private readonly Dictionary<int, Contact> _contacts = [];
+    private readonly List<GuardMind> _group = [];
+    private readonly List<int> _threats = [];
+    private int _tacticalRaysLeft;
+    private int _grenadeTick = -1_000_000;
+    private int _round;
+
+    /// <summary>Gets the cover map of a graph, made on first asking.</summary>
+    /// <param name="graph">The graph.</param>
+    /// <returns>Its cover.</returns>
+    public CoverMap CoverOf(SearchGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        if (!_cover.TryGetValue(graph, out CoverMap? cover))
+        {
+            cover = new CoverMap(graph, Tuning);
+            _cover[graph] = cover;
+        }
+
+        return cover;
+    }
+
+    /// <summary>Gets the path search of a graph, made on first asking.</summary>
+    /// <param name="graph">The graph.</param>
+    /// <returns>Its search.</returns>
+    public GraphPathSearch PathsOf(SearchGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        if (!_paths.TryGetValue(graph, out GraphPathSearch? paths))
+        {
+            paths = new GraphPathSearch(graph);
+            _paths[graph] = paths;
+        }
+
+        return paths;
+    }
+
+    private NodeVisibilityCache SightOf(SearchGraph graph)
+    {
+        if (!_sight.TryGetValue(graph, out NodeVisibilityCache? sight))
+        {
+            sight = new NodeVisibilityCache(graph);
+            _sight[graph] = sight;
+        }
+
+        return sight;
+    }
+
+    // Once a second: each enemy fought, the guards fighting him grouped, nearest first, and each given his part.
+    private void AssignRoles(int tick)
+    {
+        _round++;
+        _threats.Clear();
+        foreach (GuardMind mind in _minds)
+        {
+            if (mind.Tier != StealthTier.Combat || !mind.Agent.Alive)
+            {
+                mind.SetRole(SquadRole.None, tick);
+            }
+            else if (!_threats.Contains(mind.FocusHuman))
+            {
+                _threats.Add(mind.FocusHuman);
+            }
+        }
+
+        foreach (int threat in _threats)
+        {
+            if (TryLastKnown(threat, out Vector3d at, out int known))
+            {
+                AssignRoles(threat, at, known, tick);
+            }
+        }
+    }
+
+    private void AssignRoles(int threat, Vector3d at, int known, int tick)
+    {
+        _group.Clear();
+        foreach (GuardMind mind in _minds)
+        {
+            if (mind.Tier == StealthTier.Combat && mind.Agent.Alive && mind.FocusHuman == threat)
+            {
+                // Nearest first, then by id: the same order every run.
+                double distance = Vector3d.Distance(mind.Agent.Feet, at);
+                int i = _group.Count;
+                while (i > 0 && Closer(distance, mind, _group[i - 1], at))
+                {
+                    i--;
+                }
+
+                _group.Insert(i, mind);
+            }
+        }
+
+        if (!_contacts.TryGetValue(threat, out Contact? contact))
+        {
+            contact = new Contact();
+            _contacts[threat] = contact;
+        }
+
+        int members = 0;
+        bool anySees = false;
+        foreach (GuardMind mind in _group)
+        {
+            if (members < Tuning.SquadMost && Vector3d.Distance(mind.Agent.Feet, at) <= Tuning.SquadRange)
+            {
+                members++;
+                anySees |= mind.Find(threat) is { SeenNow: true };
+            }
+        }
+
+        // Those past the group close in; the badly hurt fall back; a flank under way runs on.
+        for (int i = 0; i < _group.Count; i++)
+        {
+            GuardMind mind = _group[i];
+            if (i >= members)
+            {
+                Deal(mind, SquadRole.Advance, tick);
+            }
+            else if (mind.Role == SquadRole.Retreat || mind.Agent.Health < Tuning.RetreatHealth)
+            {
+                Deal(mind, SquadRole.Retreat, tick);
+            }
+            else if (mind.Role == SquadRole.Flank && !mind.FlankDone && tick - mind.RoleTick < Tuning.FlankTicks)
+            {
+                Deal(mind, SquadRole.Flank, tick);
+            }
+        }
+
+        // Two keep his head down: those who see him first.
+        int suppressing = 0;
+        for (int pass = 0; pass < 2 && suppressing < Tuning.Suppressors; pass++)
+        {
+            for (int i = 0; i < members && suppressing < Tuning.Suppressors; i++)
+            {
+                GuardMind mind = _group[i];
+                if (mind.RoleRound != _round && (pass == 1 || mind.Find(threat) is { SeenNow: true }))
+                {
+                    Deal(mind, SquadRole.Suppress, tick);
+                    suppressing++;
+                }
+            }
+        }
+
+        // One goes round his side, with three or more to hold him.
+        bool flanking = false;
+        for (int i = 0; i < members; i++)
+        {
+            flanking |= _group[i].Role == SquadRole.Flank && _group[i].RoleRound == _round;
+        }
+
+        if (!flanking && members >= 3)
+        {
+            for (int i = members - 1; i >= 0; i--)
+            {
+                GuardMind mind = _group[i];
+                if (mind.RoleRound == _round)
+                {
+                    continue;
+                }
+
+                int goal = FindFlank(mind, at, members);
+                if (goal >= 0)
+                {
+                    Deal(mind, SquadRole.Flank, tick);
+                    mind.FlankGoal = goal;
+                    break;
+                }
+            }
+        }
+
+        // A grenade where he has sat unseen a while, thrown by one in range with no friend near where it lands.
+        if (!anySees && tick - known >= Tuning.DugInTicks && tick - _grenadeTick >= Tuning.GrenadeTicks && !FriendNear(at, Tuning.GrenadeFriendRadius))
+        {
+            for (int i = 0; i < members; i++)
+            {
+                GuardMind mind = _group[i];
+                double distance = Vector3d.Distance(mind.Agent.Feet, at);
+                bool free = mind.RoleRound != _round || mind.Role == SquadRole.Suppress;
+                if (free && mind.Agent.CanThrowGrenade && distance >= Tuning.GrenadeNear && distance <= Tuning.GrenadeFar)
+                {
+                    mind.RoleRound = 0;
+                    Deal(mind, SquadRole.Grenade, tick);
+                    _grenadeTick = tick;
+                    break;
+                }
+            }
+        }
+
+        for (int i = 0; i < members; i++)
+        {
+            if (_group[i].RoleRound != _round)
+            {
+                Deal(_group[i], SquadRole.Advance, tick);
+            }
+        }
+
+        // Those closing in move one at a time: the next once the last has got where he was going and a moment has passed.
+        GuardMind? mover = contact.Mover;
+        bool done = mover is null || mover.Role != SquadRole.Advance || !mover.Agent.Alive
+            || (!mover.Agent.Moving && tick - contact.MoverTick >= Tuning.BoundTicks);
+        if (done)
+        {
+            int start = mover is null ? -1 : _group.IndexOf(mover);
+            for (int step = 1; step <= _group.Count; step++)
+            {
+                GuardMind next = _group[(start + step + _group.Count) % _group.Count];
+                if (next.Role == SquadRole.Advance)
+                {
+                    contact.Mover = next;
+                    contact.MoverTick = tick;
+                    next.MayBound = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    private void Deal(GuardMind mind, SquadRole role, int tick)
+    {
+        mind.SetRole(role, tick);
+        mind.RoleRound = _round;
+    }
+
+    private static bool Closer(double distance, GuardMind mind, GuardMind than, Vector3d at)
+    {
+        double other = Vector3d.Distance(than.Agent.Feet, at);
+        return distance < other || (distance == other && mind.Agent.Id < than.Agent.Id);
+    }
+
+    private bool FriendNear(Vector3d at, double radius)
+    {
+        foreach (GuardMind mind in _minds)
+        {
+            if (mind.Agent.Alive && Vector3d.Distance(mind.Agent.Feet, at) < radius)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Chooses where a guard is best to stand for his part in the fight, among the nodes round him: cover from the enemy, a line
+    /// of fire to him, the range his part wants, room from the others, and a short walk -- or none, if where he stands is as good.
+    /// </summary>
+    /// <param name="mind">The guard.</param>
+    /// <param name="threat">Where the enemy is, in world units.</param>
+    /// <param name="role">His part.</param>
+    /// <returns>The node, by index in his graph; -1 to stay.</returns>
+    public int ChoosePosition(GuardMind mind, Vector3d threat, SquadRole role)
+    {
+        ArgumentNullException.ThrowIfNull(mind);
+        IStealthAgent agent = mind.Agent;
+        if (agent.SearchGraph is not { } graph)
+        {
+            return -1;
+        }
+
+        Vector3d feet = agent.Feet;
+        int standing = graph.Nearest(feet);
+        int threatNode = graph.Nearest(threat);
+        if (standing < 0 || threatNode < 0)
+        {
+            return -1;
+        }
+
+        double now = Vector3d.Distance(feet, threat);
+        double preferred = role switch
+        {
+            SquadRole.Advance => Tuning.AdvanceRange,
+            SquadRole.Retreat => now + Tuning.RetreatDistance,
+            _ => Tuning.SuppressRange,
+        };
+
+        double stay = Score(mind, graph, standing, threat, threatNode, preferred, role, feet);
+        int best = -1;
+        double bestScore = stay + (role is SquadRole.Advance or SquadRole.Retreat ? MoveMargin / 2.0 : MoveMargin);
+        for (int i = 0; i < graph.Count; i++)
+        {
+            Vector3d node = graph.Position(i);
+            double away = Vector3d.Distance(node, feet);
+            double range = Vector3d.Distance(node, threat);
+            if (i == standing || away > Tuning.PositionRadius || Math.Abs(node.Z - feet.Z) > 4.0 * StealthTuning.Metre)
+            {
+                continue;
+            }
+
+            // Each part only goes its own way: closer to close in, farther to fall back.
+            bool fits = role switch
+            {
+                SquadRole.Advance => range < now - (2.0 * StealthTuning.Metre) && range >= 0.6 * Tuning.AdvanceRange,
+                SquadRole.Retreat => range > now + (0.5 * Tuning.RetreatDistance),
+                _ => range > 4.0 * StealthTuning.Metre,
+            };
+            if (!fits || Claimed(mind, node))
+            {
+                continue;
+            }
+
+            double score = Score(mind, graph, i, threat, threatNode, preferred, role, feet);
+            if (score > bestScore)
+            {
+                (best, bestScore) = (i, score);
+            }
+        }
+
+        return best;
+    }
+
+    // 3 x cover + 2 x line of fire + range + spacing - 1.5 x the walk over 25 m (range twice over to close in or fall back): what a place is worth to a guard. What has not
+    // been felt or seen yet, past the rays a tick has, is taken to be middling.
+    private double Score(GuardMind mind, SearchGraph graph, int node, Vector3d threat, int threatNode, double preferred, SquadRole role, Vector3d feet)
+    {
+        Vector3d at = graph.Position(node);
+        float cover = CoverOf(graph).From(node, threat, mind.Agent, ref _tacticalRaysLeft) ?? 0.25f;
+        bool? sees = SightOf(graph).Sees(node, threatNode, TacticalEyeHeight, TacticalTargetHeight, mind.Agent, ref _tacticalRaysLeft);
+        double line = role == SquadRole.Retreat ? 0.0 : sees switch { true => 1.0, false => 0.0, _ => 0.5 };
+        double range = 1.0 - Math.Min(1.0, Math.Abs(Vector3d.Distance(at, threat) - preferred) / preferred);
+        double spacing = 1.0;
+        foreach (GuardMind other in _minds)
+        {
+            if (!ReferenceEquals(other, mind) && other.Agent.Alive && other.Tier == StealthTier.Combat)
+            {
+                spacing = Math.Min(spacing, Vector3d.Distance(other.Agent.Feet, at) / SpacingMetres);
+            }
+        }
+
+        // Closing in and falling back are moves for the range's sake: it counts double for them.
+        double walk = Vector3d.Distance(at, feet) / (25.0 * StealthTuning.Metre);
+        double rangeWeight = role is SquadRole.Advance or SquadRole.Retreat ? 2.0 : 1.0;
+        return (3.0 * cover) + (2.0 * line) + (rangeWeight * range) + spacing - (1.5 * walk);
+    }
+
+    // Whether another guard is going to, or stands at, a place.
+    private bool Claimed(GuardMind mind, Vector3d node)
+    {
+        foreach (GuardMind other in _minds)
+        {
+            if (ReferenceEquals(other, mind) || !other.Agent.Alive)
+            {
+                continue;
+            }
+
+            if ((other.HasMoveGoal && Vector3d.Distance(other.MoveGoal, node) < 2.0 * StealthTuning.Metre)
+                || Vector3d.Distance(other.Agent.Feet, node) < 1.5 * StealthTuning.Metre)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Finds a place round the enemy's side for a flanker: eight to twenty-five metres from him, sixty degrees or more off the line
+    /// the rest of the group holds him from, clear of them, with cover from him, and a short way off.
+    /// </summary>
+    /// <param name="flanker">The guard going round.</param>
+    /// <param name="threat">Where the enemy is, in world units.</param>
+    /// <param name="members">How many of the group, from its first, hold him.</param>
+    /// <returns>The node, by index in the flanker's graph; -1 for none.</returns>
+    private int FindFlank(GuardMind flanker, Vector3d threat, int members)
+    {
+        if (flanker.Agent.SearchGraph is not { } graph)
+        {
+            return -1;
+        }
+
+        // The way the group holds him from, as one bearing from him.
+        double bx = 0.0, by = 0.0;
+        for (int i = 0; i < members; i++)
+        {
+            GuardMind mind = _group[i];
+            if (!ReferenceEquals(mind, flanker))
+            {
+                Vector3d from = mind.Agent.Feet;
+                double length = Math.Sqrt(((from.X - threat.X) * (from.X - threat.X)) + ((from.Y - threat.Y) * (from.Y - threat.Y)));
+                if (length > 0.0)
+                {
+                    bx += (from.X - threat.X) / length;
+                    by += (from.Y - threat.Y) / length;
+                }
+            }
+        }
+
+        double held = Math.Sqrt((bx * bx) + (by * by));
+        if (held <= 0.0)
+        {
+            return -1;
+        }
+
+        (bx, by) = (bx / held, by / held);
+        Vector3d feet = flanker.Agent.Feet;
+        int best = -1;
+        double bestScore = double.MinValue;
+        for (int i = 0; i < graph.Count; i++)
+        {
+            Vector3d node = graph.Position(i);
+            double dx = node.X - threat.X, dy = node.Y - threat.Y;
+            double range = Math.Sqrt((dx * dx) + (dy * dy));
+            if (range < Tuning.FlankNear || range > Tuning.FlankFar || Math.Abs(node.Z - threat.Z) > 4.0 * StealthTuning.Metre)
+            {
+                continue;
+            }
+
+            if ((((dx * bx) + (dy * by)) / range) > Tuning.FlankCosine || !ClearOfGroup(node, members, flanker))
+            {
+                continue;
+            }
+
+            float cover = CoverOf(graph).From(i, threat, flanker.Agent, ref _tacticalRaysLeft) ?? 0.25f;
+            double score = (2.0 * cover) - (Vector3d.Distance(node, feet) / (25.0 * StealthTuning.Metre));
+            if (score > bestScore)
+            {
+                (best, bestScore) = (i, score);
+            }
+        }
+
+        return best;
+    }
+
+    private bool ClearOfGroup(Vector3d node, int members, GuardMind flanker)
+    {
+        for (int i = 0; i < members; i++)
+        {
+            if (!ReferenceEquals(_group[i], flanker) && Vector3d.Distance(_group[i].Agent.Feet, node) < FlankApart)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Finds a guard's way to a node of his graph: the shortest, or one kept out of an enemy's sight where it can be, each node he
+    /// would see from costed <see cref="StealthTuning.ExposedWeight"/> times over.
+    /// </summary>
+    /// <param name="mind">The guard.</param>
+    /// <param name="goal">The node, by index.</param>
+    /// <param name="unseenBy">Where the enemy is, to keep out of his sight; <see langword="null"/> for the shortest way.</param>
+    /// <param name="path">Receives the way's node ids, his own first.</param>
+    /// <returns>How many nodes the way has; nought for none.</returns>
+    public int Route(GuardMind mind, int goal, Vector3d? unseenBy, Span<int> path)
+    {
+        ArgumentNullException.ThrowIfNull(mind);
+        if (mind.Agent.SearchGraph is not { } graph)
+        {
+            return 0;
+        }
+
+        int from = graph.Nearest(mind.Agent.Feet);
+        if (from < 0)
+        {
+            return 0;
+        }
+
+        ReadOnlySpan<float> weights = unseenBy is { } enemy ? Exposure(graph, enemy, mind.Agent) : [];
+        int count = PathsOf(graph).Find(from, goal, weights, path, out _);
+        for (int i = 0; i < count; i++)
+        {
+            path[i] = graph.IdOf(path[i]);
+        }
+
+        return count;
+    }
+
+    // What each node costs a flanker to cross for the enemy seeing it: seen, the full weight; not yet known, half of it.
+    private float[] Exposure(SearchGraph graph, Vector3d enemy, IStealthAgent caster)
+    {
+        if (!_exposure.TryGetValue(graph, out float[]? weights))
+        {
+            weights = new float[graph.Count];
+            _exposure[graph] = weights;
+        }
+
+        int seer = graph.Nearest(enemy);
+        NodeVisibilityCache sight = SightOf(graph);
+        float unknown = 1f + ((Tuning.ExposedWeight - 1f) / 2f);
+        for (int i = 0; i < weights.Length; i++)
+        {
+            if (seer < 0 || Vector3d.Distance(graph.Position(i), enemy) > 2.0 * Tuning.FlankFar)
+            {
+                weights[i] = 1f;
+                continue;
+            }
+
+            weights[i] = sight.Sees(seer, i, TacticalTargetHeight, TacticalEyeHeight, caster, ref _tacticalRaysLeft) switch
+            {
+                true => Tuning.ExposedWeight,
+                false => 1f,
+                _ => unknown,
+            };
+        }
+
+        return weights;
+    }
+
+    // One enemy fought: who of those closing in moves now, and since when.
+    private sealed class Contact
+    {
+        public GuardMind? Mover { get; set; }
+
+        public int MoverTick { get; set; }
+    }
+}

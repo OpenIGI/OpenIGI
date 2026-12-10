@@ -117,16 +117,17 @@ public sealed class HumanWeaponMachineTests
         PlayerAction[] declared = Enum.GetValues<PlayerAction>();
 
         // Twenty-seven rows in the binding table, the remaster's flashlight, weapon wheel, scoreboard, buy menu and weapon drop,
-        // modern aim's underbarrel, two leans and mount, and the computer's objectives and log keys: thirty-eight bound slots.
-        Assert.Equal(38, declared.Length);
-        Assert.Equal(38, PlayerInputBindings.All.Count);
+        // modern aim's underbarrel, two leans and mount, the computer's objectives and log keys, and the modern AI's thrown
+        // magazine: thirty-nine bound slots.
+        Assert.Equal(39, declared.Length);
+        Assert.Equal(39, PlayerInputBindings.All.Count);
 
         foreach (PlayerAction action in declared)
         {
             Assert.True(PlayerInputBindings.TryGetSlot(action, out _), $"{action} is sampled into no slot.");
         }
 
-        Assert.Equal(38, PlayerInputBindings.All.Select(b => b.Slot).Distinct().Count());
+        Assert.Equal(39, PlayerInputBindings.All.Select(b => b.Slot).Distinct().Count());
     }
 
     [Fact]

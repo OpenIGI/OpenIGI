@@ -413,7 +413,7 @@ internal static class ControlsSettingsTab
             || action.Contains("Reload", StringComparison.OrdinalIgnoreCase)
             || action.Contains("Grenade", StringComparison.OrdinalIgnoreCase)
             || action.Contains("Knife", StringComparison.OrdinalIgnoreCase)
-            || action is "Underbarrel" or "Mount")
+            || action is "Underbarrel" or "Mount" or "ThrowDistraction")
         {
             return "Combat";
         }
@@ -447,6 +447,7 @@ internal static class ControlsSettingsTab
             "Mount" => "Mount weapon",
             "ComputerObjectives" => "Computer: objectives",
             "ComputerLog" => "Computer: log",
+            "ThrowDistraction" => "Throw magazine",
             "ThirdPersonView" => "Third-person view",
             "CoopMark" => "Mark for team",
             "CoopChat" => "Chat",

@@ -169,7 +169,15 @@ public readonly record struct HudMessageView(string Text, float Opacity, int Key
 /// <param name="Bearing">Where they are from the view's facing, in radians clockwise: nought ahead, π behind.</param>
 /// <param name="Awareness">How far they are to seeing the player, nought (not at all) to one (seen).</param>
 /// <param name="Mark">The point over their head the eye is drawn at, in world units, or <see langword="null"/> for none.</param>
-public readonly record struct HudThreat(float Bearing, float Awareness, OpenIGI.Core.Numerics.Vector3d? Mark = null);
+/// <param name="Tier">
+/// How far onto the player they are, in the alert's words: <see cref="OpenIGI.Game.Ai.PlayerAlertStatus.None"/> while only
+/// noticing, suspicious, searching, or detected -- the last for a title whose AI has no stage short of seeing.
+/// </param>
+public readonly record struct HudThreat(
+    float Bearing,
+    float Awareness,
+    OpenIGI.Core.Numerics.Vector3d? Mark = null,
+    OpenIGI.Game.Ai.PlayerAlertStatus Tier = OpenIGI.Game.Ai.PlayerAlertStatus.Detected);
 
 /// <summary>One weapon on the weapon wheel.</summary>
 /// <param name="Icon">Its picture.</param>
@@ -307,6 +315,15 @@ public sealed class HudModel
     /// <summary>Gets or sets where the view looks up or down, in radians, up positive; with the heading, how fast it turns.</summary>
     public float? PitchRadians { get; set; }
 
+    /// <summary>
+    /// Gets or sets where the soldiers last knew the player to be, in world units, or <see langword="null"/> where they know of
+    /// nowhere or the title's AI keeps no such place.
+    /// </summary>
+    public OpenIGI.Core.Numerics.Vector3d? LastKnown { get; set; }
+
+    /// <summary>Gets or sets how long ago, in seconds, the soldiers knew the player to be at <see cref="LastKnown"/>.</summary>
+    public float LastKnownSeconds { get; set; }
+
     /// <summary>Gets or sets how far the soldiers are onto the player, as the title's AI tells it.</summary>
     public OpenIGI.Game.Ai.PlayerAlertStatus AlertStatus { get; set; }
 
@@ -363,6 +380,8 @@ public sealed class HudModel
         Damage = default;
         PitchRadians = null;
         _threats.Clear();
+        LastKnown = null;
+        LastKnownSeconds = 0f;
         _glints.Clear();
         AlertStatus = OpenIGI.Game.Ai.PlayerAlertStatus.None;
         Wheel.Reset();

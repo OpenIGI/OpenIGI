@@ -13,7 +13,7 @@ public sealed partial class SoldierSimulation
     /// <summary>The ticks a soldier must hold the player in sight for before the mark counts him sure: a second and a half.</summary>
     public const int SureTicks = 45;
 
-    private readonly List<(Vector3d Position, float Awareness)> _threats = [];
+    private readonly List<(Vector3d Position, float Awareness, PlayerAlertStatus Tier)> _threats = [];
     private readonly Dictionary<Igi1HumanAi, int> _seenSince = [];
 
     /// <summary>
@@ -21,10 +21,19 @@ public sealed partial class SoldierSimulation
     /// begins to whole after <see cref="SureTicks"/> ticks of it unbroken. Only a sighting counts: one alerted by an alarm or a
     /// sighting it has lost, or one behind a wall, gives the player nothing the player could not know.
     /// </summary>
-    /// <returns>The soldiers, refilled each call.</returns>
-    public IReadOnlyList<(Vector3d Position, float Awareness)> Threats()
+    /// <returns>
+    /// The soldiers, refilled each call, each with how far onto the player it is in the alert's words: the original's are all
+    /// <see cref="PlayerAlertStatus.Detected"/>; the modern mind's say whether each is suspicious, searching or fighting.
+    /// </returns>
+    public IReadOnlyList<(Vector3d Position, float Awareness, PlayerAlertStatus Tier)> Threats()
     {
         _threats.Clear();
+        if (StealthReadout is { } readout)
+        {
+            ModernThreats(readout);
+            return _threats;
+        }
+
         foreach ((SoldierView view, Igi1HumanAi brain) in Brains)
         {
             if (view.IsDead || !brain.PlayerIsEnemy || !brain.SeesPlayer)
@@ -39,7 +48,7 @@ public sealed partial class SoldierSimulation
                 _seenSince[brain] = since;
             }
 
-            _threats.Add((view.Position, 0.5f + (0.5f * Math.Clamp((float)(TickCount - since) / SureTicks, 0f, 1f))));
+            _threats.Add((view.Position, 0.5f + (0.5f * Math.Clamp((float)(TickCount - since) / SureTicks, 0f, 1f)), PlayerAlertStatus.Detected));
         }
 
         return _threats;
@@ -75,6 +84,11 @@ public sealed partial class SoldierSimulation
     /// </returns>
     public PlayerAlertStatus AlertStatus()
     {
+        if (StealthReadout is { } readout)
+        {
+            return ModernAlertStatus(readout);
+        }
+
         bool alerted = false;
         foreach ((SoldierView view, Igi1HumanAi brain) in Brains)
         {
@@ -117,5 +131,87 @@ public sealed partial class SoldierSimulation
         }
 
         return _glints;
+    }
+
+    /// <summary>Gets or sets the modern mind the level's guards are given, or <see langword="null"/> while they play as the original's. <b>Not retail.</b></summary>
+    public Stealth.Igi1Stealth? Stealth { get; set; }
+
+    /// <summary>
+    /// Gets what the modern mind shows of itself this tick -- the host's own (<see cref="Stealth.Igi1Stealth.Readout"/>), or on a
+    /// co-op client what the server last sent (<see cref="RemoteStealth"/>) -- or <see langword="null"/> where the guards play as
+    /// the original's. <b>Not retail.</b>
+    /// </summary>
+    public OpenIGI.Game.Ai.Stealth.StealthReadout? StealthReadout => Stealth?.Readout ?? RemoteStealth;
+
+    /// <summary>Gets or sets, on a co-op client under the modern mind, what the server last sent of it; <see langword="null"/> elsewhere.</summary>
+    public OpenIGI.Game.Ai.Stealth.StealthReadout? RemoteStealth { get; set; }
+
+    /// <summary>Gets or sets how the player's own visibility is worked out, under the modern mind; <see langword="null"/> for none.</summary>
+    public Stealth.Igi1Visibility? PlayerVisibility { get; set; }
+
+    /// <summary>Gets where the guards last knew the player to be, and how many seconds ago, under the modern mind.</summary>
+    /// <param name="at">Where, in world units.</param>
+    /// <param name="seconds">How long ago.</param>
+    /// <returns>Whether they know of anywhere.</returns>
+    public bool TryLastKnown(out Vector3d at, out float seconds)
+    {
+        if (StealthReadout is { HasLastKnown: true } readout)
+        {
+            (at, seconds) = (readout.LastKnown, readout.LastKnownAge / (float)OpenIGI.Game.Ai.Stealth.StealthTuning.TicksPerSecond);
+            return true;
+        }
+
+        (at, seconds) = (default, 0f);
+        return false;
+    }
+
+    // The modern mind's threats: every living guard whose meter on the player has anything, as full as it is, in his tier's words.
+    private void ModernThreats(OpenIGI.Game.Ai.Stealth.StealthReadout readout)
+    {
+        foreach (SoldierView view in SoldierViews)
+        {
+            if (view.IsDead || !readout.TryGet(RuntimeIdOf(view), out OpenIGI.Game.Ai.Stealth.StealthGuardReadout guard) || guard.Awareness <= 0f)
+            {
+                continue;
+            }
+
+            _threats.Add((view.Position, guard.Awareness, TierWord(guard.Tier)));
+        }
+    }
+
+    // A tier in the alert's words: one noticing but not yet suspicious is not yet anything.
+    private static PlayerAlertStatus TierWord(OpenIGI.Game.Ai.Stealth.StealthTier tier) => tier switch
+    {
+        OpenIGI.Game.Ai.Stealth.StealthTier.Combat => PlayerAlertStatus.Detected,
+        OpenIGI.Game.Ai.Stealth.StealthTier.Searching => PlayerAlertStatus.Searching,
+        OpenIGI.Game.Ai.Stealth.StealthTier.Suspicious => PlayerAlertStatus.Suspicious,
+        _ => PlayerAlertStatus.None,
+    };
+
+    // The modern mind's word for how far the guards are onto the player: the highest any living one is at -- detected only while
+    // one fighting has the player in sight -- or the alarm while one sounds.
+    private PlayerAlertStatus ModernAlertStatus(OpenIGI.Game.Ai.Stealth.StealthReadout readout)
+    {
+        OpenIGI.Game.Ai.Stealth.StealthTier most = OpenIGI.Game.Ai.Stealth.StealthTier.Unaware;
+        foreach (OpenIGI.Game.Ai.Stealth.StealthGuardReadout guard in readout.Guards)
+        {
+            if (guard.Tier == OpenIGI.Game.Ai.Stealth.StealthTier.Combat && guard.Awareness >= 1f)
+            {
+                return PlayerAlertStatus.Detected;
+            }
+
+            if (guard.Tier > most)
+            {
+                most = guard.Tier;
+            }
+        }
+
+        return most switch
+        {
+            _ when AnyAlarmOn || readout.Alert == OpenIGI.Game.Ai.Stealth.BaseAlert.Alarm => PlayerAlertStatus.Alarm,
+            OpenIGI.Game.Ai.Stealth.StealthTier.Combat or OpenIGI.Game.Ai.Stealth.StealthTier.Searching => PlayerAlertStatus.Searching,
+            OpenIGI.Game.Ai.Stealth.StealthTier.Suspicious => PlayerAlertStatus.Suspicious,
+            _ => PlayerAlertStatus.None,
+        };
     }
 }

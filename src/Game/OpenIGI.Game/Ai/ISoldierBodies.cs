@@ -85,6 +85,15 @@ public interface ISoldierBodies : IDisposable
     {
     }
 
+    /// <summary>Collects what the AI debug view draws of the guards near the eye (<c>ai_debug</c>). <b>Not retail.</b></summary>
+    /// <param name="eye">Where the eye is, in metres.</param>
+    /// <param name="range">How far out to look, in metres.</param>
+    /// <param name="level">How much to draw: 1 to 3.</param>
+    /// <param name="into">Receives the marks.</param>
+    void CollectAiMarks(Vector3d eye, double range, int level, List<AiDebugMark> into)
+    {
+    }
+
     /// <summary>Draws each body's mark on the ground under it, over the lit world, for a title whose bodies cast one.</summary>
     /// <param name="camera">The eye.</param>
     /// <param name="projection">The world's projection.</param>

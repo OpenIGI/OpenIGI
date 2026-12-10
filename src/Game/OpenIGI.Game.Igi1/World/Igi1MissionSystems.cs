@@ -115,7 +115,8 @@ public static class Igi1MissionSystems
                     b.WorldTrace ?? throw Missing(MissionSystemNames.Cameras),
                     graphs,
                     host.Difficulty,
-                    host.DifficultySource);
+                    host.DifficultySource,
+                    GameplayCVars.AiModel.Value == OpenIGI.Game.Ai.AiModel.Modern && b.Loaded.Terrain is { IsUsable: true } lit ? Igi1GroundLight.Of(lit, b.LevelRoot) : null);
             }))
             .InsertAfter(MissionSystemNames.AlarmsView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.LevelWalk, b =>
                 game.Tick.AttachToLevelWalk(b.LevelRoot)))

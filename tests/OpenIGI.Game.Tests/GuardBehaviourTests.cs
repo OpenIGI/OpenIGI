@@ -10,6 +10,7 @@ namespace OpenIGI.Game.Tests;
 public sealed class GuardBehaviourTests
 {
     private const double Metre = 4096.0;
+    private static readonly AiDetectionCandidate[] Nobody = [];
     private static readonly Vector3d FarAway = new(1.0e7, 1.0e7, 0.0);
     private static readonly Vector3d Shot = new(10 * Metre, 0.0, 0.0);
 
@@ -56,6 +57,28 @@ public sealed class GuardBehaviourTests
 
         Assert.True(brain.HearGunshot(Shot, 30 * Metre, fromSameSide: false, shooter: -1));
         Assert.Equal(Shot + by, brain.Events.HeadOf(AiEvent.Gunshot)?.Position);
+    }
+
+    /// <summary>An explosion, a grenade landing and a flashbang reach a behaviour, which may take them from the script.</summary>
+    [Fact]
+    public void BlastsAndGrenadesReachTheBehaviour()
+    {
+        Answering hears = new(false, moveBy: default);
+        Igi1HumanAi brain = Brain(hears);
+        Vector3d near = new(0.0, 3 * Metre, 0.0);
+
+        Assert.False(brain.ReceiveExplosion(near, 10 * Metre));
+        Assert.Equal(GuardStimulusKind.Explosion, hears.Last.Kind);
+        Assert.False(brain.ReceiveGrenadeLand(near));
+        Assert.Equal(GuardStimulusKind.Grenade, hears.Last.Kind);
+        Assert.Equal(0, brain.Events.PendingCount(AiEvent.Explosion) + brain.Events.PendingCount(AiEvent.GrenadeLand));
+
+        // A behaviour of defaults leaves them to the script, as a guard with none.
+        Igi1HumanAi plain = Brain(), given = Brain(new Defaults());
+        Assert.Equal(plain.ReceiveExplosion(near, 10 * Metre), given.ReceiveExplosion(near, 10 * Metre));
+        Assert.Equal(plain.ReceiveGrenadeLand(near), given.ReceiveGrenadeLand(near));
+        Assert.Equal(plain.Events.PendingCount(AiEvent.Explosion), given.Events.PendingCount(AiEvent.Explosion));
+        Assert.Equal(plain.Events.PendingCount(AiEvent.GrenadeLand), given.Events.PendingCount(AiEvent.GrenadeLand));
     }
 
     /// <summary>His own side's fire within reach, which the game leaves unheard, reaches a behaviour, marked as his side's.</summary>
@@ -197,6 +220,53 @@ public sealed class GuardBehaviourTests
         Assert.False(control.CanSeeBetween(default, point));
     }
 
+    /// <summary>A behaviour that holds his script keeps every event from it: a shot that would start the game's own fight starts none.</summary>
+    [Fact]
+    public void AHeldScriptAnswersNothing()
+    {
+        Igi1HumanAi plain = Brain(), held = Brain(new HoldingScript());
+        foreach (Igi1HumanAi brain in (Igi1HumanAi[])[plain, held])
+        {
+            brain.TickAmong(0, Nobody, 0.0);
+            brain.HearGunshot(Shot, 30 * Metre, fromSameSide: false, shooter: -1);
+            brain.TickAmong(1, Nobody, 0.0);
+        }
+
+        Assert.True(plain.HasCombatRecord);
+        Assert.False(held.HasCombatRecord);
+        Assert.Equal(0, held.Events.PendingCount(AiEvent.Gunshot));
+    }
+
+    /// <summary>The control's orders are the script's own: a fight on a human he tracks, a walk, a look, and all of it ended again.</summary>
+    [Fact]
+    public void TheControlOrdersHimAsHisScriptWould()
+    {
+        GuardControl? control = null;
+        Igi1HumanAi brain = new(graph: null, Vector3d.Zero, facing: 0f, phase: 0, seed: 1);
+        brain.Attach(c => (control = c) is null ? null : new HoldingScript(), NullLogger.Instance);
+        Vector3d feet = new(0.0, 6 * Metre, 0.0);
+        AiDetectionCandidate player = new(AiDetectionCandidate.PlayerId, OtherSide: true, Alive: true, feet, feet, Crouching: false, Record: null);
+        brain.TickAmong(0, [player], 0.0);
+
+        control!.Engage(AiDetectionCandidate.PlayerId);
+        Assert.True(brain.HasCombatRecord);
+        Assert.True(brain.TargetIsPlayer);
+        Assert.Equal(AiSoldierActivity.Engaging, brain.Activity);
+
+        control.ClearActions();
+        Assert.False(brain.HasCombatRecord);
+        Assert.False(brain.PendingActions.HasPending);
+        Assert.Equal(AiSoldierActivity.Idle, brain.Activity);
+
+        control.LookAt(feet, 2f);
+        Assert.Equal(feet, control.LookingAt);
+        Assert.True(control.IsRunning("AIAction_LookAtEvent") || brain.PendingActions.HasPending);
+
+        // With no graph there is no node to walk to: he is where he was sent.
+        Assert.True(control.Arrived);
+        Assert.False(control.RaiseAlarm(run: true));
+    }
+
     /// <summary>A glance turns the eye about its own up: right and forward swung together, as they were swung by hand before.</summary>
     [Fact]
     public void AGlanceTurnsTheEyeAboutItsOwnUp()
@@ -317,6 +387,11 @@ public sealed class GuardBehaviourTests
             Fought++;
             return Fights;
         }
+    }
+
+    private sealed class HoldingScript : IGuardLife
+    {
+        public bool HoldsScript => true;
     }
 
     private sealed class Throwing : IGuardSenses

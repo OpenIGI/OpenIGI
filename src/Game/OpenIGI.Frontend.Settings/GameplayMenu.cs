@@ -24,6 +24,18 @@ public static class GameplayMenu
                     "Lets you save and load in the middle of a Project I.G.I. mission, from the pause menu and the quick save "
                         + "keys, which the original never allowed. Off plays each mission through in one go. I.G.I. 2 keeps its own saves."),
                 new SettingRow(
+                    "g_ai_model",
+                    "Enemy AI",
+                    "How Project I.G.I.'s guards think. Modern gives them a stealth game's senses: they notice you gradually, "
+                        + "more slowly in the dark and when you crouch, hear footsteps and thrown objects, search where they last "
+                        + "saw you, find bodies, miss teammates on the radio and fight as a squad. Classic plays them exactly as "
+                        + "the original does.",
+                    Choices: new Dictionary<string, string>
+                    {
+                        ["classic"] = "Classic",
+                        ["modern"] = "Modern",
+                    }),
+                new SettingRow(
                     "g_igi2_movement",
                     "I.G.I. 2 Movement",
                     "How you move and look in I.G.I. 2. Project I.G.I. gives the sequel's soldier the first game's walk, run, "

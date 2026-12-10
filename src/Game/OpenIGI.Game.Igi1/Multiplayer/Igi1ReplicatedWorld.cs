@@ -327,7 +327,8 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
             _game.World.SecurityCameras?.Replicate(),
             _game.Blasts.CaptureWrecks(),
             CaptureProjectiles(),
-            _game.World.Interactions?.CaptureState());
+            _game.World.Interactions?.CaptureState(),
+            Stealth: _game.World.Soldiers?.Stealth?.Readout.Write() is { Length: > 0 } stealth ? stealth : null);
         _impacts.Clear();
         return snapshot;
     }

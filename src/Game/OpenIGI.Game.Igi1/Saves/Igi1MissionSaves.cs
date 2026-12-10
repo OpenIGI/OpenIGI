@@ -104,6 +104,11 @@ public sealed class Igi1SaveStates : ISaveStates
             yield return walk.SaveSection;
         }
 
+        if (world.Soldiers is { } soldiers)
+        {
+            yield return OpenIGI.Game.Igi1.Ai.Stealth.Igi1Stealth.SaveSection(soldiers);
+        }
+
         if (world.GunPickups is { } guns)
         {
             yield return guns.SaveSection(index =>

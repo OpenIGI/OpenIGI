@@ -324,6 +324,9 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
 
         // The body turns to look along the view's pitch, recoil and all (0x489F70), while its machine leaves the look on.
         view.LookAlong(brain.Body.LooksAlongView ? brain.ViewPitch + brain.RecoilPitch : 0f);
+
+        // Not retail: the head turned on the neck as the guard's eye is (a behaviour's glance); none in the original's AI.
+        view.TurnHead(brain.Behaviours is { HasSenses: true } behaviours ? behaviours.EyeTurn : 0f);
     }
 
     /// <summary>Gives every soldier an AI that patrols the level's nav graph and reacts to the player.</summary>

@@ -24,10 +24,10 @@ public sealed partial class PlayerProfile
     /// <summary>The number of key bindings a profile carries.</summary>
     /// <remarks>
     /// The <see cref="RetailBindingCount"/> the original writes, plus the remaster's flashlight, weapon wheel, multiplayer
-    /// scoreboard, buy menu and weapon drop, modern aim's underbarrel, two leans and mount, and the computer's objectives and
-    /// log keys — the eleven actions the original does not have.
+    /// scoreboard, buy menu and weapon drop, modern aim's underbarrel, two leans and mount, the computer's objectives and
+    /// log keys, and the modern AI's thrown magazine — the twelve actions the original does not have.
     /// </remarks>
-    public const int BindingCount = RetailBindingCount + 11;
+    public const int BindingCount = RetailBindingCount + 12;
 
     /// <summary>The number of key bindings the original's profile carries.</summary>
     /// <remarks><c>Config_ResetToDefaults</c> (<c>0x405300</c>) writes 27 and copies them from <c>0x536410</c>.</remarks>
@@ -92,6 +92,10 @@ public sealed partial class PlayerProfile
         // (I.G.I. 2's) is the flashlight's.
         new(nameof(Player.PlayerAction.ComputerObjectives), "INPUTPORT_DEVICE_KEYBOARD", "KEY_O"),
         new(nameof(Player.PlayerAction.ComputerLog), "INPUTPORT_DEVICE_KEYBOARD", "KEY_J"),
+
+        // The modern AI's distraction: an empty magazine thrown on the mouse's side button. Every letter is taken by one game
+        // or the other, or by the remaster's console binds (co-op's T, Y and U, the voice's K, the help's H, the team menu's M).
+        new(nameof(Player.PlayerAction.ThrowDistraction), "INPUTPORT_DEVICE_MOUSE", "MOUSE_BUTTON_4"),
     ];
 
     /// <summary>What a fresh profile's bindings were before <see cref="GameConfig.CurrentControlsVersion"/> two, where they differ from today's.</summary>

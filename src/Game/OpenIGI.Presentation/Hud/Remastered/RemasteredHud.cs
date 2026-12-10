@@ -211,8 +211,10 @@ public sealed class RemasteredHud : IDisposable
 
         if (frame.Threats)
         {
+            HudThreatMarks.Draw(context, model, frame.Projector);
             HudAlertBanner.Draw(context);
         }
+
         context.BeginElement(HudElement.Progress);
         HudReadouts.DrawProgress(context, model);
         context.EndElement();

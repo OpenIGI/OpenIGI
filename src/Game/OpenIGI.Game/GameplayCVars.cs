@@ -105,6 +105,30 @@ public static class GameplayCVars
         vanilla: "0",
         enhanced: "1");
 
+    /// <summary>Which mind Project I.G.I.'s guards think with: the original's, or the remaster's stealth AI.</summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Ai.AiModel.Classic"/> runs every guard exactly as the game shipped: his behaviour script answers each event,
+    /// and he sees the player or does not. <see cref="Ai.AiModel.Modern"/> leaves a guard who suspects nothing to that same
+    /// script -- his patrol, his idles, the level's set pieces -- and takes him over from the first thing he notices: a
+    /// detection meter that light, stance and movement fill, suspicion and investigation, a search from where the player was
+    /// last seen, bodies found and teammates missed on the radio, and squad tactics in a fight. <b>Not retail.</b>
+    /// </para>
+    /// <para>
+    /// How the guards play is game logic, so this is a setting of the level's (<see cref="CVarOptions.Simulation"/>). The
+    /// default is the remaster's, as the Enhanced experience's, like every setting a preset names; the Vanilla experience, which
+    /// the regression gate runs, chooses the original.
+    /// </para>
+    /// </remarks>
+    public static readonly EnumCVar<Ai.AiModel> AiModel = Experience.Define(
+        CVar.Choice(
+            "g_ai_model",
+            Ai.AiModel.Modern,
+            CVarOptions.Archive | CVarOptions.Simulation,
+            "Which mind Project I.G.I.'s guards think with: classic, the original's, or modern, the remaster's stealth AI.").ReadIn(Core.Titles.GameTitle.Igi1.Id),
+        vanilla: "classic",
+        enhanced: "modern");
+
     /// <summary>Whether I.G.I. 2's player's ground speed turns with him, or drifts on as retail's does.</summary>
     /// <remarks>
     /// Retail keeps the speed pointing where it pointed when the player turns, and clears the part left pointing sideways only
@@ -321,6 +345,20 @@ public static class GameplayCVars
         false,
         CVarOptions.Archive,
         "Corpses play the original death animation first, then go limp: authored falls instead of physical ones.");
+
+    /// <summary>Draws what the modern enemy AI's guards think over the frame. <b>Not retail.</b></summary>
+    /// <remarks>
+    /// 1 labels each guard with his tier, step, meter and why; 2 adds where his attention is, where he walks to search and which
+    /// way he looks, where the base last knew each intruder to be, and who is down; 3 adds the base's belief of where a lost intruder is, on
+    /// every node of a searched graph. Only drawn, never simulated: a co-op client sees nothing, the host everything.
+    /// </remarks>
+    public static readonly NumericCVar<int> AiDebug = CVar.Int(
+        "ai_debug",
+        0,
+        0,
+        3,
+        CVarOptions.Developer | CVarOptions.Hidden,
+        "Draw what the modern AI's guards think: 1 their state, 2 their focus and search, 3 the search's belief.");
 
     /// <summary>Draws every soldier's bones and corpse shapes over the frame.</summary>
     /// <remarks>

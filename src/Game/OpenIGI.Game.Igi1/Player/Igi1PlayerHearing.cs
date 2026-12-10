@@ -63,9 +63,25 @@ public static class Igi1PlayerHearing
     public static void Step(PlayerCamera player, in Footstep step, SoldierSimulation? soldiers)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (soldiers is not null && !player.IsCrouched)
+        if (soldiers is null)
         {
-            soldiers.NotifyWalk(step.PositionInUnits, player.Body.Position, step.HearingRadiusInUnits);
+            return;
+        }
+
+        // The original's crouched walker makes no sound at all; a hearing model (not retail) may give him a quiet one.
+        double radius = step.HearingRadiusInUnits;
+        if (soldiers.NoiseShaper is { } shaper)
+        {
+            radius = shaper.Radius(new GuardNoise(GuardNoiseKind.Footstep, step.PositionInUnits, radius, FromPlayer: true, player.IsCrouched));
+        }
+        else if (player.IsCrouched)
+        {
+            return;
+        }
+
+        if (radius > 0.0)
+        {
+            soldiers.NotifyWalk(step.PositionInUnits, player.Body.Position, radius);
         }
     }
 }

@@ -8,7 +8,7 @@ namespace OpenIGI.Presentation.Hud.Remastered.Widgets;
 
 /// <summary>
 /// One small line at the top of the screen saying how far the soldiers are onto the player, in the title's own terms:
-/// SEARCHING, SUSPICIOUS, ALARM, DETECTED. Nothing is drawn over the soldiers themselves.
+/// SEARCHING, SUSPICIOUS, ALARM, DETECTED. What each soldier knows is <see cref="HudThreatMarks"/>'.
 /// </summary>
 /// <remarks>
 /// The word sits between two short rules over a faint dark band, in the colour its status calls for: amber while they search,

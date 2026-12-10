@@ -844,6 +844,15 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             soldiers.NotifyGrenadeLand(origin);
         }
 
+        // The modern AI's distraction (not retail): the throw only where its guards listen, and each magazine landing as a
+        // noise at that spot, with the knock it makes.
+        rig.CanThrowDistractions = soldiers.Stealth is not null;
+        foreach (Vector3d at in rig.Distractions.Landed)
+        {
+            soldiers.NotifyDistraction(at, OpenIGI.Game.Ai.Stealth.HearingModel.DistractionRadius);
+            audio.PlayGrenadeBounce(at);
+        }
+
         // IGI1's proximity task emits proxy_arm on the first human entering its activation radius.
         // This is a one-shot rising-edge cue, not the mine's placement/arming sound.
         foreach (Vector3d origin in rig.Grenades.MineTriggers)

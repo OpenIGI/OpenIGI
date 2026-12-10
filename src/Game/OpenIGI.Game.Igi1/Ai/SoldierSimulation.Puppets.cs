@@ -266,6 +266,9 @@ public sealed partial class SoldierSimulation
         }
 
         view.LookAlong(puppet.LookPitch);
+
+        // Not retail: a guard the server's modern mind has glancing about turns his head here as there.
+        view.TurnHead(RemoteStealth is { } remote && remote.TryGet(RuntimeIdOf(view), out OpenIGI.Game.Ai.Stealth.StealthGuardReadout guard) ? guard.HeadTurn : 0f);
         view.Tick();
 
         // The server's soldier fired since the last pose: this one's gun flames and is heard as its own would be.

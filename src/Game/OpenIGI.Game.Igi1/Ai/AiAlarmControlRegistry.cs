@@ -11,7 +11,7 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// separate from a guard's alert latch; the guard script queries the referenced control before deciding
 /// whether to claim and run to its alarm trigger.
 /// </remarks>
-public sealed class AiAlarmControlRegistry
+public sealed partial class AiAlarmControlRegistry
 {
     private sealed record Entry(
         DeclaredTask Task,
@@ -22,6 +22,7 @@ public sealed class AiAlarmControlRegistry
         Func<bool> IsExploded);
 
     private readonly Dictionary<int, Entry> _controls = [];
+    private readonly Dictionary<int, int[]> _switches = [];
     private readonly LevelExpressionRuntime _expressions;
     private Func<int>? _tick;
     private Action<int>? _ticked;
@@ -108,6 +109,29 @@ public sealed class AiAlarmControlRegistry
                 ? null
                 : _expressions.EvaluateCondition(entry.AlarmExpression, emptyValue: false, entry.Task));
     }
+
+    /// <summary>
+    /// Gets the switches a control's trigger names (<c>Switch_N.isLastPressed</c>): the level's alarm buttons, any of which a press
+    /// sets it off by. For a guard of the modern mind whose script names no alarm trigger of his own to run to. <b>Not retail.</b>
+    /// </summary>
+    /// <param name="id">The control's task id.</param>
+    /// <returns>The switches' task ids, in the order the trigger names them; none for a control the level does not have.</returns>
+    public IReadOnlyList<int> SwitchesOf(int id)
+    {
+        if (_switches.TryGetValue(id, out int[]? known))
+        {
+            return known;
+        }
+
+        int[] found = _controls.TryGetValue(id, out Entry? entry)
+            ? [.. SwitchPress().Matches(entry.TriggerExpression).Select(static m => int.Parse(m.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture)).Distinct()]
+            : [];
+        _switches[id] = found;
+        return found;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"Switch_(\d+)\.isLastPressed")]
+    private static partial System.Text.RegularExpressions.Regex SwitchPress();
 
     /// <summary>Gets whether a task id names a control that is sounding now.</summary>
     public bool IsOn(int id) => _controls.TryGetValue(id, out Entry? entry) && entry.State.IsOn;

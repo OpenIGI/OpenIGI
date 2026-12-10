@@ -462,13 +462,15 @@ public sealed class Igi1MissionSetup(
     /// <param name="graphs">The level's nav graphs, by their task's id.</param>
     /// <param name="difficulty">The difficulty every guard reads its combat row at.</param>
     /// <param name="difficultySource">Where the difficulty came from, for the log.</param>
+    /// <param name="light">The light the level bakes into its ground, which the modern mind's guards see by, or <see langword="null"/>.</param>
     public void AnimateSoldiers(
         LevelTask levelRoot,
         WorldScene scene,
         WorldTraceCast worldTrace,
         Dictionary<int, GraphFile> graphs,
         AiDifficulty difficulty,
-        string difficultySource)
+        string difficultySource,
+        IBakedLight? light = null)
     {
         host.Logger.Information("Ai", $"Difficulty {HumanAiConfigRegistry.NameOf(difficulty)} ({difficulty}) {difficultySource}");
         ArgumentNullException.ThrowIfNull(levelRoot);
@@ -489,6 +491,21 @@ public sealed class Igi1MissionSetup(
             graphs, worldTrace, host.Resources, host.Game.Natives, levelRoot, mission.AiConfig, difficulty,
             host.Game.Variables, mission.LevelExpressions);
         host.EndStage("animating the soldiers' brains");
+
+        // Not retail: the remaster's stealth mind, where the player chose it. A co-op client's soldiers are the server's puppets,
+        // and the server's minds run them.
+        soldiers.Stealth?.Dispose();
+        bool modern = GameplayCVars.AiModel.Value == AiModel.Modern;
+        if (modern && !soldiers.PuppetsOnly)
+        {
+            OpenIGI.Game.Igi1.Ai.Stealth.Igi1Stealth.Attach(soldiers, difficulty, light);
+            host.Logger.Information("Ai", "Modern AI: the guards think with the stealth mind.");
+        }
+
+        // What the display shows of it: the player's own light gauge on every machine. A co-op client is given what the server's
+        // mind shows once the server first sends it (Igi1ClientWorld.ApplyWorld).
+        soldiers.PlayerVisibility = modern ? new OpenIGI.Game.Igi1.Ai.Stealth.Igi1Visibility(light) : null;
+        soldiers.RemoteStealth = null;
 
         // The minefields, which blast at their target while their condition holds.
         mission.MineFields = Igi1MineFields.Build(levelRoot);

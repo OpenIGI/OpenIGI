@@ -255,6 +255,7 @@ public sealed partial class Igi1HumanAi
             yawError = Igi1AiGeometry.Wrap((float)SimMath.Atan2(-dx, dy) - (Facing + RecoilYaw));
         }
 
+        _lastYawError = yawError;
         float yawLimit = _steering.YawClamp;
         _turnInput = Math.Clamp(yawError, -yawLimit, yawLimit) / MathF.PI;
 

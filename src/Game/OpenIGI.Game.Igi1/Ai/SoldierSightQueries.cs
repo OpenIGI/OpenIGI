@@ -586,9 +586,19 @@ internal sealed class SoldierSightQueries(SoldierContext context, Action<string,
     {
         // The palette is rebuilt between ticks, from clocks already a tick past the pose the body was stepped with.
         BonePose pose = view.UnrotatedPoseAhead();
-        return HumanAttachPoints.AiEye < pose.BoneCount
-            ? brain.Orientation * pose.Rotations[HumanAttachPoints.AiEye]
-            : brain.ViewOrientation;
+        if (HumanAttachPoints.AiEye >= pose.BoneCount)
+        {
+            return brain.ViewOrientation;
+        }
+
+        // A head turned on its neck (the modern mind's glance) is not the eye's: his senses turn that, by the same amount.
+        Matrix3f eye = pose.Rotations[HumanAttachPoints.AiEye];
+        if (view.HeadTurn != 0f)
+        {
+            eye = BonePose.TurnAbout(SoldierView.Up(null), -SoldierView.HeadTurnSign * view.HeadTurn) * eye;
+        }
+
+        return brain.Orientation * eye;
     }
 
     /// <summary>

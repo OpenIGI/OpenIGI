@@ -34,6 +34,7 @@ public sealed partial class Igi1HumanAi
 
         _type = type;
         _weapon = weapon;
+        _combatParameters = parameters;
         if (SoldierClass.SwapsClipsByAiType && Body is HumanSoldierBodyMachine soldierBody)
         {
             soldierBody.UseClips(SoldierClipsFor(type));
@@ -360,6 +361,12 @@ public sealed partial class Igi1HumanAi
 
         return Vector3d.Distance(Position, position);
     }
+
+    /// <summary>Gets how far a level task is from him, or -1 for one the level cannot place. <b>Not retail.</b></summary>
+    /// <param name="taskId">The task.</param>
+    /// <returns>The distance, in world units.</returns>
+    internal double DistanceToTask(int taskId) =>
+        _locateTask is not null && _locateTask(taskId, out Vector3d position) ? Vector3d.Distance(Position, position) : -1.0;
 
     private Func<int, bool>? _alarmStatus;
     private Func<int, bool?>? _gunnerStatus;

@@ -160,16 +160,27 @@ public sealed class BonePose
     /// its parent's turned frame, which is the subtree turned rigidly about the bone's position; the bone itself does not
     /// move. The turn's quaternion is made the way <c>Quat_SetAxisAngle</c> (<c>0x4B4660</c>) makes it.
     /// </remarks>
-    public BonePose TurnSubtree(int bone, Vector3f axis, float angle)
+    public BonePose TurnSubtree(int bone, Vector3f axis, float angle) => TurnSubtreeBy(bone, axis, angle);
+
+    /// <summary>Gets the turn <see cref="TurnSubtree"/> lays on a bone's rotation: about an axis, by an angle.</summary>
+    /// <param name="axis">The axis, of unit length.</param>
+    /// <param name="angle">The angle, radians.</param>
+    /// <returns>The turn; by the angle negated, its undoing.</returns>
+    public static Matrix3f TurnAbout(Vector3f axis, float angle)
+    {
+        float half = angle * 0.5f;
+        float sin = SimMathF.Sin(half);
+        return ToMatrix(new Quaternion32(axis.X * sin, axis.Y * sin, axis.Z * sin, SimMathF.Cos(half)));
+    }
+
+    private BonePose TurnSubtreeBy(int bone, Vector3f axis, float angle)
     {
         if (angle == 0f || (uint)bone >= (uint)_rotations.Length)
         {
             return this;
         }
 
-        float half = angle * 0.5f;
-        float sin = SimMathF.Sin(half);
-        Matrix3f turn = ToMatrix(new Quaternion32(axis.X * sin, axis.Y * sin, axis.Z * sin, SimMathF.Cos(half)));
+        Matrix3f turn = TurnAbout(axis, angle);
 
         Matrix3f[] rotations = (Matrix3f[])_rotations.Clone();
         Vector3f[] positions = (Vector3f[])_positions.Clone();

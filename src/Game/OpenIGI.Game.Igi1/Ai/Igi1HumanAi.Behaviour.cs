@@ -226,7 +226,7 @@ public sealed partial class Igi1HumanAi
     /// <returns>Whether he will: false for a soldier with no patrol fight or no grenade.</returns>
     internal bool ThrowGrenade()
     {
-        if (_patrol is null || !HasGrenade)
+        if (!CanThrowGrenade)
         {
             return false;
         }
@@ -237,6 +237,9 @@ public sealed partial class Igi1HumanAi
         return true;
     }
 
+    /// <summary>Gets a value indicating whether he could throw a grenade: a patrol's fight, with one to throw.</summary>
+    internal bool CanThrowGrenade => _patrol is not null && HasGrenade;
+
     /// <summary>Drops a grenade throw asked for that has not finished; any other one-shot under way is left alone.</summary>
     internal void ForgetGrenadeThrow()
     {
@@ -244,6 +247,171 @@ public sealed partial class Igi1HumanAi
         {
             _patrolOneShotChild = null;
         }
+    }
+
+    /// <summary>
+    /// Has him fight a human, as his script's <c>AIAction_Combat</c> does in answer to an event that named that human: the fight
+    /// is installed (or, installed, re-armed) with him as its target. A human his eyes do not track keeps his attention where it is.
+    /// </summary>
+    /// <param name="humanId">The human: a runtime id, or the player's.</param>
+    internal void EngageFor(int humanId)
+    {
+        int subject = _currentEventSubject;
+        _currentEventSubject = humanId;
+        try
+        {
+            if (!_combatInstalled)
+            {
+                ApplyActions([new AiProducedAction(ActionCombat, [(int)AiActionFlagWord.Pushable], PriorityPositionOf(AiEvent.Combat))]);
+            }
+            else
+            {
+                EnterCombat();
+            }
+        }
+        finally
+        {
+            _currentEventSubject = subject;
+        }
+    }
+
+    /// <summary>Has him walk, or run, to a node of his graph, as his script's <c>AIAction_WalkToNode</c> and <c>AIAction_RunToNode</c> do.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="run">Whether he runs.</param>
+    /// <remarks>
+    /// Not pushable, as the orders below are not: the next order a behaviour gives takes its place rather than suspending it
+    /// (<see cref="AiPendingActionList.PopToPushable"/>), so a behaviour's orders never pile up beneath each other.
+    /// </remarks>
+    internal void OrderMoveTo(int node, bool run) =>
+        ApplyActions([new AiProducedAction(run ? "AIAction_RunToNode" : "AIAction_WalkToNode", [node, (int)AiActionFlagWord.None], PriorityPositionOf(AiEvent.Idle))]);
+
+    /// <summary>Has him turn to a point and keep looking at it, as his script's <c>AIAction_LookAtEvent</c> does at an event there.</summary>
+    /// <param name="point">The point, in world units.</param>
+    /// <param name="seconds">How long he keeps looking once he faces it.</param>
+    internal void OrderLookAt(Vector3d point, float seconds) =>
+        ApplyActionsAt(point, [new AiProducedAction("AIAction_LookAtEvent", [(int)seconds, (int)AiActionFlagWord.None], PriorityPositionOf(AiEvent.Idle), [seconds, 0f])]);
+
+    /// <summary>Sends him to press his alarm, as his script's <c>AIAction_Activate</c> on his alarm trigger does.</summary>
+    /// <param name="run">Whether he runs there.</param>
+    /// <returns>Whether he has an alarm to press.</returns>
+    internal bool OrderRaiseAlarm(bool run) => AlarmTriggerId >= 0 && OrderActivate(AlarmTriggerId, run);
+
+    /// <summary>Orders him to go and activate a level task -- press a switch -- as <c>AIAction_Activate</c> does.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="run">Whether he runs.</param>
+    /// <returns>Whether the activation is under way.</returns>
+    internal bool OrderActivate(int taskId, bool run)
+    {
+        ApplyActions([new AiProducedAction(ActionActivate, [taskId, run ? 1 : 0, (int)AiActionFlagWord.None], PriorityPositionOf(AiEvent.Alert))]);
+        return IsActionActive(ActionActivate);
+    }
+
+    /// <summary>
+    /// Ends every action he has, each as its own end does -- his fight ended, his claims let go, his route dropped -- so he stands
+    /// with nothing to do. The patrol he was walking is remembered, so the next patrol his script gives him on that path takes it
+    /// up at the command he had reached, as a save game's does.
+    /// </summary>
+    internal void ClearActions()
+    {
+        if (Route is { } route && route.CurrentIndex >= 0)
+        {
+            _resumePatrol = (route.Path.Id, route.CurrentIndex);
+        }
+
+        while (_pendingActions.Actions.Count > 0)
+        {
+            AiPendingAction head = _pendingActions.Actions[0];
+            _pendingActions.Remove(head);
+            EndAction(head.Name);
+        }
+
+        if (_combatInstalled)
+        {
+            EndCombat();
+        }
+
+        StopRoute();
+        LookingAt = null;
+        _goToNode = -1;
+        Activity = AiSoldierActivity.Idle;
+    }
+
+    /// <summary>Gets whether he has reached the node a <see cref="OrderMoveTo"/> sent him to, or was sent nowhere.</summary>
+    /// <remarks>
+    /// The order is queued as an action that begins on a later tick, so it counts as under way from the moment it is given:
+    /// while a walk or a run waits on his stack or names a node, he has not arrived. One that could not begin (no node, no
+    /// graph) leaves the stack at once, and he has arrived as far as he will.
+    /// </remarks>
+    internal bool ArrivedAtOrder
+    {
+        get
+        {
+            if (_goToNode >= 0)
+            {
+                return false;
+            }
+
+            foreach (AiPendingAction action in _pendingActions.Actions)
+            {
+                if (action.Name is "AIAction_WalkToNode" or "AIAction_RunToNode")
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Gets the state of the weapon his fight reads, or <see langword="null"/> for a soldier with no combat row.</summary>
+    internal AiCombatWeaponState? WeaponReadout => _weapon?.Invoke();
+
+    /// <summary>Gets whether the human he fights stands inside his primary cone this sweep.</summary>
+    internal bool TargetInPrimaryCone => TargetSlot.IsInCone;
+
+    /// <summary>Sizes a burst from his own combat row, as the game's fight does at a burst's start.</summary>
+    /// <param name="weapon">His weapon.</param>
+    /// <param name="distanceInUnits">How far the target is.</param>
+    /// <returns>The rounds and the chance each hits; one round at even odds for a soldier with no combat row.</returns>
+    internal AiCombatBurst BeginBurst(AiCombatWeaponState weapon, double distanceInUnits) => _combatParameters is { } parameters
+        ? AiCombatBurst.Begin(parameters, weapon.Category, weapon.ClipSize, weapon.BurstSize, distanceInUnits, Vision.Primary.Length, _random.NextDouble())
+        : new AiCombatBurst(1, 0.5f);
+
+    /// <summary>
+    /// Holds his gun up at a point this tick, turning onto it, and pulls the trigger when asked and his facing is within the
+    /// tolerance. Only the yaw is judged: the round flies to the point whatever his pitch (<see cref="AiCombatCommand.TurnTo"/>),
+    /// so the pitch gate the game's fight holds fire on (and recoil keeps failing) is not asked for. Not retail.
+    /// </summary>
+    /// <param name="point">Where he aims, in world units.</param>
+    /// <param name="pull">Whether he means to fire.</param>
+    /// <param name="hitProbability">The chance each round fired hits.</param>
+    /// <param name="yawTolerance">How far off the point, in radians, his facing may be for him to fire.</param>
+    /// <returns>Whether his facing was within the tolerance.</returns>
+    internal bool AimAndFire(Vector3d point, bool pull, float hitProbability, float yawTolerance)
+    {
+        WriteChannel(AiCombatChannel.Fire, 1f);
+        TurnTowards(point, yawTolerance);
+        bool settled = Math.Abs(_lastYawError) <= yawTolerance;
+        bool firing = pull && settled;
+        Combat = new AiCombatCommand { FirePose = true, TurnTo = point, Aimed = settled, PullTrigger = firing };
+        if (firing)
+        {
+            HitProbability = hitProbability;
+            BurstHitProbability = hitProbability;
+        }
+
+        Target?.Aim(this, AiAimMode.Aiming);
+        return settled;
+    }
+
+    /// <summary>Reloads his gun this tick, facing a point, as the game's reload sub-action presses it. Not retail.</summary>
+    /// <param name="point">Where he keeps facing, in world units.</param>
+    internal void ReloadFacing(Vector3d point)
+    {
+        TurnTowards(point, (float)AiGuardCombat.AimToleranceRadians);
+        Combat = new AiCombatCommand { ReleaseTrigger = true, PressReload = true };
+        WriteRawInputSlot(8, 1f);
+        Target?.Aim(this, AiAimMode.Reloading);
     }
 
     // Asks the behaviours about a stimulus; null to go on as the game does.

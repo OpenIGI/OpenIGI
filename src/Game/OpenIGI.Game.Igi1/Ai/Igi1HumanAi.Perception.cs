@@ -285,6 +285,11 @@ public sealed partial class Igi1HumanAi
             return false;
         }
 
+        if (Sensed(GuardStimulusKind.Explosion, ref explosionPosition, -1, rangeInUnits, AiEvent.Explosion) is { } answered)
+        {
+            return answered;
+        }
+
         if (!Events.Post(
                 new AiEventRecord(
                     AiEvent.Explosion,
@@ -532,6 +537,11 @@ public sealed partial class Igi1HumanAi
             return false;
         }
 
+        if (Sensed(GuardStimulusKind.Grenade, ref grenadePosition, -1, type: AiEvent.GrenadeThrown) is { } answered)
+        {
+            return answered;
+        }
+
         if (!Events.Post(
                 new AiEventRecord(
                     AiEvent.GrenadeThrown,
@@ -571,6 +581,11 @@ public sealed partial class Igi1HumanAi
         if (distance > radiusInUnits)
         {
             return false;
+        }
+
+        if (Sensed(GuardStimulusKind.Grenade, ref grenadePosition, -1, radiusInUnits, AiEvent.GrenadeLand) is { } answered)
+        {
+            return answered;
         }
 
         if (!Events.Post(
@@ -614,6 +629,11 @@ public sealed partial class Igi1HumanAi
             || !Vision.IsVisible(EyePosition(), EyeOrientation(), grenadePosition, Alerted))
         {
             return false;
+        }
+
+        if (Sensed(GuardStimulusKind.Flashbang, ref grenadePosition, -1, radiusInUnits, AiEvent.Flashbang) is { } answered)
+        {
+            return answered;
         }
 
         if (!Events.Post(

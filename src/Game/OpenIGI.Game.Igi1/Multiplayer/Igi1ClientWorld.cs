@@ -126,6 +126,9 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
         if (game.World.Soldiers is { } soldiers)
         {
             soldiers.PuppetsOnly = true;
+
+            // The server's minds think for every guard; a modern mind set up here before the level knew it was a client's goes.
+            soldiers.Stealth?.Dispose();
         }
     }
 
@@ -216,6 +219,7 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
 
     // The newest snapshot whose wrecks were taken.
     private long _wrecksChecked = long.MinValue;
+    private long _stealthTaken = long.MinValue;
 
     /// <summary>Gets how many times a lift here was put where the server's stood: once per partner's call, not every tick.</summary>
     public int LiftsTaken { get; private set; }
@@ -644,6 +648,14 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
 
         // The server's cameras, which each lens here takes as it updates; and what the server has broken for good.
         _game.World.SecurityCameras?.Mirror(snapshot.Cameras);
+        // The server's modern AI, as its display and its guards' heads show it here.
+        if (snapshot.Tick > _stealthTaken && _game.World.Soldiers is { } shown
+            && (shown.RemoteStealth ??= snapshot.Stealth is null ? null : new OpenIGI.Game.Ai.Stealth.StealthReadout()) is { } remote)
+        {
+            _stealthTaken = snapshot.Tick;
+            remote.Read(snapshot.Stealth ?? []);
+        }
+
         if (snapshot.Tick > _wrecksChecked)
         {
             _wrecksChecked = snapshot.Tick;

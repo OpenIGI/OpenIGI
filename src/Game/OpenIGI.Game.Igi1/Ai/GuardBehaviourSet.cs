@@ -99,6 +99,22 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
         }
     }
 
+    public bool HoldsScript
+    {
+        get
+        {
+            foreach (IGuardLife life in _life)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's HoldsScript", life, static b => b.HoldsScript, out bool holds) && holds)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public void TickStarted(int tick)
     {
         foreach (IGuardLife life in _life)

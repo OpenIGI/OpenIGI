@@ -106,6 +106,12 @@ public sealed partial class Igi1HumanAi
     private AiPatrolCombat? _patrol;
     private AiGunnerCombat? _gunnerCombat;
     private WeaponQuery? _weapon;
+
+    // The combat row SetCombat was given, which the modern fire sizes its bursts from. Not retail.
+    private AiCombatParameters? _combatParameters;
+
+    // The yaw still to turn at the last steer, measured before that tick's turn. Not retail.
+    private float _lastYawError;
     private AiType _type = AiType.GuardAk;
     private AiScriptHost? _host;
     private OpenIGI.Scripting.Qvm.QvmProgram? _script;

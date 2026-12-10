@@ -124,6 +124,7 @@ public sealed partial class PlayerCamera
         // HumanPlayer_Update ahead of 0x464800, so its clip-end flag is last tick's.
         TickWeapons();
         TickDrop();
+        TickDistraction();
 
         // The weapon machine's lean (0x40F370) forces the body into state 44 and its exit (0x40F3F0) puts it back in state 0,
         // both before the body's own machine runs this tick.

@@ -131,6 +131,92 @@ public sealed class GuardControl
     /// <returns>Whether he will: false for a soldier with no patrol fight or no grenade.</returns>
     public bool ThrowGrenade() => _guard.ThrowGrenade();
 
+    /// <summary>Gets a value indicating whether he could throw a grenade: a patrol's fight, with one to throw.</summary>
+    public bool CanThrowGrenade => _guard.CanThrowGrenade;
+
     /// <summary>Drops a grenade throw asked for that has not finished.</summary>
     public void ForgetGrenadeThrow() => _guard.ForgetGrenadeThrow();
+
+    /// <summary>Has him fight a human, as his script's <c>AIAction_Combat</c> does in answer to an event that named him.</summary>
+    /// <param name="humanId">The human: a runtime id, or the player's (<see cref="AiDetectionCandidate.PlayerId"/>).</param>
+    public void Engage(int humanId) => _guard.EngageFor(humanId);
+
+    /// <summary>Has him walk, or run, to a node of his graph, as his script's <c>AIAction_WalkToNode</c> or <c>AIAction_RunToNode</c> does.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="run">Whether he runs.</param>
+    public void MoveTo(int node, bool run) => _guard.OrderMoveTo(node, run);
+
+    /// <summary>Gets whether he has reached the node <see cref="MoveTo"/> last sent him to, or was sent nowhere.</summary>
+    public bool Arrived => _guard.ArrivedAtOrder;
+
+    /// <summary>Has him turn to a point and keep looking at it, as his script's <c>AIAction_LookAtEvent</c> does.</summary>
+    /// <param name="point">The point, in world units.</param>
+    /// <param name="seconds">How long he keeps looking once he faces it.</param>
+    public void LookAt(Vector3d point, float seconds) => _guard.OrderLookAt(point, seconds);
+
+    /// <summary>Sends him to press his alarm, as his script's <c>AIAction_Activate</c> on his alarm trigger does.</summary>
+    /// <param name="run">Whether he runs there.</param>
+    /// <returns>Whether he is on his way: false for a guard with no alarm, or one another has already claimed.</returns>
+    public bool RaiseAlarm(bool run) => _guard.OrderRaiseAlarm(run);
+
+    /// <summary>
+    /// Plans his walk along a chain of linked nodes, for his fight to run him along (<see cref="RunAlongRoute"/>): the way the
+    /// modern mind chose, round what an enemy sees, in place of the route table's shortest. <b>Not retail.</b>
+    /// </summary>
+    /// <param name="nodeIds">The nodes' ids, each linked to the next.</param>
+    /// <returns>Whether the walk was planned.</returns>
+    public bool FollowNodes(ReadOnlySpan<int> nodeIds) => _guard.PlanAlong(nodeIds, claim: true);
+
+    /// <summary>Gets a value indicating whether he has a walk planned that he has not finished.</summary>
+    public bool HasRoute => _guard.HasRoute;
+
+    /// <summary>Sends him to activate a level task -- press a switch -- as his script's <c>AIAction_Activate</c> would.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="run">Whether he runs.</param>
+    /// <returns>Whether he is on his way.</returns>
+    public bool Activate(int taskId, bool run) => _guard.OrderActivate(taskId, run);
+
+    /// <summary>Gets how far a level task is from him, in world units, or -1 for one the level cannot place.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <returns>The distance.</returns>
+    public double DistanceTo(int taskId) => _guard.DistanceToTask(taskId);
+
+    /// <summary>
+    /// Ends every action he has, each as its own end does, so he stands with nothing to do; the patrol he was on is taken up where
+    /// he left it the next time his script puts him on it.
+    /// </summary>
+    public void ClearActions() => _guard.ClearActions();
+
+    /// <summary>Gets the state of his weapon, or <see langword="null"/> for a soldier with no combat row.</summary>
+    public AiCombatWeaponState? Weapon => _guard.WeaponReadout;
+
+    /// <summary>Gets whether he sees the human he fights this sweep.</summary>
+    public bool SeesTarget => _guard.SeesTarget;
+
+    /// <summary>Gets whether the human he fights stands in his primary cone this sweep.</summary>
+    public bool TargetInPrimaryCone => _guard.TargetInPrimaryCone;
+
+    /// <summary>Gets the point on the human he fights his rounds go for, in world units.</summary>
+    public Vector3d TargetAimPoint => _guard.TargetAimPoint;
+
+    /// <summary>Gets the id of the human he fights, or a negative number for nobody.</summary>
+    public int TargetId => _guard.TargetId;
+
+    /// <summary>Sizes a burst from his own combat row.</summary>
+    /// <param name="weapon">His weapon.</param>
+    /// <param name="distanceInUnits">How far the target is, in world units.</param>
+    /// <returns>The rounds and the chance each hits.</returns>
+    public AiCombatBurst BeginBurst(AiCombatWeaponState weapon, double distanceInUnits) => _guard.BeginBurst(weapon, distanceInUnits);
+
+    /// <summary>Aims at a point this tick and fires when asked and his yaw is within the tolerance (pitch is not judged).</summary>
+    /// <param name="point">Where he aims, in world units.</param>
+    /// <param name="pull">Whether he means to fire.</param>
+    /// <param name="hitProbability">The chance each round hits.</param>
+    /// <param name="yawTolerance">The yaw, in radians, within which he fires.</param>
+    /// <returns>Whether his facing was within the tolerance.</returns>
+    public bool AimAndFire(Vector3d point, bool pull, float hitProbability, float yawTolerance) => _guard.AimAndFire(point, pull, hitProbability, yawTolerance);
+
+    /// <summary>Reloads this tick, facing a point.</summary>
+    /// <param name="point">Where he keeps facing, in world units.</param>
+    public void Reload(Vector3d point) => _guard.ReloadFacing(point);
 }

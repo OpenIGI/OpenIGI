@@ -13,9 +13,9 @@ public sealed class PlayerInputTests
     {
         Assert.Equal(40, PlayerInputFrame.RetailSlotCount);
         Assert.Equal(PlayerInputFrame.RetailSlotCount, (int)PlayerInputSlot.Underbarrel);
-        Assert.Equal(46, PlayerInputFrame.SlotCount);
-        Assert.Equal(184, PlayerInputFrame.SizeInBytes);
-        Assert.Equal(184, System.Runtime.InteropServices.Marshal.SizeOf<PlayerInputFrame>());
+        Assert.Equal(47, PlayerInputFrame.SlotCount);
+        Assert.Equal(188, PlayerInputFrame.SizeInBytes);
+        Assert.Equal(188, System.Runtime.InteropServices.Marshal.SizeOf<PlayerInputFrame>());
     }
 
     [Fact]

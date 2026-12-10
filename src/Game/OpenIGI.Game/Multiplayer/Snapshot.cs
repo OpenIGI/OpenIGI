@@ -39,6 +39,11 @@ namespace OpenIGI.Game.Multiplayer;
 /// The level's vehicles and guns -- its cars, trains, turrets and mounted guns -- as the world writes them, for each client to
 /// stand its copies where the server's are; or <see langword="null"/> where it sends none.
 /// </param>
+/// <param name="Stealth">
+/// What the server's modern AI shows of itself -- its alert, where it last knew the player, each guard's tier, awareness and
+/// head (<see cref="Ai.Stealth.StealthReadout"/>) -- for each client's display and puppets; or <see langword="null"/> where it
+/// sends none.
+/// </param>
 public sealed record Snapshot(
     long Tick,
     ReplicatedHuman[] Humans,
@@ -53,7 +58,8 @@ public sealed record Snapshot(
     uint ImpactSequence = 0,
     uint SenseSequence = 0,
     byte[]? Fired = null,
-    byte[]? Vehicles = null)
+    byte[]? Vehicles = null,
+    byte[]? Stealth = null)
 {
     /// <summary>Finds a human by id.</summary>
     /// <param name="id">The id.</param>
@@ -120,6 +126,9 @@ public static class SnapshotCodec
 
     // The level's vehicles and guns: a car some thirty bytes.
     private const int MaxVehicleBytes = 4096;
+
+    // The modern AI's readout: some seven bytes a guard with anything on the player.
+    private const int MaxStealthBytes = Ai.Stealth.StealthReadout.MaxBytes;
     private const uint AllFields = (1u << FieldCount) - 1;
 
     /// <summary>Writes a snapshot.</summary>
@@ -269,6 +278,10 @@ public static class SnapshotCodec
             WriteBlob(writer, snapshot.Fired, baseline is null ? null : baseline.Fired ?? [], MaxFiredBytes);
             WriteBlob(writer, snapshot.Vehicles, baseline is null ? null : baseline.Vehicles ?? [], MaxVehicleBytes);
         }
+
+        // The modern AI's readout, which changes most ticks a guard is onto anyone: apart from the world's, so it does not send
+        // the rest of the world again with it.
+        WriteBlob(writer, snapshot.Stealth, baseline is null ? null : baseline.Stealth ?? [], MaxStealthBytes);
 
         // The rounds that landed: events, not state, so written whole and never against the baseline.
         ReplicatedImpact[] impacts = snapshot.Impacts ?? [];
@@ -482,6 +495,11 @@ public static class SnapshotCodec
             return false;
         }
 
+        if (!ReadBlob(ref reader, baseline, baseline?.Stealth, MaxStealthBytes, out byte[]? stealth))
+        {
+            return false;
+        }
+
         uint impactCount = reader.ReadBool() ? reader.ReadVarUInt() : 0;
         uint impactSequence = impactCount == 0 ? 0 : reader.ReadBits(32);
         if (reader.IsOverflowed || impactCount > ReplicatedImpact.MaxPerSnapshot)
@@ -513,7 +531,7 @@ public static class SnapshotCodec
             return false;
         }
 
-        snapshot = new Snapshot(tick, humans, doors, impacts, senses, lifts, cameras, wreckBits, projectiles, tasks, impactSequence, senseSequence, fired, vehicles);
+        snapshot = new Snapshot(tick, humans, doors, impacts, senses, lifts, cameras, wreckBits, projectiles, tasks, impactSequence, senseSequence, fired, vehicles, stealth);
         return true;
     }
 

@@ -213,6 +213,44 @@ public sealed class RemasteredHudTests
         Assert.Empty(device.HudLayerEvents);
     }
 
+    [Fact]
+    public void Soldiers_onto_the_player_are_marked_in_their_tiers_colours_and_only_with_threats_shown()
+    {
+        Assert.Equal("?", HudThreatMarks.MarkOf(PlayerAlertStatus.Suspicious));
+        Assert.Equal("?", HudThreatMarks.MarkOf(PlayerAlertStatus.Searching));
+        Assert.Equal("!", HudThreatMarks.MarkOf(PlayerAlertStatus.Detected));
+        OpenIGI.Core.Graphics.Bgra32 danger = OpenIGI.Core.Graphics.Bgra32.FromRgba(255, 0, 0, 255);
+        Assert.Equal(danger, HudThreatMarks.ColourOf(PlayerAlertStatus.Detected, danger));
+        Assert.NotEqual(HudThreatMarks.ColourOf(PlayerAlertStatus.Suspicious, danger), HudThreatMarks.ColourOf(PlayerAlertStatus.Searching, danger));
+
+        Assert.True(UiFontLibrary.TypographyAvailable);
+        using RecordingGraphicsDevice device = new();
+        using RemasteredHud hud = new(device, NullLogger.Instance);
+        Assert.True(hud.Load());
+        HudProjector view = HudProjector.FromYawPitch(default, 0f, 0f, 1f, 1920f, 1080f);
+        int Quads(bool threats, bool marked)
+        {
+            HudModel model = new() { Show = HudParts.All, Health = 1f, AlertStatus = PlayerAlertStatus.Searching };
+            if (marked)
+            {
+                model.AddThreat(new HudThreat(0.3f, 0.6f, new OpenIGI.Core.Numerics.Vector3d(1024, 8 * 4096, 2 * 4096), PlayerAlertStatus.Suspicious));
+                model.AddThreat(new HudThreat(-2.5f, 1f, null, PlayerAlertStatus.Detected));
+                model.LastKnown = new OpenIGI.Core.Numerics.Vector3d(-2048, 10 * 4096, 0);
+                model.LastKnownSeconds = 2f;
+            }
+
+            SpriteBatch batch = new(device);
+            batch.Begin();
+            hud.Draw(batch, model, Igi1HudTheme.Theme, NoIcons.Instance, new HudFrame(1920, 1080, UiScale.Automatic, 1f, Effects: false, Intensity: 1f, CrosshairSpread: 8f) { Threats = threats, Projector = view });
+            batch.End();
+            return batch.QuadCount;
+        }
+
+        int plain = Quads(threats: true, marked: false);
+        Assert.True(Quads(threats: true, marked: true) > plain, "the soldiers onto the player were not marked");
+        Assert.Equal(Quads(threats: false, marked: false), Quads(threats: false, marked: true));
+    }
+
     private static HudWeaponView Weapon(string key, int loaded) =>
         new(key, key, string.Empty, HudIcon.None, loaded, 30, 90, null, HudGauge.Clip, HudWeaponState.Ready);
 

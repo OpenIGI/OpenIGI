@@ -259,6 +259,21 @@ public sealed partial class SoldierSimulation
     /// <inheritdoc cref="SoldierContext.BodyRemoved"/>
     internal Action<SoldierAgent>? BodyRemoved { get => _context.BodyRemoved; set => _context.BodyRemoved = value; }
 
+    /// <inheritdoc cref="SoldierNoiseBroadcaster.Shaper"/>
+    public IGuardNoiseShaper? NoiseShaper
+    {
+        get => _noise.Shaper;
+        set => _noise.Shaper = value;
+    }
+
+    /// <summary>
+    /// Tells the soldiers of a noise made to draw them -- a thrown magazine landing -- as a human's noise at that spot, so a
+    /// guard who hears it goes to look there rather than at whoever made it. Not retail.
+    /// </summary>
+    /// <param name="at">Where it was, in world units.</param>
+    /// <param name="radiusUnits">How far it carries, in world units.</param>
+    public void NotifyDistraction(Vector3d at, double radiusUnits) => _noise.NotifyHumanNoise(AiEvent.GroundImpact, at, at, radiusUnits);
+
     /// <inheritdoc cref="SoldierNoiseBroadcaster.Humans"/>
     internal List<IHumanAiEventTarget> Humans => _noise.Humans;
 

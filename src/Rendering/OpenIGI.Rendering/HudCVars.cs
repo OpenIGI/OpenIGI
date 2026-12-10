@@ -88,13 +88,16 @@ public static class HudCVars
         vanilla: "0",
         enhanced: "1");
 
-    /// <summary>Whether the remastered HUD says in a word, at the top of the screen, how far the soldiers are onto the player.</summary>
+    /// <summary>
+    /// Whether the remastered HUD says in a word, at the top of the screen, how far the soldiers are onto the player -- and under
+    /// the modern AI marks who: an arc round the crosshair the way each is, a ? or ! over his head, and where they last saw you.
+    /// </summary>
     public static readonly BoolCVar HudThreat = Experience.Define(
         CVar.Bool(
             "r_hud_threat",
             true,
             CVarOptions.Archive,
-            "With the remaster HUD, say at the top of the screen how far the soldiers are onto you: searching, suspicious, alarm, detected."),
+            "With the remaster HUD, say at the top of the screen how far the soldiers are onto you: searching, suspicious, alarm, detected. Under the modern AI, also mark each soldier noticing you and where they last saw you."),
         vanilla: "0",
         enhanced: "1");
 

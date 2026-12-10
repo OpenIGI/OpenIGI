@@ -545,13 +545,22 @@ public sealed partial class Igi1HumanAi
         // pending" condition never let IDLE through while the alarm posted ALARMON every tick, which froze
         // a guard in place for the rest of the alarm. A mod's behaviour may give him something first (BeforeIdle).
         Behaviours?.BeforeIdle();
-        if (!_pendingActions.HasPending)
+        if (Behaviours?.HoldsScript == true)
         {
-            Events.Post(AiEventRecord.Simple(AiEvent.Idle), owner: 0, worldTests: null);
+            // Not retail: a behaviour has his mind (IGuardLife.HoldsScript). Nothing reaches his script, and what waited
+            // is let go as a tick's undispatched events always are; the actions the behaviour gave him still run below.
+            Drain();
         }
+        else
+        {
+            if (!_pendingActions.HasPending)
+            {
+                Events.Post(AiEventRecord.Simple(AiEvent.Idle), owner: 0, worldTests: null);
+            }
 
-        // ONE event type dispatches per tick, in priority order, and the script decides what to do about it.
-        RunScript();
+            // ONE event type dispatches per tick, in priority order, and the script decides what to do about it.
+            RunScript();
+        }
 
         // 0x44FEC0, every tick, after the pump: the head of the action stack runs, and only the head.
         // Whatever lies beneath it is suspended rather than cancelled, and carries on once everything

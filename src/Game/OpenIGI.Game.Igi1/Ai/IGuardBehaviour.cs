@@ -21,6 +21,13 @@ public interface IGuardLife : IGuardBehaviour
     /// <summary>Gets a value indicating whether his body stays when nobody saw it fall, which the game takes away; it stays if any behaviour keeps it.</summary>
     bool KeepsUnseenBody => false;
 
+    /// <summary>
+    /// Gets a value indicating whether the behaviour has his mind this tick, his script none of it: no IDLE is posted and no
+    /// event reaches the script, every waiting one is let go, and only what the behaviour gives him (<see
+    /// cref="GuardControl"/>) runs. He is held if any behaviour holds him; asked after <see cref="BeforeIdle"/>.
+    /// </summary>
+    bool HoldsScript => false;
+
     /// <summary>His tick begins, once the humans he may see have been offered to him.</summary>
     /// <param name="tick">The tick.</param>
     void TickStarted(int tick)
@@ -150,6 +157,15 @@ public enum GuardStimulusKind
 
     /// <summary>A soldier of his own side seen dead.</summary>
     FallenFriend,
+
+    /// <summary>An explosion heard.</summary>
+    Explosion,
+
+    /// <summary>A grenade seen thrown, or heard landing near him.</summary>
+    Grenade,
+
+    /// <summary>A flashbang going off in view.</summary>
+    Flashbang,
 }
 
 /// <summary>Something a guard senses. <b>Not retail.</b></summary>

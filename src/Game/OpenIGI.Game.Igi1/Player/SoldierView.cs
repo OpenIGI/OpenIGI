@@ -317,6 +317,28 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         _unrotatedPose = null;
     }
 
+    /// <summary>Gets how far the head is turned from the body, radians about the body's up -- see <see cref="TurnHead"/>.</summary>
+    public float HeadTurn { get; private set; }
+
+    /// <summary>Turns the head on the neck, left or right of where the body faces, as a guard glancing about does.</summary>
+    /// <param name="radians">The turn, the way a guard's eye is turned (<c>IGuardSenses.EyeTurn</c>); nought for none.</param>
+    /// <remarks>
+    /// <b>Not retail</b>: the original never turns a head apart from its body. Laid on the pose last of all, about the body's
+    /// up, so the head drawn and the head a round meets agree; the eye a guard sees by is turned by his senses instead, and
+    /// <see cref="HeadTurn"/> is taken back out of the eye bone wherever it is read (<c>SoldierSightQueries.PosedEye</c>).
+    /// </remarks>
+    public void TurnHead(float radians)
+    {
+        if (radians == HeadTurn)
+        {
+            return;
+        }
+
+        HeadTurn = radians;
+        _pose = null;
+        _unrotatedPose = null;
+    }
+
     /// <summary>Gets the pitch the body looks along — see <see cref="LookAlong"/>.</summary>
     public float LookPitch { get; private set; }
 
@@ -354,7 +376,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
     // 0x489F70 on a built pose: the turn about the body's side, its column 0 (the rig's own +X when unrotated).
     private BonePose Looked(BonePose pose, Matrix3f? root)
     {
-        if (LookPitch == 0f && LeanRoll == 0f && AimRaise == 0f)
+        if (LookPitch == 0f && LeanRoll == 0f && AimRaise == 0f && HeadTurn == 0f)
         {
             return pose;
         }
@@ -368,8 +390,21 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
             // A turn about the body's forward by a positive angle tips its top to the left, so a lean to the right turns by
             // the roll negated.
             .TurnSubtree(HumanUpperBody.Bone, ahead, -LeanRoll)
-            .TurnSubtree(HumanUpperBody.NeckBone, ahead, -AimRaise * CheekRoll);
+            .TurnSubtree(HumanUpperBody.NeckBone, ahead, -AimRaise * CheekRoll)
+            // Last, so the eye bone's turn is this turn times the rest, and undone by its inverse alone.
+            .TurnSubtree(HumanUpperBody.NeckBone, Up(root), HeadTurnSign * HeadTurn);
     }
+
+    /// <summary>
+    /// The way <see cref="TurnHead"/>'s turn goes about the body's up, in <see cref="BonePose.TurnAbout"/>'s terms: a guard's eye
+    /// turned by <c>EyeTurn</c> and his head turned by the same agree.
+    /// </summary>
+    internal const float HeadTurnSign = -1f;
+
+    /// <summary>Gets the body's up, in the pose's frame: the root's third column, or the rig's own up unrotated.</summary>
+    /// <param name="root">The body's matrix, or <see langword="null"/> for the pose unrotated.</param>
+    /// <returns>The axis.</returns>
+    internal static Vector3f Up(Matrix3f? root) => root is { } body ? new Vector3f(body.M13, body.M23, body.M33) : new Vector3f(0f, 0f, 1f);
 
     /// <summary>Starts one of the three authored ladder animations.</summary>
     /// <param name="animation">The state's animation id: 168, 169 or 170 in the player set.</param>
