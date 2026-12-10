@@ -208,8 +208,9 @@ public sealed partial class GameHost
         state.ReportedWorld = false;
         _hosted.Tick.ResetReports();
 
-        _mission.ResetPlayerLife((int)(_options.Difficulty
-            ?? (AiDifficulty)Math.Clamp(_configuration.Active?.Difficulty ?? 1, 0, 2)));
+        // The mission's own difficulty, a replay's or a race's first: the profile's, read here, gave a run checked on another
+        // machine that machine's health, and its replay went another way within a second.
+        _mission.ResetPlayerLife((int)EffectiveDifficulty());
         _flashlight.Reset();
 
         // The camera the game hands the view to when the player dies -- it pulls back off the first-person eye

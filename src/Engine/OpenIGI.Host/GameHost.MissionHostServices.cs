@@ -186,7 +186,9 @@ public sealed partial class GameHost
         /// <inheritdoc/>
         public void EndDeathCamera() => host.Viewpoint?.ResetDeathView();
 
-        public int ScriptDifficulty => (int?)host._options.Difficulty ?? host._configuration.Active?.Difficulty ?? 1;
+        // The level scripts' difficulty is the mission's (a replay's or a race's first), as the AI's is: read from the profile, a
+        // run checked on another machine played its scripts at that machine's difficulty.
+        public int ScriptDifficulty => (int)host.EffectiveDifficulty();
 
         public AiDifficulty Difficulty => host.EffectiveDifficulty();
 

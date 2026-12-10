@@ -234,9 +234,13 @@ public sealed partial class GameHost
     // The tape the play-test's replay was handed by a playback, to tell it from an editor's own.
     private InputTape? _replayTapeOfPlayback;
 
-    // The difficulty a replay's mission is brought up at: its own.
+    // The difficulty a replay's mission is brought up at and played at: its own, for as long as its level is up. Its scripts read
+    // the difficulty as they run; answered only while the level loaded, they read the profile's after, and a run checked on
+    // another machine played them at that machine's.
     private Game.Ai.AiDifficulty? PlaybackDifficulty =>
-        _playback is { } replay && (_playbackLoad < 0 || _playbackReloading) ? (Game.Ai.AiDifficulty)Math.Clamp(replay.Header.Difficulty, 0, 2) : null;
+        _playback is { } replay && (_playbackLoad < 0 || _playbackReloading || _playbackLoad == _levelLoads)
+            ? (Game.Ai.AiDifficulty)Math.Clamp(replay.Header.Difficulty, 0, 2)
+            : null;
 
     /// <summary>
     /// A mission has come up: the replay asked for is bound to it and given to the play-test's replay from its first tick; or,
