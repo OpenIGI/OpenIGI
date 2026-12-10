@@ -164,6 +164,11 @@ public sealed partial class GameHost
                 : null;
             CancelMissionWarmUp();
             _editorMotion.Clear();
+            if (_session.Mission is { } reloaded && reloaded.Id == id)
+            {
+                ForgetMissionFiles(reloaded);
+            }
+
             bool play = _editorPlayWanted;
             _editorPlayWanted = false;
             StartMission(id);
@@ -184,6 +189,35 @@ public sealed partial class GameHost
                 _camera?.MoveTo(at.Position, at.Yaw, at.Pitch);
             }
         }
+    }
+
+    // The files a mission's load read and kept, forgotten so a reload reads them again: the editor reloads to show what it
+    // has just written into the project (a model added to the level's pack, a sound, a changed script). The project is an
+    // override layer indexed when it was scanned, so a file it has gained since is found only once it is scanned again; and
+    // the registry answers from what it read the first time until that copy is freed.
+    private void ForgetMissionFiles(MissionDescriptor mission)
+    {
+        _overrideScan = _overrides.Rescan();
+
+        // Matched on the folder anywhere in the name: a file read from disk is kept under the device path it was found
+        // at, not under the alias the level asked for.
+        string[] folders =
+        [
+            .. new[] { mission.MissionDirectory, mission.LevelPackDirectory }
+                .Where(static d => !string.IsNullOrWhiteSpace(d))
+                .Select(static d => Core.ResourcePath.NormalizeDirectory(d).TrimStart('/') + "/"),
+        ];
+        string[] cached = [.. _resources.Entries
+            .Where(e => e.Parent is null
+                && (e.Name.StartsWith("MISSION:", StringComparison.OrdinalIgnoreCase)
+                    || folders.Any(f => Core.ResourcePath.Normalize(e.Name).Contains(f, StringComparison.OrdinalIgnoreCase))))
+            .Select(static e => e.Name)];
+        foreach (string name in cached)
+        {
+            _resources.Free(name);
+        }
+
+        _logger.Debug("Editor", $"Forgot {cached.Length} file(s) of mission {mission.Id} before reloading it.");
     }
 
     // After a switch the editor asked for: opened again, with the commands it left to run.
@@ -519,6 +553,8 @@ public sealed partial class GameHost
         public string MissionName(MissionDescriptor mission) => host.Shown(mission.Name);
 
         public bool IsWarmingUp => host.IsWarmingUp;
+
+        public bool IsLoadCardShowing => host._loadSequence.IsActive;
 
         public VirtualFileSystem Files => host._fileSystem;
 

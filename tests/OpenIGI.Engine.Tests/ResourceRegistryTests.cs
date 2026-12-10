@@ -338,6 +338,32 @@ public sealed class ResourceRegistryTests : IDisposable
         Assert.Equal(top, registry.OverrideStamp(Name));
     }
 
+    /// <summary>
+    /// An override archive beside a level's own (the editor's project, a mod) both replaces the entries the level ships and
+    /// adds the ones it does not: a model made for the level is registered with the archive's own, named as they are.
+    /// </summary>
+    [Fact]
+    public void AnOverrideArchiveAddsTheEntriesTheShippedArchiveLacks()
+    {
+        string folder = Path.Combine(_root, "project", "missions", "m", "models");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(
+            Path.Combine(folder, "m.res"),
+            new IlffWriter("IRES").AddName("LOCAL:models/old.mef").AddBody([7]).AddName("LOCAL:models/new.mef").AddBody([9, 9]).ToArray());
+        ResourceOverrides overrides = new([new OverrideLayer("project", "Project", Path.Combine(_root, "project"))]);
+        _ = overrides.Rescan();
+
+        ResourceRegistry registry = CreateRegistry();
+        registry.Overrides = overrides;
+        registry.Register("LOCAL:missions/m/models/m.res", new IlffWriter("IRES").AddName("LOCAL:models/old.mef").AddBody([1, 2, 3]).ToArray());
+
+        Assert.Equal(new byte[] { 7 }, registry.Load("LOCAL:models/old.mef").ToArray());
+        Assert.True(registry.TryGetEntry("LOCAL:models/new.mef", out ResourceEntry? added));
+        Assert.Equal(new byte[] { 9, 9 }, added.Data.ToArray());
+        Assert.Equal("LOCAL:missions/m/models/m.res", added.Parent);
+        Assert.True(registry.IsOverridden("LOCAL:models/new.mef"));
+    }
+
     private ResourceRegistry CreateRegistry()
     {
         var vfs = new VirtualFileSystem();

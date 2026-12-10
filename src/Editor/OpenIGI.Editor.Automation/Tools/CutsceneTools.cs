@@ -542,11 +542,18 @@ internal static class CutsceneTools
         return new ToolOutcome($"Added {placed.Name} ({CutsceneRigs.KeysOf(scene, placed.Name).Count} keys).", new JsonObject { ["rig"] = placed.Name });
     }
 
-    // What a shot is of: where it stands, which way it faces, how tall it is.
-    private readonly record struct Subject(Vector3d Base, Vector3d Facing, double Height, double Width)
+    // What a shot is of: where it stands, which way it faces (and its right hand), how tall and how wide it is, and its
+    // footprint in its own frame (x along its right, y along its facing), which the camera keeps out of.
+    private readonly record struct Subject(Vector3d Base, Vector3d Facing, Vector3d Right, double Height, double Width, Footprint? Ground)
     {
         public Vector3d Aim(double share) => Base + new Vector3d(0, 0, Height * share);
     }
+
+    private readonly record struct Footprint(double MinX, double MinY, double MaxX, double MaxY);
+
+    // How far outside a subject's footprint the camera stays, metres: near enough for a close shot of a face, far enough
+    // that the lens is not inside a wall's skin.
+    private const double Clearance = 0.75;
 
     private static Subject SubjectOf(AutomationContext context, MissionTask? task, ToolArguments? spec)
     {
@@ -554,24 +561,29 @@ internal static class CutsceneTools
         if (task is null)
         {
             Vector3d point = spec?.OptionalVector("point") ?? throw new ToolException("A shot needs a 'subject' or a 'point'.");
-            return new Subject(point, new Vector3d(0, 1, 0), given ?? 1.8, given ?? 1.8);
+            return new Subject(point, new Vector3d(0, 1, 0), new Vector3d(1, 0, 0), given ?? 1.8, given ?? 1.8, null);
         }
 
         Vector3d at = TaskPlacement.PositionMetres(task) ?? throw new ToolException($"{context.RefOf(task)} has no position to film.");
         Matrix3f turn = TaskPlacement.OrientationMatrix(task);
         Vector3d facing = new(turn.M12, turn.M22, 0);
         facing = facing.Length > 1e-6 ? facing * (1.0 / facing.Length) : new Vector3d(0, 1, 0);
+        Vector3d right = new(facing.Y, -facing.X, 0);
         double height = given ?? 1.8;
         double width = height;
-        if (given is null && task.FindParameter("Model") is { Arguments: [Scripting.Qsc.QscStringLiteral { Value: { } model }] }
+        Footprint? ground = null;
+
+        // A height given overrides only the height: the model still says how wide it is and where its sides are.
+        if (task.FindParameter("Model") is { Arguments: [Scripting.Qsc.QscStringLiteral { Value: { } model }] }
             && context.World.ModelBounds(model) is { } bounds)
         {
             Vector3d size = bounds.Max - bounds.Min;
-            height = Math.Max(0.3, size.Z);
+            height = given ?? Math.Max(0.3, size.Z);
             width = Math.Max(0.3, Math.Max(size.X, size.Y));
+            ground = new Footprint(bounds.Min.X, bounds.Min.Y, bounds.Max.X, bounds.Max.Y);
         }
 
-        return new Subject(at, facing, height, width);
+        return new Subject(at, facing, right, height, width, ground);
     }
 
     private static ToolOutcome Compose(AutomationContext context, ToolArguments arguments)
@@ -725,6 +737,9 @@ internal static class CutsceneTools
             "three-quarter-right" => -40,
             string other => throw new ToolException($"No side '{other}'."),
         };
+        // A shot's size is measured from the side of the subject the camera faces, not its middle: a full shot of a deep
+        // bunker taken from its centre's distance is a picture of its doorway.
+        distance += DepthToward(subject, bearing);
         double facing = Math.Atan2(subject.Facing.Y, subject.Facing.X) * 180 / Math.PI;
 
         Vector3d EyeAt(double turnDegrees, double reach, double lift)
@@ -753,7 +768,64 @@ internal static class CutsceneTools
             "flyover" => Arc(EyeAt, 0, 180, Math.Max(distance, tall * 2), 45 - elevation, aim, seconds),
             _ => throw new ToolException($"No move '{move}'."),
         };
-        return new ShotPlan(keys, fov);
+        return new ShotPlan([.. keys.Select(k => k with { Eye = OutsideOf(subject, k.Eye) })], fov);
+    }
+
+    // How far the subject's footprint reaches from where it stands toward a bearing (degrees from where it faces).
+    private static double DepthToward(Subject subject, double bearingDegrees)
+    {
+        if (subject.Ground is not { } box)
+        {
+            return 0;
+        }
+
+        double turn = bearingDegrees * Math.PI / 180;
+        double halfX = Math.Max(Math.Abs(box.MinX), Math.Abs(box.MaxX));
+        double halfY = Math.Max(Math.Abs(box.MinY), Math.Abs(box.MaxY));
+        return (Math.Abs(Math.Sin(turn)) * halfX) + (Math.Abs(Math.Cos(turn)) * halfY);
+    }
+
+    // An eye over the subject's footprint, below its top (a push-in's end, a medium shot of something low and long), moved out
+    // through the nearest side until it is clear of it.
+    private static Vector3d OutsideOf(Subject subject, Vector3d eye)
+    {
+        if (subject.Ground is not { } box || eye.Z > subject.Base.Z + subject.Height + Clearance)
+        {
+            return eye;
+        }
+
+        Vector3d d = eye - subject.Base;
+        double x = (d.X * subject.Right.X) + (d.Y * subject.Right.Y);
+        double y = (d.X * subject.Facing.X) + (d.Y * subject.Facing.Y);
+        double west = x - (box.MinX - Clearance);
+        double east = (box.MaxX + Clearance) - x;
+        double south = y - (box.MinY - Clearance);
+        double north = (box.MaxY + Clearance) - y;
+        if (west <= 0 || east <= 0 || south <= 0 || north <= 0)
+        {
+            return eye;
+        }
+
+        double least = Math.Min(Math.Min(west, east), Math.Min(south, north));
+        if (least == west)
+        {
+            x = box.MinX - Clearance;
+        }
+        else if (least == east)
+        {
+            x = box.MaxX + Clearance;
+        }
+        else if (least == south)
+        {
+            y = box.MinY - Clearance;
+        }
+        else
+        {
+            y = box.MaxY + Clearance;
+        }
+
+        Vector3d flat = (subject.Right * x) + (subject.Facing * y);
+        return new Vector3d(subject.Base.X + flat.X, subject.Base.Y + flat.Y, eye.Z);
     }
 
     // Keys round an arc, one every 15 degrees or so, each holding its share of the time.

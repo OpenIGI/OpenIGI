@@ -293,7 +293,8 @@ public sealed class ResourceRegistry
             Add(item.Name, ToResourceKind(item.Kind), Substitute(key, item.Name, item.Data), key, replaceExisting);
         }
 
-        _logger.Debug(LogCategory, $"Registered archive '{key}' with {archive.Entries.Count} entries.");
+        int added = AddOverrideAdditions(key, archive.Entries, replaceExisting);
+        _logger.Debug(LogCategory, $"Registered archive '{key}' with {archive.Entries.Count} entries and {added} added by overrides.");
         return entry;
     }
 
@@ -372,6 +373,50 @@ public sealed class ResourceRegistry
         MarkOverridden(key, stamp);
         _logger.Debug(LogCategory, $"'{key}' is overridden by '{candidate}'.");
         return replacement;
+    }
+
+    /// <summary>Registers what an override holds beside an archive that the archive itself does not ship.</summary>
+    /// <param name="key">The archive's resource name.</param>
+    /// <param name="shipped">The archive's own entries.</param>
+    /// <param name="replaceExisting">Whether the additions replace entries already registered under their names.</param>
+    /// <returns>How many entries were added.</returns>
+    /// <remarks>
+    /// An override is found by the archive's folder and the entry's file name, so a replacement is only ever asked for by a
+    /// name the archive already has. A new model built into a level's pack in the editor's project, or a texture a mod adds
+    /// for it, has no such name: it is registered here, named as the archive's own entries are (their shared directory and
+    /// its file name), and so is in the level like the shipped ones.
+    /// </remarks>
+    private int AddOverrideAdditions(string key, IReadOnlyList<IresEntry> shipped, bool replaceExisting)
+    {
+        if (Overrides is not { IsActive: true } overrides || shipped.FirstOrDefault(static e => e.Kind == IresEntryKind.Body) is not { } sample)
+        {
+            return 0;
+        }
+
+        string normalized = ResourcePath.Normalize(sample.Name);
+        string directory = normalized[..(normalized.LastIndexOf(ResourcePath.DirectorySeparator) + 1)];
+        HashSet<string> files = new(
+            shipped.Select(static e => ResourcePath.Normalize(e.Name)).Select(static n => n[(n.LastIndexOf(ResourcePath.DirectorySeparator) + 1)..]),
+            StringComparer.OrdinalIgnoreCase);
+
+        int added = 0;
+        foreach (string path in overrides.PathsIn(OverridePath.FolderOf(key)))
+        {
+            string file = path[(path.LastIndexOf(ResourcePath.DirectorySeparator) + 1)..];
+            if (files.Contains(file)
+                || path.EndsWith(ResourceOverrides.ArchiveExtension, StringComparison.OrdinalIgnoreCase)
+                || !overrides.TryRead(path, out ReadOnlyMemory<byte> bytes, out string stamp))
+            {
+                continue;
+            }
+
+            string name = directory + file;
+            Add(name, ResourceKind.Body, bytes, key, replaceExisting);
+            MarkOverridden(name, stamp);
+            added++;
+        }
+
+        return added;
     }
 
     /// <summary>Re-applies every override to the resources already registered.</summary>

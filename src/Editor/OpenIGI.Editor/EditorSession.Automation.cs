@@ -95,7 +95,7 @@ internal sealed partial class EditorSession
 
         try
         {
-            McpHttpTransport http = new(AutomationProtocol, port, logger: _host.Logger);
+            McpHttpTransport http = new(AutomationProtocol, port, KeptToken(), _host.Logger);
             http.Start();
             _automationHttp = http;
             _automationFailed = false;
@@ -125,12 +125,31 @@ internal sealed partial class EditorSession
         return "Stopped serving the editor's tools.";
     }
 
+    private static string ConnectionPath => Path.Combine(SettingsPaths.GetUserDirectory(), "editor", "automation.json");
+
+    // The token the last session served with, so a client set up once keeps working from one session to the next; none (a
+    // fresh one is made) when there was none. Deleting the connection file makes a new one.
+    private static string? KeptToken()
+    {
+        try
+        {
+            return File.Exists(ConnectionPath)
+                && JsonNode.Parse(File.ReadAllText(ConnectionPath))?["mcpServers"]?[AutomationServer.Name]?["headers"]?["Authorization"]?.GetValue<string>() is { } header
+                && header.StartsWith("Bearer ", StringComparison.Ordinal) && header.Length > "Bearer ".Length + 16
+                    ? header["Bearer ".Length..]
+                    : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     // The address and token, where a client (or a person setting one up) finds them: a client entry ready to paste.
     private static string WriteConnection(McpHttpTransport http)
     {
-        string directory = Path.Combine(SettingsPaths.GetUserDirectory(), "editor");
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, "automation.json");
+        string path = ConnectionPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         JsonObject entry = new()
         {
             ["mcpServers"] = new JsonObject
@@ -208,7 +227,9 @@ internal sealed partial class EditorSession
                     _opening = null;
                 }
 
-                return _opening is not null || editor._host.IsWarmingUp
+                // Until the loading card has left the picture too: a level that is up but still under the card would be
+                // rendered with the card over it.
+                return _opening is not null || editor._host.IsWarmingUp || editor._host.IsLoadCardShowing
                     || (editor._host.Mission is not null && editor._workspace.Document is null && editor._workspace.LoadError is null);
             }
         }
@@ -388,8 +409,21 @@ internal sealed partial class EditorSession
         public (Vector3d Min, Vector3d Max)? ModelBounds(string model) =>
             editor._host.FindModel(model) is { } found ? ModelExtent.Of(found) : null;
 
-        public async Task<byte[]?> RenderViewAsync(Vector3d eyeMetres, Vector3d lookAtMetres, int width, int height, double lensTangent)
+        // The capture last asked for. Pictures are taken one after another: each places the camera and waits frames for its
+        // picture, so two at once would both be taken from wherever the later one put the camera.
+        private Task _capturing = Task.CompletedTask;
+
+        public Task<byte[]?> RenderViewAsync(Vector3d eyeMetres, Vector3d lookAtMetres, int width, int height, double lensTangent)
         {
+            Task<byte[]?> render = RenderAfterAsync(_capturing, eyeMetres, lookAtMetres, width, height, lensTangent);
+            _capturing = render;
+            return render;
+        }
+
+        private async Task<byte[]?> RenderAfterAsync(Task before, Vector3d eyeMetres, Vector3d lookAtMetres, int width, int height, double lensTangent)
+        {
+            // Waited on, not rethrown: a picture that failed is its own caller's to hear about.
+            await Task.WhenAny(before).ConfigureAwait(true);
             if (editor.IsPlaying)
             {
                 throw new ToolException("The mission is being played; stop playing to render the editor's view.");

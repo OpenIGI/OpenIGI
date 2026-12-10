@@ -188,6 +188,10 @@ public sealed class LoadedPack
                     log.Warning(LogCategory, $"Model '{entry.Name}' in '{name}' did not parse: {ex.Message}");
                 }
             }
+
+            // A model the pack lists that its archive does not ship: one an override adds beside the archive (a model built
+            // into the level in the editor's project, or a mod's), which the registry took in with the archive's own entries.
+            BindAddedModels(pack, archive, resources, models, profile, name, log);
         }
 
         // The second place a set can be, tried only for the ones the shared root did not answer for.
@@ -401,6 +405,40 @@ public sealed class LoadedPack
 
     /// <inheritdoc/>
     public override string ToString() => $"pack '{Name}' ({_models.Count} models, {Instances.Count} instances)";
+
+    private static void BindAddedModels(
+        MtpPack pack,
+        IresArchive archive,
+        ResourceRegistry resources,
+        Dictionary<string, MefModel> models,
+        AssetFormatProfile? profile,
+        string name,
+        IOpenIgiLogger log)
+    {
+        if (archive.Entries.Count == 0)
+        {
+            return;
+        }
+
+        string sample = archive.Entries[0].Name.Replace('\\', '/');
+        string directory = sample[..(sample.LastIndexOf('/') + 1)];
+        foreach (string model in pack.ModelNames)
+        {
+            if (models.ContainsKey(model) || !resources.TryGetEntry($"{directory}{model}.mef", out ResourceEntry? added))
+            {
+                continue;
+            }
+
+            try
+            {
+                models[model] = profile is null ? MefModel.Read(added.Data) : MefModel.Read(added.Data, profile);
+            }
+            catch (Exception ex) when (ex is PackFormatException or IlffFormatException)
+            {
+                log.Warning(LogCategory, $"Model '{added.Name}' added to '{name}' did not parse: {ex.Message}");
+            }
+        }
+    }
 
     private static string BareName(string resourceName)
     {

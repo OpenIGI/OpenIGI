@@ -247,6 +247,42 @@ public sealed class AutomationTests
         Assert.Equal(1.5, listed.Structured!["scenes"]![0]!["cues"]![0]!["at"]!.GetValue<double>());
     }
 
+    /// <summary>
+    /// Shots keep the camera out of what they film: a push-in's end and a close shot stop outside a bunker, a height given for
+    /// it changing only how tall it is framed, not how deep its model says it is.
+    /// </summary>
+    [Fact]
+    public async Task Composed_shots_keep_the_camera_out_of_what_they_film()
+    {
+        _ = Make(out AutomationToolbox toolbox, Scenes.Replace(
+            "Task_DeclareParameters(\"ConditionalSound\"",
+            "Task_DeclareParameters(\"EditCamera\", \"Position\", \"ObjectPos\", \"Alpha\", \"Real32\", \"Beta\", \"Real32\", \"Gamma\", \"Real32\", \"FOV\", \"Real32\", \"Duration\", \"Real32\", \"Smooth to next\", \"bool8\", \"Link task ID\", \"Int32\", \"Target task ID\", \"Int32\", \"Time of day\", \"Real32\");\n"
+                + "Task_DeclareParameters(\"EditRigidObj\", \"Position\", \"ObjectPos\", \"Orientation\", \"Real32x9\", \"Model\", \"String16\");\n"
+                + "Task_DeclareParameters(\"ConditionalSound\"",
+            StringComparison.Ordinal));
+        McpToolResult wall = await toolbox.CallToolAsync(
+            "objects_create",
+            Json($$"""{"objects":[{"type":"EditRigidObj","label":"Bunker","position":[0,0,{{FakeWorld.Ground}}],"heading":0,"parameters":{"Model":"4_bunker"},"withId":true}]}"""),
+            CancellationToken.None);
+        Assert.False(wall.IsError, Text(wall));
+
+        McpToolResult composed = await toolbox.CallToolAsync(
+            "cutscene_compose",
+            Json("""{"scene":"#50","shots":[{"subject":"Bunker","subjectHeight":1,"size":"full","side":"front","move":"push-in"},{"subject":"Bunker","subjectHeight":1,"size":"close","angle":"low","side":"three-quarter-left","move":"orbit-left"}]}"""),
+            CancellationToken.None);
+        Assert.False(composed.IsError, Text(composed));
+
+        McpToolResult listed = await toolbox.CallToolAsync("cutscene_list", Json("""{"scene":"#50"}"""), CancellationToken.None);
+        JsonArray shots = listed.Structured!["scenes"]![0]!["shots"]!.AsArray();
+        Assert.NotEmpty(shots);
+        foreach (JsonNode? shot in shots)
+        {
+            double[] eye = [.. shot!["eye"]!.AsArray().Select(static v => v!.GetValue<double>())];
+            bool inside = Math.Abs(eye[0]) < 3.6 && Math.Abs(eye[1]) < 2.6 && eye[2] < FakeWorld.Ground + 3.8;
+            Assert.False(inside, $"A camera stands in the bunker at {string.Join(", ", eye)}.");
+        }
+    }
+
     private const string Scenes = """
         Task_DeclareParameters("CutScene", "Run", "VarString", "Time scale", "Real32");
         Task_DeclareParameters("ConditionalSound", "Condition", "VarString", "SoundDef", "String32", "Position", "ObjectPos", "Simple", "bool8", "OneShot", "bool8", "Relative to microphone", "bool8");
@@ -355,7 +391,8 @@ public sealed class AutomationTests
 
         public double? SurfaceBelow(Vector3d pointMetres, double reachMetres) => Ground;
 
-        public (Vector3d Min, Vector3d Max)? ModelBounds(string model) => null;
+        public (Vector3d Min, Vector3d Max)? ModelBounds(string model) =>
+            model == "4_bunker" ? (new Vector3d(-3.5, -2.5, 0), new Vector3d(3.5, 2.5, 3.8)) : null;
 
         public Task<byte[]?> RenderViewAsync(Vector3d eyeMetres, Vector3d lookAtMetres, int width, int height, double lensTangent) => Task.FromResult<byte[]?>(null);
 

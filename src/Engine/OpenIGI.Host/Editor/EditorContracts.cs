@@ -192,6 +192,12 @@ public interface IEditorHost
     /// <summary>Gets whether a loaded level is still settling behind its loading panel.</summary>
     bool IsWarmingUp { get; }
 
+    /// <summary>
+    /// Gets whether the loading card is over the picture: up, or still leaving it after the level has settled. A picture taken
+    /// now has the card in it.
+    /// </summary>
+    bool IsLoadCardShowing => false;
+
     /// <summary>Gets the file system the game reads through, with its overlays.</summary>
     VirtualFileSystem Files { get; }
 

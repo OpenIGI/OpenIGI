@@ -37,11 +37,8 @@ public static class OverridePath
             return string.Empty;
         }
 
-        string archive = StripNamespace(archiveName);
+        string directory = FolderOf(archiveName);
         string entry = StripNamespace(entryName);
-
-        int slash = archive.LastIndexOf(ResourcePath.DirectorySeparator);
-        string directory = slash < 0 ? string.Empty : archive[..slash];
 
         int entrySlash = entry.LastIndexOf(ResourcePath.DirectorySeparator);
         string file = entrySlash < 0 ? entry : entry[(entrySlash + 1)..];
@@ -52,6 +49,17 @@ public static class OverridePath
         }
 
         return directory.Length == 0 ? file : $"{directory}{ResourcePath.DirectorySeparator}{file}";
+    }
+
+    /// <summary>The folder an archive's entries are replaced from: the archive's own directory.</summary>
+    /// <param name="archiveName">The archive's resource name, as the registry keys it.</param>
+    /// <returns>The relative folder, without a trailing separator; empty for an archive at the root.</returns>
+    public static string FolderOf(string archiveName)
+    {
+        ArgumentNullException.ThrowIfNull(archiveName);
+        string archive = StripNamespace(archiveName);
+        int slash = archive.LastIndexOf(ResourcePath.DirectorySeparator);
+        return slash < 0 ? string.Empty : archive[..slash];
     }
 
     /// <summary>Builds the path a loose file's replacement would live at.</summary>

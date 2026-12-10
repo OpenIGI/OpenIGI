@@ -395,6 +395,33 @@ public sealed class ResourceOverrides : IFileOverlay
         }
     }
 
+    /// <summary>The override paths the layers in force hold directly in one folder, loose or from an archive there.</summary>
+    /// <param name="folder">The folder, relative and without a trailing separator, as <see cref="OverridePath.FolderOf"/> gives it.</param>
+    /// <returns>The paths, in name order; none while bypassed.</returns>
+    /// <remarks>
+    /// What an archive in that folder is given beyond what it ships: a model or texture a mod or the editor's project adds
+    /// beside a level's own, which replaces nothing and so would otherwise never be asked for.
+    /// </remarks>
+    public IReadOnlyList<string> PathsIn(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (Bypassed)
+        {
+            return [];
+        }
+
+        string prefix = folder.Length == 0 ? string.Empty : folder + ResourcePath.DirectorySeparator;
+        lock (_gate)
+        {
+            return [.. _files.Keys
+                .Where(path => path.Length > prefix.Length
+                    && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && path.IndexOf(ResourcePath.DirectorySeparator, prefix.Length) < 0
+                    && !IsWithheld(path))
+                .Order(StringComparer.OrdinalIgnoreCase)];
+        }
+    }
+
     /// <inheritdoc/>
     public bool HasFile(string relativePath) => LayerFile(relativePath) is not null;
 
