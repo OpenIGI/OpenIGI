@@ -1,3 +1,4 @@
+using OpenIGI.Game.Config;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi2.Interaction;
 using OpenIGI.Game.Igi2.Player;

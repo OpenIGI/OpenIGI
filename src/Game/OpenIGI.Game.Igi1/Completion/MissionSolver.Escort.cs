@@ -4,10 +4,10 @@ using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Scripting.Expressions;
 
-namespace OpenIGI.Desktop.Tests.Completion;
+namespace OpenIGI.Game.Igi1.Completion;
 
 /// <summary>The areas a mission is finished in with company: a vehicle driven there, or a companion escorted there.</summary>
-internal sealed partial class MissionSolver
+public sealed partial class MissionSolver
 {
     // An area that must hold more than one human holds the player and a companion who follows it there. The solver does not
     // walk the companion over: it clears the way, every hostile soldier in the world first, and lets it follow.
@@ -108,17 +108,13 @@ internal sealed partial class MissionSolver
 
         List<string> counters = [];
         if (Descendants(soldier).FirstOrDefault(t => t.Type.Name == "HumanAI") is { Id: >= 0 } ai
-            && Environment.GetEnvironmentVariable("IGI_GAME_PATH") is { Length: > 0 } root)
+            && _hosting.ReadFile?.Invoke($"missions/location0/level{_missionId}/ai/{ai.Id}.qvm") is { } script)
         {
-            string path = Path.Combine(root, "missions", "location0", $"level{_missionId}", "ai", $"{ai.Id}.qvm");
-            if (File.Exists(path))
+            foreach (string? symbol in OpenIGI.Scripting.Qvm.QvmProgram.Read(script).SymbolNames)
             {
-                foreach (string? symbol in OpenIGI.Scripting.Qvm.QvmProgram.Read(File.ReadAllBytes(path)).SymbolNames)
+                if (symbol is not null && symbol.StartsWith("EditVariable_", StringComparison.Ordinal) && symbol.EndsWith(".nValue", StringComparison.Ordinal))
                 {
-                    if (symbol is not null && symbol.StartsWith("EditVariable_", StringComparison.Ordinal) && symbol.EndsWith(".nValue", StringComparison.Ordinal))
-                    {
-                        counters.Add(symbol);
-                    }
+                    counters.Add(symbol);
                 }
             }
         }

@@ -45,24 +45,9 @@ public sealed class Igi2Strings(ResourceRegistry resources, string? language = n
     /// <returns>Whether something holds it; <c>Config_GetLocalizedStringForLanguage</c>'s null.</returns>
     public bool TryGet(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? text)
     {
+        // Only what is loaded is looked in (Resource_IsLoadedInternal): a key is never read from a loose file.
         ArgumentNullException.ThrowIfNull(key);
-        // Only what is loaded is looked in (Resource_IsLoadedInternal): a key is never read from a loose file. Not retail: an
-        // installation without the chosen language has English mounted in its place (GameHost.MountLanguage), so English is
-        // asked after it.
-        string chosen = language ?? LanguageCVars.Directory;
-        if (_resources.TryGetEntry("GLOBAL:" + key, out ResourceEntry? entry)
-            || _resources.TryGetEntry("LOCAL:" + chosen + "/" + key, out entry)
-            || (!string.Equals(chosen, MenuStringTable.DefaultLanguageDirectory, StringComparison.OrdinalIgnoreCase)
-                && _resources.TryGetEntry("LOCAL:" + MenuStringTable.DefaultLanguageDirectory + "/" + key, out entry)))
-        {
-            ReadOnlySpan<byte> bytes = entry.Data.Span;
-            int end = bytes.IndexOf((byte)0);
-            text = System.Text.Encoding.Latin1.GetString(end < 0 ? bytes : bytes[..end]);
-            return true;
-        }
-
-        text = null;
-        return false;
+        return LanguageText.TryGet(_resources, key, language, out text);
     }
 
     /// <summary>

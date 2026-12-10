@@ -37,6 +37,39 @@ public sealed class WavPcmTests
         Assert.False(WavPcm.TryRead(file, out _, out _));
     }
 
+    /// <summary>
+    /// A sound editor's 24-bit and float files come out as the game's 16-bit, and five channels keep their first two; a plain
+    /// 16-bit stereo file is kept byte for byte.
+    /// </summary>
+    [Fact]
+    public void Reads_any_editors_pcm_as_sixteen_bit_mono_or_stereo_for_the_game()
+    {
+        // One frame of 24-bit stereo: half scale up, half scale down.
+        byte[] deep = Build(48000, 2, 24, [0x00, 0x00, 0x40, 0x00, 0x00, 0xC0]);
+        Assert.True(WavPcm.TryReadForGame(deep, out var deepFormat, out byte[] deepPcm, out string? deepProblem), deepProblem);
+        Assert.Equal((48000, 2, 16), (deepFormat.SampleRate, deepFormat.Channels, deepFormat.BitsPerSample));
+        Assert.Equal([16384, -16384], [BinaryPrimitives.ReadInt16LittleEndian(deepPcm), BinaryPrimitives.ReadInt16LittleEndian(deepPcm.AsSpan(2))]);
+
+        // One frame of five float channels: the first two are kept.
+        byte[] floats = new byte[20];
+        float[] values = [1f, -0.5f, 0.25f, 0.25f, 0.25f];
+        for (int i = 0; i < values.Length; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(floats.AsSpan(i * 4), values[i]);
+        }
+
+        Assert.True(WavPcm.TryReadForGame(Build(44100, 5, 32, floats, formatTag: 3), out var floatFormat, out byte[] floatPcm, out _));
+        Assert.Equal(2, floatFormat.Channels);
+        Assert.Equal([32767, -16384], [BinaryPrimitives.ReadInt16LittleEndian(floatPcm), BinaryPrimitives.ReadInt16LittleEndian(floatPcm.AsSpan(2))]);
+
+        byte[] plain = [1, 2, 3, 4];
+        Assert.True(WavPcm.TryReadForGame(Build(22050, 2, 16, plain), out _, out byte[] kept, out _));
+        Assert.Equal(plain, kept);
+
+        Assert.False(WavPcm.TryReadForGame(Build(44100, 2, 16, [1, 2, 3, 4], formatTag: 85), out _, out _, out string? refused));
+        Assert.NotNull(refused);
+    }
+
     private static byte[] Build(int sampleRate, int channels, int bitsPerSample, byte[] pcm, int formatTag = 1)
     {
         byte[] file = new byte[44 + pcm.Length];

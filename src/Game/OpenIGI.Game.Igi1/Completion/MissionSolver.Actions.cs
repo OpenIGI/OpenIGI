@@ -1,16 +1,16 @@
+using OpenIGI.Game.Config;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Igi1.Player;
+using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
-using OpenIGI.Host;
 using OpenIGI.Input;
-using OpenIGI.TestSupport;
 
-namespace OpenIGI.Desktop.Tests.Completion;
+namespace OpenIGI.Game.Igi1.Completion;
 
 /// <summary>What the player does for a goal, through the game's own paths.</summary>
-internal sealed partial class MissionSolver
+public sealed partial class MissionSolver
 {
     private void Act(Goal goal)
     {
@@ -211,7 +211,7 @@ internal sealed partial class MissionSolver
 
     private void Rocket(Vector3d at)
     {
-        _host.RecordRunCommandForTesting(FormattableString.Invariant($"{BlastCommand} {at.X:R} {at.Y:R} {at.Z:R}"));
+        _hosting.Record?.Invoke(FormattableString.Invariant($"{BlastCommand} {at.X:R} {at.Y:R} {at.Z:R}"));
         Blast(_game, at);
     }
 
@@ -223,18 +223,18 @@ internal sealed partial class MissionSolver
 
     private void Move(Vector3d at)
     {
-        _host.RecordRunCommandForTesting(FormattableString.Invariant($"{BodyCommand} {at.X:R} {at.Y:R} {at.Z:R}"));
+        _hosting.Record?.Invoke(FormattableString.Invariant($"{BodyCommand} {at.X:R} {at.Y:R} {at.Z:R}"));
         _player.Body.Position = at;
     }
 
     private void Look(float yaw, float pitch)
     {
-        _host.RecordRunCommandForTesting(FormattableString.Invariant($"{LookCommand} {yaw:R} {pitch:R}"));
+        _hosting.Record?.Invoke(FormattableString.Invariant($"{LookCommand} {yaw:R} {pitch:R}"));
         _player.Body.Yaw = yaw;
         _player.Body.Pitch = pitch;
     }
 
-    private static void Blast(Game.Igi1.World.Igi1Gameplay game, Vector3d at) => game.Blasts.Explode(
+    private static void Blast(Igi1Gameplay game, Vector3d at) => game.Blasts.Explode(
         at,
         MissileExplosion.RadiusUnits,
         MissileExplosion.FalloffUnits,
@@ -243,23 +243,24 @@ internal sealed partial class MissionSolver
         sourceWeaponId: DestructibleObjectRegistry.CarDestroyingWeaponId);
 
     /// <summary>Gives a replay the solver's own move it recorded, on the tick it came before.</summary>
-    /// <param name="host">The host playing the replay.</param>
+    /// <param name="player">The replay's player, once up.</param>
+    /// <param name="game">The replay's gameplay.</param>
     /// <param name="words">The command's words.</param>
-    internal static void ApplyRecorded(GameHost host, string[] words)
+    public static void ApplyRecorded(PlayerCamera? player, Igi1Gameplay game, string[] words)
     {
         static double D(string text) => double.Parse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
         static float F(string text) => float.Parse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
         switch (words)
         {
-            case [BodyCommand, string x, string y, string z] when host.Player() is { } player:
+            case [BodyCommand, string x, string y, string z] when player is not null:
                 player.Body.Position = new Vector3d(D(x), D(y), D(z));
                 break;
-            case [LookCommand, string yaw, string pitch] when host.Player() is { } player:
+            case [LookCommand, string yaw, string pitch] when player is not null:
                 player.Body.Yaw = F(yaw);
                 player.Body.Pitch = F(pitch);
                 break;
             case [BlastCommand, string x, string y, string z]:
-                Blast(host.Gameplay(), new Vector3d(D(x), D(y), D(z)));
+                Blast(game, new Vector3d(D(x), D(y), D(z)));
                 break;
         }
     }

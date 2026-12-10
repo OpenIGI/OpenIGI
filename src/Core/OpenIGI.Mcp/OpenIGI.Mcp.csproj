@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Model Context Protocol, server side: JSON-RPC 2.0 over standard streams or a loopback HTTP endpoint, and the
+       tool, resource and prompt shapes a client lists and calls. It knows nothing of the game: what it serves is given to
+       it, so the editor and any other program can put their own tools behind it. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenIGI.Core\OpenIGI.Core.csproj" />
+  </ItemGroup>
+
+</Project>

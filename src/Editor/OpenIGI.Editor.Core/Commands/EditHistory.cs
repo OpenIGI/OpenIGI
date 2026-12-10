@@ -78,11 +78,11 @@ public sealed class EditHistory
 
     /// <summary>Starts a transaction: every command until it is disposed becomes one history entry.</summary>
     /// <param name="name">The entry's name.</param>
-    /// <returns>A handle; disposing it commits the transaction.</returns>
-    public IDisposable BeginTransaction(string name)
+    /// <returns>A handle; disposing it commits the transaction, and <see cref="EditTransaction.Cancel"/> reverses it instead.</returns>
+    public EditTransaction BeginTransaction(string name)
     {
         _transactions.Push((name, []));
-        return new Transaction(this);
+        return new EditTransaction(this);
     }
 
     /// <summary>Reverses the last command.</summary>
@@ -153,7 +153,7 @@ public sealed class EditHistory
         _undone.Clear();
     }
 
-    private void Commit()
+    internal void Commit()
     {
         (string name, List<IEditorCommand> commands) = _transactions.Pop();
         if (commands.Count == 0)
@@ -167,17 +167,48 @@ public sealed class EditHistory
         _mergeOpen = false;
     }
 
-    private sealed class Transaction(EditHistory owner) : IDisposable
+    // The innermost transaction's commands reversed, last first, and the transaction dropped: nothing of it reaches the history.
+    internal void Abandon()
     {
-        private bool _disposed;
-
-        public void Dispose()
+        (_, List<IEditorCommand> commands) = _transactions.Pop();
+        for (int i = commands.Count - 1; i >= 0; i--)
         {
-            if (!_disposed)
-            {
-                _disposed = true;
-                owner.Commit();
-            }
+            commands[i].Undo();
+        }
+
+        if (commands.Count > 0)
+        {
+            Changed?.Invoke();
+        }
+    }
+}
+
+/// <summary>An open transaction of an <see cref="EditHistory"/>: committed when disposed, unless it was cancelled first.</summary>
+public sealed class EditTransaction : IDisposable
+{
+    private readonly EditHistory _owner;
+    private bool _done;
+
+    internal EditTransaction(EditHistory owner) => _owner = owner;
+
+    /// <summary>Reverses every command the transaction took, last first, and records none of them.</summary>
+    /// <remarks>For a change that failed part of the way through: the document is left as it was before it began.</remarks>
+    public void Cancel()
+    {
+        if (!_done)
+        {
+            _done = true;
+            _owner.Abandon();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_done)
+        {
+            _done = true;
+            _owner.Commit();
         }
     }
 }

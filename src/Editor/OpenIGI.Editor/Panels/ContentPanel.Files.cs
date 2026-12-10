@@ -160,9 +160,9 @@ internal sealed partial class ContentPanel
                 return;
             }
 
-            if (!WavPcm.TryRead(File.ReadAllBytes(ExportPath(node, ".wav")), out AudioFormat format, out byte[] pcm))
+            if (!WavPcm.TryReadForGame(File.ReadAllBytes(ExportPath(node, ".wav")), out AudioFormat format, out byte[] pcm, out string? problem))
             {
-                Reported?.Invoke($"The edited {node.Name} is not an 8- or 16-bit PCM WAV; save it as one and import again.", true);
+                Reported?.Invoke($"The edited {node.Name} could not be read: {problem}.", true);
                 return;
             }
 
@@ -211,5 +211,5 @@ internal sealed partial class ContentPanel
     }
 
     private ReadOnlyMemory<byte>? Bytes(ContentNode node) =>
-        node.Entry is { } entry ? entry.Data : _host.TryReadFile(node.Path, out ReadOnlyMemory<byte> bytes) ? bytes : null;
+        node.Entry is { } entry ? entry.Data : _host.TryReadFile(node.Path, out ReadOnlyMemory<byte> bytes) ? bytes : (ReadOnlyMemory<byte>?)null;
 }

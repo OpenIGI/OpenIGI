@@ -1,5 +1,6 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Editor.Viewport;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Editor;
@@ -272,23 +273,9 @@ internal sealed record Footprint(double MinX, double MaxX, double MinY, double M
 
         try
         {
-            MefModel model = MefModel.Read(bytes, Formats.AssetFormatProfile.Permissive);
-            if (model.Vertices.Length == 0)
-            {
-                return null;
-            }
-
-            Vector3f min = new(float.MaxValue, float.MaxValue, float.MaxValue);
-            Vector3f max = new(float.MinValue, float.MinValue, float.MinValue);
-            foreach (MefVertex vertex in model.Vertices)
-            {
-                Vector3f p = vertex.Position;
-                min = new Vector3f(MathF.Min(min.X, p.X), MathF.Min(min.Y, p.Y), MathF.Min(min.Z, p.Z));
-                max = new Vector3f(MathF.Max(max.X, p.X), MathF.Max(max.Y, p.Y), MathF.Max(max.Z, p.Z));
-            }
-
-            double scale = 1.0 / WorldUnits.PerMetre;
-            return new Footprint(min.X * scale, max.X * scale, min.Y * scale, max.Y * scale, min.Z * scale);
+            return ModelExtent.Of(MefModel.Read(bytes, Formats.AssetFormatProfile.Permissive)) is { } extent
+                ? new Footprint(extent.Min.X, extent.Max.X, extent.Min.Y, extent.Max.Y, extent.Min.Z)
+                : null;
         }
         catch (Exception error) when (error is Formats.Ilff.IlffFormatException or PackFormatException or InvalidDataException or ArgumentException)
         {

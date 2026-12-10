@@ -623,25 +623,22 @@ public sealed class Igi1MissionSetup(
     /// <summary>Reads the level's nav graphs, which the soldiers and the vehicles drive over.</summary>
     /// <param name="loaded">The mission, whose directory holds them.</param>
     /// <param name="levelRoot">The level's task tree.</param>
-    /// <param name="gamePath">The install's root.</param>
     /// <param name="placements">The level's placements, which place a graph on a train where its car stands.</param>
     /// <returns>The graphs by their task's id, in world space; empty when the level ships none.</returns>
-    public Dictionary<int, GraphFile> ReadNavGraphs(LoadedMission loaded, LevelTask levelRoot, string gamePath, IReadOnlyList<WorldPlacement>? placements = null)
+    /// <remarks>
+    /// They are read through the game's files, as the level's other files are, so a graph an editor project or a mod
+    /// gives the level is the one walked.
+    /// </remarks>
+    public Dictionary<int, GraphFile> ReadNavGraphs(LoadedMission loaded, LevelTask levelRoot, IReadOnlyList<WorldPlacement>? placements = null)
     {
         ArgumentNullException.ThrowIfNull(loaded);
         ArgumentNullException.ThrowIfNull(levelRoot);
-        ArgumentNullException.ThrowIfNull(gamePath);
-
-        // The install's casing need not match the script's: retail ships MISSIONS/, a Linux copy may not.
-        string graphPath = Path.Combine(loaded.Descriptor.MissionDirectory, "graphs");
-        string graphDirectory = LocalFileDevice.ResolveExisting(gamePath, graphPath) is { } found && Directory.Exists(found)
-            ? found
-            : Path.Combine(gamePath, graphPath);
+        string graphDirectory = $"LOCAL:{loaded.Descriptor.MissionDirectory.Replace('\\', '/').TrimEnd('/')}/graphs";
 
         Dictionary<int, GraphFile> graphs;
         try
         {
-            graphs = NavGraphs.Read(graphDirectory, levelRoot, host.Logger, placements);
+            graphs = NavGraphs.Read(host.Resources.FileSystem, graphDirectory, levelRoot, host.Logger, placements);
         }
         catch (IOException ex)
         {

@@ -31,13 +31,17 @@ public static class NewMission
     /// <summary>The longest name the original keeps (its record holds 32 bytes with the terminator).</summary>
     public const int MaximumNameLength = 31;
 
-    private const int IdArgument = 0;
-    private const int NameArgument = 1;
-    private const int DescriptionArgument = 2;
-    private const int NextArgument = 4;
-    private const int DirectoryArgument = 5;
-    private const int LevelPackDirectoryArgument = 7;
-    private const int ArgumentCount = 11;
+    // Where each game's DefineMission keeps what a copy changes. The first game's takes eleven arguments: id, name key,
+    // description key, (briefing), next mission, mission folder, (common folder), level pack folder. The second's takes
+    // fourteen: id, four letters of its mode, name key, description key, (tag), mission folder, (common folder), level folder;
+    // it names no next mission.
+    private static readonly ScriptLayout[] Layouts =
+    [
+        new(Count: 11, Id: 0, Name: 1, Description: 2, Next: 4, Directory: 5, LevelDirectory: 7),
+        new(Count: 14, Id: 0, Name: 5, Description: 6, Next: null, Directory: 8, LevelDirectory: 10),
+    ];
+
+    private sealed record ScriptLayout(int Count, int Id, int Name, int Description, int? Next, int Directory, int LevelDirectory);
 
     /// <summary>Gets the folder a new mission's level goes in: beside its base, named for its id.</summary>
     /// <param name="baseDirectory">The base mission's folder, such as <c>missions/location0/level1</c>.</param>
@@ -98,23 +102,28 @@ public static class NewMission
         }
 
         (string Name, string Description)? keys = AddTexts(files, baseScript, id, name, missionTexts);
-        files.Add(($"{directory}/{ScriptName}", Rewrite(baseScript, arguments =>
+        files.Add(($"{directory}/{ScriptName}", Rewrite(baseScript, (layout, arguments) =>
         {
-            arguments[IdArgument] = new QscIntLiteral(id);
-            arguments[NameArgument] = new QscStringLiteral(keys?.Name ?? name);
+            arguments[layout.Id] = new QscIntLiteral(id);
+            arguments[layout.Name] = new QscStringLiteral(keys?.Name ?? name);
             if (keys is { } named)
             {
-                arguments[DescriptionArgument] = new QscStringLiteral(named.Description);
+                arguments[layout.Description] = new QscStringLiteral(named.Description);
             }
 
-            arguments[NextArgument] = new QscSymbol("MISSION_NEXT_MISSION_UNDEFINED");
-            arguments[DirectoryArgument] = new QscStringLiteral(directory);
-            arguments[LevelPackDirectoryArgument] = new QscStringLiteral(directory);
+            if (layout.Next is { } next)
+            {
+                arguments[next] = new QscSymbol("MISSION_NEXT_MISSION_UNDEFINED");
+            }
+
+            arguments[layout.Directory] = new QscStringLiteral(directory);
+            arguments[layout.LevelDirectory] = new QscStringLiteral(directory);
         })));
 
-        if (previous is { } before)
+        // The second game names no next mission: its campaign order is kept elsewhere, so a copy joins none.
+        if (previous is { } before && LayoutOf(before.Script)?.Next is not null)
         {
-            files.Add(($"{before.Directory.Replace('\\', '/').TrimEnd('/')}/{ScriptName}", Rewrite(before.Script, arguments => arguments[NextArgument] = new QscIntLiteral(id))));
+            files.Add(($"{before.Directory.Replace('\\', '/').TrimEnd('/')}/{ScriptName}", Rewrite(before.Script, (layout, arguments) => arguments[layout.Next!.Value] = new QscIntLiteral(id))));
         }
 
         return files;
@@ -144,10 +153,10 @@ public static class NewMission
             return null;
         }
 
-        return Rewrite(script, arguments =>
+        return Rewrite(script, (layout, arguments) =>
         {
-            arguments[NameArgument] = new QscStringLiteral(name.Length > MaximumNameLength ? name[..MaximumNameLength] : name);
-            arguments[DescriptionArgument] = new QscStringLiteral(description);
+            arguments[layout.Name] = new QscStringLiteral(name.Length > MaximumNameLength ? name[..MaximumNameLength] : name);
+            arguments[layout.Description] = new QscStringLiteral(description);
         });
     }
 
@@ -182,10 +191,10 @@ public static class NewMission
         string name,
         IEnumerable<(string GamePath, ReadOnlyMemory<byte> Bytes)>? missionTexts)
     {
-        if (missionTexts is null || Arguments(baseScript) is not { } arguments
-            || arguments[IdArgument] is not QscIntLiteral { Value: int baseId }
-            || arguments[NameArgument] is not QscStringLiteral { Value: { Length: > 0 } baseName }
-            || arguments[DescriptionArgument] is not QscStringLiteral { Value: { Length: > 0 } baseDescription }
+        if (missionTexts is null || LayoutOf(baseScript) is not { } layout || Arguments(baseScript) is not { } arguments
+            || arguments[layout.Id] is not QscIntLiteral { Value: int baseId }
+            || arguments[layout.Name] is not QscStringLiteral { Value: { Length: > 0 } baseName }
+            || arguments[layout.Description] is not QscStringLiteral { Value: { Length: > 0 } baseDescription }
             || KeyFor(baseName, baseId, id) is not { Length: <= MaximumNameLength } nameKey
             || KeyFor(baseDescription, baseId, id) is not { } descriptionKey)
         {
@@ -235,9 +244,13 @@ public static class NewMission
     // A mission script's DefineMission arguments, or null when it is not one such call.
     private static System.Collections.ObjectModel.ReadOnlyCollection<QscExpression>? Arguments(ReadOnlyMemory<byte> image) =>
         QscDecompiler.Decompile(image).Statements is [QscExpressionStatement { Expression: QscCall { Name: DefineFunction } call }]
-        && call.Arguments.Count == ArgumentCount
+        && Layouts.Any(l => l.Count == call.Arguments.Count)
             ? call.Arguments
             : null;
+
+    // Which game's layout a mission script's DefineMission call is in, or null when it is not one such call.
+    private static ScriptLayout? LayoutOf(ReadOnlyMemory<byte> image) =>
+        Arguments(image) is { } arguments ? Layouts.First(l => l.Count == arguments.Count) : null;
 
     // A file of the level as it goes in the new folder: an archive whose entries are named by the base's folder (the object
     // lightmaps are, LOCAL:missions/location0/level1/lightmaps/...) renamed into the new one, or the original would look them
@@ -280,17 +293,18 @@ public static class NewMission
     }
 
     // A mission script with its DefineMission call's arguments changed, compiled in the script's own version.
-    private static byte[] Rewrite(ReadOnlyMemory<byte> image, Action<QscExpression[]> change)
+    private static byte[] Rewrite(ReadOnlyMemory<byte> image, Action<ScriptLayout, QscExpression[]> change)
     {
         QscScript script = QscDecompiler.Decompile(image);
         if (script.Statements is not [QscExpressionStatement { Expression: QscCall { Name: DefineFunction } call }]
-            || call.Arguments.Count != ArgumentCount)
+            || Layouts.FirstOrDefault(l => l.Count == call.Arguments.Count) is not { } layout)
         {
-            throw new ArgumentException($"A mission script is one {DefineFunction} call of {ArgumentCount} arguments.", nameof(image));
+            throw new ArgumentException(
+                $"A mission script is one {DefineFunction} call of {string.Join(" or ", Layouts.Select(static l => l.Count))} arguments.", nameof(image));
         }
 
         QscExpression[] arguments = [.. call.Arguments];
-        change(arguments);
+        change(layout, arguments);
         QscScript rewritten = new([new QscExpressionStatement(new QscCall(DefineFunction, arguments))], script.Version)
         {
             RequestedStackSizeBytes = script.RequestedStackSizeBytes,

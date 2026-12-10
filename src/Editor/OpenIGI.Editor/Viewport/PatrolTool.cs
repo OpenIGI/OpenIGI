@@ -83,32 +83,71 @@ internal sealed class PatrolTool(MissionWorkspace workspace, IEditorHost host, F
     /// <param name="radius">How far out, in metres.</param>
     /// <param name="stops">How many waypoints.</param>
     /// <returns>Whether the patrol was laid.</returns>
-    public bool Circle(Vector3d centre, double radius, int stops = 8)
+    public bool Circle(Vector3d centre, double radius, int stops = 8) =>
+        Lay(
+            [.. Enumerable.Range(0, stops).Select(i => new PatrolPlace(
+                new Vector3d(centre.X + (Math.Cos(i * Math.Tau / stops) * radius), centre.Y + (Math.Sin(i * Math.Tau / stops) * radius), centre.Z),
+                Run: false,
+                Actions: []))],
+            stop: false,
+            "Patrol Round");
+
+    /// <summary>
+    /// Lays the soldier's patrol through points: each a waypoint on the ground, on the graph's node there or a new one as a click
+    /// there would make, with what is done there; one undo step. A stop's look is a point, turned into the node nearest it.
+    /// </summary>
+    /// <param name="stops">The waypoints, in order.</param>
+    /// <param name="stop">Whether the patrol ends at its last waypoint rather than going round again.</param>
+    /// <param name="name">The step's name.</param>
+    /// <returns>Whether the patrol was laid.</returns>
+    public bool Lay(IReadOnlyList<PatrolPlace> stops, bool stop, string name)
     {
         if (Soldier is null || GraphTask() is not { } graphTask)
         {
             return false;
         }
 
-        using (workspace.History.BeginTransaction("Patrol Round"))
+        using (workspace.History.BeginTransaction(name))
         {
             List<PatrolWaypoint> waypoints = [];
-            for (int i = 0; i < stops; i++)
+            foreach (PatrolPlace place in stops)
             {
-                double angle = i * Math.Tau / stops;
-                double x = centre.X + (Math.Cos(angle) * radius), y = centre.Y + (Math.Sin(angle) * radius);
-                Vector3d at = new(x, y, Height(x, y) ?? centre.Z);
-                int? node = (Graph() is { } graph ? NodeNear(graphTask, graph, at) : null) ?? AddNode(graphTask, at);
-                if (node is { } id)
+                int? node = NodeFor(graphTask, place.At);
+                if (node is not { } id)
                 {
-                    waypoints.Add(PatrolWaypoint.WalkTo(id));
+                    continue;
                 }
+
+                List<PatrolAction> actions = [];
+                foreach (PatrolPlaceAction action in place.Actions)
+                {
+                    if (action.LookAt is { } look)
+                    {
+                        if (NodeFor(graphTask, look) is { } seen)
+                        {
+                            actions.Add(new PatrolAction(PatrolPause.LookAt, seen));
+                        }
+                    }
+                    else
+                    {
+                        actions.Add(action.Action);
+                    }
+                }
+
+                waypoints.Add(new PatrolWaypoint(id, place.Run, actions));
             }
 
-            Edit(Route with { Waypoints = waypoints }, "Patrol Round");
+            Edit((Route with { Waypoints = waypoints }).WithStop(stop), name);
         }
 
         return true;
+    }
+
+    // The graph node standing at a point on the ground: one already near it, or a new one.
+    private int? NodeFor(MissionTask graphTask, Vector3d point)
+    {
+        Vector3d at = new(point.X, point.Y, Height(point.X, point.Y) ?? point.Z);
+        return (Graph() is { } graph ? NodeNear(graphTask, graph, at) : null) ?? AddNode(graphTask, at);
     }
 
     /// <summary>Stops editing.</summary>
@@ -425,3 +464,14 @@ public void Draw(UiPainter painter, EditorTheme theme, ViewportProjector project
 
     private sealed record PatrolEntry(string Title, Action Run);
 }
+
+/// <summary>A waypoint to lay: where, whether the soldier runs to it, and what it does there.</summary>
+/// <param name="At">Where, in world metres; it is stood on the ground.</param>
+/// <param name="Run">Whether the soldier runs there.</param>
+/// <param name="Actions">What it does there, in order.</param>
+internal sealed record PatrolPlace(Vector3d At, bool Run, IReadOnlyList<PatrolPlaceAction> Actions);
+
+/// <summary>One thing done at a waypoint to lay: an action as the route keeps it, or a look at a point (made a node).</summary>
+/// <param name="Action">The action, for anything but a look at a point.</param>
+/// <param name="LookAt">A point to turn and look at, in world metres.</param>
+internal sealed record PatrolPlaceAction(PatrolAction Action, Vector3d? LookAt = null);

@@ -2,6 +2,7 @@ using System.Globalization;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Engine.Vfs;
 using OpenIGI.Formats.Ai;
 using OpenIGI.Game.World;
 
@@ -31,29 +32,60 @@ public static class NavGraphs
         IOpenIgiLogger logger,
         IReadOnlyList<WorldPlacement>? placements = null)
     {
+        // Retail installs commonly preserve uppercase pack names (GRAPHS/GRAPH9.DAT). The VFS accepts those names, but this
+        // direct filesystem walk must do so explicitly on a case-sensitive volume as well.
+        IEnumerable<(string, Func<byte[]>)> files = Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory).Select(static file => (file, (Func<byte[]>)(() => File.ReadAllBytes(file))))
+            : [];
+        return Read(files, levelRoot, logger, placements);
+    }
+
+    /// <summary>Reads every <c>graph&lt;id&gt;.dat</c> of a mission as the game's files show them: a project's or mod's own over the installation's.</summary>
+    /// <param name="fileSystem">The game's files.</param>
+    /// <param name="directory">The mission's <c>graphs</c> directory, device-prefixed (<c>LOCAL:missions/location0/level1/graphs</c>).</param>
+    /// <param name="levelRoot">The level's task tree, which places each graph.</param>
+    /// <param name="logger">Told about a graph that does not parse, which is then left out.</param>
+    /// <param name="placements">The level's placements, as the other overload takes them.</param>
+    /// <returns>The graphs by their task's id, in world space.</returns>
+    /// <exception cref="IOException">A graph could not be read.</exception>
+    public static Dictionary<int, GraphFile> Read(
+        VirtualFileSystem fileSystem,
+        string directory,
+        LevelTask levelRoot,
+        IOpenIgiLogger logger,
+        IReadOnlyList<WorldPlacement>? placements = null)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+
+        // A file in more than one layer is listed once per layer; the first is the one the game reads.
+        IEnumerable<(string, Func<byte[]>)> files = fileSystem.EnumerateFiles(directory, "*.dat")
+            .DistinctBy(static file => Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)
+            .Select(file => (file, (Func<byte[]>)(() => fileSystem.ReadAllBytes(file))));
+        return Read(files, levelRoot, logger, placements);
+    }
+
+    private static Dictionary<int, GraphFile> Read(
+        IEnumerable<(string Path, Func<byte[]> Bytes)> files,
+        LevelTask levelRoot,
+        IOpenIgiLogger logger,
+        IReadOnlyList<WorldPlacement>? placements)
+    {
         ArgumentNullException.ThrowIfNull(levelRoot);
         ArgumentNullException.ThrowIfNull(logger);
         Dictionary<int, GraphFile> graphs = [];
-        if (!Directory.Exists(directory))
-        {
-            return graphs;
-        }
-
-        // Retail installs commonly preserve uppercase pack names (GRAPHS/GRAPH9.DAT). The VFS accepts those names, but this
-        // direct filesystem walk must do so explicitly on a case-sensitive volume as well.
-        foreach (string file in Directory.EnumerateFiles(directory)
-            .Where(file => Path.GetFileNameWithoutExtension(file).StartsWith("graph", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(Path.GetExtension(file), ".dat", StringComparison.OrdinalIgnoreCase)))
+        foreach ((string file, Func<byte[]> bytes) in files)
         {
             string stem = Path.GetFileNameWithoutExtension(file);
-            if (!int.TryParse(stem.AsSpan("graph".Length), out int graphId))
+            if (!stem.StartsWith("graph", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetExtension(file), ".dat", StringComparison.OrdinalIgnoreCase)
+                || !int.TryParse(stem.AsSpan("graph".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int graphId))
             {
                 continue;
             }
 
             try
             {
-                GraphFile graph = GraphFile.Read(File.ReadAllBytes(file));
+                GraphFile graph = GraphFile.Read(bytes());
                 Place(graph, graphId, levelRoot, placements);
                 graphs[graphId] = graph;
             }
@@ -67,7 +99,7 @@ public static class NavGraphs
     }
 
     /// <summary>
-    /// Gets the task whose frame a graph's nodes are left in by <see cref="Read"/>: a model the level does not place where it
+    /// Gets the task whose frame a graph's nodes are left in by <see cref="Read(string, LevelTask, IOpenIgiLogger, IReadOnlyList{WorldPlacement})"/>: a model the level does not place where it
     /// stands, a train set on its railroad, which carries the graph as it moves. <see langword="null"/> for a graph placed in
     /// the world.
     /// </summary>

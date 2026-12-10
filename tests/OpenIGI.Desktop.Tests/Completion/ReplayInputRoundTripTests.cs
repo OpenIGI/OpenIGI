@@ -1,3 +1,4 @@
+using OpenIGI.Game.Config;
 using System.Globalization;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;

@@ -28,7 +28,7 @@ public static partial class MissionValidator
     private static void CheckIds(MissionDocument document, List<MissionIssue> issues)
     {
         Dictionary<int, MissionTask> ids = [];
-        HashSet<int> used = [.. document.EnumerateTasks().Select(static t => t.Id).Where(static id => id >= 0)];
+        HashSet<int> used = MissionIds.Used(document);
         foreach (MissionTask task in document.EnumerateTasks())
         {
             int id = task.Id;
@@ -49,7 +49,7 @@ public static partial class MissionValidator
             issues.Add(new MissionIssue(IssueSeverity.Error, task, problem)
             {
                 Check = IdsCheck,
-                Fixes = [new IssueFix("Give It a Free Id", () => FreeId(used) is int free ? Claim(used, free, new SetIdentityCommand(document, moving, moving.Label, free)) : null)],
+                Fixes = [new IssueFix("Give It a Free Id", () => MissionIds.Free(used) is int free ? Claim(used, free, new SetIdentityCommand(document, moving, moving.Label, free)) : null)],
             });
         }
     }
@@ -126,20 +126,6 @@ public static partial class MissionValidator
                 Fixes = [new IssueFix("Drop to Ground", () => SetParameterCommand.Numbers(document, standing, "Position", [x, y, WorldUnits.FromMetres(ground)]))],
             });
         }
-    }
-
-    // The lowest id in the game's table no task has.
-    private static int? FreeId(HashSet<int> used)
-    {
-        for (int id = 1; id < TaskTree.IdCapacity; id++)
-        {
-            if (!used.Contains(id))
-            {
-                return id;
-            }
-        }
-
-        return null;
     }
 
     // A step that takes an id, marked used so the next fix does not take it as well.

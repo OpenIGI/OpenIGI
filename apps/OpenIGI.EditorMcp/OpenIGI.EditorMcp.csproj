@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The mission editor with no window, its tools served over standard input and output (the Model Context Protocol), so a
+         program can build missions, maps and cutscenes from the installed game without the game on screen. -->
+    <OutputType>Exe</OutputType>
+    <AssemblyTitle>OpenIGI Editor Automation Host</AssemblyTitle>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenIGI.Composition\OpenIGI.Composition.csproj" />
+    <ProjectReference Include="..\..\src\Editor\OpenIGI.Editor\OpenIGI.Editor.csproj" />
+    <ProjectReference Include="..\..\src\Engine\OpenIGI.Host\OpenIGI.Host.csproj" />
+    <ProjectReference Include="..\..\src\Audio\OpenIGI.Audio\OpenIGI.Audio.csproj" />
+    <ProjectReference Include="..\..\src\Platform\OpenIGI.Platform\OpenIGI.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Rendering\OpenIGI.Rendering\OpenIGI.Rendering.csproj" />
+  </ItemGroup>
+
+</Project>

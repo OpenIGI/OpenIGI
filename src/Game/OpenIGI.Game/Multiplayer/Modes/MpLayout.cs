@@ -186,8 +186,12 @@ public sealed record MpLayout
     /// <summary>Reads a layout.</summary>
     /// <param name="json">Its text.</param>
     /// <param name="problem">Why it could not be read, when it could not.</param>
+    /// <param name="draft">
+    /// Read one still being laid out, which need not have spawns yet: the editor's reading. The game plays only a layout
+    /// with spawns.
+    /// </param>
     /// <returns>The layout, or <see langword="null"/> when it is malformed, of a newer format, or lays out nothing to play.</returns>
-    public static MpLayout? Parse(string json, out string? problem)
+    public static MpLayout? Parse(string json, out string? problem, bool draft = false)
     {
         ArgumentNullException.ThrowIfNull(json);
         MpLayout? layout;
@@ -205,7 +209,7 @@ public sealed record MpLayout
         {
             null => "empty",
             { Format: > CurrentFormat } => $"format {layout.Format} is newer than this game reads ({CurrentFormat})",
-            { Spawns.Length: 0 } => "no spawns",
+            { Spawns.Length: 0 } when !draft => "no spawns",
             _ when layout.Spawns.Any(s => s.Position.Length != 3) || layout.Points.Any(p => p.Position.Length != 3) => "a position is not x, y, z",
             _ when layout.Bounds.Any(b => b.Min.Length != 3 || b.Max.Length != 3) => "a bound is not two corners of x, y, z",
             _ when layout.Points.Any(p => p.Box is { } box && (box.Min.Length != 3 || box.Max.Length != 3)) => "a point's box is not two corners of x, y, z",

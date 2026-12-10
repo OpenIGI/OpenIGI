@@ -10,7 +10,8 @@ namespace OpenIGI.Editor;
 /// <summary>What the running level says about the open mission, for the checks that need more than its script.</summary>
 /// <param name="host">The running game.</param>
 /// <param name="workspace">The open mission and its project.</param>
-internal sealed class EditorMissionFacts(IEditorHost host, MissionWorkspace workspace) : IMissionFacts
+/// <param name="writtenOnSave">Whether saving writes a mission file (a soldier's script) the mission does not have yet.</param>
+internal sealed class EditorMissionFacts(IEditorHost host, MissionWorkspace workspace, Func<string, bool>? writtenOnSave = null) : IMissionFacts
 {
     // How far below a point a surface is looked for, and how far above one the ground is looked for when nothing is below.
     private const double SearchDownMetres = 300.0;
@@ -35,7 +36,9 @@ internal sealed class EditorMissionFacts(IEditorHost host, MissionWorkspace work
 
     /// <inheritdoc/>
     public bool? HasMissionFile(string path) =>
-        workspace.Mission is { } mission ? host.TryReadFile("LOCAL:" + MissionWorkspace.GamePath(mission, path), out _) : null;
+        workspace.Mission is { } mission
+            ? writtenOnSave?.Invoke(path) == true || host.TryReadFile("LOCAL:" + MissionWorkspace.GamePath(mission, path), out ReadOnlyMemory<byte> bytes) && !bytes.IsEmpty
+            : null;
 
     /// <inheritdoc/>
     /// <remarks>

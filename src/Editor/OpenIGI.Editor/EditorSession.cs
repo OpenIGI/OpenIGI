@@ -28,11 +28,29 @@ public sealed class EditorFactory : IEditorFactory
     /// </summary>
     public Func<string, string?, Task<string?>>? PickFolder { get; init; }
 
+    /// <summary>
+    /// Gets whether the host draws pictures that can be read back; false for a host with no window (the headless
+    /// automation host), whose tools then say a render cannot be made rather than return a blank one.
+    /// </summary>
+    public bool DrawsPictures { get; init; } = true;
+
+    /// <summary>
+    /// Gets how a secret (the Director's access key) is sealed so only this user on this machine can open it, and opened again
+    /// (null when it cannot be); null for a build without a store, which keeps the key in a file only its owner can read.
+    /// </summary>
+    public (Func<byte[], byte[]> Seal, Func<byte[], byte[]?> Open)? Secrets { get; init; }
+
+    /// <summary>Raised when a session opens, with the protocol server its tools are offered through.</summary>
+    /// <remarks>How a host that serves the tools itself (over its standard streams) reaches them.</remarks>
+    public event Action<Mcp.McpServer>? AutomationReady;
+
     /// <inheritdoc/>
     public IEditorSession Open(IEditorHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return new EditorSession(host) { PickFolder = PickFolder };
+        EditorSession session = new(host) { PickFolder = PickFolder, DrawsPictures = DrawsPictures, Secrets = Secrets };
+        AutomationReady?.Invoke(session.AutomationProtocol);
+        return session;
     }
 }
 
@@ -122,6 +140,7 @@ internal sealed partial class EditorSession : IEditorSession
         };
         _dock.Register(new DockPanel("inspector", "Inspector", inspector) { Icon = KitIcon.Gear });
         _dock.Register(new DockPanel("history", "History", new HistoryPanel(_theme, _workspace)) { Icon = KitIcon.History });
+        _dock.Register(new DockPanel("director", "Director", new DirectorPanel(_theme, () => Director, () => HasDirectorKey, SetDirectorKey)) { Icon = KitIcon.Play });
         ScriptPanel script = new(_theme, host, _workspace);
         _dock.Register(new DockPanel("script", "Script", script) { Icon = KitIcon.Script });
         _content = new ContentPanel(_theme, host, path =>
@@ -155,7 +174,7 @@ internal sealed partial class EditorSession : IEditorSession
                 Notify($"{Path.GetFileName(path)} is not a config the form can edit.", isError: true);
             }
         };
-        _problems = new ProblemsPanel(_theme, _workspace, new EditorMissionFacts(host, _workspace));
+        _problems = new ProblemsPanel(_theme, _workspace, new EditorMissionFacts(host, _workspace, WrittenOnSave));
         _problems.GoTo += _viewport.Frame;
         _dock.Register(new DockPanel("problems", "Problems", _problems) { Icon = KitIcon.Search });
         _assets = RegisterAssetsPanel(host);
@@ -251,6 +270,7 @@ internal sealed partial class EditorSession : IEditorSession
     public void WhilePlaying()
     {
         RunImportSteps();
+        PumpAutomation(0f);
         if (_pendingSteps.TryPeek(out Func<bool>? step) && step())
         {
             _pendingSteps.Dequeue();
@@ -279,6 +299,7 @@ internal sealed partial class EditorSession : IEditorSession
 
         _workspace.Sync();
         UpdateAssets();
+        PumpAutomation(elapsedSeconds);
         Autosave(elapsedSeconds);
         _live.Update();
         if (!_pendingPick && _workspace.Document is not null && _host.View.Width > 0f
@@ -353,6 +374,7 @@ internal sealed partial class EditorSession : IEditorSession
         }
 
         _disposed = true;
+        DisposeAutomation();
         SaveLayout();
         _map.Release();
         // Played outside the editor too (ed_play_project), the project stays over the game when the editor closes.
@@ -962,6 +984,13 @@ internal sealed partial class EditorSession : IEditorSession
         {
             _status.Segments.Add($"{_workspace.TaskCount} objects");
             _status.Segments.Add($"{_workspace.Selection.Count} selected");
+        }
+
+        if (AutomationStatus() is { } automation)
+        {
+            _status.Message = automation;
+            _status.MessageColor = _lastAutomationCall?.Succeeded == false ? _theme.Error : _theme.Success;
+            return;
         }
 
         if (_notice is { } notice && _noticeSeconds > 0f)

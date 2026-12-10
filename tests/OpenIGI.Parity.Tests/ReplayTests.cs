@@ -1,3 +1,4 @@
+using OpenIGI.Game.Config;
 using OpenIGI.Core.Titles;
 using OpenIGI.Game.Replays;
 using OpenIGI.Host;

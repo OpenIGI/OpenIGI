@@ -46,6 +46,12 @@ internal sealed class LogicWatch(IEditorHost host, MissionWorkspace workspace)
         }
     }
 
+    /// <summary>Gets the seconds played so far in the current play-test.</summary>
+    public double PlaySeconds => _playSeconds;
+
+    /// <summary>Gets the rules that have run in the current play-test, by id, with how many seconds into play each first ran.</summary>
+    public IReadOnlyDictionary<string, double> RulesRun => _ranAt;
+
     /// <summary>Draws the watch in the window's top right corner; called each frame while a mission is played.</summary>
     /// <param name="painter">The painter.</param>
     /// <param name="theme">The editor's theme.</param>

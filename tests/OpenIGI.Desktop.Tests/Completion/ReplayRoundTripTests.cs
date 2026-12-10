@@ -1,3 +1,4 @@
+using OpenIGI.Game.Igi1.Completion;
 using System.Globalization;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
@@ -271,7 +272,7 @@ public sealed class ReplayRoundTripTests : IDisposable
         ReplayFile? made = null;
         host.ReplayMade = replay => made ??= replay;
         host.Start();
-        MissionSolver solver = MissionSolver.Over(host, mission);
+        MissionSolver solver = SolverHosting.Over(host);
         solver.Run(MaxTicks);
 
         // The rank screen holds the level once the mission is decided; the replay is made as it is decided.
@@ -286,7 +287,7 @@ public sealed class ReplayRoundTripTests : IDisposable
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
         GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly, "-playreplay", file, "-lockstep", "-frames", "100000000");
-        host.ReplayCommandHandler = words => MissionSolver.ApplyRecorded(host, words);
+        host.ReplayCommandHandler = words => SolverHosting.ApplyRecorded(host, words);
         host.Start();
         for (int step = 0; step < 20 * MaxTicks && host.Step(); step++)
         {

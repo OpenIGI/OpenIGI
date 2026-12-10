@@ -737,6 +737,11 @@ public sealed partial class GameHost
             TickObserver!.BeforeTitleTick(_hosted);
         }
 
+        if (outcome == FrameOutcome.Tick)
+        {
+            AdvanceSolve();
+        }
+
         _hosted.Tick.Run(outcome == FrameOutcome.Tick);
         if (observed)
         {

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenIGI.Editor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The editor's automation: every editing capability as a described, schema-checked tool, each call one undoable step,
+         served to outside programs through the Model Context Protocol and to the editor's own Director panel in process.
+         It stands on the headless editor model alone; what only the running game can answer (the ground, renders, play)
+         it asks through IAutomationWorld, so it is held to the same layering as OpenIGI.Editor.Core (RatchetTests). -->
+    <ProjectReference Include="..\OpenIGI.Editor.Core\OpenIGI.Editor.Core.csproj" />
+    <ProjectReference Include="..\..\Core\OpenIGI.Mcp\OpenIGI.Mcp.csproj" />
+    <ProjectReference Include="..\..\Import\OpenIGI.Import\OpenIGI.Import.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The design guides served as resources, named by file so a hyphen in one stays as written. -->
+    <EmbeddedResource Include="Guides\*.md" LogicalName="OpenIGI.Editor.Automation.Guides.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

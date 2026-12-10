@@ -170,4 +170,34 @@ public static class EditorCVars
         true,
         CVarOptions.Archive,
         "Whether the game plays the editor's project (its edited levels and new missions) outside the editor too.");
+
+    /// <summary>Whether the editor serves its tools to programs on this machine (the Model Context Protocol) while it is open.</summary>
+    public static readonly BoolCVar Automation = CVar.Bool(
+        "ed_automation",
+        false,
+        CVarOptions.Archive,
+        "Whether the editor serves its editing tools to programs on this machine, over the Model Context Protocol, while it is open.");
+
+    /// <summary>The port on this machine the editor's tools are served on.</summary>
+    public static readonly NumericCVar<float> AutomationPort = CVar.Float(
+        "ed_automation_port",
+        47800f,
+        1024f,
+        65535f,
+        CVarOptions.Archive,
+        "The port on this machine the editor serves its tools on, when ed_automation is on.");
+
+    /// <summary>The model the Director's assistant runs; empty for the service's default.</summary>
+    public static readonly StringCVar DirectorModel = CVar.Text(
+        "ed_director_model",
+        string.Empty,
+        CVarOptions.Archive,
+        "The model the editor's Director runs on the assistant service; empty for its default.");
+
+    /// <summary>How hard the Director's assistant thinks.</summary>
+    public static readonly StringCVar DirectorEffort = CVar.Text(
+        "ed_director_effort",
+        "high",
+        CVarOptions.Archive,
+        "How hard the editor's Director thinks before it acts: low, medium, high, xhigh or max.");
 }

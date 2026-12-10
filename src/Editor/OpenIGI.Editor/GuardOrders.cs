@@ -173,12 +173,22 @@ internal sealed class GuardOrders
             ? Script(aiId) is { } existing ? Write(existing, orders) : AiGuardScript.NewGuard(orders, Squads)
             : Script(aiId)?.ToArray();
 
-    // A mind's script as the game finds it, or null when it has none.
-    private ReadOnlyMemory<byte>? Script(int aiId) =>
-        _adopted.TryGetValue(aiId, out byte[]? adopted) ? adopted
-        : _workspace.Mission is { } mission && _host.TryReadFile("LOCAL:" + MissionWorkspace.GamePath(mission, MissionValidator.AiScriptPath(aiId)), out ReadOnlyMemory<byte> bytes)
-            ? bytes
-            : null;
+    // A mind's script as the game finds it, or null when it has none (an empty file, which the game stands in for a
+    // script a level does not ship, is none).
+    // (Written out rather than as one conditional: there a bare null becomes an empty memory through byte[], not "none".)
+    private ReadOnlyMemory<byte>? Script(int aiId)
+    {
+        if (_adopted.TryGetValue(aiId, out byte[]? adopted))
+        {
+            return adopted;
+        }
+
+        return _workspace.Mission is { } mission
+            && _host.TryReadFile("LOCAL:" + MissionWorkspace.GamePath(mission, MissionValidator.AiScriptPath(aiId)), out ReadOnlyMemory<byte> bytes)
+            && !bytes.IsEmpty
+                ? bytes
+                : (ReadOnlyMemory<byte>?)null;
+    }
 
     // A script changed to orders, or null when it cannot be.
     private byte[]? Write(ReadOnlyMemory<byte> existing, AiGuardOrders orders)
@@ -208,7 +218,7 @@ internal sealed class GuardOrders
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException or QvmFormatException)
         {
-            _host.Logger.Warning("Editor", $"The AI script of mind {aiId} could not be read: {error.Message}");
+            _host.Logger.Warning("Editor", $"The AI script of mind {aiId} ({bytes.Length} bytes) could not be read: {error.Message}");
             return AiGuardOrders.None;
         }
     }

@@ -61,6 +61,7 @@ public sealed class Igi1ModelPacker
     private readonly Dictionary<int, string> _logicModels = [];
     private readonly Dictionary<string, string> _shardModels = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<int, UvTransform> _uv;
+    private readonly string _propPrefix;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1ModelPacker"/> class.</summary>
     /// <param name="scene">The scene.</param>
@@ -68,13 +69,16 @@ public sealed class Igi1ModelPacker
     /// <param name="surfaces">The game materials surfaces are built as.</param>
     /// <param name="options">How it is built.</param>
     /// <param name="uv">How each material's texture coordinates are turned (a stand-in laid at its own size), by material; none for as they are.</param>
+    /// <param name="propPrefix">What the props' model names start with, so models added to a pack later never take an earlier one's name.</param>
     public Igi1ModelPacker(
         ImportedScene scene,
         Igi1WorldFrame frame,
         Igi1SurfaceMaterials surfaces,
         Igi1ImportOptions options,
-        IReadOnlyDictionary<int, UvTransform>? uv = null)
+        IReadOnlyDictionary<int, UvTransform>? uv = null,
+        string propPrefix = PropPrefix)
     {
+        _propPrefix = propPrefix;
         _uv = uv ?? new Dictionary<int, UvTransform>();
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
         _frame = frame;
@@ -173,7 +177,7 @@ public sealed class Igi1ModelPacker
                     column.Solid.Add(t with { A = t.A * prop.Scale, B = t.B * prop.Scale, C = t.C * prop.Scale });
                 }
 
-                models = [.. Build(column, Vector3d.Zero, () => $"{PropPrefix}{++next:0000}")];
+                models = [.. Build(column, Vector3d.Zero, () => $"{_propPrefix}{++next:0000}")];
                 _models.AddRange(models);
                 made.Add((prop.Mesh, prop.Scale), models);
             }

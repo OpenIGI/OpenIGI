@@ -14,6 +14,12 @@ internal sealed partial class EditorSession
     /// <inheritdoc/>
     public string? RunCommand(IReadOnlyList<string> arguments)
     {
+        // editor automation [start [port] | stop | status | tools]: the editor's tools served to programs on this machine.
+        if (arguments is [string automationVerb, ..] && automationVerb.Equals("automation", StringComparison.OrdinalIgnoreCase))
+        {
+            return AutomationCommand(arguments);
+        }
+
         if (RunImportCommand(arguments) is { } importing)
         {
             return importing;

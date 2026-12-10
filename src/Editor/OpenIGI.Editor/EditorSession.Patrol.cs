@@ -3,6 +3,7 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Editor.Core.Missions;
 using OpenIGI.Editor.Panels;
 using OpenIGI.Editor.Viewport;
+using OpenIGI.Game.World;
 using OpenIGI.Scripting.Qsc;
 using OpenIGI.UI.Editor.Actions;
 
@@ -127,46 +128,14 @@ internal sealed partial class EditorSession
             return null;
         }
 
-        if (terrain.TryGetHeight(at.X, at.Y, out double z))
+        (MissionTask? soldier, string? problem) = PlaceGuard(document, terrain, at, GuardKit.Default);
+        if (soldier is null)
         {
-            at = new Vector3d(at.X, at.Y, z);
-        }
-
-        string[] missing = [.. ((string[])["HumanSoldier", "HumanAI", "Gun"]).Where(t => !document.Declarations.ContainsKey(t))];
-        if (missing.Length > 0)
-        {
-            Notify($"This level does not declare {string.Join(", ", missing)}, which a guard needs.", isError: true);
+            Notify(problem ?? "No guard could be added.", isError: true);
             return null;
         }
 
-        MissionTask? graph = NearestGraph(document, at) ?? BuildNavGraph(at, announce: false);
-        HashSet<int> used = [.. document.EnumerateTasks().Select(static t => t.Id)];
-        int NextId() => Enumerable.Range(1, MissionDocument.MaximumTaskId - 1).First(used.Add);
-
-        // The level's own soldiers' model when it has one; else level 1's guard's.
-        string model = document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanSoldier")?.FindParameter("Model") is { } m
-            && m.Arguments.Count > 0 && ScriptValues.TryGetString(m.Arguments[0], out string name) ? name : GuardModel;
-        MissionTask soldier = New(document, "HumanSoldier", "Guard", NextId());
-        soldier.FindParameter("Position")?.SetNumbers([at.X * WorldUnits.PerMetre, at.Y * WorldUnits.PerMetre, at.Z * WorldUnits.PerMetre]);
-        Text(soldier, "Model", model);
-        soldier.FindParameter("Team")?.SetNumbers([1]);
-        soldier.FindParameter("Bone Heirachy")?.SetNumbers([1]);
-        soldier.FindParameter("Stand Animation")?.SetNumbers([-1]);
-        foreach (string weapon in (string[])["WEAPON_ID_AK47", "WEAPON_ID_GRENADE"])
-        {
-            MissionTask gun = New(document, "Gun", string.Empty, -1);
-            Text(gun, gun.Parameters.FirstOrDefault()?.Name ?? string.Empty, weapon);
-            soldier.AddChild(gun);
-        }
-
-        MissionTask ai = New(document, "HumanAI", string.Empty, NextId());
-        Text(ai, "AI Type", "AITYPE_GUARD_AK");
-        ai.FindParameter("Graph ID")?.SetNumbers([graph?.Id ?? -1]);
-        soldier.AddChild(ai);
-
-        MissionTask? player = document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanPlayer");
-        TaskLocation where = player is not null ? document.Locate(player) with { Index = document.Locate(player).Index + 1 } : new TaskLocation(null, document.Statements.Count);
-        _workspace.Execute(new InsertTaskCommand(document, soldier, where));
+        string model = GuardKit.ModelOf(soldier) ?? GuardModel;
         _workspace.Selection.Set([soldier]);
         if (model == GuardModel && _host.HasModel(model) == false)
         {
@@ -176,6 +145,58 @@ internal sealed partial class EditorSession
         StartPatrol();
         Notify("Added a guard. Click the ground to give it a patrol, or leave it to stand guard.");
         return soldier;
+    }
+
+    // A guard standing on the ground at a point, on the AI graph there (built when there is none), with its kit, as one step
+    // added to the history; the soldier, or why none could be added.
+    private (MissionTask? Soldier, string? Problem) PlaceGuard(MissionDocument document, IEditableTerrain terrain, Vector3d at, GuardKit kit)
+    {
+        if (terrain.TryGetHeight(at.X, at.Y, out double z))
+        {
+            at = new Vector3d(at.X, at.Y, z);
+        }
+
+        string[] missing = [.. ((string[])["HumanSoldier", "HumanAI", "Gun"]).Where(t => !document.Declarations.ContainsKey(t))];
+        if (missing.Length > 0)
+        {
+            return (null, $"This level does not declare {string.Join(", ", missing)}, which a guard needs.");
+        }
+
+        MissionTask? graph = NearestGraph(document, at) ?? BuildNavGraph(at, announce: false);
+        HashSet<int> used = [.. document.EnumerateTasks().Select(static t => t.Id)];
+        int NextId() => Enumerable.Range(1, MissionDocument.MaximumTaskId - 1).First(used.Add);
+
+        // The level's own soldiers' model when it has one; else level 1's guard's.
+        string model = kit.Model
+            ?? (document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanSoldier") is { } like ? GuardKit.ModelOf(like) : null)
+            ?? GuardModel;
+        MissionTask soldier = New(document, "HumanSoldier", kit.Label, NextId());
+        soldier.FindParameter("Position")?.SetNumbers([at.X * WorldUnits.PerMetre, at.Y * WorldUnits.PerMetre, at.Z * WorldUnits.PerMetre]);
+        Text(soldier, "Model", model);
+        soldier.FindParameter("Team")?.SetNumbers([kit.Team]);
+        soldier.FindParameter("Bone Heirachy")?.SetNumbers([1]);
+        soldier.FindParameter("Stand Animation")?.SetNumbers([-1]);
+        if (kit.HeadingRadians is { } heading)
+        {
+            TaskPlacement.Orientation(soldier)?.SetNumbers(TaskPlacement.TurnsAboutUpOnly(soldier) ? [heading] : [0, 0, heading]);
+        }
+
+        foreach (string weapon in kit.Weapons)
+        {
+            MissionTask gun = New(document, "Gun", string.Empty, -1);
+            Text(gun, gun.Parameters.FirstOrDefault()?.Name ?? string.Empty, weapon);
+            soldier.AddChild(gun);
+        }
+
+        MissionTask ai = New(document, "HumanAI", string.Empty, NextId());
+        Text(ai, "AI Type", kit.AiType);
+        ai.FindParameter("Graph ID")?.SetNumbers([graph?.Id ?? -1]);
+        soldier.AddChild(ai);
+
+        MissionTask? player = document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanPlayer");
+        TaskLocation where = player is not null ? document.Locate(player) with { Index = document.Locate(player).Index + 1 } : new TaskLocation(null, document.Statements.Count);
+        _workspace.Execute(new InsertTaskCommand(document, soldier, where));
+        return (soldier, null);
     }
 
     // The AIGraph whose nodes come nearest a point, within a hundred metres.
@@ -228,6 +249,17 @@ internal sealed partial class EditorSession
         }
     }
 
+    // Whether saving writes this mission file: a soldier's script, which WriteSoldierScripts gives every mind with an id.
+    private bool WrittenOnSave(string path)
+    {
+        string name = path.Replace('\\', '/');
+        return _host.Title.Id == "igi1"
+            && name.StartsWith("ai/", StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith(".qvm", StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(name.AsSpan(3, name.Length - 7), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int mind)
+            && _workspace.Document?.EnumerateTasks().Any(t => t.Id == mind && t.TypeName == Core.Prefabs.Prefab.MindType && t.Parent is { } soldier && PatrolTool.IsSoldier(soldier)) == true;
+    }
+
     private static MissionTask New(MissionDocument document, string type, string label, int id)
     {
         MissionTask task = new(type, label, id);
@@ -243,4 +275,23 @@ internal sealed partial class EditorSession
             found.Arguments.Add(new QscStringLiteral(text));
         }
     }
+}
+
+/// <summary>What a guard is given: its label, model (null for the level's own soldiers'), team, AI type, guns and facing.</summary>
+/// <param name="Label">Its label.</param>
+/// <param name="Model">Its model, or null for the level's soldiers' own.</param>
+/// <param name="Team">Its team (1 is the enemy).</param>
+/// <param name="AiType">Its AI type, an <c>AITYPE_*</c> name.</param>
+/// <param name="Weapons">Its guns, <c>WEAPON_ID_*</c> names.</param>
+/// <param name="HeadingRadians">Which way it faces, or null for the default.</param>
+internal sealed record GuardKit(string Label, string? Model, int Team, string AiType, IReadOnlyList<string> Weapons, double? HeadingRadians = null)
+{
+    /// <summary>Gets what the editor's Add Guard gives: level 1's AK guard.</summary>
+    public static GuardKit Default { get; } = new("Guard", null, 1, "AITYPE_GUARD_AK", ["WEAPON_ID_AK47", "WEAPON_ID_GRENADE"]);
+
+    /// <summary>A soldier's model name, when it has one written.</summary>
+    /// <param name="soldier">The soldier.</param>
+    /// <returns>The name.</returns>
+    public static string? ModelOf(MissionTask soldier) =>
+        soldier.FindParameter("Model") is { Arguments.Count: > 0 } m && ScriptValues.TryGetString(m.Arguments[0], out string name) ? name : null;
 }

@@ -111,7 +111,7 @@ public static class Igi1MissionSystems
             }))
             .InsertBefore(MissionSystemNames.LightBakes, new LevelSystem<MissionLevelBuild>(MissionSystemNames.NavGraphs, b =>
             {
-                b.Graphs = game.Setup.ReadNavGraphs(b.Loaded, b.LevelRoot, host.GamePath, b.Scene?.Placements);
+                b.Graphs = game.Setup.ReadNavGraphs(b.Loaded, b.LevelRoot, b.Scene?.Placements);
                 host.EndStage("reading the nav graphs");
             }))
             .InsertBefore(MissionSystemNames.AlarmsView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.NavigationAi, b =>

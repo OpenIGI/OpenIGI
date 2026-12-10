@@ -150,4 +150,17 @@ public sealed class MpLayoutTests
         Assert.True(zone.Contains(new(3 * M, 3 * M, 0)));
         Assert.False(zone.Contains(new(4 * M, 4 * M, 0)));
     }
+
+    /// <summary>The editor reads a layout still being laid out, before its spawns, which the game would refuse to play.</summary>
+    [Fact]
+    public void A_draft_without_spawns_reads_for_the_editor_and_not_for_play()
+    {
+        const string Draft = """{ "format": 1, "name": "Valley", "spawns": [], "points": [{ "id": "A", "kind": "bombsite", "position": [1, 2, 3] }] }""";
+
+        Assert.Null(MpLayout.Parse(Draft, out string? refused));
+        Assert.Equal("no spawns", refused);
+        MpLayout draft = Assert.IsType<MpLayout>(MpLayout.Parse(Draft, out string? problem, draft: true), exactMatch: true);
+        Assert.Null(problem);
+        Assert.Equal("A", Assert.Single(draft.Points).Id);
+    }
 }

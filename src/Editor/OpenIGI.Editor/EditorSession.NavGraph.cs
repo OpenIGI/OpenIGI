@@ -1,5 +1,7 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Editor.Core.Commands;
 using OpenIGI.Editor.Core.Missions;
+using OpenIGI.Game.World;
 using OpenIGI.UI.Editor.Actions;
 
 namespace OpenIGI.Editor;
@@ -28,24 +30,35 @@ internal sealed partial class EditorSession
             return null;
         }
 
-        if (NavGraphBuild.Build(document, terrain, new NavGraphRequest(centre)) is not { } built)
+        if (AddNavGraph(document, mission, terrain, new NavGraphRequest(centre)) is not { } built)
         {
             Notify("No AI graph could be built here: the mission does not declare AIGraph, has no free task id, or there is no walkable ground.", isError: true);
             return null;
         }
 
-        // Beside the player when the mission has one, where soldiers and their graphs usually sit; else at the end.
-        MissionTask? player = document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanPlayer");
-        TaskLocation at = player is not null
-            ? document.Locate(player) with { Index = document.Locate(player).Index + 1 }
-            : new TaskLocation(null, document.Statements.Count);
-        _workspace.Graphs.Adopt(mission, built.Task.Id, built.File);
-        _workspace.Execute(new InsertTaskCommand(document, built.Task, at));
         if (announce)
         {
             Notify($"Built AI graph {built.Task.Id}: {built.Nodes} nodes, {built.Links} links. A soldier walks it with HumanAI \"Graph ID\" {built.Task.Id}; save to write it.");
         }
 
         return built.Task;
+    }
+
+    // A navigation graph built over the ground the request covers, its AIGraph task put in beside the player (where soldiers and
+    // their graphs usually sit; else at the end) as one step; null when none could be built.
+    private NavGraphBuilt? AddNavGraph(MissionDocument document, MissionDescriptor mission, IEditableTerrain terrain, NavGraphRequest request)
+    {
+        if (NavGraphBuild.Build(document, terrain, request) is not { } built)
+        {
+            return null;
+        }
+
+        MissionTask? player = document.EnumerateTasks().FirstOrDefault(static t => t.TypeName == "HumanPlayer");
+        TaskLocation at = player is not null
+            ? document.Locate(player) with { Index = document.Locate(player).Index + 1 }
+            : new TaskLocation(null, document.Statements.Count);
+        _workspace.Graphs.Adopt(mission, built.Task.Id, built.File);
+        _workspace.Execute(new InsertTaskCommand(document, built.Task, at));
+        return built;
     }
 }

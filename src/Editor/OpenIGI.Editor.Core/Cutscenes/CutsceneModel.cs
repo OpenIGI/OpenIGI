@@ -48,7 +48,8 @@ public static partial class CutsceneModel
 
     /// <summary>The camera's parameter that says how long its shot holds.</summary>
     public const string DurationParameter = "Duration";
-    private const string TimeScaleParameter = "Time scale";
+    /// <summary>The scene's parameter that says how fast its clock runs.</summary>
+    public const string TimeScaleParameter = "Time scale";
 
     /// <summary>The mission's cutscenes, in mission order.</summary>
     /// <param name="document">The mission.</param>
@@ -267,11 +268,10 @@ public static partial class CutsceneModel
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(scene);
+        // The first game's scene also needs its 'Initial run' flag; the second's has none, its Run script alone deciding.
+        IEditorCommand run = new SetParameterCommand(document, scene, "Run", [new QscStringLiteral(string.Create(CultureInfo.InvariantCulture, $"!CutScene_{scene.Id}.isFinished"))]);
         return new CompositeCommand("Play at the Mission's Start",
-        [
-            new SetParameterCommand(document, scene, "Run", [new QscStringLiteral(string.Create(CultureInfo.InvariantCulture, $"!CutScene_{scene.Id}.isFinished"))]),
-            SetParameterCommand.Numbers(document, scene, "Initial run", [1]),
-        ]);
+            scene.FindParameter("Initial run") is null ? [run] : [run, SetParameterCommand.Numbers(document, scene, "Initial run", [1])]);
     }
 
     [GeneratedRegex(@"\b([A-Za-z]\w*?)_(\d+)\b")]

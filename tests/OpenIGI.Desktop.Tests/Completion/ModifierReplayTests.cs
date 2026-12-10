@@ -1,3 +1,4 @@
+using OpenIGI.Game.Config;
 using System.Globalization;
 using OpenIGI.Core.Configuration;
 using OpenIGI.Game.Modifiers;

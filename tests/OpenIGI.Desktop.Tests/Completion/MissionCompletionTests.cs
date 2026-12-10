@@ -1,3 +1,4 @@
+using OpenIGI.Game.Igi1.Completion;
 using System.Globalization;
 using OpenIGI.Game.Player;
 using OpenIGI.Host;
@@ -55,7 +56,7 @@ public sealed class MissionCompletionTests : IDisposable
                 new HeadlessGameWindow(),
                 "-mission", mission.ToString(CultureInfo.InvariantCulture), "-skipcutscene", "-lockstep", "-frames", "100000000");
             host.Start();
-            MissionSolver solver = MissionSolver.Over(host, mission);
+            MissionSolver solver = SolverHosting.Over(host);
             solver.LogFile = Path.Combine(Path.GetTempPath(), $"openigi-solve-m{mission}.txt");
             solver.Run(MaxTicks);
             host.Stop();

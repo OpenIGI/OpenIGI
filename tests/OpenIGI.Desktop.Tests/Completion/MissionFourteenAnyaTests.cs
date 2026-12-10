@@ -1,3 +1,4 @@
+using OpenIGI.Game.Igi1.Completion;
 using System.Globalization;
 using System.Text;
 using OpenIGI.Core.Numerics;
@@ -39,7 +40,7 @@ public sealed class MissionFourteenAnyaTests : IDisposable
             using RecordingGraphicsDevice device = new() { IsRecording = false };
             GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "14", "-skipcutscene", "-lockstep", "-frames", "100000000");
             host.Start();
-            MissionSolver solver = MissionSolver.Over(host, 14);
+            MissionSolver solver = SolverHosting.Over(host);
             Assert.True(solver.RunUntil("HumanSoldierFemale_454.isDead", 30 * 60 * 10), $"Ekk never died:\n{solver.Log}");
 
             var loop = host.Loop();

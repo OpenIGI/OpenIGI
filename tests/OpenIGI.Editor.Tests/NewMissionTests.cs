@@ -113,4 +113,25 @@ public sealed class NewMissionTests
         byte[] baseScript = File.ReadAllBytes(GameData.Resolve("missions/location0/level1/mission.qvm"));
         Assert.Throws<ArgumentException>(() => NewMission.Build("missions/location0/level1", baseScript, [], 15, new string('x', 32), null));
     }
+
+    /// <summary>
+    /// The second game's definition takes fourteen arguments, its names and folders standing elsewhere and no next mission:
+    /// a copy rewrites its own, and no mission before it is touched.
+    /// </summary>
+    [Fact]
+    public void A_second_game_mission_is_copied_in_its_own_layout()
+    {
+        byte[] baseScript = QscCompiler.Compile(QscParser.ParseScript(
+            """DefineMission(13, "S", "N", "G", "L", "M13_NAME", "M13_DESC", "", "missions/location1/level3", "missions/location1/common", "missions/location1/level3", "common", "level3", "m13.spr");""",
+            OpenIGI.Scripting.Qvm.QvmProgram.IgiVersion));
+
+        IReadOnlyList<(string GamePath, byte[] Bytes)> files = NewMission.Build(
+            "missions/location1/level3", baseScript, [], 101, "Snow Compound", ("missions/location1/level2", baseScript));
+
+        (string path, byte[] bytes) = Assert.Single(files);
+        Assert.Equal("missions/location1/level101/mission.qvm", path);
+        Assert.Equal(
+            "DefineMission(101, \"S\", \"N\", \"G\", \"L\", \"Snow Compound\", \"M13_DESC\", \"\", \"missions/location1/level101\", \"missions/location1/common\", \"missions/location1/level101\", \"common\", \"level3\", \"m13.spr\");",
+            QscPrinter.Print(QscDecompiler.Decompile(bytes)).Trim());
+    }
 }

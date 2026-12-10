@@ -71,6 +71,13 @@ public interface IEditorSession : IDisposable
 /// <param name="Height">The window height.</param>
 public readonly record struct EditorView(Vector3d Eye, Matrix4f ViewProjection, float Width, float Height);
 
+/// <summary>How a solver playing the play-test's mission stands.</summary>
+/// <param name="Running">Whether it is still playing.</param>
+/// <param name="Outcome">How the mission ended: completed, failed, or not yet.</param>
+/// <param name="Goal">What it is working on.</param>
+/// <param name="Log">What it did, tick by tick.</param>
+public sealed record EditorSolve(bool Running, bool? Outcome, string Goal, string Log);
+
 /// <summary>A play-test's controls as they stand, while a mission is played from the editor.</summary>
 /// <param name="Paused">Whether the level is held still (F6; F7 steps it a tick).</param>
 /// <param name="Speed">How fast it runs: 1 is the game's own pace (F8 faster, Shift+F8 slower).</param>
@@ -123,6 +130,12 @@ public sealed record OverheadMap(int Width, int Height, Bgra32[] Pixels, double 
         return float.IsNaN(h) ? null : h;
     }
 }
+
+/// <summary>One frame of the window as it was drawn, read back from the GPU.</summary>
+/// <param name="Width">Its width in pixels.</param>
+/// <param name="Height">Its height in pixels.</param>
+/// <param name="Pixels">The pixels, row by row from the top.</param>
+public sealed record EditorCapture(int Width, int Height, Bgra32[] Pixels);
 
 /// <summary>What an editor session may ask of the host.</summary>
 public interface IEditorHost
@@ -235,11 +248,27 @@ public interface IEditorHost
     /// <returns>The surface's height in world metres, or null when nothing is that close below.</returns>
     double? SurfaceBelow(Core.Numerics.Vector3d pointMetres, double reachMetres);
 
+    /// <summary>Gets whether the level's solid geometry stands between two points; null when no level is up.</summary>
+    /// <param name="fromMetres">One point, in metres.</param>
+    /// <param name="toMetres">The other.</param>
+    /// <returns>Whether the line between them is blocked.</returns>
+    bool? Blocked(Core.Numerics.Vector3d fromMetres, Core.Numerics.Vector3d toMetres) => null;
+
     /// <summary>Gets the level's ground as the game stands on it, for finding the ground under a point anywhere in the level.</summary>
     Game.World.IGroundHeightField? Ground { get; }
 
     /// <summary>Gets the open mission's ground as height grids, when it is one the editor can change.</summary>
     Game.World.IEditableTerrain? Terrain { get; }
+
+    /// <summary>Finds a model the running level has, by the name level data gives it.</summary>
+    /// <param name="model">The model's name.</param>
+    /// <returns>The model, or null when the level has none of that name or no level is up.</returns>
+    Formats.World.MefModel? FindModel(string model) => null;
+
+    /// <summary>Reads back the window as drawn a few frames from now, once whatever was changed has been drawn.</summary>
+    /// <param name="settleFrames">How many frames to let pass first.</param>
+    /// <returns>The frame to come, or null when this host draws nothing.</returns>
+    Task<EditorCapture>? CaptureNextFrame(int settleFrames) => null;
 
     /// <summary>Draws the loaded level from straight above, a ray cast down for each pixel: slow, so asked for once a level.</summary>
     /// <param name="maxPixels">The most pixels a side.</param>
@@ -256,6 +285,26 @@ public interface IEditorHost
 
     /// <summary>Gets the play-test's controls as they stand.</summary>
     EditorPlaytest Playtest => default;
+
+    /// <summary>Starts a solver on the play-test's mission, which plays it to its end the way its own logic says it ends.</summary>
+    /// <returns>What happened, to say.</returns>
+    string StartSolve() => "Solving is not offered here.";
+
+    /// <summary>Stops the solver, giving the player's keys back.</summary>
+    void StopSolve()
+    {
+    }
+
+    /// <summary>Gets how the solver stands, or none when none was started this play-test.</summary>
+    EditorSolve? Solve => null;
+
+    /// <summary>
+    /// Has the game read its text archives again (objective lines, messages, the computer's screens) before the next frame:
+    /// for after the project's copy of one is written, so a mission played from the editor shows the new words.
+    /// </summary>
+    void ReloadText()
+    {
+    }
 
     /// <summary>Applies a play-test command: pause, run, step [n], speed &lt;x&gt;, god, unseen, camera.</summary>
     /// <param name="command">The command.</param>

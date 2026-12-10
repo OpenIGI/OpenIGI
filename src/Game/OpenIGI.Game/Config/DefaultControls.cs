@@ -1,7 +1,6 @@
-using OpenIGI.Game.Config;
 using OpenIGI.Input;
 
-namespace OpenIGI.TestSupport;
+namespace OpenIGI.Game.Config;
 
 /// <summary>
 /// The keys a test presses for the player's actions: the shipped default controls' (<see cref="PlayerProfile.DefaultBindings"/>),

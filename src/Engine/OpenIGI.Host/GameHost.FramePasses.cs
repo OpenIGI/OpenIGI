@@ -723,6 +723,7 @@ public sealed partial class GameHost
 
         AdvanceRendererSwitch();
         AdvanceMapShot(state);
+        AdvanceEditorCaptures();
         AdvanceOverheadGathering();
         AdvanceMaps(state);
 

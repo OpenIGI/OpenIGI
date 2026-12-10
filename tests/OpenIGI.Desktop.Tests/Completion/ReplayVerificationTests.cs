@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using OpenIGI.Game.Igi1.Completion;
+using OpenIGI.Game.Config;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
 using OpenIGI.Game.Scoring;
@@ -173,7 +175,7 @@ public sealed class ReplayVerificationTests : IDisposable
         }
 
         host.RestartMissionForTesting();
-        MissionSolver solver = MissionSolver.Over(host, 1);
+        MissionSolver solver = SolverHosting.Over(host);
         solver.Run(MaxTicks);
         host.Stop();
         Assert.True(solver.Outcome == true, solver.Log);
@@ -196,7 +198,7 @@ public sealed class ReplayVerificationTests : IDisposable
         ReplayFile? made = null;
         host.ReplayMade = replay => made ??= replay;
         host.Start();
-        MissionSolver solver = MissionSolver.Over(host, mission);
+        MissionSolver solver = SolverHosting.Over(host);
         solver.Run(MaxTicks);
         host.Stop();
         Assert.True(solver.Outcome == true, $"Mission {mission} was not completed as it was recorded:\n{solver.Log}");
@@ -212,7 +214,7 @@ public sealed class ReplayVerificationTests : IDisposable
         ReplayFile read = ReplayFile.Read(File.ReadAllBytes(file));
         using RecordingGraphicsDevice device = new() { IsRecording = false };
         GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000");
-        host.ReplayCommandHandler = words => MissionSolver.ApplyRecorded(host, words);
+        host.ReplayCommandHandler = words => SolverHosting.ApplyRecorded(host, words);
         return ReplayVerification.Run(host, read, acceptsTestCommands: true);
     }
 }

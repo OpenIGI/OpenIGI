@@ -142,9 +142,9 @@ public static class Igi1LevelBuilder
         Dictionary<string, ReadOnlyMemory<byte>> replaced = new(StringComparer.OrdinalIgnoreCase)
         {
             [LevelLoader.ObjectsScriptName] = document.ToImage(),
-            [$"{pack}.mtp"] = Pack(Find(baseLevel, $"{pack}.mtp"), packer.Models, textures, textureOf),
-            [$"models/{pack}.res"] = Archive(Find(baseLevel, $"models/{pack}.res"), packer.Models.Select(static m => ($"LOCAL:models/{m.Name}.mef", (ReadOnlyMemory<byte>)MefWriter.Write(m.Source)))),
-            [$"textures/{pack}.res"] = Archive(Find(baseLevel, $"textures/{pack}.res"), textures.Select(static t => ($"LOCAL:textures/{t.Name}.tex", (ReadOnlyMemory<byte>)t.Bytes))),
+            [$"{pack}.mtp"] = Igi1LevelPack.Pack(Find(baseLevel, $"{pack}.mtp"), packer.Models, textures, textureOf),
+            [$"models/{pack}.res"] = Igi1LevelPack.Archive(Find(baseLevel, $"models/{pack}.res"), packer.Models.Select(static m => ($"LOCAL:models/{m.Name}.mef", (ReadOnlyMemory<byte>)MefWriter.Write(m.Source)))),
+            [$"textures/{pack}.res"] = Igi1LevelPack.Archive(Find(baseLevel, $"textures/{pack}.res"), textures.Select(static t => ($"LOCAL:textures/{t.Name}.tex", (ReadOnlyMemory<byte>)t.Bytes))),
         };
 
         IEnumerable<(string RelativePath, ReadOnlyMemory<byte> Bytes)> level = baseLevel.Files
@@ -197,53 +197,6 @@ public static class Igi1LevelBuilder
             : throw new ArgumentException($"{baseLevel.Directory} has no {relativePath}.", nameof(baseLevel));
 
     private static string Normalised(string path) => path.Replace('\\', '/');
-
-    // The base pack with the imported models and textures after its own: ids continue from its last, and each model's one
-    // instance draws, slot by slot, the textures its materials were given.
-    private static byte[] Pack(
-        ReadOnlyMemory<byte> basePack,
-        IReadOnlyList<Igi1PackedModel> models,
-        IReadOnlyList<Igi1PackedTexture> textures,
-        IReadOnlyDictionary<int, string> textureOf)
-    {
-        MtpContents own = MtpContents.From(MtpPack.Read(basePack));
-        List<string> textureNames = [.. own.Textures, .. textures.Select(static t => t.Name)];
-        Dictionary<string, int> textureIndex = new(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < textureNames.Count; i++)
-        {
-            textureIndex.TryAdd(textureNames[i], i);
-        }
-        List<MtpMaterial> materials = [.. own.Materials];
-        for (int i = own.Materials.Count; i < textureNames.Count; i++)
-        {
-            materials.Add(new MtpMaterial(new PackId((uint)i), PackId.None));
-        }
-
-        List<MtpInstance> instances = [.. own.Instances];
-        List<string> modelNames = [.. own.Models];
-        foreach (Igi1PackedModel model in models)
-        {
-            int[] slots = [.. model.SlotMaterials.Select(m => textureIndex[textureOf[m]])];
-            instances.Add(new MtpInstance(model.Name, new PackId((uint)modelNames.Count), slots));
-            modelNames.Add(model.Name);
-        }
-
-        if (modelNames.Count > MtpWriter.MaxEntries || textureNames.Count > MtpWriter.MaxEntries)
-        {
-            throw new ArgumentException($"The map needs more than the {MtpWriter.MaxEntries} models or textures a level pack can address.");
-        }
-
-        return MtpWriter.Write(own with { Models = modelNames, Textures = textureNames, Materials = materials, Instances = instances });
-    }
-
-    // The base archive with the new entries after its own, at its own alignment.
-    private static byte[] Archive(ReadOnlyMemory<byte> baseArchive, IEnumerable<(string Name, ReadOnlyMemory<byte> Bytes)> added)
-    {
-        IresArchive archive = IresArchive.Read(baseArchive);
-        List<IresWriter.Entry> entries = [.. archive.Entries.Select(static e => new IresWriter.Entry(e.Name, e.Kind, e.Data))];
-        entries.AddRange(added.Select(static a => new IresWriter.Entry(a.Name, IresEntryKind.Body, a.Bytes)));
-        return IresWriter.Write(entries, Math.Max(IresWriter.DefaultAlignment, archive.Container.Align));
-    }
 
     private static void PlaceObjects(MissionDocument document, IReadOnlyList<Igi1Placement> placements)
     {

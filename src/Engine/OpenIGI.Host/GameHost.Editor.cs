@@ -537,6 +537,13 @@ public sealed partial class GameHost
             return !collision.IsEmpty && collision.Cast(from, to, out Game.World.WorldRayHit hit) ? hit.Position.Z / units : null;
         }
 
+        public bool? Blocked(Vector3d fromMetres, Vector3d toMetres)
+        {
+            Game.World.LevelCollision collision = host._mission.Collision;
+            double units = Game.World.WorldScene.UnitsPerMetre;
+            return collision.IsEmpty ? null : collision.Cast(fromMetres * units, toMetres * units, out _);
+        }
+
         public Engine.Tasks.ScriptVarRegistry ScriptVariables => host._loop.Variables;
 
         public IReadOnlyCollection<string> ScriptNames => host._loop.Natives.Names;
@@ -547,7 +554,11 @@ public sealed partial class GameHost
         {
             // Built on first use from the mounted resources, so it reads the open mission's text as the game does.
             _missionText ??= new OpenIGI.Game.World.MissionStringResolver(host._resources, new OpenIGI.Game.World.MenuStringTable(host._resources));
-            return !string.IsNullOrWhiteSpace(key) && _missionText.TryGet(key, out string text) && text.Length > 0 ? text : null;
+            // The first game's archives name a key bare; the second's under the language's folder.
+            return string.IsNullOrWhiteSpace(key) ? null
+                : _missionText.TryGet(key, out string text) && text.Length > 0 ? text
+                : Game.World.LanguageText.TryGet(host._resources, key, language: null, out string? local) && local.Length > 0 ? local
+                : null;
         }
 
         public Scripting.Vocabulary.ScriptVocabulary Vocabulary
@@ -621,11 +632,27 @@ public sealed partial class GameHost
 
         public OverheadMap? MakeOverheadMap(int maxPixels) => host.EditorOverheadMap(maxPixels);
 
+        public Formats.World.MefModel? FindModel(string model) => host._mission.Models?.Invoke(model)?.Model;
+
+        public Task<EditorCapture>? CaptureNextFrame(int settleFrames) => host.RequestEditorCapture(settleFrames);
+
         public Task<OverheadScene>? MakeOverheadScene() => host.EditorOverheadScene();
 
         public EditorPlaytest Playtest => host.Playtest;
 
         public string PlaytestCommand(string command) => host.PlaytestCommand(command);
+
+        public string StartSolve() => host.StartSolve();
+
+        public void StopSolve() => host.StopSolve();
+
+        public EditorSolve? Solve => host.Solve;
+
+        public void ReloadText()
+        {
+            host._languageChanged = true;
+            _missionText = null;
+        }
 
         public void MarkPlaytest(string text) => host.MarkTape(text);
 

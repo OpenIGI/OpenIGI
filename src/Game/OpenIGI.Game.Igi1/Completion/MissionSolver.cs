@@ -1,19 +1,19 @@
+using OpenIGI.Game.Config;
 using System.Globalization;
 using System.Text;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Events;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
-using OpenIGI.Host;
 using OpenIGI.Input;
 using OpenIGI.Scripting.Expressions;
 using OpenIGI.Scripting.Runtime;
-using OpenIGI.TestSupport;
 
-namespace OpenIGI.Desktop.Tests.Completion;
+namespace OpenIGI.Game.Igi1.Completion;
 
 /// <summary>
 /// Plays a mission to its end the way its own scripts say it ends. It reads LevelFlow's <c>Complete</c> expression,
@@ -32,11 +32,11 @@ namespace OpenIGI.Desktop.Tests.Completion;
 /// expression. An area that counts vehicles needs the car or animation that drives one there, and an area that must hold a
 /// companion as well needs the way cleared and the companion's own AI script followed (see <see cref="Escort"/>).</para>
 /// </remarks>
-internal sealed partial class MissionSolver
+public sealed partial class MissionSolver : IMissionSolveRun
 {
     private const double OriginAboveFeet = 3877.2;
 
-    private readonly GameHost _host;
+    private readonly MissionSolveContext _hosting;
     private readonly GameLoop _loop;
     private readonly MissionWorld _mission;
     private readonly Igi1Gameplay _game;
@@ -56,23 +56,31 @@ internal sealed partial class MissionSolver
     private readonly Dictionary<GameTask, IReadOnlyList<string>> _counters = [];
     private bool _escorting;
     private readonly Dictionary<GameTask, Queue<(int Tick, Vector3d At)>> _tracks = [];
-    private int _missionId;
+    private readonly int _missionId;
     private readonly List<Vector3d> _spots = [];
     private int _spot;
     private int _spotSince;
 
-    private MissionSolver(GameHost host, PlayerCamera player, InputState input)
+    /// <summary>Initializes a new instance of the <see cref="MissionSolver"/> class over a mission whose player is up.</summary>
+    /// <param name="game">The mission's gameplay.</param>
+    /// <param name="player">The player.</param>
+    /// <param name="hosting">What the host gives the solver.</param>
+    /// <exception cref="InvalidOperationException">The mission has no level.</exception>
+    public MissionSolver(Igi1Gameplay game, PlayerCamera player, MissionSolveContext hosting)
     {
-        _host = host;
-        _loop = host.Loop();
-        _mission = host.Mission();
-        _game = host.Gameplay();
-        _player = player;
-        _input = input;
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(hosting);
+        _hosting = hosting;
+        _loop = hosting.Loop;
+        _game = game;
+        _mission = game.World;
+        _player = player ?? throw new ArgumentNullException(nameof(player));
+        _input = hosting.Input;
+        _missionId = _mission.MissionId;
         _levelFlow = FindLevelFlow(_mission.LevelRoot ?? throw new InvalidOperationException("The mission has no level."));
         _tree = _levelFlow.Tree;
         _context = new Context(_loop.Variables);
-        host.EventsForTesting!.Subscribe((in MissionEnded ended) =>
+        hosting.Events?.Subscribe((in MissionEnded ended) =>
         {
             Outcome ??= ended.Completed;
         });
@@ -84,27 +92,8 @@ internal sealed partial class MissionSolver
     /// <summary>Gets what the solver did, tick by tick, for a failure message.</summary>
     public string Log => _log.ToString();
 
-    /// <summary>Starts a mission headless and stands a solver over it, once the player is up.</summary>
-    /// <param name="host">The host, started.</param>
-    /// <returns>The solver.</returns>
-    /// <param name="missionId">The mission, whose folder holds its soldiers' AI scripts.</param>
-    public static MissionSolver Over(GameHost host, int missionId)
-    {
-        InputState input = new();
-        host.ScriptedViewInput = input;
-        PlayerCamera? player = null;
-        for (int i = 0; i < 20_000 && player is null; i++)
-        {
-            if (!host.Step())
-            {
-                throw new InvalidOperationException("The host stopped before the player came up.");
-            }
-
-            player = host.Player();
-        }
-
-        return new MissionSolver(host, player ?? throw new InvalidOperationException("No player came up."), input) { _missionId = missionId };
-    }
+    /// <inheritdoc/>
+    string IMissionSolveRun.Goal => _goal?.ToString() ?? "starting";
 
     /// <summary>Gets or sets a file the log is copied to as it grows, so a run that is killed still leaves it.</summary>
     public string? LogFile { get; set; }
@@ -130,11 +119,20 @@ internal sealed partial class MissionSolver
     public void Idle(int maxTicks, Action? watch = null)
     {
         _input.Keyboard.SetKey(DefaultControls.Use, down: false);
-        for (int tick = 0; tick < maxTicks && Outcome is null && _host.Step(); tick++)
+        for (int tick = 0; tick < maxTicks && Outcome is null && _hosting.Step(); tick++)
         {
             watch?.Invoke();
         }
     }
+
+    /// <inheritdoc/>
+    public void Advance()
+    {
+        _complete ??= Parse(Text(_levelFlow, "Complete"), _levelFlow);
+        Decide(_complete);
+    }
+
+    private ScriptExpression? _complete;
 
     private void Pursue(ScriptExpression? target, int maxTicks, bool stopWhenTrue = false)
     {
@@ -150,30 +148,41 @@ internal sealed partial class MissionSolver
                 File.WriteAllText(LogFile, _log.ToString());
             }
 
-            Goal goal = Need(target, _levelFlow) ?? Goal.Wait("nothing to work on");
-            if (goal != _goal)
-            {
-                _log.AppendLine(CultureInfo.InvariantCulture, $"{_loop.Clock.TickCount,7} {goal}");
-                _goal = goal;
-                _goalTicks = 0;
-                _useStep = 0;
-                _spots.Clear();
-            }
-
-            Act(goal);
-            WatchDeaths();
-
-            _goalTicks++;
-            if (!_host.Step())
+            Decide(target);
+            if (!_hosting.Step())
             {
                 break;
             }
         }
+    }
 
+    // One tick's work: the first thing still needed, done; and a mission failed by its objectives is over.
+    private void Decide(ScriptExpression? target)
+    {
         if (_mission.Objectives is { IsFailed: true } && Outcome is null)
         {
             Outcome = false;
         }
+
+        if (Outcome is not null)
+        {
+            _input.Keyboard.SetKey(DefaultControls.Use, down: false);
+            return;
+        }
+
+        Goal goal = Need(target, _levelFlow) ?? Goal.Wait("nothing to work on");
+        if (goal != _goal)
+        {
+            _log.AppendLine(CultureInfo.InvariantCulture, $"{_loop.Clock.TickCount,7} {goal}");
+            _goal = goal;
+            _goalTicks = 0;
+            _useStep = 0;
+            _spots.Clear();
+        }
+
+        Act(goal);
+        WatchDeaths();
+        _goalTicks++;
     }
 
     // What has to happen for an expression to come true, or null when it already is.

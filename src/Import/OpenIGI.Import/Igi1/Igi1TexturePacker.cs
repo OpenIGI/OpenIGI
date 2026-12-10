@@ -40,13 +40,15 @@ public static class Igi1TexturePacker
     /// <param name="limit">The widest or tallest a texture is kept, in pixels.</param>
     /// <param name="standIns">The game's textures standing in for scene textures, by scene texture; none to draw every one as it is.</param>
     /// <param name="upscaleTo">The side a smaller picture is enlarged towards (<see cref="TextureUpscale"/>); nought for none.</param>
+    /// <param name="prefix">What the textures' names start with, so textures added to a pack later never take an earlier one's name.</param>
     /// <returns>The textures, each material's texture name, and the names of the pictures that were missing (and not stood in for).</returns>
     public static (IReadOnlyList<Igi1PackedTexture> Textures, IReadOnlyDictionary<int, string> ByMaterial, IReadOnlyList<string> Missing) Pack(
         ImportedScene scene,
         IEnumerable<int> materials,
         int limit,
         IReadOnlyDictionary<int, Igi1StandIn>? standIns = null,
-        int upscaleTo = 0)
+        int upscaleTo = 0,
+        string prefix = Prefix)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(materials);
@@ -86,7 +88,7 @@ public static class Igi1TexturePacker
 
             if (!byTexture.TryGetValue(material.Texture, out string? name))
             {
-                name = $"{Prefix}{byTexture.Count + 1:0000}";
+                name = $"{prefix}{byTexture.Count + 1:0000}";
                 byTexture.Add(material.Texture, name);
                 textures.Add(new Igi1PackedTexture(name, Encode(texture, limit, upscaleTo)));
             }
