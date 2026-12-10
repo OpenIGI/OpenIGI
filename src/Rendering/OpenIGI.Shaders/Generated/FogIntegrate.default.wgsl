@@ -52,6 +52,7 @@ struct FogParams_std140_0
     @align(16) fieldOrigin_0 : array<vec4<f32>, i32(4)>,
     @align(16) fieldRange_0 : vec4<f32>,
     @align(16) lampDirection_0 : array<vec4<f32>, i32(160)>,
+    @align(16) gale_0 : vec4<f32>,
 };
 
 @binding(3) @group(0) var<uniform> p_0 : FogParams_std140_0;

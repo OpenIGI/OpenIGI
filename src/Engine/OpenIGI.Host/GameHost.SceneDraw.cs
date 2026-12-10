@@ -266,6 +266,13 @@ public sealed partial class GameHost
             CastsIntoCascades: cascadesRead && cascadeCount > 0));
         EndStageIfSlow("the terrain");
 
+        // The lying snow's own surface over the ground and everything on it, into the same G-buffer.
+        if (captured && outsideVisible)
+        {
+            DrawSnowLayer(eye, projection);
+            EndStageIfSlow("the snow's surface");
+        }
+
         if (retailFog)
         {
             _device.SetFog(RetailAir(_globalLight.ObjectFog));
@@ -621,6 +628,14 @@ public sealed partial class GameHost
             }
         }
 
+        // The blizzard settles where the storm lands, through the same trace.
+        if (_blizzard is { } liveBlizzard && Viewpoint?.BodyPositionUnits is { } snowFeet)
+        {
+            liveBlizzard.GroundHeightMetres = snowFeet.Z / WorldScene.UnitsPerMetre;
+            liveBlizzard.Ground = Viewpoint.GroundTrace;
+            liveBlizzard.UnitsPerMetre = WorldScene.UnitsPerMetre;
+        }
+
         if (_storm is { IsActive: true } storm)
         {
             // Direction and colour from the one effective sun the deferred pass shades with, and
@@ -654,9 +669,10 @@ public sealed partial class GameHost
                 // units, so the drops never sink below a faint grey whatever the night.
                 RainVeilDisplay / MathF.Max(_device.SceneExposure, 1e-3f));
         }
-        else if (GraphicsPresetRegistry.Default.IsVanillaLook && _retailWeather is { } retailWeather)
+        else if ((GraphicsPresetRegistry.Default.IsVanillaLook || OriginalWeatherFalls) && _retailWeather is { } retailWeather)
         {
-            // The original's look draws the level's weather as the original does, stopping on whatever is above the ground.
+            // The original's look draws the level's weather as the original does, stopping on whatever is above the ground;
+            // so does a level above it whose own rain or snow has the storm or the blizzard switched off.
             // Smooth motion draws each drop partway through its last tick's fall, as everything else between ticks is drawn.
             retailWeather.Draw(new WeatherFrame(
                 eye,
@@ -666,26 +682,24 @@ public sealed partial class GameHost
                 _loop.Clock.TickCount,
                 smoothPresentation ? tickBlend : 1f));
         }
-        else if (_storm is not { Enabled: true } && _rain is { IsWeatherEnabled: true } rain)
-        {
-            // The original's band, drawn only where the storm is not the renderer in charge.
-            // Enabled is the question, not IsActive: Enabled says which of the two owns the
-            // weather -- the preset's r_storm, which only vanilla turns off -- while IsActive
-            // says whether that owner has anything to draw this frame. Falling back on IsActive
-            // made every reason the storm draws nothing into a reason to draw 1998's rain
-            // instead, so dialling r_storm_intensity to zero on an ultra preset did not stop the
-            // rain, it replaced it with the vanilla band.
-            rain.Indoors = cameraIndoors;
-            rain.Draw(eye, projection, _loop.TimeSource.Milliseconds / 1000f);
-        }
 
-        // Snow uses the same authored building shells and weather band, but renders small,
-        // drifting flakes instead of rain droplets.
-        if (_snow is { IsWeatherEnabled: true } snow
-            && !(GraphicsPresetRegistry.Default.IsVanillaLook && _retailWeather is not null))
+        // The blizzard owns the snow above vanilla, exactly as the storm owns the rain: Enabled says which
+        // renderer is in charge, IsActive whether it has anything to draw. Its flakes and blown snow are drawn
+        // over the lit frame, lit as the storm's curtains are and swallowed by the same fog.
+        if (_blizzard is { IsActive: true } blizzard)
         {
-            snow.Indoors = cameraIndoors;
-            snow.Draw(eye, projection, _loop.TimeSource.Milliseconds / 1000f);
+            DirectionalLightSettings snowSun = _timeOfDay.EffectiveSun ?? default;
+            Vector3f snowSunLight =
+                snowSun.Colour * LightingCVars.SunScale.Value * LightingCVars.LightScale.Value;
+            blizzard.Draw(
+                eye,
+                projection,
+                smoothPresentation ? tickBlend : 1f,
+                _timeOfDay.EffectiveSun is null ? Vector3f.UnitZ : snowSun.Direction,
+                snowSunLight,
+                _timeOfDay.AmbientSkyLight() + (snowSunLight * 0.2f),
+                _device.SceneExposure,
+                _frameHazePerMetre);
         }
 
         // SCameraLens draws its own alarmlight.spr in the forward pass: green when clear,

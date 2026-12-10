@@ -58,6 +58,7 @@ public readonly record struct ReflectionCacheLookup(
 /// Whether DLSS ray reconstruction is the denoiser: a rough surface's ray drawn from white noise on the whole
 /// frame count (<paramref name="FrameIndex"/> must then be that) and laid down unspread.
 /// </param>
+/// <param name="SnowCover">The lying snow, so the march leaves alone what the shading has buried.</param>
 public readonly record struct ReflectionFrame(
     int Width,
     int Height,
@@ -79,7 +80,8 @@ public readonly record struct ReflectionFrame(
     float RigLensY,
     DistanceFieldBinding Field,
     ulong HitRecords = 0UL,
-    bool Raw = false);
+    bool Raw = false,
+    SnowCoverSettings SnowCover = default);
 
 /// <summary>The reflection's parameter block (the Reflect module's Params), the same for every backend.</summary>
 /// <remarks>
@@ -162,6 +164,10 @@ public static class ReflectionParameters
         data[41] = frame.Camera.Z;
         data[42] = frame.Raw ? 1f : 0f;
 
+        // The lying snow rides in the spare slots: how much has fallen, and how far it leans into the wind,
+        // which is all the cover needs. Packed as the shading packs it, so the two bury the same pixels.
+        data[43] = Math.Clamp(frame.SnowCover.Amount, 0f, SnowCoverSettings.DeepAmount);
+
         data[ShelterOffset] = shelter.OriginX;
         data[ShelterOffset + 1] = shelter.OriginY;
         data[ShelterOffset + 2] = shelter.CellMetres > 0f ? 1f / shelter.CellMetres : 0f;
@@ -173,6 +179,8 @@ public static class ReflectionParameters
 
         data[ShelterOffset + 8] = shelter.Width;
         data[ShelterOffset + 9] = shelter.Height;
+        data[ShelterOffset + 10] = frame.SnowCover.LeanX;
+        data[ShelterOffset + 11] = frame.SnowCover.LeanY;
 
         ReflectionCacheLookup cache = frame.Cache;
         data[TraceOffset] = frame.Traces ? 1f : 0f;

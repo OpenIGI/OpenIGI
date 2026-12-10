@@ -116,7 +116,8 @@ public sealed partial class GraphicsDevice
             _viewModelLensY,
             marchesField ? _distanceFieldBinding : DistanceFieldBinding.None,
             traces ? TracedWorld!.HitRecordHandle : 0UL,
-            RawLighting));
+            RawLighting,
+            _snowCover));
 
         reflect.Bind("uLit", scene.View(SceneTargetId.Lit), _reflectSampler!);
         reflect.Bind("uSceneDepth", scene.View(SceneTargetId.Depth), _reflectSampler!);

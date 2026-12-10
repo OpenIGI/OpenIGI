@@ -9,9 +9,8 @@ namespace OpenIGI.Presentation.Rendering;
 /// <summary>Simulates and draws the remastered storm: rain, the splashes it raises, and its far sheets.</summary>
 /// <remarks>
 /// <para>
-/// The remastered counterpart to <see cref="RainRenderer"/>, which stays exactly as it is: that one is
-/// the original's rain, an analytic band of thin vertical streaks, and it is what the vanilla preset
-/// draws. This is a real particle system — drops are spawned, blown, aged and recycled, and each one
+/// The remastered counterpart to the original's rain (<see cref="RetailWeather"/>), which stays exactly as
+/// it is: that one is what the vanilla preset draws, and what any preset draws with the storm switched off. This is a real particle system — drops are spawned, blown, aged and recycled, and each one
 /// knows where it is and how fast it is going.
 /// </para>
 /// <para>

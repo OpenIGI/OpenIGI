@@ -196,19 +196,16 @@ public sealed partial class GameHost
 
         world.Objects = _mission.Placements;
 
-        // Rain is a gameplay effect, not part of the backdrop picture: it is configured fresh for every
-        // mission — cold start or promoted — straight from the level's own objects.qvm (a RainEffect task
-        // enabled by its Is Rain and Is Active flags), and whatever rain the previous mission left is
-        // dropped first, exactly as the reference editor resets its rain at every level load. The same scene's
-        // geometry also provides the roofs the rain is suppressed under.
-        _rain?.Dispose();
-        _rain = new RainRenderer(_device, _logger);
-        _rain.ReadParams(levelRoot);
-        _snow?.Dispose();
-        _snow = new SnowRenderer(_device, _logger);
-        _snow.ReadParams(levelRoot);
+        // Weather is a gameplay effect, not part of the backdrop picture: it is read fresh for every mission --
+        // cold start or promoted -- straight from the level's own objects.qvm (its RainEffect task), and whatever
+        // the previous mission left is dropped first. The same scene's geometry also provides the roofs it stops under.
+        _levelWeather = LevelWeather.Read(levelRoot);
         _storm?.Dispose();
         _storm = new StormRenderer(_device, _logger);
+        _blizzard?.Dispose();
+        _blizzard = new BlizzardRenderer(_device, _logger);
+        _snowPrints ??= new SnowPrints();
+        _snowPrints.Clear();
         BuildShelterField(scene, loaded);
         StartTerrainRaster();
 
@@ -216,7 +213,13 @@ public sealed partial class GameHost
         // it inherits the vanilla renderer's reading of the RainEffect task rather than parsing it a
         // second time, and shelters under the same roofs.
         _storm.SetShelter(_shelterField);
+        _blizzard.SetShelter(_shelterField);
         ApplyWeatherSettings();
+
+        // A snowing level begins under the snow that fell before the player arrived, deep enough to walk prints
+        // into, and goes on deepening while it snows.
+        _snowCover.Begin(OpenIGI.Rendering.WeatherCVars.SnowCoverStart.Value / 100f);
+        _snowCoverClock = -1;
     }
 
     // The layout of an arena's map: a mod's or the game's own content first, then the layouts shipped beside the game;

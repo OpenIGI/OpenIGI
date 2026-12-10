@@ -246,4 +246,12 @@ public enum DebugView
     /// everywhere with ray tracing on, which reads no maps.
     /// </remarks>
     LampMaps = 30,
+
+    /// <summary>How much lying snow covers each surface, and where it is trodden.</summary>
+    /// <remarks>
+    /// White where it is buried and black where it is bare, after the roofs have kept it off what they shelter.
+    /// The hollow of a print takes the green out, so a track shows magenta; and cover that reads yellow has no
+    /// track map handed to the shading at all.
+    /// </remarks>
+    SnowCover = 31,
 }

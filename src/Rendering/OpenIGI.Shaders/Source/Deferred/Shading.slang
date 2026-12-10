@@ -17,6 +17,7 @@
 #include "../Common/SkyView.slang"
 #include "../Common/NightSky.slang"
 #include "../Common/Wetness.slang"
+#include "../Common/Snow.slang"
 #include "../Common/Flashlight.slang"
 #include "../Common/LampIrradiance.slang"
 
@@ -109,6 +110,23 @@ struct Gi
 
     // the player's flashlight (FlashlightBlock); a range of nought is off.
     FlashlightParams flashlight;
+
+    // lying snow: how fully it covers, how deep it lies in metres, the unit direction the wind blows towards.
+    float4 snow0;
+
+    // how strongly its crystals glint, the world height the track map's surfaces are held against, the near
+    // roof map's height step, and its cells across (nought: none).
+    float4 snow1;
+
+    // the track map: its west and south world cells, metres a cell, cells across (nought: none).
+    float4 snow2;
+
+    // the near roof map: its world west and south edges, cells per metre, the height it counts up from.
+    float4 snow3;
+
+    // whether the snow is built as a surface of its own (SnowLayer); the world XY of the middle of the square round the
+    // eye where that surface takes the whole print, and half its side.
+    float4 snow4;
 };
 
 [[vk::binding(13, 0)]] ConstantBuffer<Gi> gi;
@@ -199,6 +217,15 @@ struct Lamps
 [[vk::binding(37, 0)]] StructuredBuffer<uint> uLampGrid;
 #include "../Common/LampGrid.slang"
 
+// The tracks pressed into the lying snow, around the eye (Common/SnowPrints.slang). Always bound; gi.snow2.w of
+// nought says there are none.
+[[vk::binding(38, 0)]] Texture2D<float4> uSnowPrints;
+
+// The roofs over the ground round the eye, more finely than uShelterMap holds them, for the snow cover's edges
+// (Common/LightingWeather.slang). Always bound; gi.snow1.w of nought means there is none.
+[[vk::binding(39, 0)]] Texture2D<float4> uNearShelter;
+#include "../Common/SnowPrints.slang"
+
 struct Light
 {
     // xyz view-space sun direction, w lighting model (0 baked, 1 hybrid, 2 dynamic).
@@ -281,6 +308,8 @@ float3 ViewPositionOf(float2 uv, float depth)
     float2 ndc = (uv * 2.0) - 1.0;
     return float3((ndc.x * viewZ) / gi.unproject.x, (-ndc.y * viewZ) / gi.unproject.y, viewZ);
 }
+
+#include "../Common/SnowSteps.slang"
 
 // The volumetric fog's froxel for this pixel, already lit and integrated: a transmittance in alpha and
 // the light that scattered towards the eye in rgb.
@@ -372,99 +401,7 @@ float3 UpsampleLampVisibility(float2 uv, float viewZ, float3 normal)
 
 #include "../Common/AerialPerspective.slang"
 
-// The weather, gathered out of this pass's own parameter block. The reflection pass fills the same struct
-// from its uniform; that both do it by hand from different layouts is the whole reason the struct exists.
-WetParams Weather()
-{
-    WetParams w;
-    w.camera = gi.camera.xy;
-    w.amount = max(gi.wetness0.x, 0.0);
-    w.coverage = gi.wetness0.y;
-    w.rippleStrength = gi.wetness0.z;
-    w.seconds = gi.wetness0.w;
-    w.puddleSize = gi.wetness1.x;
-    w.rippleSize = gi.wetness1.y;
-    w.windStrength = gi.wetness1.z;
-    return w;
-}
-
-ShelterMap Roofs()
-{
-    ShelterMap m;
-    m.origin = gi.shelterMap0.xy;
-    m.invCell = gi.shelterMap0.z;
-    m.lowestZ = gi.shelterMap0.w;
-    m.scale = gi.shelterMap1.x;
-    m.headroom = gi.shelterMap1.y;
-    m.reach = gi.shelterMap1.z;
-    m.size = gi.shelterMap2.xy;
-    m.present = gi.wetness1.w;
-    return m;
-}
-
-bool UnderShelter(float3 relative)
-{
-    ShelterMap m = Roofs();
-    int2 at = ShelterTexel(m, relative.xy + gi.camera.xy);
-    if (!ShelterHolds(m, at))
-    {
-        return false;
-    }
-
-    float surface = ShelterSurface(m, uShelterMap.Load(int3(at, 0)));
-    return ShelterCovers(m, surface, relative.z + gi.camera.z);
-}
-
-// Rain, as it changes a surface: darker where it has soaked in, smoother where it stands, and rippled
-// and reflective where it has pooled. The reflection pass asks the same functions of the same weather, so
-// the two land on exactly the same water.
-void ApplyWetness(
-    float3 relative,
-    float3 toEye,
-    float footprint,
-    inout float3 albedo,
-    inout float3 normal,
-    inout float roughness,
-    out float waterMask,
-    out float waterReflectance)
-{
-    waterMask = 0.0;
-    waterReflectance = 0.0;
-
-    WetParams w = Weather();
-    if (w.amount <= 0.0 || UnderShelter(relative))
-    {
-        return;
-    }
-
-    float damp = DampAmount(w, relative, normal);
-    float puddle = PuddleMask(w, relative, normal);
-    waterMask = puddle;
-
-    albedo *= lerp(1.0, 0.6, damp);
-    roughness = DampRoughness(roughness, damp);
-
-    if (puddle <= 0.0)
-    {
-        return;
-    }
-
-    // The ground under standing water is darker than the damp ground around it: the water takes what light
-    // would have come back off it. At a half the bed of a moonlit puddle read as a milky film.
-    albedo = lerp(albedo, albedo * 0.3, puddle);
-
-    WaterSurface water = WaterSurfaceAt(w, relative, footprint);
-    normal = normalize(lerp(normal, water.normal, puddle));
-    roughness = lerp(roughness, water.roughness, puddle);
-
-    waterReflectance = WaterFresnel(normal, toEye) * puddle * RainReflection(w);
-    albedo *= 1.0 - waterReflectance;
-}
-
-// The sun's angular radius, in radians, and the most a pixel of its disc may carry: a half-float target
-// holds no more than some sixty-five thousand, and the bloom and the temporal resolve want headroom over it.
-static const float kSunAngularRadius = 0.00468;
-static const float kSunDiscCeiling = 4000.0;
+#include "../Common/LightingWeather.slang"
 
 // The sun's disc where a view ray meets it: its illuminance over the solid angle it subtends, darkened
 // towards its limb as the real one is, its edge softened over a pixel so it does not crawl, and never less
@@ -654,6 +591,48 @@ float4 fragmentMain(Varyings input) : SV_Target
 
     float3 viewPos = ViewPositionOf(vUv, depth);
 
+    // Lying snow, before any of the lighting models: it changes what the surface IS -- its colour and which
+    // way it faces -- so the baked and hybrid models whiten with it as the dynamic one does. Not under a roof,
+    // and not on a body: the snow on a soldier's shoulders would be a cap that moves with him.
+    float3 sunDirection = normalize(mul(gi.viewToWorld, float4(light.sunDirectionModel.xyz, 0.0)).xyz);
+    float snowCover = 0.0;
+    SnowTrackShade tracks;
+    tracks.normal = normal;
+    tracks.hollow = 0.0;
+    tracks.sun = 1.0;
+    float3 snowRelative = mul(gi.viewToWorld, float4(viewPos, 1.0)).xyz;
+    if (gi.snow0.x > 0.0 && !DecodeMatte(material))
+    {
+        float open = 1.0 - SnowShelter(Snowfall(), snowRelative, normal);
+        if (open > 0.0)
+        {
+            // A step lower than the snow is under it, and its face takes the level top of the drift.
+            float buried = gi.snow4.x > 0.0 ? 0.0 : SnowStepBuried(snowRelative, normal, Snowfall().depth); // built snow buries the foot itself
+            normal = normalize(lerp(normal, float3(0.0, 0.0, 1.0), buried));
+            snowCover = max(SnowCover(Snowfall(), snowRelative, normal), buried) * open;
+        }
+    }
+
+    if (snowCover > 0.0)
+    {
+        // Deep cover smooths the ground's own grain; then the tracks pressed into it take their shape.
+        float3 under = SnowBuriedNormal(Snowfall(), normal, snowCover);
+        normal = normalize(lerp(normal, SnowNormal(Snowfall(), snowRelative, under), snowCover));
+        tracks = SnowTracks(snowRelative, normal, snowCover, sunDirection);
+        normal = tracks.normal;
+
+        // Packed snow at the bottom of a print is a shade greyer than the loose snow round it.
+        albedo = lerp(albedo, kSnowAlbedo * (1.0 - (0.05 * tracks.hollow)), snowCover);
+    }
+
+    // The snow's cover, white; where the cover is trodden, the hollow takes the green out of it; and the blue goes
+    // with the track map, so cover that reads yellow has no tracks handed over at all.
+    if (debugView == 31)
+    {
+        float trodden = gi.snow2.w > 0.0 ? 1.0 : 0.0;
+        return float4(snowCover, snowCover * (1.0 - saturate(tracks.hollow * 4.0)), snowCover * trodden, 1.0);
+    }
+
     // The flashlight, which the baked and hybrid models light with too: it is the player's own light, and
     // a level still warming up its GI should not see it blink out. Diffuse only there, as their sun is.
     float3 flashDir;
@@ -666,7 +645,6 @@ float4 fragmentMain(Varyings input) : SV_Target
         return float4(ApplyFog((albedo * baked) + flashDiffuse, vUv, viewPos.z), 1.0);
     }
 
-    float3 sunDirection = normalize(mul(gi.viewToWorld, float4(light.sunDirectionModel.xyz, 0.0)).xyz);
     float ndotl = max(dot(normal, sunDirection), 0.0);
 
     float visibility = 1.0;
@@ -687,6 +665,9 @@ float4 fragmentMain(Varyings input) : SV_Target
         }
     }
 
+    // The shadow a print's own walls throw into it: the cascades are far too coarse to see a boot's.
+    visibility *= tracks.sun;
+
     if (debugView == 12) { return float4(visibility, visibility, visibility, 1.0); }
 
     if (model == 1)
@@ -702,6 +683,11 @@ float4 fragmentMain(Varyings input) : SV_Target
     float metallic = material.r;
     float specularLevel = material.g;
     float roughness = material.b;
+
+    // Snow is ice: no metal shows through it, and its sheen is broad.
+    metallic = lerp(metallic, 0.0, snowCover);
+    specularLevel = lerp(specularLevel, 0.5, snowCover);
+    roughness = lerp(roughness, kSnowRoughness, snowCover);
 
     float3 worldView = normalize(-mul(gi.viewToWorld, float4(viewPos, 0.0)).xyz);
     float3 worldRayToPixel = -worldView;
@@ -763,6 +749,22 @@ float4 fragmentMain(Varyings input) : SV_Target
     }
 
     float3 sunLight = (surfaceDiffuse + surfaceSpecular) * sunIlluminance * visibility;
+
+    // The crystals' glimmer, where fresh snow lies in sunlight. Snow a boot or a body has packed down has lost the
+    // crystals that glimmer, and a print's walls turned to the sun lit up cell by cell as a grid of glitter.
+    if (snowCover > 0.0 && visibility > 0.0)
+    {
+        sunLight += sunIlluminance * visibility * snowCover * (1.0 - saturate(tracks.hollow * 3.0))
+            * SnowGlimmer(Snowfall(), snowRelative, normal, sunDirection, input.position.xy);
+    }
+
+    // What the sun sends on THROUGH snow: ice scatters light onward through itself, so a flake between the
+    // eye and the sun lights up and the side of a drift turned from the sun is never black.
+    if (snowCover > 0.0)
+    {
+        sunLight += SnowTransmission(albedo, normal, worldView, sunDirection, 1.0) * sunIlluminance * visibility
+            * snowCover;
+    }
 
     if (waterReflectance > 0.0)
     {
@@ -866,14 +868,13 @@ float4 fragmentMain(Varyings input) : SV_Target
     if ((!gathered || debugView == 9) && gi.probeOrigin.w > 0.5)
     {
         float3 worldPos = mul(gi.viewToWorld, float4(viewPos, 1.0)).xyz + gi.camera.xyz;
-        float3 worldNormal = normal;
-        float3 lookup = worldPos + (worldNormal * gi.probeMisc.x);
+        float3 lookup = worldPos + (normal * gi.probeMisc.x);
         float3 grid = (lookup - gi.probeOrigin.xyz) / gi.probeInvCount.w;
         float3 uvw = (grid + 0.5) * gi.probeInvCount.xyz;
 
         if (all(uvw >= float3(0.0, 0.0, 0.0)) && all(uvw <= float3(1.0, 1.0, 1.0)))
         {
-            float4 sh = float4(1.0, worldNormal.x, worldNormal.y, worldNormal.z);
+            float4 sh = float4(1.0, normal.x, normal.y, normal.z);
             float3 probeLight = float3(
                 max(dot(uProbeRed.SampleLevel(uProbeRedSampler, uvw, 0.0), sh), 0.0),
                 max(dot(uProbeGreen.SampleLevel(uProbeGreenSampler, uvw, 0.0), sh), 0.0),
@@ -920,6 +921,10 @@ float4 fragmentMain(Varyings input) : SV_Target
     {
         ambientVisibility *= uOcclusion.SampleLevel(uOcclusionSampler, vUv, 0.0).r;
     }
+
+    // Snow fills the creases that darkened what it lies on.
+    ambientVisibility = saturate(ambientVisibility + SnowOcclusionLift(snowCover));
+    ambientVisibility *= 1.0 - (0.2 * tracks.hollow);
 
     float3 environment = indirect;
     if (ambientVisibility < 1.0)

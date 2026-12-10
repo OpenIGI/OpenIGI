@@ -17,6 +17,12 @@ internal interface ITimeOfDayHost
     /// <summary>Gets a value indicating whether the level's weather rains or snows, which clouds the night.</summary>
     bool WeatherFalls { get; }
 
+    /// <summary>Gets how hard the falling weather is, 0 to 1: the storm's intensity, or the blizzard's while it snows.</summary>
+    float WeatherIntensity { get; }
+
+    /// <summary>Gets how much a blizzard veils the sun by day, 0 (none) to 1 (a whiteout).</summary>
+    float BlizzardOvercast { get; }
+
     /// <summary>Gets the host's clock, in milliseconds.</summary>
     int Milliseconds { get; }
 }
@@ -146,6 +152,9 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
         AffectsTerrain: true,
         AffectsObjects: true);
 
+    /// <summary>How much of the sun's direct beam a full whiteout takes away.</summary>
+    private const float BlizzardSunVeil = 0.7f;
+
     /// <summary>The sun -- or the moon -- the level is lit by at the cycle's current hour.</summary>
     /// <remarks>
     /// <para>
@@ -213,6 +222,18 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
             };
         }
 
+        // A blizzard veils the sun by day as the cloud veils the moon by night: the snow-laden air takes the
+        // direct beam and hands it back as an even white fill, which is why a whiteout has no shadows. Not all
+        // of it -- a blizzard under a high sun still shows where the sun is -- and the same answer for the
+        // frame and the surface cache, because both are lit from here.
+        if (!pinned && host.BlizzardOvercast > 0f)
+        {
+            light = light with
+            {
+                Colour = light.Colour * (1f - (BlizzardSunVeil * Math.Clamp(host.BlizzardOvercast, 0f, 1f))),
+            };
+        }
+
         // A level with no outdoors has neither: its fill stays, its directional light does not.
         if (Sunless)
         {
@@ -249,7 +270,7 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
     public float WeatherCloudCover()
     {
         bool falling = host.WeatherFalls;
-        return falling ? Math.Clamp(0.8f + (0.2f * WeatherCVars.StormIntensity.Value), 0f, 1f) : 0f;
+        return falling ? Math.Clamp(0.8f + (0.2f * host.WeatherIntensity), 0f, 1f) : 0f;
     }
 
     /// <summary>What the night sky holds this frame beyond the atmosphere: glow, cover, stars and moon.</summary>

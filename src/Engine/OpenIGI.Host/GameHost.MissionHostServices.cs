@@ -49,11 +49,16 @@ public sealed partial class GameHost
 
         // Its spawn column follows the eye, so it is handed the position the last frame drew from -- one frame stale
         // is nothing to a column forty metres across, and the tick has no camera of its own.
-        public void StepWeather() => host._storm?.Tick(host._stormEyeMetres);
+        public void StepWeather()
+        {
+            host._storm?.Tick(host._stormEyeMetres);
+            host._blizzard?.Tick(host._stormEyeMetres);
+        }
 
 
         public void SoundVehicles(IEnumerable<VehicleSoundSource> engines, IEnumerable<VehicleGunSound> guns)
         {
+            host.NoteSnowVehicles(engines);
             if (host._audioOut.Sounds is not { } vehicleSoundSystem)
             {
                 return;
@@ -226,7 +231,9 @@ public sealed partial class GameHost
 
         public void StopCutsceneSounds() => host._cutsceneSounds.StopAll();
 
-        public bool IsRaining => host._rain?.IsWeatherEnabled == true;
+        public bool IsRaining => host._rainFalls;
+
+        public bool IsSnowLying => host._snowPrints is { IsActive: true } && host._snowCover.DepthMetres > 0.01f;
 
         public bool ImpactEffectsWanted => CombatEffectCVars.ImpactEffects.Value;
 

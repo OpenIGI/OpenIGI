@@ -69,6 +69,9 @@ public sealed partial class GameHost
         // r_rt_shadows toggle, or a sunrise scrub) refits and refills BEFORE that frame's
         // lighting reads -- no stall and no frame of wrong shadows.
         bool cascadesRead = view.ShadowSettings.SunLit && !_device.SunShadowTraced;
+        UpdateSnowPrints(view.Eye);
+        UpdateNearShelter(view.Eye);
+        UpdateSnowLayer(view.Eye);
         RenderShadowMaps(state, view.CascadeCount, cascadesRead, view.Eye, casterBodies);
 
         bool captured = OpenSceneCapture(view.SceneTarget, view.Light, view.ViewSunDirection, view.MapScene, view.Resolution);

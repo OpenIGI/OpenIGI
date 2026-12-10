@@ -485,6 +485,7 @@ public sealed partial class GraphicsDevice : IGraphicsDevice
         _multiDraw?.Dispose();
         _outlines?.Dispose();
         DisposeCubes();
+        DisposeSnowPrints();
         _cubeGroup.Dispose();
         _cube.Dispose();
         _cubeSampler.Dispose();

@@ -576,6 +576,36 @@
         "stride": 4
       },
       "glslUnit": 0
+    },
+    {
+      "name": "uSnowPrints",
+      "group": 0,
+      "binding": 38,
+      "kind": "Texture",
+      "dimensions": 2,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "ShaderResource",
+        "register": 21,
+        "space": 0
+      }
+    },
+    {
+      "name": "uNearShelter",
+      "group": 0,
+      "binding": 39,
+      "kind": "Texture",
+      "dimensions": 2,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "ShaderResource",
+        "register": 22,
+        "space": 0
+      }
     }
   ],
   "pushBlock": {
@@ -703,6 +733,14 @@
     {
       "texture": "uFlashlightShadow",
       "unit": 21
+    },
+    {
+      "texture": "uSnowPrints",
+      "unit": 22
+    },
+    {
+      "texture": "uNearShelter",
+      "unit": 23
     }
   ]
 }

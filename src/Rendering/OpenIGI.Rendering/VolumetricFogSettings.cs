@@ -59,6 +59,15 @@ namespace OpenIGI.Rendering;
 /// and nothing else, and is what a shaft of light or a floodlight's cone is seen in.
 /// </param>
 /// <param name="DustIndoor">The same dust's density indoors, where the medium itself is nought.</param>
+/// <param name="Gale">
+/// The wind blowing snow through the medium, in world metres per second: the blowing-snow term below is
+/// carried along it.
+/// </param>
+/// <param name="BlowingSnow">
+/// How much of the medium is snow driven by <see cref="Gale"/>, 0 to 1. A blizzard's air is not an even
+/// haze: it arrives in walls and gaps as the gusts pick the snow up and drop it, and the walls travel
+/// downwind at the gale's own speed. Nought for an ordinary medium.
+/// </param>
 public readonly record struct VolumetricFogSettings(
     float Density = 0.014f,
     float HeightFalloff = 24f,
@@ -72,7 +81,9 @@ public readonly record struct VolumetricFogSettings(
     float SunIntensity = 1f,
     float AmbientIntensity = 1f,
     float Dust = 0f,
-    float DustIndoor = 0f)
+    float DustIndoor = 0f,
+    Vector3f Gale = default,
+    float BlowingSnow = 0f)
 {
     /// <summary>Gets settings with no fog at all.</summary>
     public static VolumetricFogSettings Off { get; } = new(Density: 0f, Steps: 0);

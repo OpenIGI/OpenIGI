@@ -15,6 +15,7 @@
 #include "../Common/SkyAtmosphere.slang"
 #include "../Common/SkyView.slang"
 #include "../Common/Wetness.slang"
+#include "../Common/Snow.slang"
 
 // the lit scene, the reflection's source.
 [[vk::binding(0, 0)]] Texture2D<float4> uLit;
@@ -137,7 +138,8 @@ struct Params
     // ripple size (m), wind ripple strength, camera X, camera Y.
     float4 wet1;
 
-    // shelter map present, camera Z, above a half when the reflection feeds ray reconstruction raw, _.
+    // shelter map present, camera Z, above a half when the reflection feeds ray reconstruction raw, how
+    // fully the lying snow covers.
     float4 wet2;
 
     // the map's world origin XY, texels per metre, the height it counts from.
@@ -433,6 +435,22 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     if (w.amount > 0.0 && groundNormal.z > kPuddleLevelCosine && !UnderShelter(relative))
     {
         puddle = PuddleMask(w, relative, groundNormal);
+    }
+
+    // Lying snow, exactly as the shading laid it: a glossy roof the shading has buried is rough snow now,
+    // and a mirror marched onto it would be a reflection of nothing the picture shows.
+    if (p.wet2.w > 0.0 && !UnderShelter(relative))
+    {
+        SnowParams snow;
+        snow.camera = p.wet1.zw;
+        snow.amount = p.wet2.w;
+        snow.depth = 0.0;
+        snow.lean = p.shelter2.zw;
+        snow.sparkle = 0.0;
+        float snowCover = SnowCover(snow, relative, groundNormal);
+        roughness = lerp(roughness, kSnowRoughness, snowCover);
+        metallic = lerp(metallic, 0.0, snowCover);
+        puddle *= 1.0 - snowCover;
     }
 
     // The surface the ray is actually reflected about, which for water is not the ground.

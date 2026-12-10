@@ -84,6 +84,7 @@ public sealed partial class GraphicsDevice
         shading.BindLampGrid(LampGridBuffer);
         BindFlashlightShadow();
         BindShelterMap();
+        BindSnowPrints();
 
         using IRhiRenderPassEncoder pass = Encoder().BeginRenderPass(new RhiRenderPassDescriptor(
             [new RhiColorAttachment(scene.View(SceneTargetId.Lit), RhiLoadOp.Clear, RhiStoreOp.Store, RhiClearColor.Transparent)],

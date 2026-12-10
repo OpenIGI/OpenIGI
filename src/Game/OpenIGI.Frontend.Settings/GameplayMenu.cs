@@ -195,6 +195,33 @@ public static class GameplayMenu
                     "Adds wind-driven streaks, splashes where the rain lands, and lightning to a level whose "
                         + "weather is a storm.") { ShownWhen = new("r_weather_enabled") },
                 new SettingRow(
+                    "r_blizzard",
+                    "Blizzard",
+                    "Turns a snowing level's snow into a blizzard: flakes driven by a gusting wind, snow streaming "
+                        + "off the ground, the air closing in, and snow that settles and takes your tracks.") { ShownWhen = new("r_weather_enabled") },
+                new SettingRow(
+                    "r_blizzard_intensity",
+                    "Snowfall",
+                    "How hard it snows, from a few flakes in still air to a full blizzard. The wind, the blowing "
+                        + "snow and the whiteout all rise with it.",
+                    Step: 0.05f) { ShownWhen = new("r_blizzard") },
+                new SettingRow(
+                    "r_blizzard_fog",
+                    "Blizzard Fog",
+                    "How far the blowing snow closes the air in. At the top a full blizzard is a whiteout; at "
+                        + "the bottom the level keeps its own fog.",
+                    Step: 0.05f) { ShownWhen = new("r_blizzard") },
+                new SettingRow(
+                    "r_blizzard_wind",
+                    "Blizzard Wind",
+                    "How hard the wind drives the snow. 0 lets it fall straight down.",
+                    Step: 0.05f) { ShownWhen = new("r_blizzard"), Advanced = true },
+                new SettingRow(
+                    "r_snow_cover_rate",
+                    "Snow Build-up",
+                    "How fast snow settles on the ground and roofs under a full snowfall, in centimetres a minute.",
+                    Step: 0.5f) { ShownWhen = new("r_blizzard"), Advanced = true },
+                new SettingRow(
                     "r_day_night_cycle",
                     "Day/Night Cycle",
                     "Lets time pass while you play. A mission still begins at the hour it was written for, and "

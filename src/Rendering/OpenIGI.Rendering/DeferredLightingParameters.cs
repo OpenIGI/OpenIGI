@@ -44,6 +44,9 @@ public readonly record struct FogSliceDistribution(float B, float O, float Scale
 /// <param name="ShadowFilterRadius">The cascades' filter radius, in texels.</param>
 /// <param name="ContactShadowReach">How far the cascades' contact shadow marches, in metres; nought for none.</param>
 /// <param name="Wetness">How wet the world is and how its water moves.</param>
+/// <param name="SnowCover">How much snow lies on the world.</param>
+/// <param name="SnowPrints">Where the map of tracks pressed into it lies, or <see cref="SnowPrintWindow.None"/>.</param>
+/// <param name="NearShelter">A finer map of the roofs round the eye, which the snow cover reads there, or <see cref="ShelterMapTransform.None"/>.</param>
 /// <param name="HasShelterMap">Whether the level has a top-down roof raster.</param>
 /// <param name="Shelter">Where that raster sits in the world and how a texel decodes.</param>
 /// <param name="Fog">How the fog volume's slices are distributed.</param>
@@ -90,7 +93,10 @@ public readonly record struct DeferredLightingState(
     FlashlightLight Flashlight = default,
     bool FlashlightShadowed = false,
     long FrameIndex = 0,
-    float ReflectionCeiling = 0f);
+    float ReflectionCeiling = 0f,
+    SnowCoverSettings SnowCover = default,
+    SnowPrintWindow SnowPrints = default,
+    ShelterMapTransform NearShelter = default);
 
 /// <summary>The blocks the deferred shading reads, written from what a frame holds.</summary>
 /// <remarks>
@@ -255,10 +261,54 @@ public static class DeferredLightingParameters
             block.Slice(FlashlightOffset, FlashlightBlock.Floats),
             state.Flashlight,
             state.FlashlightShadowed);
+
+        // snow0: how much snow has fallen, how deep it lies, and how far its up axis leans into the wind.
+        // snow1: how strongly its crystals glimmer, then the track map's base height (below).
+        SnowCoverSettings snow = state.SnowCover;
+        block[SnowOffset] = Math.Clamp(snow.Amount, 0f, SnowCoverSettings.DeepAmount);
+        block[SnowOffset + 1] = MathF.Max(snow.DepthMetres, 0f);
+        block[SnowOffset + 2] = snow.LeanX;
+        block[SnowOffset + 3] = snow.LeanY;
+        block[SnowOffset + 4] = Math.Clamp(snow.Sparkle, 0f, MaximumSnowSparkle);
+
+        // snow1.y: the world height the track map's surfaces are held against.
+        // snow2: the track map's west and south world cells, how wide a cell is, and how many across (nought: none).
+        SnowPrintWindow prints = state.SnowPrints;
+        bool trodden = prints.IsPresent && snow.Amount > 0f;
+        block[SnowOffset + 5] = trodden ? prints.BaseZ : 0f;
+        block[SnowOffset + 8] = trodden ? prints.OriginX : 0f;
+        block[SnowOffset + 9] = trodden ? prints.OriginY : 0f;
+        block[SnowOffset + 10] = trodden ? prints.CellMetres : 0f;
+        block[SnowOffset + 11] = trodden ? prints.Size : 0f;
+
+        // snow1.zw: the near roof map's height step and cells across (nought: none).
+        // snow3: its world west and south edges, cells per metre, and the height it counts up from.
+        ShelterMapTransform near = state.NearShelter;
+        bool fine = near.IsPresent && state.HasShelterMap && snow.Amount > 0f;
+        block[SnowOffset + 6] = fine ? near.HeightScale : 0f;
+        block[SnowOffset + 7] = fine ? near.Width : 0f;
+        block[SnowOffset + 12] = fine ? near.OriginX : 0f;
+        block[SnowOffset + 13] = fine ? near.OriginY : 0f;
+        block[SnowOffset + 14] = fine ? 1f / near.CellMetres : 0f;
+        block[SnowOffset + 15] = fine ? near.LowestZ : 0f;
+
+        // snow4: whether the snow is built as a surface of its own, so a print is found from anywhere up its depth, and
+        // the square round the eye where that surface takes the whole print.
+        bool built = snow.Built && snow.Amount > 0f;
+        block[SnowOffset + 16] = built ? 1f : 0f;
+        block[SnowOffset + 17] = built ? (float)snow.WholeX : 0f;
+        block[SnowOffset + 18] = built ? (float)snow.WholeY : 0f;
+        block[SnowOffset + 19] = built ? snow.WholeHalf : 0f;
     }
+
+    /// <summary>The brightest a glimmer is allowed, as a multiple of the sunlit snow it sits on.</summary>
+    public const float MaximumSnowSparkle = 16f;
 
     /// <summary>Where in the GI block the flashlight starts, in floats.</summary>
     public const int FlashlightOffset = 140;
+
+    /// <summary>Where in the GI block the lying snow starts, in floats: straight after the flashlight.</summary>
+    public const int SnowOffset = FlashlightOffset + FlashlightBlock.Floats;
 
     /// <summary>Writes the block the shading is handed per draw.</summary>
     /// <param name="block">Room for <see cref="LightFloats"/> floats.</param>

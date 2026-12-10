@@ -136,6 +136,12 @@ public sealed partial class GameHost
         WhenChanged(WeatherCVars.WeatherForce, ApplyWeatherSettings);
         WhenChanged(WeatherCVars.Storm, ApplyWeatherSettings);
         WhenChanged(WeatherCVars.StormIntensity, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.Blizzard, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.BlizzardIntensity, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.BlizzardWind, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.BlizzardFog, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.BlizzardTurbulence, ApplyWeatherSettings);
+        WhenChanged(WeatherCVars.BlizzardRadius, ApplyWeatherSettings);
 
         // Timing is pushed on change rather than read per frame, because switching it off is what discards
         // the history -- the peaks after switching it back on should belong to the run being watched.

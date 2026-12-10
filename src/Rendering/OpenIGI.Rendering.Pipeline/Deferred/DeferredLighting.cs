@@ -212,6 +212,14 @@ public sealed class DeferredLighting : IDisposable
     /// <param name="roofs">The roof map, or null where the level has none, whose block then says so.</param>
     public void BindShelterMap(IRhiTextureView? roofs) => BindOrStandIn("uShelterMap", roofs);
 
+    /// <summary>Binds the finer map of the roofs round the eye, or a stand-in when there is none.</summary>
+    /// <param name="roofs">The map's view, or <see langword="null"/>.</param>
+    public void BindNearShelterMap(IRhiTextureView? roofs) => BindOrStandIn("uNearShelter", roofs);
+
+    /// <summary>Points the shading at the tracks pressed into the lying snow.</summary>
+    /// <param name="prints">The track map, or null where there is none, whose block then says so.</param>
+    public void BindSnowPrints(IRhiTextureView? prints) => BindOrStandIn("uSnowPrints", prints);
+
     /// <summary>Points the traced form at this frame's lamp visibility and the world, where it has them.</summary>
     /// <param name="visibility">The filtered lamp visibility, or null for a frame that did not trace it.</param>
     /// <param name="world">The structure the per-lamp rays trace against.</param>

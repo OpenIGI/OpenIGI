@@ -1033,8 +1033,9 @@ public sealed partial class GameHost : IDisposable
         _playerAvatars?.Dispose();
 
         _sky?.Dispose();
-        _rain?.Dispose();
         _storm?.Dispose();
+        _blizzard?.Dispose();
+        _snowLayer?.Dispose();
         _terrain?.Dispose();
         _forest?.Dispose();
         _forest = null;

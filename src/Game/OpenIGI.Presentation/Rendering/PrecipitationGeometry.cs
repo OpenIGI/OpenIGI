@@ -51,35 +51,8 @@ internal sealed class PrecipitationGeometry
     /// one multiply instead of two terms and a blend, and lands in the same place.
     /// </para>
     /// </remarks>
-    // The average of max(n.l, 0) over a sphere: how much of a light a small round body facing every way
-    // takes, against a surface turned square to it.
-    private const float SphereAverageCosine = 0.25f;
-
-    /// <summary>The fill a drop is lit by, raised to the veil where the scene gives it less.</summary>
-    /// <remarks>Raised in brightness and not in hue, so a blue night leaves blue streaks.</remarks>
-    private static Vector3f Veiled(in Vector3f fill, float veil)
-    {
-        float luma = (fill.X * 0.2126f) + (fill.Y * 0.7152f) + (fill.Z * 0.0722f);
-
-        if (!(veil > luma))
-        {
-            return fill;
-        }
-
-        return luma > 1e-6f ? fill * (veil / luma) : new Vector3f(veil, veil, veil);
-    }
-
-    private static (float R, float G, float B) Ambient(PrecipitationSettings s, in Vector3f ambientColour)
-    {
-        float luma =
-            (ambientColour.X * 0.212639f) + (ambientColour.Y * 0.715169f) + (ambientColour.Z * 0.072192f);
-        float greying = Math.Clamp(1f - s.AmbientSaturation, 0f, 1f);
-        float scale = MathF.Max(0f, s.AmbientIntensity);
-        return (
-            (ambientColour.X + ((luma - ambientColour.X) * greying)) * scale,
-            (ambientColour.Y + ((luma - ambientColour.Y) * greying)) * scale,
-            (ambientColour.Z + ((luma - ambientColour.Z) * greying)) * scale);
-    }
+    private static (float R, float G, float B) Ambient(PrecipitationSettings s, in Vector3f ambientColour) =>
+        ParticleLighting.Desaturated(ambientColour, s.AmbientSaturation, s.AmbientIntensity);
 
     /// <summary>The faint cool cast of a drop, which refracts mostly sky.</summary>
     private static readonly (float R, float G, float B) WaterTint = (0.80f, 0.90f, 1f);
@@ -135,7 +108,7 @@ internal sealed class PrecipitationGeometry
         // does to rain, and the eye, adapted to that night, still sees it as a faint veil. The floor is
         // set in what the frame is exposed to (the caller divides a display level by the exposure), so it
         // is nothing by day, when the sky outshines it many times over, and a dim grey streak by night.
-        (float lightR, float lightG, float lightB) = Ambient(s, Veiled(ambientColour, veil));
+        (float lightR, float lightG, float lightB) = Ambient(s, ParticleLighting.Veiled(ambientColour, veil));
 
         float baseR = (s.Colour.R * lightR) + s.EmissiveIntensity;
         float baseG = (s.Colour.G * lightG) + s.EmissiveIntensity;
@@ -179,7 +152,7 @@ internal sealed class PrecipitationGeometry
             // rather than marching along one of the world's axes.
             if (gusting)
             {
-                float field = PrecipitationSimulation.SmoothNoise(
+                float field = PrecipitationNoise.Smooth(
                     ((float)px * gustScale) + (gustTravel * 0.74f),
                     ((float)py * gustScale) + (gustTravel * 0.52f),
                     ((float)pz * gustScale) - (gustTravel * 0.31f));
@@ -227,48 +200,17 @@ internal sealed class PrecipitationGeometry
             // them. A drop is lit from every side, so a lamp reaches it as a sphere's average cosine rather
             // than a surface's n.l, and one seen against the lamp -- the lamp behind it -- glows through it
             // as the sun's backlighting does.
-            for (int l = 0; l < lamps.Length; l++)
+            (Vector3f lampLit, Vector3f lampThrough) =
+                ParticleLighting.Lamps(lamps, new Vector3f(lx, ly, lz), new Vector3f(ex, ey, ez));
+            red += s.Colour.R * lampLit.X;
+            green += s.Colour.G * lampLit.Y;
+            blue += s.Colour.B * lampLit.Z;
+
+            if (focused && s.Backlighting > 0f)
             {
-                StormLamp lamp = lamps[l];
-                float dx = lamp.Position.X - lx, dy = lamp.Position.Y - ly, dz = lamp.Position.Z - lz;
-                float lampDistanceSq = (dx * dx) + (dy * dy) + (dz * dz);
-                float reachSq = lamp.Reach * lamp.Reach;
-
-                if (!(lampDistanceSq < reachSq))
-                {
-                    continue;
-                }
-
-                float ratio = lampDistanceSq / MathF.Max(reachSq, 1e-4f);
-                float window = Math.Clamp(1f - (ratio * ratio), 0f, 1f);
-                float attenuation = (window * window) / (lampDistanceSq + 1f);
-
-                float inverse = 1f / MathF.Max(MathF.Sqrt(lampDistanceSq), 1e-4f);
-                float tx0 = dx * inverse, ty0 = dy * inverse, tz0 = dz * inverse;
-
-                if ((lamp.Facing.X * lamp.Facing.X) + (lamp.Facing.Y * lamp.Facing.Y) + (lamp.Facing.Z * lamp.Facing.Z) > 0.25f)
-                {
-                    attenuation *= MathF.Max(-((lamp.Facing.X * tx0) + (lamp.Facing.Y * ty0) + (lamp.Facing.Z * tz0)), 0f);
-                }
-
-                if (!(attenuation > 0f))
-                {
-                    continue;
-                }
-
-                float lit = attenuation * SphereAverageCosine;
-                red += s.Colour.R * lamp.Radiance.X * lit;
-                green += s.Colour.G * lamp.Radiance.Y * lit;
-                blue += s.Colour.B * lamp.Radiance.Z * lit;
-
-                if (focused && s.Backlighting > 0f)
-                {
-                    float through = Math.Clamp(-((ex * tx0) + (ey * ty0) + (ez * tz0)), 0f, 1f);
-                    float glow = through * through * s.Backlighting * attenuation;
-                    red += s.BacklightTint.R * lamp.Radiance.X * glow;
-                    green += s.BacklightTint.G * lamp.Radiance.Y * glow;
-                    blue += s.BacklightTint.B * lamp.Radiance.Z * glow;
-                }
+                red += s.BacklightTint.R * lampThrough.X * s.Backlighting;
+                green += s.BacklightTint.G * lampThrough.Y * s.Backlighting;
+                blue += s.BacklightTint.B * lampThrough.Z * s.Backlighting;
             }
 
             // Backlighting, and only on the sharp drops -- the same depth switch that picks the strip, so

@@ -107,13 +107,14 @@ public sealed class Igi1HumanSounds(IIgi1SoundStage stage) : IMissionCries
     /// <param name="stage">Where it plays.</param>
     /// <param name="step">The step.</param>
     /// <param name="raining">Whether the level's weather is rain.</param>
+    /// <param name="snowLying">Whether the remastered snow lies underfoot, which changes the sample and nothing else (<see cref="OnSnow"/>).</param>
     /// <remarks>
     /// One pitch for the whole step: <c>0x463920</c> computes it once and hands the same value to the material voice and to the rain
     /// voice, so the two halves of a wet step stay together. The wet layer is played as well as the material's own sound, never
     /// instead of it; its gate is <c>0x416FB0</c>, a single global byte -- the level's weather flag rather than a shelter test. Only
     /// the material's voice is quietened for a crouch (<c>0x463920</c>, <c>0x45A7F0</c>): the wet one keeps its full volume.
     /// </remarks>
-    public static void PlayFootstep(IIgi1SoundStage stage, in Footstep step, bool raining)
+    public static void PlayFootstep(IIgi1SoundStage stage, in Footstep step, bool raining, bool snowLying = false)
     {
         ArgumentNullException.ThrowIfNull(stage);
         if (step.Sound.Length == 0)
@@ -122,17 +123,44 @@ public sealed class Igi1HumanSounds(IIgi1SoundStage stage) : IMissionCries
         }
 
         float pitch = FootstepSounds.Pitch(stage.SoundRandom);
+        Footstep heard = snowLying ? OnSnow(step, stage.Materials) : step;
         if (!stage.IsHeard)
         {
             return;
         }
 
-        stage.Play(step.Sound, step.PositionInUnits, pitch, priority: 40, gain: step.VolumeScale);
+        stage.Play(heard.Sound, heard.PositionInUnits, pitch, priority: 40, gain: heard.VolumeScale);
         if (raining)
         {
             stage.Play(FootstepSounds.RainSoundName(step.CycleSlot), step.PositionInUnits, pitch, priority: 40);
         }
     }
+
+    /// <summary>The same step as it sounds in lying snow: the Snow material's sample in the step's own slot.</summary>
+    /// <param name="step">The step as the ground under the snow resolved it.</param>
+    /// <param name="materials">The level's materials, or <see langword="null"/> for none.</param>
+    /// <returns>The step with its sample swapped, or the step as it was where there is no snow sample to swap in.</returns>
+    /// <remarks>
+    /// Only the sample changes. The hearing radius is the ground's own and is kept, so a guard hears a step in the
+    /// remastered snow from exactly as far as he would have heard it on the ground beneath; and the slot is the
+    /// step's own, so the rain layer and the walk cycle are untouched.
+    /// </remarks>
+    public static Footstep OnSnow(in Footstep step, GameMaterialRegistry? materials)
+    {
+        if (step.Sound.Length == 0
+            || materials is null
+            || !materials.TryGetByName(SnowMaterialName, out GameMaterial snow)
+            || (uint)step.CycleSlot >= (uint)snow.WalkSounds.Count
+            || snow.WalkSounds[step.CycleSlot].Length == 0)
+        {
+            return step;
+        }
+
+        return step with { Sound = snow.WalkSounds[step.CycleSlot] };
+    }
+
+    // The retail material table's name for snow.
+    private const string SnowMaterialName = "Snow";
 
     /// <summary>Plays a sound a marched round's contact asks for: its impact, its ricochet.</summary>
     /// <param name="definition">The sound definition.</param>

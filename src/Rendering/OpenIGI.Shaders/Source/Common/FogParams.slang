@@ -126,6 +126,10 @@ struct FogParams
 
     // xyz each lamp's view-space facing (nought for one that faces nowhere), w its source size.
     float4 lampDirection[OPENIGI_MAX_LAMPS];
+
+    // xyz the gale blowing snow through the medium, world metres per second; w how much of the medium is
+    // that blowing snow, 0 for an ordinary fog.
+    float4 gale;
 };
 
 [[vk::binding(OPENIGI_FOG_PARAMS_BINDING, 0)]] ConstantBuffer<FogParams> p;

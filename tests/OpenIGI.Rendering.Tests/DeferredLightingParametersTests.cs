@@ -230,9 +230,53 @@ public sealed class DeferredLightingParametersTests
     }
 
     [Fact]
+    public void The_near_roof_map_reaches_the_snow_only_where_snow_lies_and_the_level_has_roofs()
+    {
+        ShelterMapTransform near = new(5960f, -13680f, 0.125f, 512, 512, 42570f, 0.01f, 0.75f, 100f);
+        ShelterMapTransform level = new(0f, 0f, 0.5f, 64, 64, 0f, 1f, 0.75f, 100f);
+        SnowCoverSettings snow = SnowCoverSettings.ForDepth(0.1f, 0f, 0f, 0f);
+        int at = DeferredLightingParameters.SnowOffset;
+
+        float[] on = Gi(new DeferredLightingState(
+            Unprojection(), SnowCover: snow, HasShelterMap: true, Shelter: level, NearShelter: near));
+        Assert.Equal(0.01f, on[at + 6]);
+        Assert.Equal(512f, on[at + 7]);
+        Assert.Equal(5960f, on[at + 12]);
+        Assert.Equal(-13680f, on[at + 13]);
+        Assert.Equal(8f, on[at + 14]);
+        Assert.Equal(42570f, on[at + 15]);
+
+        float[] bare = Gi(new DeferredLightingState(
+            Unprojection(), HasShelterMap: true, Shelter: level, NearShelter: near));
+        Assert.Equal(0f, bare[at + 7]);
+
+        float[] roofless = Gi(new DeferredLightingState(Unprojection(), SnowCover: snow, NearShelter: near));
+        Assert.Equal(0f, roofless[at + 7]);
+    }
+
+    [Fact]
+    public void The_shading_is_told_when_the_snow_is_built_as_a_surface()
+    {
+        SnowCoverSettings snow = SnowCoverSettings.ForDepth(0.2f, 0f, 0f, 0f);
+        int at = DeferredLightingParameters.SnowOffset + 16;
+
+        Assert.Equal(0f, Gi(new DeferredLightingState(Unprojection(), SnowCover: snow))[at]);
+        Assert.Equal(1f, Gi(new DeferredLightingState(Unprojection(), SnowCover: snow with { Built = true }))[at]);
+        Assert.Equal(0f, Gi(new DeferredLightingState(Unprojection(), SnowCover: SnowCoverSettings.Bare with { Built = true }))[at]);
+
+        float[] square = Gi(new DeferredLightingState(
+            Unprojection(), SnowCover: snow with { Built = true, WholeX = 6000.5, WholeY = -13636.0, WholeHalf = 7.68f }));
+        Assert.Equal(6000.5f, square[at + 1]);
+        Assert.Equal(-13636f, square[at + 2]);
+        Assert.Equal(7.68f, square[at + 3]);
+    }
+
+    [Fact]
     public void The_flashlight_follows_the_fog_and_is_all_zero_when_off()
     {
-        Assert.Equal(DeferredLightingParameters.FlashlightOffset + FlashlightBlock.Floats, DeferredLightingParameters.GiFloats);
+        // The flashlight is followed only by the lying snow's five vectors, which close the block.
+        Assert.Equal(DeferredLightingParameters.FlashlightOffset + FlashlightBlock.Floats, DeferredLightingParameters.SnowOffset);
+        Assert.Equal(DeferredLightingParameters.SnowOffset + 20, DeferredLightingParameters.GiFloats);
 
         float[] off = Gi(new DeferredLightingState(Unprojection()));
         Assert.All(off.AsSpan(DeferredLightingParameters.FlashlightOffset).ToArray(), value => Assert.Equal(0f, value));

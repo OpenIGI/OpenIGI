@@ -73,11 +73,7 @@ internal sealed class PrecipitationSimulation
 
     // Where the wind is now and where it is heading. State rather than settings, because the settings
     // give the range it wanders over and this is the wander.
-    private float _windSpeed = float.NaN;
-    private float _windDegrees;
-    private float _windToSpeed;
-    private float _windToDegrees;
-    private float _windHold;
+    private readonly PrecipitationWind _wind = new();
 
     // Where the level's roofs are, as a top-down raster. IsSheltered is asked once per live drop per
     // FRAME as well as once per splash per tick, and this answers each in a single array read at a
@@ -138,7 +134,7 @@ internal sealed class PrecipitationSimulation
         _liveCurtains = 0;
         _spawnCredit = 0f;
         _splashCredit = 0f;
-        _windSpeed = float.NaN;
+        _wind.Reset();
         _surface.Clear();
     }
 
@@ -156,7 +152,7 @@ internal sealed class PrecipitationSimulation
         double unitsPerMetre)
     {
         const float Step = 1f / TicksPerSecond;
-        (float windX, float windY, float windZ) = StepWind(Step, s);
+        (float windX, float windY, float windZ) = _wind.Step(_random, Step, s.Wind);
         float fall = MathF.Max(0f, s.FallSpeedMetresPerSecond * s.FallSpeedScale);
 
         AgeSplashes(Step);
@@ -240,126 +236,6 @@ internal sealed class PrecipitationSimulation
             Spawn(ref _drops[_liveDrops], eyeMetres, s, windX, windY, windZ, fall);
             _liveDrops++;
         }
-    }
-
-    /// <summary>Wanders the wind towards a new speed and heading, and returns where it is now.</summary>
-    /// <remarks>
-    /// <para>
-    /// A target inside the settings' range, eased towards, and replaced before it is reached. What that
-    /// gives is rain whose lean is never quite the same twice and never changes abruptly either — the
-    /// two things a single fixed wind speed cannot do. A step change would be worse than no wind at all:
-    /// the whole column shears in one frame, which reads as the camera being knocked rather than as air.
-    /// </para>
-    /// <para>
-    /// The easing is per second and independent of the target, so an unusually large change takes
-    /// proportionally longer rather than snapping — and the hold before the next target is itself
-    /// randomised, so the wind has no period for the eye to lock onto.
-    /// </para>
-    /// </remarks>
-    private (float X, float Y, float Z) StepWind(float step, PrecipitationSettings s)
-    {
-        float mean = s.WindMetresPerSecond;
-        float gust = MathF.Max(0f, s.WindGustMetresPerSecond);
-        float swing = MathF.Max(0f, s.WindSwingDegrees);
-
-        // Started at the mean rather than at zero, so the first seconds of a storm are not a dead calm
-        // that then picks up for no reason anyone can see.
-        if (!float.IsFinite(_windSpeed))
-        {
-            _windSpeed = mean;
-            _windDegrees = s.WindDirectionDegrees;
-            _windHold = 0f;
-        }
-
-        _windHold -= step;
-        if (_windHold <= 0f)
-        {
-            // Two uniforms summed, which is a triangular distribution: signed about the mean, and far
-            // more likely to land near it than at either extreme. A flat range between a floor and a
-            // ceiling never crosses back through vertical and spends as long at its limits as anywhere
-            // else, which is what made the lean look bolted on.
-            float signed = ((float)_random.NextDouble() + (float)_random.NextDouble()) - 1f;
-            _windToSpeed = mean + (signed * gust);
-            _windToDegrees = s.WindDirectionDegrees + (((float)_random.NextDouble() * 2f) - 1f) * swing;
-            _windHold = MathF.Max(0.5f, s.WindVariationSeconds) * (0.6f + ((float)_random.NextDouble() * 0.8f));
-        }
-
-        float ease = Math.Clamp(step / MathF.Max(0.5f, s.WindVariationSeconds), 0f, 1f);
-        _windSpeed += (_windToSpeed - _windSpeed) * ease;
-        _windDegrees += (_windToDegrees - _windDegrees) * ease;
-
-        return s.WindVelocity(_windSpeed, _windDegrees);
-    }
-
-    /// <summary>A cheap deterministic hash of a lattice point, which <see cref="SmoothNoise"/> is built from.</summary>
-    /// <remarks>
-    /// <para>
-    /// Internal so the gust shape can be asserted on directly: a field that is accidentally constant
-    /// makes the storm look even rather than broken, which is not a difference anyone spots by eye.
-    /// </para>
-    /// <para>
-    /// <b>Integers, not a sine.</b> This was the usual <c>frac(sin(dot(p, k)) * 43758)</c>, which costs a
-    /// transcendental. Twelve thousand drops each taking two smoothed samples is a hundred and ninety
-    /// thousand sines a frame, which is milliseconds of CPU spent on a field nobody can point at — and
-    /// the sine's own periodicity puts visible structure in it at large coordinates, where the world
-    /// actually is. A bit mix is a handful of integer operations and better distributed.
-    /// </para>
-    /// </remarks>
-    internal static float Noise(float x, float y, float z)
-    {
-        unchecked
-        {
-            uint hash = (uint)((int)MathF.Floor(x) * 73856093)
-                ^ (uint)((int)MathF.Floor(y) * 19349663)
-                ^ (uint)((int)MathF.Floor(z) * 83492791);
-            hash ^= hash >> 13;
-            hash *= 0x5BD1E995u;
-            hash ^= hash >> 15;
-            return (hash & 0xFFFFFFu) * (1f / 0xFFFFFFu);
-        }
-    }
-
-    /// <summary>A smooth value noise in [0, 1]: the hash on a unit lattice, interpolated between.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Why this exists at all.</b> The gust field was the raw hash, sampled at the drop's own
-    /// position. A hash has no correlation length: two drops a hand's breadth apart get unrelated
-    /// values, so what was meant to arrive as sheets of rain came out as per-drop random opacity —
-    /// invisible as sheets, and visible as the storm having a slightly dirty, speckled quality. A gust
-    /// field has to be smooth: neighbouring drops must agree, or there is no sheet.
-    /// </para>
-    /// <para>
-    /// The same is true of the glimmer for a different reason. Sampled from a hash on a coordinate that
-    /// moves with time, a drop's flash is a fresh random number every frame — a strobe rather than a
-    /// glint. Interpolated, it ramps up and back down over the several frames it takes the coordinate
-    /// to cross a lattice cell, which is what a drop catching the light actually does.
-    /// </para>
-    /// </remarks>
-    internal static float SmoothNoise(float x, float y, float z)
-    {
-        float fx = MathF.Floor(x), fy = MathF.Floor(y), fz = MathF.Floor(z);
-        float tx = Fade(x - fx), ty = Fade(y - fy), tz = Fade(z - fz);
-
-        float c000 = Noise(fx, fy, fz);
-        float c100 = Noise(fx + 1f, fy, fz);
-        float c010 = Noise(fx, fy + 1f, fz);
-        float c110 = Noise(fx + 1f, fy + 1f, fz);
-        float c001 = Noise(fx, fy, fz + 1f);
-        float c101 = Noise(fx + 1f, fy, fz + 1f);
-        float c011 = Noise(fx, fy + 1f, fz + 1f);
-        float c111 = Noise(fx + 1f, fy + 1f, fz + 1f);
-
-        float x00 = c000 + ((c100 - c000) * tx);
-        float x10 = c010 + ((c110 - c010) * tx);
-        float x01 = c001 + ((c101 - c001) * tx);
-        float x11 = c011 + ((c111 - c011) * tx);
-        float y0 = x00 + ((x10 - x00) * ty);
-        float y1 = x01 + ((x11 - x01) * ty);
-        return y0 + ((y1 - y0) * tz);
-
-        // Smoothstep on the cell fraction. Interpolating linearly leaves a crease at every lattice
-        // plane, and a crease in a gust field is a straight edge crossing the storm.
-        static float Fade(float t) => t * t * (3f - (2f * t));
     }
 
     private void Spawn(

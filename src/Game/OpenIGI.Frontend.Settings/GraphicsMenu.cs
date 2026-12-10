@@ -180,6 +180,15 @@ public static class GraphicsMenu
                     new QualityLevel("Ultra", ("r_ssr", "64"), ("r_ssr_intensity", "1.7"), ("r_wetness", "1"))),
 
                 new QualityGroup(
+                    "Snow",
+                    "What the blizzard does to the ground. Enhanced lets snow settle on everything the sky "
+                        + "reaches and glint in the sun; High also lays real snow around you that boots, bodies "
+                        + "and vehicles sink into and leave their tracks in.",
+                    new QualityLevel("Off", ("r_snow_cover", "0"), ("r_snow_deform", "0")),
+                    new QualityLevel("Enhanced", ("r_snow_cover", "1"), ("r_snow_deform", "0")),
+                    new QualityLevel("High", ("r_snow_cover", "1"), ("r_snow_deform", "1"))),
+
+                new QualityGroup(
                     "Volumetric Fog",
                     "Fog that light actually travels through — shafts through windows, haze thickening "
                         + "down a valley. The samples taken along each ray are both the quality and the "
@@ -588,5 +597,10 @@ public static class GraphicsMenu
         "r_weather_force",
         "r_weather_speed",
         "r_storm_intensity",
+
+        // How deep the snow starts and how deep it can get: tuning for a level's look, not a preference. The rate
+        // it builds at is on the Gameplay page, which is the part a player wants to choose.
+        "r_snow_cover_max",
+        "r_snow_cover_start",
     ];
 }

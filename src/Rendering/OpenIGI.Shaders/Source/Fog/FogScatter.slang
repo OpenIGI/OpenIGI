@@ -233,6 +233,36 @@ float DensityVariation(float3 world)
     return lerp(1.0, 0.3 + (1.4 * n), amount);
 }
 
+// A blizzard's air: snow picked up by the gusts and dropped again, carried downwind at the gale's own speed.
+// Walls of it and gaps between them, rather than the even haze of a mist -- which is what a whiteout
+// looks like from inside, the far side of the yard coming and going as the gusts pass. Stretched along the
+// wind, because blown snow streams; and thicker near the ground, where the spindrift is.
+float BlowingSnow(float3 world)
+{
+    float amount = p.gale.w;
+    if (amount <= 0.0)
+    {
+        return 1.0;
+    }
+
+    float3 absolute = world + (frac(p.cameraWorld.xyz / 4096.0) * 4096.0);
+    float3 wind = p.gale.xyz;
+    float speed = max(length(wind.xy), 0.5);
+    float2 along = wind.xy / speed;
+    float2 across = float2(-along.y, along.x);
+
+    // Into the wind's own frame, the walls stretched three to one along it, then carried with it.
+    float travelled = speed * p.phase.z;
+    float2 flat = float2(dot(absolute.xy, along) - travelled, dot(absolute.xy, across));
+    float3 q = float3(flat.x / 3.0, flat.y, absolute.z * 1.5);
+    float walls = (ValueNoise(q / 14.0) * 0.65) + (ValueNoise((q + float3(travelled * 0.4, 17.0, 3.0)) / 5.0) * 0.35);
+
+    // Gaps clear, walls dense: the contrast is what reads as gusts.
+    float shaped = smoothstep(0.25, 0.75, walls);
+    float ground = exp(-max(world.z - p.medium.z, 0.0) / 6.0);
+    return lerp(1.0, (0.25 + (1.9 * shaped)) * (0.8 + (0.6 * ground)), amount);
+}
+
 // Rooms, basements, smoke: where the level says the air differs from its own outdoor medium. The
 // fade towards each edge is not decoration -- a hard boundary reads as a plane hanging in the air the
 // moment the camera walks through it, which is worse than having no volume at all.
@@ -310,7 +340,7 @@ float DensityAt(float3 world, bool indoors)
     float height = world.z - p.medium.z;
     float banded = exp(-max(height, 0.0) * p.medium.y);
     float profile = lerp(banded, 1.0, p.march.x);
-    return max(p.medium.x * profile * VolumeScaleAt(world) * DensityVariation(world), 0.0);
+    return max(p.medium.x * profile * VolumeScaleAt(world) * DensityVariation(world) * BlowingSnow(world), 0.0);
 }
 
 // The fine dust that hangs in any air, which scatters the sun and the lamps and nothing else. It is what a

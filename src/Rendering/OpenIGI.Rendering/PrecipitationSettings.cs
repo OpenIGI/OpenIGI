@@ -6,7 +6,7 @@
 /// <remarks>
 /// <para>
 /// The vanilla path draws rain the way the original does — a fixed band of thin streaks around the
-/// camera, alpha from the level's <c>RainEffect</c> task, and nothing else (see <c>RainRenderer</c>).
+/// camera, alpha from the level's <c>RainEffect</c> task, and nothing else (see <c>RetailWeather</c>).
 /// This is the model behind the remastered one, which is a different thing entirely: drops that are
 /// spawned into a volume that travels with the eye, blown by a wind that gusts, stretched along the
 /// direction they are actually moving, faded where they would otherwise clip through a wall, and
@@ -476,28 +476,14 @@ public sealed record PrecipitationSettings
     /// </remarks>
     public float CurtainReachScale { get; init; } = 2.5f;
 
-    /// <summary>Returns the wind as a world-space velocity in metres per second.</summary>
-    /// <remarks>
-    /// Z is up in this world, so the compass angle turns in the XY plane and the updraft is the Z
-    /// component. Computed here rather than at each call site so the convention lives in one place.
-    /// </remarks>
-    public (float X, float Y, float Z) WindVelocity() =>
-        WindVelocity(WindMetresPerSecond, WindDirectionDegrees);
-
-    /// <summary>Returns a given wind as a world-space velocity in metres per second.</summary>
-    /// <param name="speed">The lateral speed, in metres per second.</param>
-    /// <param name="degrees">The compass direction it blows towards.</param>
-    /// <returns>The wind velocity.</returns>
-    /// <remarks>
-    /// Taken as arguments because the wind the storm is blowing at this instant is not a property of the
-    /// settings — it wanders about <see cref="WindMetresPerSecond"/> by up to
-    /// <see cref="WindGustMetresPerSecond"/> either way, and only the renderer knows where it has got to.
-    /// </remarks>
-    public (float X, float Y, float Z) WindVelocity(float speed, float degrees)
-    {
-        float radians = degrees * (MathF.PI / 180f);
-        return (MathF.Cos(radians) * speed, MathF.Sin(radians) * speed, WindUpdraftMetresPerSecond);
-    }
+    /// <summary>Gets the range the storm's wind wanders over, as the shared wind reads it.</summary>
+    public WindRange Wind => new(
+        WindMetresPerSecond,
+        WindGustMetresPerSecond,
+        WindDirectionDegrees,
+        WindSwingDegrees,
+        WindVariationSeconds,
+        WindUpdraftMetresPerSecond);
 
     /// <summary>The number of drops alive in the steady state, which is what the buffers are sized for.</summary>
     /// <remarks>

@@ -423,6 +423,81 @@ public sealed class ShelterHeightField
         return packed == 0 ? OpenSky : lowestZ + ((packed - 1) * scale);
     }
 
+    /// <summary>Gathers the level's solid triangles in world metres, for drawing finer maps of parts of it.</summary>
+    /// <param name="placements">Everything the level places, as for <see cref="Build(IEnumerable{WorldPlacement}, double, CollisionLayout?, Func{string, MefModel?})"/>.</param>
+    /// <param name="collision">The layout a collision mesh is read with.</param>
+    /// <param name="models">Finds the model a bent segment is made from.</param>
+    /// <returns>The triangles, indexed by the ground they stand over.</returns>
+    public static ShelterTriangles CollectTriangles(
+        IEnumerable<WorldPlacement> placements,
+        CollisionLayout? collision = null,
+        Func<string, MefModel?>? models = null)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+
+        List<(Vector3d A, Vector3d B, Vector3d C)> triangles = [];
+        Vector3d[] world = [];
+        foreach (Solid solid in CollectSolids(placements, collision, models))
+        {
+            MefCollisionMesh mesh = solid.Mesh;
+            world = Transform(solid, world);
+            int vertices = mesh.Vertices.Count;
+            foreach (MefCollisionFace face in mesh.Faces)
+            {
+                if ((uint)face.I0 < (uint)vertices && (uint)face.I1 < (uint)vertices && (uint)face.I2 < (uint)vertices)
+                {
+                    triangles.Add((world[face.I0], world[face.I1], world[face.I2]));
+                }
+            }
+        }
+
+        return ShelterTriangles.From(triangles);
+    }
+
+    /// <summary>Draws the roof map of one square of the level, by the same rules as the whole level's.</summary>
+    /// <param name="triangles">The level's triangles.</param>
+    /// <param name="originX">The world X of the square's west edge, in metres.</param>
+    /// <param name="originY">The world Y of its south edge.</param>
+    /// <param name="cells">How many cells across and down.</param>
+    /// <param name="cellMetres">How wide a cell is, in metres.</param>
+    /// <param name="groundUnits">The ground's own triangles over the square, in world units, to draw in as well; or none.</param>
+    /// <returns>The map; open sky everywhere nothing stands.</returns>
+    public static ShelterHeightField BuildRegion(
+        ShelterTriangles triangles,
+        double originX,
+        double originY,
+        int cells,
+        double cellMetres,
+        IReadOnlyList<CollisionTriangle>? groundUnits = null)
+    {
+        ArgumentNullException.ThrowIfNull(triangles);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cells);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellMetres);
+
+        float[] height = new float[cells * cells];
+        Array.Fill(height, OpenSky);
+        ShelterHeightField field = new(height, cells, cells, originX, originY, cellMetres, 0f, 0f);
+
+        double span = cells * cellMetres;
+        List<int> reached = [];
+        triangles.Query(originX, originY, originX + span, originY + span, reached);
+        foreach (int t in reached)
+        {
+            field.Splat(triangles.Corner(t, 0), triangles.Corner(t, 1), triangles.Corner(t, 2));
+        }
+
+        if (groundUnits is not null)
+        {
+            double perMetre = WorldScene.UnitsPerMetre;
+            foreach (CollisionTriangle t in groundUnits)
+            {
+                field.Splat(t.A / perMetre, t.B / perMetre, t.C / perMetre);
+            }
+        }
+
+        return FromHeights(height, cells, cells, originX, originY, cellMetres);
+    }
+
     // One placement's collision as the world lays it: its mesh, where the mesh's origin stands in metres, and its turn.
     private readonly record struct Solid(MefCollisionMesh Mesh, Vector3d OriginMetres, Matrix3f Orientation);
 

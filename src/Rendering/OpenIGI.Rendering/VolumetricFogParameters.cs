@@ -114,7 +114,10 @@ public static class VolumetricFogParameters
     /// </remarks>
     public const int Floats =
         (16 * (2 + 4)) + (17 * 4) + (LocalFogVolume.MaxPerLevel * 4 * 2) + (DeferredLocalLight.Maximum * 4 * 2)
-        + FlashlightBlock.Floats + ExtensionFloats + (DeferredLocalLight.Maximum * 4);
+        + FlashlightBlock.Floats + ExtensionFloats + (DeferredLocalLight.Maximum * 4) + TailFloats;
+
+    /// <summary>The vector appended after the lamps' facings: the gale and how much blowing snow it carries.</summary>
+    private const int TailFloats = 4;
 
     /// <summary>Where in the block the flashlight starts, in floats.</summary>
     public const int FlashlightOffset =
@@ -431,6 +434,15 @@ public static class VolumetricFogParameters
                 lamp.ViewDirection.Z,
                 lamp.SourceRadius);
         }
+
+        // After everything, so nothing before it moved: the blizzard's gale and its blowing snow.
+        Vector4(
+            data,
+            directions + (DeferredLocalLight.Maximum * 4),
+            settings.Gale.X,
+            settings.Gale.Y,
+            settings.Gale.Z,
+            Math.Clamp(settings.BlowingSnow, 0f, 1f));
 
         return z;
     }

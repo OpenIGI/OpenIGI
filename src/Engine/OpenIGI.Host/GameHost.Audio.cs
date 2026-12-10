@@ -201,7 +201,7 @@ public sealed partial class GameHost
         }
 
         // No player is the menu, where there is no ear to place the weather around.
-        bool raining = AudioCVars.Rain.Value && PlayerStands && (_rain?.IsWeatherEnabled ?? false);
+        bool raining = AudioCVars.Rain.Value && PlayerStands && _rainFalls;
         float intensity = raining
             ? (_storm is { Enabled: true } ? WeatherCVars.StormIntensity.Value : 1f)
             : 0f;

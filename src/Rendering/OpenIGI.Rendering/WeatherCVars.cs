@@ -102,6 +102,181 @@ public static class WeatherCVars
         CVarOptions.Archive,
         "How much of the storm's tuned drop rate falls: 0 is dry, 1 is the full rate.");
 
+    /// <summary>Whether the remastered blizzard replaces the original's snowfall.</summary>
+    /// <remarks>
+    /// Off under <c>vanilla</c>, as <see cref="Storm"/> is, because the original's snow is a fixed box of
+    /// slow flakes and that is what vanilla means. Above it the level's snow is a blizzard: flakes driven
+    /// by a gusting gale, swirling, streaming off the ground and closing the air in. The level still
+    /// decides whether it snows at all; this decides only which renderer draws it.
+    /// </remarks>
+    public static readonly BoolCVar Blizzard = Experience.Define(
+        CVar.Bool(
+            "r_blizzard",
+            true,
+            CVarOptions.Archive,
+            "Use the remastered blizzard instead of the original's snowfall."),
+        vanilla: "0",
+        enhanced: "1");
+
+    /// <summary>How hard it snows, from light snow to a full blizzard.</summary>
+    /// <remarks>
+    /// One dial for everything a blizzard is: the snowfall, the gale, the spindrift and the whiteout all
+    /// follow it along their own curves (see <see cref="BlizzardSettings.Curve"/>), so a half is a steady
+    /// snow in a breeze and only the top of the range is a storm.
+    /// </remarks>
+    public static readonly NumericCVar<float> BlizzardIntensity = CVar.Float(
+        "r_blizzard_intensity",
+        0.8f,
+        0f,
+        1f,
+        CVarOptions.Archive,
+        "How hard it snows: 0 is still air, 0.5 a steady snow, 1 a full blizzard.");
+
+    /// <summary>Multiplier on the blizzard's wind.</summary>
+    public static readonly NumericCVar<float> BlizzardWind = CVar.Float(
+        "r_blizzard_wind",
+        1f,
+        0f,
+        2f,
+        CVarOptions.Archive,
+        "Blizzard wind multiplier: 0 lets the snow fall straight, 1 is the tuned gale, 2 twice as hard.");
+
+    /// <summary>How much the blowing snow thickens the air.</summary>
+    public static readonly NumericCVar<float> BlizzardFog = CVar.Float(
+        "r_blizzard_fog",
+        1f,
+        0f,
+        1f,
+        CVarOptions.Archive,
+        "How far a blizzard closes the air in: 0 leaves the level's own fog, 1 is a whiteout at full intensity.");
+
+    /// <summary>The radius of the dense close snow around the eye, in metres.</summary>
+    /// <remarks>
+    /// The flakes near enough to be seen as flakes -- lit, tumbling, a centimetre across -- are kept to a short
+    /// column that travels with the eye, at a density no level-wide fall could afford, and killed the moment they
+    /// leave it. Further out the snow is smaller sprites, and beyond those, the fog.
+    /// </remarks>
+    public static readonly NumericCVar<float> BlizzardRadius = CVar.Float(
+        "r_blizzard_radius",
+        2.5f,
+        1f,
+        6f,
+        CVarOptions.Archive,
+        "Radius of the dense close snow around the player, in metres.");
+
+    /// <summary>Multiplier on how hard the eddies swirl the snow.</summary>
+    public static readonly NumericCVar<float> BlizzardTurbulence = CVar.Float(
+        "r_blizzard_turbulence",
+        1f,
+        0f,
+        2f,
+        CVarOptions.Archive,
+        "How hard the air swirls the snow: 0 is laminar, 1 the tuned eddies, 2 twice as hard.");
+
+    /// <summary>Whether snow settles on the world while it snows.</summary>
+    /// <remarks>
+    /// The snow counterpart of <see cref="Wetness"/>: every surface the sky reaches whitens as the snow
+    /// builds, level ground first and steep faces never, and in a wind the faces turned into it as well. Deferred
+    /// work, so it needs the deferred path; on from Enhanced, since it costs a few instructions a pixel and is
+    /// half of what makes a blizzard read as weather rather than an effect.
+    /// </remarks>
+    public static readonly BoolCVar SnowCover = Presets.Define(
+        CVar.Bool(
+            "r_snow_cover",
+            true,
+            CVarOptions.Archive,
+            "Let snow settle on the ground and on roofs while it snows."),
+        vanilla: "0",
+        enhanced: "1",
+        high: "1",
+        ultra: "1");
+
+    /// <summary>Whether feet, bodies and wheels press tracks into the lying snow.</summary>
+    /// <remarks>
+    /// The tracks are a height map the lying snow is shaded through, wherever it lies: the view looks down into
+    /// each print, its walls take the light and the sun throws a shadow into it, and there is no separate
+    /// surface near the player whose edge could show. Prints stay where they were made, across the level, until
+    /// the falling snow fills them in. Cheap -- a few small uploads a frame -- so on from Enhanced up.
+    /// </remarks>
+    public static readonly BoolCVar SnowDeform = Presets.Define(
+        CVar.Bool(
+            "r_snow_deform",
+            true,
+            CVarOptions.Archive,
+            "Press footprints, body shapes and wheel ruts into the lying snow."),
+        vanilla: "0",
+        enhanced: "1",
+        high: "1",
+        ultra: "1");
+
+    /// <summary>Whether the lying snow is built as a surface of its own.</summary>
+    /// <remarks>
+    /// Rings of tiles round the eye, finer near it, standing on everything open to the sky as deep as the snow lies
+    /// and torn where the ground under it jumps: a boot sinks into it and leaves a hole as deep as the snow, a
+    /// walker in deep snow ploughs a trench, and the wind lays low dunes across it. Off, the snow is shaded onto
+    /// the ground and the prints are looked into rather than built. A few hundred thousand triangles near the eye
+    /// and a little building each frame as the eye moves, so on from Enhanced up.
+    /// </remarks>
+    public static readonly BoolCVar SnowLayer = Presets.Define(
+        CVar.Bool(
+            "r_snow_layer",
+            true,
+            CVarOptions.Archive,
+            "Build the lying snow as a surface of its own that prints sink into."),
+        vanilla: "0",
+        enhanced: "1",
+        high: "1",
+        ultra: "1");
+
+    /// <summary>How brightly sunlit snow glimmers.</summary>
+    /// <remarks>
+    /// Single crystals catching the sun: sparse points that come and go as the eye moves. Subtle by design;
+    /// off on Enhanced, where the temporal resolve that steadies them may be off too.
+    /// </remarks>
+    public static readonly NumericCVar<float> SnowGlimmer = Presets.Define(
+        CVar.Float(
+            "r_snow_glimmer",
+            3f,
+            0f,
+            DeferredLightingParameters.MaximumSnowSparkle,
+            CVarOptions.Archive,
+            "How brightly sunlit snow glimmers: 0 is off."),
+        vanilla: "0",
+        enhanced: "0",
+        high: "3",
+        ultra: "3");
+
+    /// <summary>How fast the snow builds under a full snowfall, in centimetres a minute.</summary>
+    public static readonly NumericCVar<float> SnowCoverRate = CVar.Float(
+        "r_snow_cover_rate",
+        1.5f,
+        0f,
+        30f,
+        CVarOptions.Archive,
+        "How fast snow builds under a full snowfall, in centimetres a minute.");
+
+    /// <summary>The deepest the snow builds to, in centimetres.</summary>
+    public static readonly NumericCVar<float> SnowCoverMax = CVar.Float(
+        "r_snow_cover_max",
+        45f,
+        0f,
+        60f,
+        CVarOptions.Archive,
+        "The deepest snow builds to, in centimetres.");
+
+    /// <summary>How deep the snow already lies when a snowing level begins, in centimetres.</summary>
+    /// <remarks>
+    /// A level forced to snow starts with it lying too: started bare, it took minutes before there was snow enough to
+    /// walk prints into. Set it to nought to watch a level whiten from bare ground.
+    /// </remarks>
+    public static readonly NumericCVar<float> SnowCoverStart = CVar.Float(
+        "r_snow_cover_start",
+        30f,
+        0f,
+        60f,
+        CVarOptions.Archive,
+        "How deep the snow lies when a snowing level begins, in centimetres; nought starts it bare.");
+
     /// <summary>The registry the renderer's own settings describe themselves to.</summary>
     private static ExperiencePresetRegistry Experience => ExperiencePresetRegistry.Default;
     private static GraphicsPresetRegistry Presets => GraphicsPresetRegistry.Default;

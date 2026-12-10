@@ -44,6 +44,23 @@ public interface ISceneEnvironmentDevice
     /// </remarks>
     void SetWetness(in WetnessSettings wetness);
 
+    /// <summary>Sets how much snow lies on the world, which the lighting pass applies to every surface it shades.</summary>
+    /// <param name="snow">The snow on the ground, or <see cref="SnowCoverSettings.Bare"/> for none.</param>
+    /// <remarks>
+    /// Applied where the wetness is and for the same reasons; see <see cref="SnowCoverSettings"/>. A
+    /// backend that has not implemented it draws a bare world.
+    /// </remarks>
+    void SetSnowCover(in SnowCoverSettings snow);
+
+    /// <summary>Hands over the tracks pressed into the lying snow, or says there are none.</summary>
+    /// <param name="prints">The track map, or <see langword="null"/> for none.</param>
+    /// <remarks>
+    /// Every frame: the device copies the tiles written since the last call and leaves them marked clean, and
+    /// the lighting pass shades the snow cover through the map wherever the cover lies. A backend that has not
+    /// implemented it draws the cover untrodden.
+    /// </remarks>
+    void SetSnowPrints(SnowPrintField? prints);
+
     /// <summary>Sets the top-down map of the level's roofs, which decides what the rain reaches.</summary>
     /// <param name="map">
     /// The raster, packed as <see cref="ShelterMapTransform"/> describes, or
@@ -60,6 +77,17 @@ public interface ISceneEnvironmentDevice
     /// disagreed with the shading about where the water is would land beside it.
     /// </remarks>
     void SetShelterMap(TextureHandle map, in ShelterMapTransform transform);
+
+    /// <summary>Sets a finer map of the roofs over the ground round the eye, which the snow cover reads there.</summary>
+    /// <param name="map">The raster, packed as the level's own map is, or <see cref="TextureHandle.None"/> for none.</param>
+    /// <param name="transform">How to read it, or <see cref="ShelterMapTransform.None"/>.</param>
+    /// <remarks>
+    /// The level's map is half a metre a cell; white snow against dark ground shows every cell where a roof's
+    /// edge, a ladder or a ledge clips one, as a bare smudge at the foot of a wall. Set again whenever the eye
+    /// has walked far enough for the host to draw it afresh. A backend that has not implemented it reads the
+    /// level's map everywhere.
+    /// </remarks>
+    void SetNearShelterMap(TextureHandle map, in ShelterMapTransform transform);
 
     /// <summary>Sets what surfaces reflect and how far the frame is searched to find it.</summary>
     /// <param name="settings">The search, or <see cref="ReflectionSettings.Off"/> for none.</param>

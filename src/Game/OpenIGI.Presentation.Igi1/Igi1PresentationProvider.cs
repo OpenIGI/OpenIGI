@@ -195,7 +195,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
     /// <summary>A level's weather as Project I.G.I. runs it, from its <c>RainEffect</c>.</summary>
     /// <remarks>Its flakes are <c>snow.tex</c> (<c>RainEffect_Init</c>, <c>0x436780</c>).</remarks>
     private static IWeatherPresenter? CreateWeather(in ScenePresentationRequest request) =>
-        RainRenderer.FindRainEffect(request.LevelRoot) is { } task
+        LevelWeather.FindRainEffect(request.LevelRoot) is { } task
             ? new RetailWeather(
                 request.Device,
                 PrecipitationStyle.Igi1,

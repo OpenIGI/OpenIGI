@@ -454,7 +454,7 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     /// Pitched between 0.8 and 1.3, which is the whole of why two steps on the same surface are never
     /// quite the same sound. Low priority: a firefight is more worth a voice than a footfall.
     /// </remarks>
-    public void PlayFootstep(in Footstep step) => Igi1HumanSounds.PlayFootstep(_stage ??= new Igi1MissionSoundStage(mission, host), step, host.IsRaining);
+    public void PlayFootstep(in Footstep step) => Igi1HumanSounds.PlayFootstep(_stage ??= new Igi1MissionSoundStage(mission, host), step, host.IsRaining, host.IsSnowLying);
 
     // Where the steps play: the mission's own stage, made once it is first asked for.
     private Igi1MissionSoundStage? _stage;

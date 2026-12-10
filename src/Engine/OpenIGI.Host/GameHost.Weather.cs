@@ -11,7 +11,6 @@ namespace OpenIGI.Host;
 
 public sealed partial class GameHost
 {
-    private RainRenderer? _rain;
     private StormRenderer? _storm;
 
     // The least light a rain drop is lit by, as the displayed picture sees it. Rain in an even light is as
@@ -22,7 +21,20 @@ public sealed partial class GameHost
     // hills clear through it, and the level's daytime fill (about 10) was a wall. See
     // PrecipitationGeometry.BuildDrops.
     private const float RainVeilDisplay = 5f;
-    private SnowRenderer? _snow;
+
+    // What the level's own task says of its weather, read once a mission, and whether rain and snow fall under the
+    // player's settings: the storm and the blizzard draw them, or the original's weather where those are switched off.
+    private LevelWeather _levelWeather;
+    private bool _rainFalls;
+    private bool _snowFalls;
+    private BlizzardRenderer? _blizzard;
+
+    // The fog's extinction near the eye this frame, which the blizzard's flakes fade out by.
+    private float _frameHazePerMetre;
+
+    // How deep the snow has built over this mission, and the host time it was last grown at (-1: not yet).
+    private readonly SnowCoverState _snowCover = new();
+    private long _snowCoverClock = -1;
 
     // The level's weather as its title's original runs and draws it, which the original's look draws in place of the two above.
     private IWeatherPresenter? _retailWeather;
@@ -44,16 +56,8 @@ public sealed partial class GameHost
         WeatherKind weatherKind = _conditions.WeatherStyle(WeatherCVars.WeatherStyle.Value);
         bool forceWeather = WeatherCVars.WeatherForce.Value || _conditions.ForcesWeather;
 
-        _rain?.ApplySettings(
-            WeatherCVars.WeatherEnabled.Value,
-            weatherKind,
-            WeatherCVars.WeatherSpeed.Value,
-            forceWeather);
-        _snow?.ApplySettings(
-            WeatherCVars.WeatherEnabled.Value,
-            weatherKind,
-            WeatherCVars.WeatherSpeed.Value,
-            forceWeather);
+        _rainFalls = _levelWeather.Falls(WeatherKind.Rain, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather);
+        _snowFalls = _levelWeather.Falls(WeatherKind.Snow, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather);
 
         if (_storm is { } storm)
         {
@@ -61,7 +65,7 @@ public sealed partial class GameHost
             // produced rather than the one from the last time the level was loaded. The level decides
             // whether it rains at all (unless r_weather_force overrides it); r_storm only decides which
             // renderer draws it.
-            bool rains = _rain?.IsWeatherEnabled ?? false;
+            bool rains = _rainFalls;
             storm.Enabled = rains && WeatherCVars.Storm.Value;
             storm.Configure(storm.Settings with
             {
@@ -77,10 +81,87 @@ public sealed partial class GameHost
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"enabled={storm.Enabled} active={storm.IsActive} rains={rains} r_storm={WeatherCVars.Storm.Value} r_weather_enabled={WeatherCVars.WeatherEnabled.Value} kind={weatherKind} force={forceWeather} campaign={_conditions.Weather}/{_conditions.TimeOfDay} intensity={WeatherCVars.StormIntensity.Value}"));
         }
+
+        if (_blizzard is { } blizzard)
+        {
+            // The same arrangement as the storm's: the level (or a forced choice) decides whether it
+            // snows, and r_blizzard decides only whether the blizzard or the original's snow draws it.
+            bool snows = _snowFalls;
+            blizzard.Enabled = snows && WeatherCVars.Blizzard.Value;
+            blizzard.Configure(blizzard.Settings with
+            {
+                Intensity = WeatherCVars.BlizzardIntensity.Value,
+                WindScale = WeatherCVars.BlizzardWind.Value,
+                FogScale = WeatherCVars.BlizzardFog.Value,
+                TurbulenceScale = WeatherCVars.BlizzardTurbulence.Value,
+                NearRadiusMetres = WeatherCVars.BlizzardRadius.Value,
+                FallSpeedScale = WeatherCVars.WeatherSpeed.Value,
+            });
+
+            _logger.Information(
+                "Blizzard",
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"enabled={blizzard.Enabled} active={blizzard.IsActive} snows={snows} r_blizzard={WeatherCVars.Blizzard.Value} kind={weatherKind} force={forceWeather} intensity={WeatherCVars.BlizzardIntensity.Value} wind={WeatherCVars.BlizzardWind.Value} fog={WeatherCVars.BlizzardFog.Value}"));
+        }
     }
 
-    // Whether the camera sits inside one of the current level's building shells, and so out of the rain.
-    // The volumes are the per-mission shells precomputed by RainRenderer.BuildBuildingVolumes.
+    /// <summary>Grows the lying snow by the time since the last frame, and says what the shading should draw.</summary>
+    /// <returns>The cover to submit, or <see cref="SnowCoverSettings.Bare"/>.</returns>
+    /// <remarks>
+    /// Tied to the blizzard being the snow's renderer rather than to it having flakes in the air: with the
+    /// intensity at nought it has stopped snowing, not thawed, and what fell stays where it fell.
+    /// </remarks>
+    private SnowCoverSettings ResolveSnowCover()
+    {
+        long now = _loop.TimeSource.Milliseconds;
+        float seconds = _snowCoverClock < 0 ? 0f : (now - _snowCoverClock) / 1000f;
+        _snowCoverClock = now;
+
+        if (_blizzard is not { Enabled: true } blizzard
+            || !WeatherCVars.SnowCover.Value
+            || !FrameCVars.OffscreenScene.Value
+            || !LightingCVars.Deferred.Value)
+        {
+            return SnowCoverSettings.Bare;
+        }
+
+        BlizzardSettings settings = blizzard.Settings;
+        _snowCover.Advance(
+            seconds,
+            BlizzardSettings.Curve(settings.Intensity).Snowfall,
+            WeatherCVars.SnowCoverRate.Value / 100f,
+            WeatherCVars.SnowCoverMax.Value / 100f);
+
+        // The snow leans into the wind's MEAN, not each gust: what has settled on a wall was driven there over
+        // minutes, and a cover that flickered with every gust would read as the light changing.
+        Vector3f wind = blizzard.Wind;
+        float speed = MathF.Sqrt((wind.X * wind.X) + (wind.Y * wind.Y));
+        float mean = settings.WindNow().MeanMetresPerSecond;
+        float scale = speed > 1e-3f ? mean / speed : 0f;
+        return SnowCoverSettings.ForDepth(
+            _snowCover.DepthMetres,
+            wind.X * scale,
+            wind.Y * scale,
+            WeatherCVars.SnowGlimmer.Value) with
+        {
+            Built = IsSnowLayerDrawn,
+            WholeX = _snowLayer?.Whole.X ?? 0.0,
+            WholeY = _snowLayer?.Whole.Y ?? 0.0,
+            WholeHalf = IsSnowLayerDrawn ? _snowLayer!.Whole.Half : 0f,
+        };
+    }
+
+    /// <summary>Gets the blizzard when it is the renderer in charge of falling snow and has something to draw.</summary>
+    private BlizzardRenderer? ActiveBlizzard => _blizzard is { IsActive: true } blizzard ? blizzard : null;
+
+    // A level that itself rains or snows, with the storm or the blizzard switched off: the original's weather draws it on
+    // any preset. A level made to rain or snow is left dry, since the original's weather draws only what the level authors.
+    // Enabled is the question, not IsActive: Enabled says which renderer owns the weather, IsActive only whether it has
+    // anything to draw this frame -- the storm dialled to nought has stopped the rain, not handed it to the original.
+    private bool OriginalWeatherFalls =>
+        (_rainFalls && _levelWeather.Rains && _storm is not { Enabled: true })
+        || (_snowFalls && _levelWeather.Snows && _blizzard is not { Enabled: true });
+
     /// <summary>Reports whether the camera has a roof over it, so the frame is drawn as an interior.</summary>
     /// <param name="position">Where the camera stands, in world metres.</param>
     /// <remarks>
@@ -163,12 +244,15 @@ public sealed partial class GameHost
             "Shelter",
             string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"{_shelterField.Width}x{_shelterField.Depth} at {_shelterField.CellMetres:0.00} m, z {_shelterField.LowestZ:0.0}..{_shelterField.HighestZ:0.0}, built in {_loop.TimeSource.Milliseconds - started} ms"));
+
+        CollectShelterTriangles(scene, loaded);
     }
 
     /// <summary>Drops the level's shelter map, and tells the device there is none.</summary>
     private void ReleaseShelterField()
     {
         _giRoofTransform = ShelterMapTransform.None;
+        ReleaseNearShelter();
         ReleaseTerrainRaster();
         _shelterField = ShelterHeightField.Empty;
         _device.SetShelterMap(TextureHandle.None, ShelterMapTransform.None);

@@ -147,6 +147,11 @@ public sealed class GraphicsPresetRegistryTests
         [
             "r_weather_enabled", "r_weather_kind", "r_weather_speed",
             "r_storm_intensity", "r_weather_force", "r_day_night_cycle", "r_day_length",
+
+            // How hard it snows and how the snow builds: the weather the player wants to play in, as the storm's
+            // intensity is. Whether the blizzard and its snow are DRAWN is the presets'.
+            "r_blizzard_intensity", "r_blizzard_wind", "r_blizzard_fog", "r_blizzard_radius", "r_blizzard_turbulence",
+            "r_snow_cover_rate", "r_snow_cover_max", "r_snow_cover_start",
             "r_vsync",
 
             // The display: which API draws, and the window it draws into. Choices about the machine and the

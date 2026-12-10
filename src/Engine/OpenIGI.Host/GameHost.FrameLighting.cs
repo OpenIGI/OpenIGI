@@ -392,7 +392,17 @@ public sealed partial class GameHost
                 float halo = 1f + ((nightHalo - 1f) * Math.Clamp(_timeOfDay.DayNight.Nightfall, 0f, 1f));
                 medium = medium with { Anisotropy = medium.Anisotropy * halo };
             }
+
+            // A blizzard closes the air in: the whiteout is the medium, not the flakes. After the
+            // console overrides, because it is weather on top of the level's air, not a replacement for it.
+            if (ActiveBlizzard is { } blizzard)
+            {
+                medium = BlizzardAtmosphere.Thicken(medium, blizzard.Settings, blizzard.Wind);
+            }
         }
+
+        // What the blizzard's flakes fade by: nothing composites the fog over a translucent particle.
+        _frameHazePerMetre = wantsFog ? medium.Density : 0f;
 
         _dumpFog = medium;
         _fogTitle = fogTitle;
@@ -458,6 +468,10 @@ public sealed partial class GameHost
                     _storm!.Settings.Intensity,
                     _loop.TimeSource.Milliseconds / 1000f)
                 : WetnessSettings.Dry);
+
+        // How much snow lies on the world. The storm and the blizzard never run together, so the ground is
+        // wet or white and never both.
+        _device.SetSnowCover(ResolveSnowCover());
 
         // Eased rather than linear. A linear ramp starts and stops abruptly, and the eye reads the
         // stop as a second, smaller event -- which is the thing this exists to remove.

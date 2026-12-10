@@ -47,9 +47,32 @@ public sealed partial class RecordingGraphicsDevice
     /// <inheritdoc/>
     public void SetWetness(in WetnessSettings wetness) => Record(Wetness, wetness);
 
+    /// <summary>Gets every snow cover the frame set, in order.</summary>
+    public List<SnowCoverSettings> SnowCover { get; } = [];
+
+    /// <inheritdoc/>
+    public void SetSnowCover(in SnowCoverSettings snow) => Record(SnowCover, snow);
+
+    /// <summary>Gets every window of tracks the frame set, in order; a frame with none records an empty one.</summary>
+    public List<SnowPrintWindow> SnowPrints { get; } = [];
+
+    /// <inheritdoc/>
+    public void SetSnowPrints(SnowPrintField? prints)
+    {
+        Record(SnowPrints, prints?.Window ?? SnowPrintWindow.None);
+        prints?.ClearDirty();
+    }
+
     /// <inheritdoc/>
     public void SetShelterMap(TextureHandle map, in ShelterMapTransform transform) =>
         Record(ShelterMaps, (map, transform));
+
+    /// <summary>Every near roof map handed over, newest last.</summary>
+    public List<(TextureHandle Map, ShelterMapTransform Transform)> NearShelterMaps { get; } = [];
+
+    /// <inheritdoc/>
+    public void SetNearShelterMap(TextureHandle map, in ShelterMapTransform transform) =>
+        Record(NearShelterMaps, (map, transform));
 
     /// <inheritdoc/>
     public void SetVolumetricFog(

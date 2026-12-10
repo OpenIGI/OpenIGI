@@ -91,15 +91,15 @@ public sealed class RetailWeather : IWeatherPresenter
             bool flag => flag,
             int value => value != 0,
             float value => value != 0f,
-            string text => RainRenderer.IsTrueText(text),
+            string text => LevelWeather.IsTrueText(text),
             _ => false,
         };
 
         return new RetailWeatherSettings(
-            RainRenderer.ReadFlag(task, "Is Rain"),
-            RainRenderer.ReadFloat(task, "Traceline start", 50f),
-            RainRenderer.ReadFloat(task, "Traceline end", 20f),
-            WhiteAt(RainRenderer.ReadFloat(task, "Rain Alpha", DefaultAlpha)),
+            LevelWeather.ReadFlag(task, "Is Rain"),
+            LevelWeather.ReadFloat(task, "Traceline start", 50f),
+            LevelWeather.ReadFloat(task, "Traceline end", 20f),
+            WhiteAt(LevelWeather.ReadFloat(task, "Rain Alpha", DefaultAlpha)),
             () => falling);
     }
 

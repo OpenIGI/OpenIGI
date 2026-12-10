@@ -456,7 +456,7 @@ internal static class PrecipitationSpriteSheets
     /// The stand-in's alpha, given the position within the current cell from -1 to 1 on both axes and
     /// the cell's column and row.
     /// </param>
-    private static (Bgra32[] Pixels, int Width, int Height) LoadSheet(
+    internal static (Bgra32[] Pixels, int Width, int Height) LoadSheet(
         string asset,
         IOpenIgiLogger? logger,
         int cell,

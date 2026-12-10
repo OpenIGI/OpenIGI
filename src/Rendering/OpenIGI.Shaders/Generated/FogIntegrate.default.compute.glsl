@@ -65,6 +65,7 @@ layout(binding = 0, std140) uniform FogParams_std140
     _Array_std140_vector_float_4_4 fieldOrigin;
     vec4 fieldRange;
     _Array_std140_vector_float_4_160 lampDirection;
+    vec4 gale;
 } p;
 
 layout(binding = 0, rgba16f) uniform restrict writeonly image3D uIntegrated;
