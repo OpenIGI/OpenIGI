@@ -14,6 +14,11 @@ internal sealed partial class EditorSession
     /// <inheritdoc/>
     public string? RunCommand(IReadOnlyList<string> arguments)
     {
+        if (RunImportCommand(arguments) is { } importing)
+        {
+            return importing;
+        }
+
         if (arguments is [string run, string id] && run.Equals("do", StringComparison.OrdinalIgnoreCase))
         {
             // Run once the mission is open and any selection asked for before it has been made, in the order given.

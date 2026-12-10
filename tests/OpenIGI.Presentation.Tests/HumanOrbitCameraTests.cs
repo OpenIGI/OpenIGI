@@ -133,6 +133,40 @@ public sealed class HumanOrbitCameraTests
     }
 
     // A plane y = wallY, facing +Y, blocking a segment that crosses it at a height of at least minZ.
+    /// <summary>
+    /// A wall met at a slant keeps the camera far enough off that its near plane's corners stay in front of it: a narrow
+    /// shaft's wall, met that way at the original's 204.8, was cut through by the near plane and showed what lay behind.
+    /// </summary>
+    [Fact]
+    public void A_wall_met_at_a_slant_keeps_the_near_planes_corners_in_front_of_it()
+    {
+        // The wall 4x + y = -6000, its face toward the body: the camera's line down -Y meets it at y = -6000, at a slant.
+        Vector3d normal = new Vector3d(4, 1, 0).Normalized();
+        WorldRayCast slanted = (Vector3d from, Vector3d end, out WorldRayHit hit) =>
+        {
+            double a = (4 * from.X) + from.Y + 6000, b = (4 * end.X) + end.Y + 6000;
+            hit = default;
+            if (a * b > 0.0 || a == b)
+            {
+                return false;
+            }
+
+            Vector3d at = from + ((end - from) * (a / (a - b)));
+            hit = new WorldRayHit(at, new Vector3f((float)normal.X, (float)normal.Y, 0f), Vector3d.Distance(from, at));
+            return true;
+        };
+
+        Igi1HumanCamera camera = new();
+        camera.Begin(Eye, Feet, facing: 0f, slanted, death: false);
+
+        Vector3d eye = camera.Camera.Position * Igi1HumanCamera.UnitsPerMetre;
+        double off = ((4 * eye.X) + eye.Y + 6000) / Math.Sqrt(17);
+        double cos = 1 / Math.Sqrt(17), sin = 4 / Math.Sqrt(17);
+        double corners = Igi1HumanCamera.NearPlaneInUnits * ((Igi1HumanCamera.NearCornerReach * sin) - cos);
+        Assert.True(off >= corners, $"{off} off the wall, the near plane's corners reach {corners}");
+        Assert.True(eye.Y < 0 && eye.Y > -6000);
+    }
+
     private static bool Cross(Vector3d from, Vector3d end, double wallY, double minZ, out WorldRayHit hit)
     {
         hit = default;

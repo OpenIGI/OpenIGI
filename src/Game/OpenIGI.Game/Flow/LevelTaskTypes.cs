@@ -10,7 +10,7 @@ namespace OpenIGI.Game.Flow;
 /// </remarks>
 public static class LevelTaskTypes
 {
-    /// <summary>Registers the flow types both titles make from the very same class.</summary>
+    /// <summary>Registers the flow types both titles make from the very same class, and the map-logic types.</summary>
     /// <param name="types">The registry a level's tasks are made from.</param>
     /// <exception cref="ArgumentNullException"><paramref name="types"/> is <see langword="null"/>.</exception>
     public static void RegisterShared(TaskTypeRegistry types)
@@ -18,6 +18,7 @@ public static class LevelTaskTypes
         ArgumentNullException.ThrowIfNull(types);
         Add<EditVariableTask>(types, EditVariableTask.TypeName);
         Add<LevelTimerTask>(types, LevelTimerTask.TypeName);
+        MapLogic.MapLogicTypes.Register(types);
     }
 
     /// <summary>Registers a class whose parameters stay the ones the level declares, unless a class already makes the type.</summary>

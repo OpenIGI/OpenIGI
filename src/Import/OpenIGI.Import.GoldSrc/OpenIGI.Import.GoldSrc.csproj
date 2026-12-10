@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Reads Half-Life engine (GoldSrc, BSP version 30) maps, as Counter-Strike 1.6 ships them, into the neutral imported scene.
+       Our own reader of the published file layout; it only ever reads files the player has on their own machine. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OpenIGI.Import\OpenIGI.Import.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenIGI.Import.Tests" />
+  </ItemGroup>
+
+</Project>

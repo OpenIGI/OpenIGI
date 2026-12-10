@@ -268,6 +268,22 @@ public sealed class EditorProject
         File.Move(temporary, target, overwrite: true);
     }
 
+    /// <summary>Gets the game files the project carries under a game folder, at any depth.</summary>
+    /// <param name="gameFolder">The game folder, such as <c>missions/location0/level103</c>.</param>
+    /// <returns>Their game paths, with forward slashes.</returns>
+    public IReadOnlyList<string> FilesUnder(string gameFolder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(gameFolder);
+        string folder = PathFor(gameFolder);
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        return [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(FilesDirectory, f).Replace('\\', '/'))];
+    }
+
     /// <summary>Removes the project's copy of a game file, so the game's own is used again.</summary>
     /// <param name="gamePath">The game path.</param>
     /// <returns>Whether there was a copy to remove.</returns>

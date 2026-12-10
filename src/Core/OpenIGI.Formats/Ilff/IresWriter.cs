@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text;
 using OpenIGI.Core;
 using OpenIGI.Core.Numerics;
@@ -80,14 +79,11 @@ public static class IresWriter
                     + "which is what a NAME chunk uses.");
         }
 
-        // Laid out first, then written, because a chunk's advance depends on where its payload landed
-        // and the container's size is only known once the last one has.
-        List<(FourCc Id, int Align, ReadOnlyMemory<byte> Payload)> chunks = new(entries.Count * 2);
-
+        List<IlffContainerWriter.Chunk> chunks = new(entries.Count * 2);
         foreach (Entry entry in entries)
         {
-            chunks.Add((IlffTags.Name, NameAlignment, NameBytes(entry)));
-            chunks.Add((PayloadTag(entry.Kind), alignment, entry.Data));
+            chunks.Add(new IlffContainerWriter.Chunk(IlffTags.Name, NameAlignment, NameBytes(entry)));
+            chunks.Add(new IlffContainerWriter.Chunk(PayloadTag(entry.Kind), alignment, entry.Data));
         }
 
         if (chunks.Count == 0)
@@ -95,56 +91,7 @@ public static class IresWriter
             throw new IlffFormatException("An archive needs at least one entry; an empty container has no chunk to end the walk.");
         }
 
-        int[] offsets = new int[chunks.Count];
-        int[] payloads = new int[chunks.Count];
-        long cursor = IgiMath.AlignUp(IlffContainer.HeaderSize, alignment);
-
-        for (int i = 0; i < chunks.Count; i++)
-        {
-            (_, int align, ReadOnlyMemory<byte> payload) = chunks[i];
-
-            long start = cursor;
-            long at = IgiMath.AlignUp(checked((int)(start + IlffChunk.HeaderSize)), align);
-
-            offsets[i] = checked((int)start);
-            payloads[i] = checked((int)at);
-            cursor = IgiMath.AlignUp(checked((int)(at + payload.Length)), align);
-
-            if (cursor > int.MaxValue)
-            {
-                throw new IlffFormatException(
-                    $"The archive passes the {int.MaxValue}-byte limit its own size field can record.");
-            }
-        }
-
-        byte[] file = new byte[cursor];
-        Span<byte> span = file;
-
-        IlffTags.Ilff.WriteTo(span);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], (uint)file.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[8..], (uint)alignment);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[12..], 0);
-        IlffTags.Ires.WriteTo(span[16..]);
-
-        for (int i = 0; i < chunks.Count; i++)
-        {
-            (FourCc id, int align, ReadOnlyMemory<byte> payload) = chunks[i];
-            bool last = i == chunks.Count - 1;
-            int offset = offsets[i];
-
-            id.WriteTo(span[offset..]);
-            BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + 4)..], (uint)payload.Length);
-            BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + 8)..], (uint)align);
-
-            // Zero on the last chunk is what ends the walk. The true distance there would send the
-            // reader into whatever follows the archive, which for the final chunk of a file is nothing.
-            int next = last ? 0 : offsets[i + 1] - offset;
-            BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + 12)..], (uint)next);
-
-            payload.Span.CopyTo(span[payloads[i]..]);
-        }
-
-        return file;
+        return IlffContainerWriter.Write(IlffTags.Ires, chunks, alignment);
     }
 
     private static FourCc PayloadTag(IresEntryKind kind) => kind switch

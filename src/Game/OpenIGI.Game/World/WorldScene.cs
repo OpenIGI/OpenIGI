@@ -773,6 +773,9 @@ public sealed class WorldScene
                 + (unplaced > 0 ? $", {unplaced} with no position" : string.Empty)
                 + ".");
 
+        // Map-logic ladders are climbed as the level's own are: their climb line is their task's, no model's.
+        AddMapLadders(levelRoot, ladders);
+
         return new WorldScene(
             mission,
             new ReadOnlyCollection<WorldPlacement>(placements),
@@ -780,6 +783,19 @@ public sealed class WorldScene
             unresolved,
             unplaced,
             attached);
+    }
+
+    private static void AddMapLadders(GameTask task, List<LadderPlacement> ladders)
+    {
+        if (task is MapLogic.MapLadderTask ladder)
+        {
+            ladders.Add(ladder.Placement());
+        }
+
+        foreach (GameTask child in task.Children)
+        {
+            AddMapLadders(child, ladders);
+        }
     }
 
     /// <summary>Resolves an authored destroyed model, including archive-only QVM replacement meshes.</summary>

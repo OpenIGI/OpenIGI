@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Brings maps made for other games into a title: one neutral scene the format readers fill, and one builder per title
+       that turns it into that title's level files. No host, rendering, platform or title project is referenced, so the
+       editor and a dedicated server import the same way, and every rule is unit-testable. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\OpenIGI.Core\OpenIGI.Core.csproj" />
+    <ProjectReference Include="..\..\Core\OpenIGI.Formats\OpenIGI.Formats.csproj" />
+    <ProjectReference Include="..\..\Core\OpenIGI.Scripting\OpenIGI.Scripting.csproj" />
+    <ProjectReference Include="..\..\Editor\OpenIGI.Editor.Core\OpenIGI.Editor.Core.csproj" />
+    <ProjectReference Include="..\..\Game\OpenIGI.Game\OpenIGI.Game.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenIGI.Import.Tests" />
+  </ItemGroup>
+
+</Project>

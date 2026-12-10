@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Reads Source engine (VBSP version 19 to 21) maps, as Counter-Strike: Source ships them, into the neutral imported
+       scene: our own readers of the published VBSP, VPK, VMT and VTF layouts, reading only the player's own files. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OpenIGI.Import\OpenIGI.Import.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenIGI.Import.Tests" />
+  </ItemGroup>
+
+</Project>

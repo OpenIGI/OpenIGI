@@ -52,6 +52,15 @@ public sealed class HumanOrbitCamera
     /// <summary>How far short of a wall a hidden body pulls the camera — <c>204.8</c>.</summary>
     public const double KeepOffInUnits = 204.8;
 
+    /// <summary>The world layer's near plane, in units: <c>409.6</c>, as the renderer's own (<c>ViewPlanes.NearMetres</c>).</summary>
+    public const double NearPlaneInUnits = 409.6;
+
+    /// <summary>How far to the side the near plane's corners reach, as a share of its depth: the widest view's diagonal.</summary>
+    public const double NearCornerReach = 2.0;
+
+    // What a camera backed onto a wall keeps clear of it beyond its near plane's corners: a centimetre.
+    private const double ClearOfWallInUnits = 40.96;
+
     /// <summary>The orbit's pitch limit — 75 degrees.</summary>
     public const double PitchLimit = 1.3089969;
 
@@ -298,7 +307,7 @@ public sealed class HumanOrbitCamera
         if (_walls is { } walls && walls(look, eye, out WorldRayHit hit) && IsBodyHidden(walls, eye))
         {
             double reach = Vector3d.Distance(look, hit.Position);
-            eye = look + (back * Math.Max(0.0, reach - KeepOffInUnits));
+            eye = look + (back * Math.Max(0.0, reach - KeepOff(back, hit.Normal)));
             pulled = reach;
         }
 
@@ -307,6 +316,21 @@ public sealed class HumanOrbitCamera
         float lookYaw = (float)SimMath.Atan2(toLook.X, toLook.Y);
         float lookPitch = length > 0.0 ? (float)SimMath.Asin(toLook.Z / length) : 0f;
         return new Camera3D(eye / UnitsPerMetre, Camera3D.LookRotation(lookYaw, lookPitch));
+    }
+
+    // How far short of the wall along its line the camera stops. The original's 204.8 keeps a camera that meets a wall head-on
+    // clear of it, its near plane facing away; met at a slant -- a narrow shaft with the orbit swung round -- 204.8 along
+    // the line is a hair off the face, and the near plane's corners cut through it into whatever lies behind, which for a
+    // map whose walls are single faces is the void. So the camera stands far enough out that every corner of its near plane
+    // (409.6 deep, up to twice that to the side) is still in front of the face.
+    private static double KeepOff(Vector3d back, Vector3f normal)
+    {
+        double length = Math.Sqrt((normal.X * normal.X) + (normal.Y * normal.Y) + (normal.Z * normal.Z));
+        double cos = length > 0 ? Math.Abs(((back.X * normal.X) + (back.Y * normal.Y) + (back.Z * normal.Z)) / length) : 1.0;
+        cos = Math.Max(cos, 0.05);
+        double tan = Math.Sqrt(Math.Max(0.0, 1.0 - (cos * cos))) / cos;
+        double corners = (NearPlaneInUnits * ((NearCornerReach * tan) - 1.0)) + (ClearOfWallInUnits / cos);
+        return Math.Max(KeepOffInUnits, corners);
     }
 
     // 0x483A00: whether every line from the eight points around the body to the camera is blocked.

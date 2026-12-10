@@ -73,6 +73,12 @@ public sealed class Igi1PlayerHarm(MissionWorld mission, IIgi1PlayerSurroundings
     /// <param name="damage">The already-scaled damage (the attacker's Blunt weapon factor).</param>
     public void StrikePlayer(IHarmedPlayer target, Vector3d attacker, float damage) => _rules.Strike(target, attacker, damage);
 
+    /// <summary>Hurts a player by a map's working part (<see cref="Igi1PlayerRules.Hazard"/>).</summary>
+    /// <param name="target">The player.</param>
+    /// <param name="damage">The damage, in health.</param>
+    /// <param name="from">Where it came from.</param>
+    public void HazardPlayer(IHarmedPlayer target, float damage, Vector3d from) => _rules.Hazard(target, damage, from);
+
     /// <summary>Puts the mission's own player back on its feet.</summary>
     /// <param name="at">Where its feet go, in units, or <see langword="null"/> to stand where it fell.</param>
     /// <param name="facing">Which way it faces.</param>

@@ -150,6 +150,12 @@ public sealed class FogPresets
     public ReadOnlySpan<LocalFogVolume> VolumesFor(int mission, string title = DefaultTitle) =>
         _volumes.TryGetValue(Key(title, mission), out LocalFogVolume[]? volumes) ? volumes : ReadOnlySpan<LocalFogVolume>.Empty;
 
+    /// <summary>Gets whether a mission has a look of its own.</summary>
+    /// <param name="mission">The mission id.</param>
+    /// <param name="title">The game the mission belongs to.</param>
+    /// <returns><see langword="true"/> when the presets tune it.</returns>
+    public bool HasLook(int mission, string title = DefaultTitle) => _looks.ContainsKey(Key(title, mission));
+
     /// <summary>Gets a mission's look: its painted sky and its brightness, over the file's default.</summary>
     /// <param name="mission">The mission id.</param>
     /// <param name="title">The game the mission belongs to.</param>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using OpenIGI.Scripting.Qsc;
+using static OpenIGI.Editor.Core.Missions.MissionTaskValues;
 
 namespace OpenIGI.Editor.Core.Missions;
 
@@ -209,8 +210,23 @@ public static class BlankMission
             && !path.StartsWith("graphs/", StringComparison.OrdinalIgnoreCase);
     }
 
-    // The tasks that make the ground what it is: its height maps, texturing and lightmaps.
-    private static bool IsGround(MissionTask task) => task.TypeName is "HeightMap" or "TerrainLightMap" or "TextureModifier";
+    /// <summary>Gets whether a task is one that makes the ground what it is: its height maps, texturing and lightmaps.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsGround(MissionTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        return task.TypeName is "HeightMap" or "TerrainLightMap" or "TextureModifier";
+    }
+
+    /// <summary>Gets whether a level file is one of its ground's: the <c>terrain</c> folder's.</summary>
+    /// <param name="relativePath">The file's path in the level's folder.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public static bool IsGroundFile(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return relativePath.Replace('\\', '/').StartsWith("terrain/", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool Within(MissionTask task, MissionTask? container)
     {
@@ -228,33 +244,7 @@ public static class BlankMission
     private static MissionTask AddContainer(MissionDocument document)
     {
         MissionTask container = new("Container", "Mission");
-        document.Insert(container, new TaskLocation(null, document.RootTasks.Count()));
+        document.Insert(container, new TaskLocation(null, document.Statements.Count));
         return container;
-    }
-
-    private static MissionTask New(MissionDocument document, string type, string label, int id)
-    {
-        MissionTask task = new(type, label, id);
-        document.ApplyDeclaration(task);
-        return task;
-    }
-
-    private static double[]? Numbers(MissionTask task, string parameter) =>
-        task.FindParameter(parameter) is { } found && found.TryGetNumbers(out double[] values) ? values : null;
-
-    private static void Set(MissionDocument document, MissionTask task, string parameter, params double[] values)
-    {
-        if (task.FindParameter(parameter) is { } found)
-        {
-            document.SetArguments(task, parameter, found.WithNumbers(values));
-        }
-    }
-
-    private static void Text(MissionDocument document, MissionTask task, string parameter, string text)
-    {
-        if (task.FindParameter(parameter) is not null)
-        {
-            document.SetArguments(task, parameter, [new QscStringLiteral(text)]);
-        }
     }
 }

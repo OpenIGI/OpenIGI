@@ -297,8 +297,8 @@ public sealed partial class GameHost
         // mission entered from the campaign -- where that is nought -- was drawn in the generic
         // default haze instead of its own tuned fog, and looked different from the same mission
         // started any other way, a renderer switch included.
-        int fogMission = _session.Mission?.Id ?? _menuBackdrop.MissionId ?? _options.StartMission;
         string fogTitle = _titleRuntime.Title.Id;
+        int fogMission = LookMission(state.FogPresets, _session.Mission?.Id ?? _menuBackdrop.MissionId ?? _options.StartMission, fogTitle);
 
         // The mission's look beyond its air -- its painted sky and its brightness -- from the same entry.
         // Vanilla draws the original's picture and takes none of it.
@@ -412,6 +412,22 @@ public sealed partial class GameHost
     }
 
     /// <summary>Hands the device the frame's surface settings: the alpha hash, the detail, wetness, the probes, AO, TAA and the fog.</summary>
+    // The mission whose look a mission is drawn with: its own, else -- for a mission made in the editor or imported, which keeps
+    // the level pack of the shipped mission it was built on -- that mission's, so it stands under the same sky and air.
+    private int LookMission(FogPresets presets, int mission, string title)
+    {
+        if (presets.HasLook(mission, title) || !_missions.TryGet(mission, out Game.World.MissionDescriptor? made) || made is null)
+        {
+            return mission;
+        }
+
+        return _missions.Missions
+            .Where(m => m.Id != mission && m.LevelPackName.Equals(made.LevelPackName, StringComparison.OrdinalIgnoreCase) && presets.HasLook(m.Id, title))
+            .Select(static m => m.Id)
+            .DefaultIfEmpty(mission)
+            .Min();
+    }
+
     private void ApplyFrameSurfaces(FrameLoopState state, in FrameView view, VolumetricFogSettings medium, bool wantsFog, int fogMission)
     {
         Camera3D eye = view.Eye;

@@ -48,6 +48,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
             .Add<ViewModelPresentationRequest, IViewModelPresenter>(CreateViewModel)
             .Add<ViewModelPresentationRequest, IHeldWeaponPresenter>(CreateHeldWeapon)
             .Add<ViewModelPresentationRequest, IGrenadePresenter>(CreateGrenades)
+            .Add<ViewModelPresentationRequest, IMapShardPresenter>(CreateShards)
             .Add<ViewModelPresentationRequest, IMissilePresenter>(CreateMissiles)
             .Add<ViewModelPresentationRequest, IGunPickupPresenter>(CreateGunPickups)
             .Add<EffectsPresentationRequest, IBulletMarkPresenter>(CreateBulletMarks)
@@ -241,6 +242,9 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
     /// <inheritdoc/>
     private static IGrenadePresenter CreateGrenades(in ViewModelPresentationRequest request) =>
         new GrenadeRenderer(request.Device, request.Resources, MagicOf(request), request.Logger);
+
+    private static IMapShardPresenter CreateShards(in ViewModelPresentationRequest request) =>
+        new MapShardRenderer(request.Device, request.Resources, MagicOf(request), request.Logger);
 
     /// <inheritdoc/>
     private static IMissilePresenter CreateMissiles(in ViewModelPresentationRequest request) =>

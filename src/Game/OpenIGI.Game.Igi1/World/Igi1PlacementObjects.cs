@@ -32,7 +32,8 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
             || _mission.Cutscenes?.Claims(placement) == true
             || _mission.AlarmSpeakers?.ClaimsReflector(placement) == true
             || _mission.RotatingObjects?.Claims(placement) == true
-            || _mission.Interactions?.ClaimsPlaced(owner) == true;
+            || _mission.Interactions?.ClaimsPlaced(owner) == true
+            || _mission.MapLogic?.TryGetPose(owner, out _, out _) == true;
     }
 
     /// <inheritdoc/>
@@ -46,7 +47,8 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
     public bool IsBroken(WorldPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
-        return _mission.Destructibles?.IsDestroyed(placement) == true;
+        return _mission.Destructibles?.IsDestroyed(placement) == true
+            || _mission.MapWorld?.IsRemoved(placement.Owner) == true;
     }
 
     /// <inheritdoc/>
@@ -118,6 +120,14 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
         orientation = placement.Orientation;
         rotor = default;
         hasRotor = false;
+
+        // A map's mover: a door, a trap, a fan, a train.
+        if (_mission.MapLogic?.TryGetTransform(placement, smooth ? tickFraction : 1f, out Vector3d movedPosition, out Matrix3f movedOrientation) == true)
+        {
+            position = movedPosition;
+            orientation = movedOrientation;
+            return true;
+        }
 
         if (_mission.Doors?.TryGetDrawTransform(
             placement.Owner, tickFraction, smooth, out Vector3d doorPosition, out Matrix3f doorOrientation) == true)

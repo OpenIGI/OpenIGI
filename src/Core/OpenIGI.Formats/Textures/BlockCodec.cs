@@ -98,6 +98,8 @@ public static class BlockCodec
     private static CompressionFormat Compression(BlockFormat format) => format switch
     {
         BlockFormat.Bc1 => CompressionFormat.Bc1,
+        BlockFormat.Bc2 => CompressionFormat.Bc2,
+        BlockFormat.Bc3 => CompressionFormat.Bc3,
         BlockFormat.Bc7 => CompressionFormat.Bc7,
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Not a block format."),
     };
