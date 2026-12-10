@@ -33,6 +33,9 @@ public sealed class MissionSetupScreen : ShellScreen
 
     private readonly MissionInfo _mission;
     private readonly int _difficulty;
+
+    // The page this one was opened from when it sets up a hosted co-op game, not a run of the campaign's; null from the campaign.
+    private readonly Func<ShellScreen>? _hosting;
     private readonly List<IDisposable> _bindings = [];
     private Label? _worth;
     private Label? _note;
@@ -57,15 +60,28 @@ public sealed class MissionSetupScreen : ShellScreen
         _difficulty = difficulty;
     }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MissionSetupScreen"/> class for a co-op game being hosted: only the modifiers
+    /// a squad can play under are offered, and DONE goes back to the hosting page rather than starting the mission.
+    /// </summary>
+    /// <param name="context">The shared shell context.</param>
+    /// <param name="mission">The mission the game is hosted on.</param>
+    /// <param name="hosting">Makes the hosting page to go back to, its choices as they were.</param>
+    public MissionSetupScreen(ShellContext context, MissionInfo mission, Func<ShellScreen> hosting)
+        : this(context, mission, 0)
+    {
+        _hosting = hosting ?? throw new ArgumentNullException(nameof(hosting));
+    }
+
     /// <inheritdoc/>
-    protected override ShellTab Tab => ShellTab.Campaign;
+    protected override ShellTab Tab => _hosting is null ? ShellTab.Campaign : ShellTab.Coop;
 
     /// <inheritdoc/>
     protected override IReadOnlyList<KeyHint> Hints => [new("Enter", "Choose"), new("R", "Reroll seed"), new("Esc", "Back")];
 
-    /// <summary>Gets the modifiers the game being played offers, in the catalog's order.</summary>
+    /// <summary>Gets the modifiers the game being played offers, in the catalog's order: in co-op, only those a squad plays under.</summary>
     private IReadOnlyList<ModifierInfo> Offered =>
-        [.. ModifierCatalog.All.Where(m => m.IsOfferedIn(Context.ActiveTitleId) && (m.InMultiplayer || !InSession))];
+        [.. ModifierCatalog.All.Where(m => m.IsOfferedIn(Context.ActiveTitleId) && (m.InMultiplayer || !(InSession || _hosting is not null)))];
 
     private bool InSession => Context.Host.Coop?.Status is { Phase: CoopPhase.Playing };
 
@@ -97,9 +113,10 @@ public sealed class MissionSetupScreen : ShellScreen
         _note = new Label(theme.Body, string.Empty, compact ? 13f : 16f, theme.TextMuted);
         column.AddChild(_note);
 
-        var play = new PrimaryAction(theme, "Play") { Key = Context.Host.TouchScreen || compact ? string.Empty : "Enter" };
-        play.Activated += _ => Context.Host.StartMission(_mission.Id, _difficulty);
-        play.Subtitle = string.Create(CultureInfo.InvariantCulture, $"Mission {_mission.Number}");
+        // From the campaign, PLAY starts the run; from hosting, DONE takes the set back to the game being hosted.
+        var play = new PrimaryAction(theme, _hosting is null ? "Play" : "Done") { Key = Context.Host.TouchScreen || compact ? string.Empty : "Enter" };
+        play.Activated += _ => Leave(start: true);
+        play.Subtitle = _hosting is null ? string.Create(CultureInfo.InvariantCulture, $"Mission {_mission.Number}") : "BACK TO HOSTING";
         if (compact)
         {
             column.AddChild(play);
@@ -185,10 +202,10 @@ public sealed class MissionSetupScreen : ShellScreen
         ArgumentNullException.ThrowIfNull(nav);
         ArgumentNullException.ThrowIfNull(input);
 
-        // Back is to the campaign page this was opened from, on its mission.
+        // Back is to the page this was opened from: the campaign's, on its mission, or hosting's.
         if (nav.Back)
         {
-            Context.Stack.Reset(new CampaignScreen(Context, _mission.Id));
+            Leave(start: false);
             return false;
         }
 
@@ -414,6 +431,23 @@ public sealed class MissionSetupScreen : ShellScreen
         !MissionModifiers.Current.Any ? 0
         : ModifierPresets.Matching(MissionModifiers.Current) is { } preset ? 1 + ModifierPresets.All.ToList().IndexOf(preset)
         : ModifierPresets.All.Count + 1;
+
+    // Off this page: back to hosting with the set, or from the campaign into the run (start) or back to its page.
+    private void Leave(bool start)
+    {
+        if (_hosting is { } hosting)
+        {
+            Context.Stack.Reset(hosting());
+        }
+        else if (start)
+        {
+            Context.Host.StartMission(_mission.Id, _difficulty);
+        }
+        else
+        {
+            Context.Stack.Reset(new CampaignScreen(Context, _mission.Id));
+        }
+    }
 
     private static void Reroll() => ModifierCVars.Seed.Value = ModifierRandom.NewSeed();
 

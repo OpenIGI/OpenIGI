@@ -226,7 +226,7 @@ public sealed partial class MultiplayerScreen
     {
         var column = new StackPanel { Orientation = Orientation.Vertical, Spacing = 10f, Margin = new Thickness(0f, 0f, 10f, 16f) };
         column.AddChild(BuildGameSettings(theme, coop));
-        column.AddChild(HostingCoop ? BuildCoopRules(theme) : BuildMatchRules(theme));
+        column.AddChild(HostingCoop ? BuildCoopRules(theme, coop) : BuildMatchRules(theme));
         column.AddChild(BuildHostSide(theme, coop));
         var scroll = new ScrollView(theme);
         scroll.SetContent(column);

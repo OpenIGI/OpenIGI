@@ -42,6 +42,22 @@ public sealed partial class MultiplayerScreen
 
     private string HostMode => HostModes[Math.Clamp(_hostMode, 0, HostModes.Length - 1)];
 
+    // HOST's choices, kept so a page opened from it -- the modifiers' setup -- comes back to the game as it was being set up.
+    private sealed record HostChoices(int Mode, int Mission, int Difficulty, int Listing, int RunsOn);
+
+    // The page again on HOST, its choices as they are now.
+    private MultiplayerScreen OnHostAsNow()
+    {
+        var choices = new HostChoices(_hostMode, _mission, _difficulty, _listing, _runsOn);
+        return new MultiplayerScreen(Context) { StartOnHost = true, Choices = choices };
+    }
+
+    // Sets HOST's choices from a page coming back to it.
+    private HostChoices Choices
+    {
+        init => (_hostMode, _mission, _difficulty, _listing, _runsOn) = (value.Mode, value.Mission, value.Difficulty, value.Listing, value.RunsOn);
+    }
+
     private bool HostingCoop => HostMode == MatchModes.Coop;
 
     private Grid BuildHostTab(UiTheme theme, ICoopRooms coop)
@@ -52,7 +68,7 @@ public sealed partial class MultiplayerScreen
         layout.ColumnDefinitions.Add(GridLength.Star);
         layout.ColumnDefinitions.Add(GridLength.Absolute(SideWidth));
         layout.Add(BuildGameSettings(theme, coop), 0, 0);
-        layout.Add(HostingCoop ? BuildCoopRules(theme) : BuildMatchRules(theme), 0, 1);
+        layout.Add(HostingCoop ? BuildCoopRules(theme, coop) : BuildMatchRules(theme), 0, 1);
         layout.Add(BuildHostSide(theme, coop), 0, 2);
         return layout;
     }
@@ -122,7 +138,7 @@ public sealed partial class MultiplayerScreen
     }
 
     // Co-op's own rules: the difficulty and how the squad plays.
-    private GlassPanel BuildCoopRules(UiTheme theme)
+    private GlassPanel BuildCoopRules(UiTheme theme, ICoopRooms coop)
     {
         StackPanel column = FormColumn(theme, "Co-op rules");
         if (_difficulty < 0)
@@ -174,14 +190,14 @@ public sealed partial class MultiplayerScreen
         column.AddChild(toughness);
 
         // The mission modifiers the squad plays under: every player is handed them as they join, and as each map is gone to.
-        // A preset with a fresh seed, or the set chosen on the campaign's setup page, kept as it is.
+        // A preset with a fresh seed, or a set of the host's own made on the setup page SET YOUR OWN opens.
         OpenIGI.Game.Modifiers.MissionModifiers current = OpenIGI.Game.Modifiers.MissionModifiers.Current;
         bool own = current.Any && OpenIGI.Game.Modifiers.ModifierPresets.Matching(current) is null;
-        string[] sets = [.. (string[])["Off"], .. OpenIGI.Game.Modifiers.ModifierPresets.All.Select(static p => p.Name), .. own ? (string[])["Your set"] : []];
+        string[] sets = [.. (string[])["Off"], .. OpenIGI.Game.Modifiers.ModifierPresets.All.Select(static p => p.Name), .. own ? (string[])["Your own"] : []];
         int at = !current.Any ? 0
             : OpenIGI.Game.Modifiers.ModifierPresets.Matching(current) is { } preset ? 1 + OpenIGI.Game.Modifiers.ModifierPresets.All.ToList().IndexOf(preset)
             : sets.Length - 1;
-        OptionCycler modifiers = Row(theme, "Modifiers", sets, at, "Mission modifiers every player plays under; set your own on a mission's setup page from the campaign.");
+        OptionCycler modifiers = Row(theme, "Modifiers", sets, at, "Mission modifiers every player plays under: a preset, or your own set with SET YOUR OWN.");
         modifiers.SelectionChanged += index =>
         {
             if (index == 0)
@@ -197,6 +213,29 @@ public sealed partial class MultiplayerScreen
         };
         modifiers.Icon = "modifiers";
         column.AddChild(modifiers);
+
+        // Every modifier a squad can play under, one by one, with a seed and a share code: the campaign's setup page, for this game.
+        if (HostMissions(coop) is { Count: > 0 } missions)
+        {
+            MissionInfo mission = missions[Math.Clamp(_mission, 0, missions.Count - 1)];
+            bool compact = ShellSizes.IsCompact(theme);
+            var custom = new Button(theme, "SET YOUR OWN")
+            {
+                Accent = ButtonAccent.Ghost,
+                LeadingGlyph = (painter, centre, size, ink) => theme.Icons?.TryDraw(painter, "rules-custom", centre, size, ink),
+                GlyphSize = 18f,
+                TextSize = ButtonText,
+                Tracking = ButtonTracking,
+                Padding = new Thickness(14f, 0f),
+                Height = 44f,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = compact ? new Thickness(16f, 4f, 16f, 8f) : new Thickness(28f, 8f, 28f, 0f),
+                Tooltip = "Pick the modifiers one by one, with a seed and a share code.",
+            };
+            custom.Activated += _ => Context.Stack.Reset(new MissionSetupScreen(Context, mission, OnHostAsNow));
+            column.AddChild(custom);
+        }
+
         return FormPanel(theme, column);
     }
 
@@ -293,6 +332,17 @@ public sealed partial class MultiplayerScreen
         }
 
         body.Add(top, 0, 0);
+
+        // The modifiers the squad will play under, each by its icon, name and what it does, as the briefing and pause pages show
+        // them; between the summary and HOST, scrolling when the set is long rather than pushing HOST off the panel.
+        if (HostingCoop && ModifierList.Build(theme, "Playing under", OpenIGI.Game.Modifiers.MissionModifiers.Current, Context.ActiveTitleId) is { } under)
+        {
+            under.Margin = new Thickness(0f);
+            var scroll = new ScrollView(theme) { Margin = new Thickness(20f, 16f, 20f, 16f) };
+            scroll.SetContent(under);
+            body.Add(scroll, 1, 0);
+        }
+
         bool dedicated = coop.CanHostServer && _runsOn == 1;
         var host = new PrimaryAction(theme, "Host")
         {
@@ -312,8 +362,8 @@ public sealed partial class MultiplayerScreen
         if (HostingCoop)
         {
             int difficulty = Math.Clamp(_difficulty < 0 ? Context.Config.Active?.Difficulty ?? 1 : _difficulty, 0, Difficulties.Length - 1);
-            OpenIGI.Game.Modifiers.MissionModifiers modifiers = OpenIGI.Game.Modifiers.MissionModifiers.Current;
-            string under = modifiers.Any ? $" Modifiers: {OpenIGI.Game.Modifiers.ModifierCatalog.Summary(modifiers)}." : string.Empty;
+            // The modifiers are listed under it, by icon; the sentence only says the run is the mission as it ships when none are on.
+            string under = OpenIGI.Game.Modifiers.MissionModifiers.Current.Any ? string.Empty : " No modifiers.";
             return $"Co-op, {Difficulties[difficulty].ToLowerInvariant()} difficulty, friendly fire {(CoopCVars.FriendlyFire.Value ? "on" : "off")}.{under} {listed}, up to 4 players.";
         }
 
