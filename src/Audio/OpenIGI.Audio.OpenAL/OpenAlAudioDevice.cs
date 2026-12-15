@@ -144,18 +144,35 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
 
         lock (_gate)
         {
-            uint name = al.GenBuffer();
-            unsafe
-            {
-                fixed (byte* samples = pcm)
-                {
-                    al.BufferData(name, ToBufferFormat(format), samples, pcm.Length, format.SampleRate);
-                }
-            }
+            uint name = Upload(al, format, pcm);
+
+            // OpenAL places only a mono source: a stereo one plays flat and full wherever it is. A placed voice of a
+            // stereo sound -- every alarm's siren, every helicopter's rotor -- plays its mono fold instead (MonoDownmix).
+            uint mono = format.Channels == 2 ? Upload(al, MonoDownmix.Of(format), MonoDownmix.Fold(format, pcm)) : 0;
 
             int handle = _nextBufferHandle++;
-            _buffers[handle] = new BufferRecord(name, format);
+            _buffers[handle] = new BufferRecord(name, format, mono);
             return new AudioBufferHandle(handle);
+        }
+    }
+
+    private static unsafe uint Upload(AL al, AudioFormat format, ReadOnlySpan<byte> pcm)
+    {
+        uint name = al.GenBuffer();
+        fixed (byte* samples = pcm)
+        {
+            al.BufferData(name, ToBufferFormat(format), samples, pcm.Length, format.SampleRate);
+        }
+
+        return name;
+    }
+
+    private static void Delete(AL al, in BufferRecord record)
+    {
+        al.DeleteBuffer(record.Name);
+        if (record.MonoName != 0)
+        {
+            al.DeleteBuffer(record.MonoName);
         }
     }
 
@@ -183,7 +200,7 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
                 }
             }
 
-            al.DeleteBuffer(record.Name);
+            Delete(al, record);
         }
     }
 
@@ -211,7 +228,9 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
             voice.Buffer = buffer;
             voice.Parameters = parameters;
 
-            al.SetSourceProperty(voice.Source, SourceInteger.Buffer, (int)record.Name);
+            // A voice keeps the buffer it started on: one started flat and re-aimed into the world stays stereo.
+            uint bound = parameters.IsPositional && record.MonoName != 0 ? record.MonoName : record.Name;
+            al.SetSourceProperty(voice.Source, SourceInteger.Buffer, (int)bound);
             al.SetSourceProperty(voice.Source, SourceBoolean.Looping, parameters.Looping);
             ApplyParameters(voice, parameters);
             al.SourcePlay(voice.Source);
@@ -243,6 +262,9 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
             voice.Stream = source;
             voice.StreamDrained = false;
             voice.Parameters = parameters;
+
+            // Every buffer a source queues must share one format, so a stream is folded for the whole of its life or not at all.
+            voice.StreamFolded = parameters.IsPositional && source.Format.Channels == 2;
             voice.StreamBuffers ??= al.GenBuffers(VoiceSlot.StreamBufferCount);
 
             // A queued source must not have AL_LOOPING set: looping applies to the whole queue and
@@ -446,7 +468,7 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
 
                 foreach (BufferRecord record in _buffers.Values)
                 {
-                    al.DeleteBuffer(record.Name);
+                    Delete(al, record);
                 }
             }
             else
@@ -668,16 +690,31 @@ public sealed partial class OpenAlAudioDevice : IAudioDevice
             return false;
         }
 
+        AudioFormat format = stream.Format;
+        if (voice.StreamFolded)
+        {
+            // The fold goes into a buffer of the voice's own: the pool reuses its buffer for the next fill.
+            if (voice.FoldedStreamSamples is not { } folded || folded.Length < samples.Length / 2)
+            {
+                folded = new short[samples.Length / 2];
+                voice.FoldedStreamSamples = folded;
+            }
+
+            samples = folded.AsSpan(0, MonoDownmix.Fold(samples, folded));
+            format = MonoDownmix.Of(format);
+        }
+
         unsafe
         {
             fixed (short* pcm = samples)
             {
-                al.BufferData(name, ToBufferFormat(stream.Format), pcm, samples.Length * sizeof(short), stream.Format.SampleRate);
+                al.BufferData(name, ToBufferFormat(format), pcm, samples.Length * sizeof(short), format.SampleRate);
             }
         }
 
         return true;
     }
 
-    private readonly record struct BufferRecord(uint Name, AudioFormat Format);
+    // MonoName: the mono fold of a stereo sound, which a placed voice plays; 0 for a sound that is mono already.
+    private readonly record struct BufferRecord(uint Name, AudioFormat Format, uint MonoName);
 }

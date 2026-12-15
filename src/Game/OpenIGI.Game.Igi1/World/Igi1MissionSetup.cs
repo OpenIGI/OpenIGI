@@ -102,7 +102,17 @@ public sealed class Igi1MissionSetup(
 
                 return null;
             },
-            host.CutsceneSound,
+            sound =>
+            {
+                // An alarm's ConditionalSound is one of the level's speakers too, and the mission's audio already keeps
+                // its siren -- one voice at the speaker, started and restarted by its own expression, and left sounding
+                // through a skipped scene. Voiced here as well it rang twice from the same place. Its stop still goes
+                // through, which finds no voice and does nothing.
+                if (!sound.Playing || mission.AlarmSpeakers?.Owns(sound.Task) != true)
+                {
+                    host.CutsceneSound(sound);
+                }
+            },
             modelLength: name => CutsceneModelLength(loaded, name),
             modelPivot: name => CutsceneModelPivot(loaded, name),
             vehiclePhysics: mission.VehiclePhysics,
