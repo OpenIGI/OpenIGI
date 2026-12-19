@@ -12,13 +12,20 @@ namespace OpenIGI.Frontend.Tests;
 [Collection(ShellTestHarness.CollectionName)]
 public sealed class ControlsTabShellTests : ShellTestHarness
 {
-    [Fact]
-    public void Controls_tab_lists_the_full_retail_binding_set_for_a_fresh_profile()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Controls_tab_lists_the_full_retail_binding_set_for_a_fresh_profile(bool includeSaveKeys)
     {
         string dir = Path.Combine(Path.GetTempPath(), "openigi-shell-tests", Guid.NewGuid().ToString("N"));
         try
         {
-            (Shell shell, _) = BuildShell(dir);
+            TitleInputBinding[] controls = includeSaveKeys ?
+            [
+                new(1, new("QuickSave", InputBindingKeyNames.KeyboardDevice, InputBindingKeyNames.ToRetailKeyboardKey(KeyCode.F5)), "Quick save"),
+                new(2, new("QuickLoad", InputBindingKeyNames.KeyboardDevice, InputBindingKeyNames.ToRetailKeyboardKey(KeyCode.F9)), "Quick load"),
+            ] : [];
+            (Shell shell, FakeHost host) = BuildShell(dir, controls: controls);
             Pump(shell, 0.1f);
             Find<Button>(shell.Stack.Top!, button => button.Text == "Settings")!.Activate();
             Pump(shell, 0.6f);
@@ -28,13 +35,20 @@ public sealed class ControlsTabShellTests : ShellTestHarness
             tabs.SelectedIndex = 3; // Controls
             Pump(shell, 0.1f);
 
-            Assert.Equal(PlayerProfile.BindingCount, screen.Root.Descendants().OfType<KeyBindingRow>().Count());
-            KeyBindingRow moveLeft = screen.Root.Descendants().OfType<KeyBindingRow>().Single(row => row.Action == "Move left");
-            KeyBindingRow fire = screen.Root.Descendants().OfType<KeyBindingRow>().Single(row => row.Action == "Fire");
+            KeyBindingRow[] rows = screen.Root.Descendants().OfType<KeyBindingRow>().ToArray();
+            Assert.Equal(PlayerProfile.BindingCount + controls.Length, rows.Length);
+            Assert.Contains(rows, row => row.Action == "Flashlight" && row.BoundKey == KeyCode.L);
+            KeyBindingRow crouch = rows.Single(row => row.Action == "Crouch");
+            crouch.Activate();
+            Assert.True(crouch.TryCaptureKey(KeyCode.RightControl));
+            Assert.Equal("KEY_RIGHT_CTRL", host.Profile!.Bindings.Single(b => b.Action == "Crouch").Key);
+            Find<Button>(screen, button => button.Text == "RESET BINDINGS")!.Activate();
+            Assert.Equal(KeyCode.LeftControl, crouch.BoundKey);
+            KeyBindingRow moveLeft = rows.Single(row => row.Action == "Move left");
+            KeyBindingRow fire = rows.Single(row => row.Action == "Fire");
             Assert.Equal(KeyCode.A, moveLeft.BoundKey);
             Assert.Equal("A", moveLeft.BoundKeyName);
             Assert.Equal("Mouse Button 1", fire.BoundKeyName);
-            Assert.NotNull(Find<Button>(screen, button => button.Text == "RESET BINDINGS"));
         }
         finally
         {

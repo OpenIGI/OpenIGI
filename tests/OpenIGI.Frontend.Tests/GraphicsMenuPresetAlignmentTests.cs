@@ -41,6 +41,7 @@ public sealed class GraphicsMenuPresetAlignmentTests : IDisposable
     public GraphicsMenuPresetAlignmentTests()
     {
         _ = LightingCVars.Lighting; // force the CVar container's static initialiser
+        _ = Game.GameplayCVars.GarrotePlaceholder; // Gameplay also registers an archived renderer variable.
         _restore = GraphicsPresetRegistry.Default.Managed.ToDictionary(
             variable => variable, variable => variable.ValueText);
     }

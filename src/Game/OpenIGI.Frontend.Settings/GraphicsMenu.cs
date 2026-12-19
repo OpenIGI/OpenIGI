@@ -181,12 +181,11 @@ public static class GraphicsMenu
 
                 new QualityGroup(
                     "Snow",
-                    "What the blizzard does to the ground. Enhanced lets snow settle on everything the sky "
-                        + "reaches and glint in the sun; High also lays real snow around you that boots, bodies "
-                        + "and vehicles sink into and leave their tracks in.",
-                    new QualityLevel("Off", ("r_snow_cover", "0"), ("r_snow_deform", "0")),
-                    new QualityLevel("Enhanced", ("r_snow_cover", "1"), ("r_snow_deform", "0")),
-                    new QualityLevel("High", ("r_snow_cover", "1"), ("r_snow_deform", "1"))),
+                    "Enhanced lets snow build up on exposed surfaces and take footprints, body impressions "
+                        + "and wheel tracks. High also makes snow glimmer in sunlight.",
+                    new QualityLevel("Off", ("r_snow_cover", "0"), ("r_snow_deform", "0"), ("r_snow_layer", "0"), ("r_snow_glimmer", "0")),
+                    new QualityLevel("Enhanced", ("r_snow_cover", "1"), ("r_snow_deform", "1"), ("r_snow_layer", "1"), ("r_snow_glimmer", "0")),
+                    new QualityLevel("High", ("r_snow_cover", "1"), ("r_snow_deform", "1"), ("r_snow_layer", "1"), ("r_snow_glimmer", "3"))),
 
                 new QualityGroup(
                     "Volumetric Fog",
@@ -602,5 +601,8 @@ public static class GraphicsMenu
         // it builds at is on the Gameplay page, which is the part a player wants to choose.
         "r_snow_cover_max",
         "r_snow_cover_start",
+
+        // This model override requires a local placeholders/garrote_taut.obj and applies on the next model load.
+        "r_garrote_placeholder",
     ];
 }

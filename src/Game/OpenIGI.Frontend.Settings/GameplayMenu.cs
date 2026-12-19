@@ -253,6 +253,16 @@ public static class GameplayMenu
                     "How hard the wind drives the snow. 0 lets it fall straight down.",
                     Step: 0.05f) { ShownWhen = new("r_blizzard"), Advanced = true },
                 new SettingRow(
+                    "r_blizzard_radius",
+                    "Blizzard Radius",
+                    "How far the dense snowfall around you extends, in metres.",
+                    Step: 0.1f) { ShownWhen = new("r_blizzard"), Advanced = true },
+                new SettingRow(
+                    "r_blizzard_turbulence",
+                    "Blizzard Turbulence",
+                    "How strongly the snow swirls in the wind. Set to 0 for steady airflow.",
+                    Step: 0.05f) { ShownWhen = new("r_blizzard"), Advanced = true },
+                new SettingRow(
                     "r_snow_cover_rate",
                     "Snow Build-up",
                     "How fast snow settles on the ground and roofs under a full snowfall, in centimetres a minute.",

@@ -83,14 +83,13 @@ public static class TitleInputBindings
             if (string.Equals(binding.Default.Action, action, StringComparison.OrdinalIgnoreCase)) { return binding.Label ?? action; }
             if (binding.Replaces != 0 && string.Equals(PlayerInputBindings.ConfigName(binding.Replaces), action, StringComparison.OrdinalIgnoreCase)) { return null; }
         }
-        // A title with rows of its own is I.G.I. 2, which reads neither Project I.G.I.'s flashlight nor modern aim's leans, brace
-        // and launcher: their rows are not its controls, so its page does not list them and they hold no key from its own.
-        if (bindings.Count > 0 && PlayerProfile.TitlesSkip(action))
+        // Both games include quick save/load. Only title-specific rows activate I.G.I. 2's exclusions.
+        if (PlayerProfile.TitlesSkip(action) && bindings.Any(static binding => PlayerProfile.IsTitleRow(binding.Default)))
         {
             return null;
         }
 
-        return action.StartsWith("Title_", StringComparison.OrdinalIgnoreCase) ? null : action;
+        return action.StartsWith(PlayerProfile.TitleRowPrefix, StringComparison.OrdinalIgnoreCase) ? null : action;
     }
 
     /// <summary>Resets the title's bindings while leaving other titles' assignments intact.</summary>
