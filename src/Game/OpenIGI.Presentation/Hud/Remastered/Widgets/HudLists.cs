@@ -19,6 +19,13 @@ namespace OpenIGI.Presentation.Hud.Remastered.Widgets;
 /// </remarks>
 public static class HudInventory
 {
+    private const float Padding = 10f;
+    private const float HeadHeight = 58f;
+    private const float RuleGap = 6f;
+    private const float NameHeight = 19f;
+
+    internal static float PanelHeight(int rows) => (2 * Padding) + HeadHeight + RuleGap + (rows * NameHeight) - 4f;
+
     /// <summary>Draws the strip.</summary>
     /// <param name="context">The frame's drawing.</param>
     /// <param name="model">The frame's model.</param>
@@ -32,13 +39,13 @@ public static class HudInventory
         }
 
         HudPalette palette = context.Palette;
-        float pad = context.Px(10f);
+        float pad = context.Px(Padding);
         float columnWidth = context.Px(92f);
         float moreWidth = context.Px(34f);
         float gap = context.Px(8f);
-        float headHeight = context.Px(58f);
-        float ruleGap = context.Px(6f);
-        float nameHeight = context.Px(19f);
+        float headHeight = context.Px(HeadHeight);
+        float ruleGap = context.Px(RuleGap);
+        float nameHeight = context.Px(NameHeight);
         float opacity = context.Reactive.Appear;
 
         // How many columns and marks, and how deep the deepest column.
@@ -65,7 +72,7 @@ public static class HudInventory
         }
 
         float width = pad + (columns * columnWidth) + (marks * moreWidth) + ((columns + marks - 1) * gap) + pad;
-        float height = pad + headHeight + ruleGap + (deepest * nameHeight) + pad - context.Px(4f);
+        float height = context.Px(PanelHeight(deepest));
         UiRect panel = new(anchor.X, anchor.Y, width, height);
         HudPanel.Draw(context, panel, opacity);
         context.Report(HudElement.Inventory, panel);

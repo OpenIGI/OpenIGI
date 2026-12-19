@@ -421,7 +421,8 @@ public interface IRemasteredHudPresenter : IDisposable
     /// <param name="opacity">How strongly: full as a match starts, faint once the player has had time to read it.</param>
     /// <param name="screenWidth">The target width in pixels.</param>
     /// <param name="screenHeight">The target height in pixels.</param>
-    void DrawControlsHint(SpriteBatch batch, string holdKey, float opacity, int screenWidth, int screenHeight)
+    /// <param name="requestedScale">The player's HUD scale, used to clear the inventory.</param>
+    void DrawControlsHint(SpriteBatch batch, string holdKey, float opacity, int screenWidth, int screenHeight, int requestedScale = UiScale.Automatic)
     {
     }
 

@@ -19,7 +19,7 @@ public sealed partial class RemasteredHudRenderer
     private const float ControlsGutter = 30f;
 
     /// <inheritdoc/>
-    public void DrawControlsHint(SpriteBatch batch, string holdKey, float opacity, int screenWidth, int screenHeight)
+    public void DrawControlsHint(SpriteBatch batch, string holdKey, float opacity, int screenWidth, int screenHeight, int requestedScale = UiScale.Automatic)
     {
         ArgumentNullException.ThrowIfNull(batch);
         if (opacity <= 0f || Overlay(batch, screenWidth, screenHeight) is not { } o)
@@ -27,12 +27,20 @@ public sealed partial class RemasteredHudRenderer
             return;
         }
 
-        // The top left, clear of the match's strip in the middle, the kill feed on the right and the status at the foot.
+        float top = o.Safe.Y + o.Px(24f);
+        int scale = _look.ScaleFor(requestedScale, screenWidth, screenHeight);
+        if (_look.Place(HudElement.Inventory, screenWidth, screenHeight, scale) is { } inventory)
+        {
+            // Reserve the full three-name grenade column in I.G.I. 2 even when switching weapons.
+            float unit = scale * _look.AuthoredHeight / HudTheme.DesignHeight;
+            top = MathF.Max(o.Safe.Y, inventory.Y) + (HudInventory.PanelHeight(3) * unit) + o.Px(12f);
+        }
+
         o.Painter.PushOpacity(Math.Clamp(opacity, 0f, 1f));
         const string Label = "HOLD FOR CONTROLS";
         float small = o.Px(HudOverlay.Small);
         float capWidth = o.KeyCapWidth(holdKey);
-        var plate = new UiRect(o.Safe.X + o.Px(24f), o.Safe.Y + o.Px(24f), capWidth + o.Text.MeasureAt(Label, small) + o.Px(30f), o.KeyCapHeight + o.Px(12f));
+        var plate = new UiRect(o.Safe.X + o.Px(24f), top, capWidth + o.Text.MeasureAt(Label, small) + o.Px(30f), o.KeyCapHeight + o.Px(12f));
         o.Plate(plate, Bgra32.FromRgba(0, 0, 0, 170));
         UiRect cap = o.KeyCap(holdKey, plate.X + o.Px(6f), plate.Y + o.Px(6f));
         o.Text.DrawAt(Label, cap.Right + o.Px(12f), cap.Y + ((cap.Height - o.Text.LineHeightAt(small)) * 0.5f), small, o.Quiet);

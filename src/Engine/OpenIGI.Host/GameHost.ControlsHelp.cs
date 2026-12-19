@@ -72,7 +72,7 @@ public sealed partial class GameHost
         float opacity = since < ControlsHintBrightSeconds ? 1f : 0.55f;
         _device.Set2DProjection(SafeWindowWidth, SafeWindowHeight);
         state.Batch.Begin();
-        hud.DrawControlsHint(state.Batch, holdKey, opacity, SafeWindowWidth, SafeWindowHeight);
+        hud.DrawControlsHint(state.Batch, holdKey, opacity, SafeWindowWidth, SafeWindowHeight, _options.UiScale);
         state.Batch.End();
     }
 
