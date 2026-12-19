@@ -100,7 +100,7 @@ public sealed class DirectorSession(IAssistantProvider provider, IMcpToolSource 
         }
 
         Changed?.Invoke();
-        _ = Task.Run(() => WorkAsync(running.Token));
+        _ = WorkAsync(running.Token);
         return true;
     }
 

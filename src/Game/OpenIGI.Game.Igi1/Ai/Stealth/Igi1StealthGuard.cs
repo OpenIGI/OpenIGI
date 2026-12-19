@@ -325,7 +325,7 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
         Vector3d eye = _control.Guard.EyePosition();
         double x = eye.X - player.Eye.X, y = eye.Y - player.Eye.Y;
         double away = Math.Sqrt((x * x) + (y * y));
-        if (away >= 1.0 && ((x * look.X) + (y * look.Y)) / away < Math.Cos(_stealth.Director.Tuning.WatchedHalfAngle))
+        if (away >= 1.0 && ((x * look.X) + (y * look.Y)) / away < SimMath.Cos(_stealth.Director.Tuning.WatchedHalfAngle))
         {
             return false;
         }
@@ -692,7 +692,7 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
         if (step > 0.0 && away > 0.0)
         {
             double cosine = Math.Clamp(((perTick.X * toX) + (perTick.Y * toY)) / (step * away), -1.0, 1.0);
-            off = Math.Acos(cosine) * 180.0 / Math.PI;
+            off = SimMath.Acos(cosine) * 180.0 / Math.PI;
         }
 
         int hidden = 0;

@@ -81,6 +81,7 @@ gamedata/
 # Working notes, design docs and reverse-engineering write-ups are kept locally rather than
 # carried in the repository. The documents that address people reading it are the exception.
 *.md
+!src/Editor/OpenIGI.Editor.Automation/Guides/*.md
 !/README.md
 !/CONTRIBUTING.md
 !/SECURITY.md

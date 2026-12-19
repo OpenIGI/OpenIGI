@@ -84,9 +84,9 @@ public sealed class BodyLean
         }
 
         Matrix3f neck = pose.Rotations[rig.Neck];
-        Vector3f leaned = (frame.Up * MathF.Cos(Pitch)) + (frame.Ahead * MathF.Sin(Pitch));
+        Vector3f leaned = (frame.Up * SimMathF.Cos(Pitch)) + (frame.Ahead * SimMathF.Sin(Pitch));
         return PoseOps.Laid(PoseOps.Turned(pose, rig.Spine, frame.Up, leaned), rig.Neck, neck);
     }
 
-    private static float Eased(float seconds, float constant) => constant > 0f ? 1f - MathF.Exp(-seconds / constant) : 1f;
+    private static float Eased(float seconds, float constant) => constant > 0f ? 1f - SimMathF.Exp(-seconds / constant) : 1f;
 }

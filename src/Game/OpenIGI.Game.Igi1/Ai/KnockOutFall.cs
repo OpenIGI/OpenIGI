@@ -38,7 +38,7 @@ internal static class KnockOutFall
         {
             Vector3f along = CloseCombatFrame.ToWorld(angle, new Vector3f(0.45f, 1.72f, 0f));
             Vector3d end = origin + new Vector3d(WorldUnits.FromMetres(along.X), WorldUnits.FromMetres(along.Y), 0);
-            Vector3d side = new(WorldUnits.FromMetres(0.22 * Math.Cos(angle)), WorldUnits.FromMetres(0.22 * Math.Sin(angle)), 0);
+            Vector3d side = new(WorldUnits.FromMetres(0.22 * SimMath.Cos(angle)), WorldUnits.FromMetres(0.22 * SimMath.Sin(angle)), 0);
             return !cast(origin, end, out _) && !cast(origin + side, end + side, out _) && !cast(origin - side, end - side, out _);
         }
     }

@@ -77,5 +77,5 @@ public static class LookChain
     /// <param name="angle">The turn.</param>
     /// <param name="limit">The limit, more than nought.</param>
     /// <returns>The turn held.</returns>
-    public static float SoftLimit(float angle, float limit) => limit <= 0f ? 0f : limit * MathF.Tanh(angle / limit);
+    public static float SoftLimit(float angle, float limit) => limit <= 0f ? 0f : limit * SimMathF.Tanh(angle / limit);
 }

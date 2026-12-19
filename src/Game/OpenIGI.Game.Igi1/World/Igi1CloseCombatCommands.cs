@@ -67,8 +67,8 @@ internal static class Igi1CloseCombatCommands
                 float heading = victim.Facing;
                 double back = WorldUnits.FromMetres(CloseCombatTiming.StagingMetresOf(move));
                 Vector3d at = new(
-                    victim.Position.X + (Math.Sin(heading) * back),
-                    victim.Position.Y - (Math.Cos(heading) * back),
+                    victim.Position.X + (SimMath.Sin(heading) * back),
+                    victim.Position.Y - (SimMath.Cos(heading) * back),
                     victim.Position.Z);
                 player.StandAt(at, -heading);
                 player.BeginCloseCombat(new CloseCombatOffer(victim, move, move), lethal: false);
@@ -111,7 +111,7 @@ internal static class Igi1CloseCombatCommands
 
                 // In front of it, a metre off, facing it.
                 double ahead = WorldUnits.FromMetres(1.0);
-                Vector3d at = new(foe.Position.X - (Math.Sin(foe.Facing) * ahead), foe.Position.Y + (Math.Cos(foe.Facing) * ahead), foe.Position.Z);
+                Vector3d at = new(foe.Position.X - (SimMath.Sin(foe.Facing) * ahead), foe.Position.Y + (SimMath.Cos(foe.Facing) * ahead), foe.Position.Z);
                 player.StandAt(at, -(foe.Facing + MathF.PI));
                 player.Front.AnswersItself = mode is "answer" or "counter";
                 if (mode is "counter" or "punched")
@@ -149,7 +149,7 @@ internal static class Igi1CloseCombatCommands
                 // Stand past its right wrist, facing along the body, and take the wrist.
                 Vector3d wrist = body.GripPoint(BodyGrip.RightHand);
                 Vector3d along = body.Hips - wrist;
-                float yaw = (float)Math.Atan2(along.X, along.Y);
+                float yaw = (float)SimMath.Atan2(along.X, along.Y);
                 player.StandAt(wrist - (Flat(along) * WorldUnits.FromMetres(0.4)), yaw);
                 player.Drag.Begin(body, BodyGrip.RightHand);
                 Report(context, logger, string.Create(CultureInfo.InvariantCulture, $"drag_test: body {body.Id} by the right wrist at {Metres(wrist)}."));

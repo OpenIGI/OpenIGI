@@ -366,8 +366,8 @@ public sealed class BodyDrag
     {
         double reach = WorldUnits.FromMetres(aheadMetres);
         return new Vector3d(
-            dragger.X - (Math.Sin(draggerFacing) * reach),
-            dragger.Y + (Math.Cos(draggerFacing) * reach),
+            dragger.X - (SimMath.Sin(draggerFacing) * reach),
+            dragger.Y + (SimMath.Cos(draggerFacing) * reach),
             dragger.Z + WorldUnits.FromMetres(heightMetres));
     }
 

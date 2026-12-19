@@ -55,7 +55,7 @@ public sealed class McpHttpTransport : IDisposable
     public void Start()
     {
         _listener.Start();
-        _serving = Task.Run(() => ServeAsync(_stopping.Token));
+        _serving = ServeAsync(_stopping.Token);
     }
 
     /// <inheritdoc/>
@@ -94,7 +94,7 @@ public sealed class McpHttpTransport : IDisposable
                 return;
             }
 
-            _ = Task.Run(() => AnswerAsync(context, cancellation), cancellation);
+            _ = AnswerAsync(context, cancellation);
         }
     }
 

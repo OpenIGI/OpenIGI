@@ -54,9 +54,9 @@ public static class GesturePose
             // The trunk bends over the hips from the spine: forward for a positive bend, and for a positive tilt away from the
             // side the hips went to, so the shoulders stay over the feet.
             float bend = amount * shape.Bend, tilt = amount * shape.Tilt;
-            Vector3f leaned = (frame.Up * MathF.Cos(bend)) + (frame.Ahead * MathF.Sin(bend));
+            Vector3f leaned = (frame.Up * SimMathF.Cos(bend)) + (frame.Ahead * SimMathF.Sin(bend));
             moved = PoseOps.Turned(moved, rig.Spine, frame.Up, leaned);
-            Vector3f tilted = (frame.Up * MathF.Cos(tilt)) + (frame.Right * (-side * MathF.Sin(tilt)));
+            Vector3f tilted = (frame.Up * SimMathF.Cos(tilt)) + (frame.Right * (-side * SimMathF.Sin(tilt)));
             moved = PoseOps.Turned(moved, rig.Spine, frame.Up, tilted);
             moved = PoseOps.Laid(moved, rig.Head, faced);
         }

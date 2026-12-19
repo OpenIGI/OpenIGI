@@ -82,7 +82,7 @@ public sealed partial class Igi1MissionTick
         foreach (float offset in angles)
         {
             float heading = facing + offset;
-            Vector3d back = new Vector3d(Math.Sin(heading), -Math.Cos(heading), 0) * HumanOrbitCamera.TargetDistanceInUnits;
+            Vector3d back = new Vector3d(SimMath.Sin(heading), -SimMath.Cos(heading), 0) * HumanOrbitCamera.TargetDistanceInUnits;
             double free = HumanOrbitCamera.TargetDistanceInUnits;
             int samples = approachEnd.HasValue ? 3 : 1;
             for (int i = 0; i < samples; i++)

@@ -95,7 +95,7 @@ public sealed class BodyIk
         }
 
         // One foot steps at a time: the one left furthest behind first, and the other once it is down.
-        float ease = 1f - MathF.Exp(-seconds / IkTuning.GroundEaseSeconds);
+        float ease = 1f - SimMathF.Exp(-seconds / IkTuning.GroundEaseSeconds);
         bool leftFirst = _leftHold.Need >= _rightHold.Need;
         FootTick tick = new(clip, placement, ease, seconds);
         _left = Foot(tick, rig.LeftLeg, leftGround, _leftHold, _left, !_rightHold.Stepping && leftFirst);

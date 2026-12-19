@@ -219,7 +219,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     }
 
     // Which way a view of a given yaw faces across the ground: nought along +Y, turning toward +X.
-    private static Vector3d Facing(float yaw) => new(Math.Sin(yaw), Math.Cos(yaw), 0.0);
+    private static Vector3d Facing(float yaw) => new(SimMath.Sin(yaw), SimMath.Cos(yaw), 0.0);
 
     /// <summary>The player as an area counts it at the moment the area updates.</summary>
     /// <returns>The player as an area's occupant.</returns>

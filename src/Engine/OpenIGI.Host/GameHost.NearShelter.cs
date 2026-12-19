@@ -103,7 +103,7 @@ public sealed partial class GameHost
         TerrainData? terrain = WeatherCVars.SnowLayer.Value ? _mission.Terrain : null;
         double lowZ = _shelterField.LowestZ - 200.0;
         double highZ = _shelterField.HighestZ + 200.0;
-        _nearShelterDrawing = Task.Run(() =>
+        _nearShelterDrawing = _work.Run(() =>
         {
             ShelterHeightField field = ShelterHeightField.BuildRegion(from, originX, originY, NearShelterCells, NearShelterCellMetres);
             Bgra32[] texels = field.Encode(out float scale);

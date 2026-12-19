@@ -17,9 +17,9 @@ public static class Noise
         int y0 = (int)Math.Floor(y);
         double fx = Fade(x - x0);
         double fy = Fade(y - y0);
-        double a = Lerp(Lattice(x0, y0, seed), Lattice(x0 + 1, y0, seed), fx);
-        double b = Lerp(Lattice(x0, y0 + 1, seed), Lattice(x0 + 1, y0 + 1, seed), fx);
-        return Lerp(a, b, fy);
+        double a = double.Lerp(Lattice(x0, y0, seed), Lattice(x0 + 1, y0, seed), fx);
+        double b = double.Lerp(Lattice(x0, y0 + 1, seed), Lattice(x0 + 1, y0 + 1, seed), fx);
+        return double.Lerp(a, b, fy);
     }
 
     /// <summary>Fractal noise: octaves of value noise, each finer and fainter, in about [-1, 1].</summary>
@@ -96,6 +96,4 @@ public static class Noise
     }
 
     private static double Fade(double t) => t * t * t * ((t * ((t * 6.0) - 15.0)) + 10.0);
-
-    private static double Lerp(double a, double b, double t) => a + ((b - a) * t);
 }

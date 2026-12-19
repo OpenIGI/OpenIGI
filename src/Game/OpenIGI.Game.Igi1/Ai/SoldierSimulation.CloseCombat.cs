@@ -252,7 +252,7 @@ public sealed partial class SoldierSimulation
                     continue;
                 }
 
-                double ahead = ((-Math.Sin(brain.Facing) * to.X) + (Math.Cos(brain.Facing) * to.Y)) / distance;
+                double ahead = ((-SimMath.Sin(brain.Facing) * to.X) + (SimMath.Cos(brain.Facing) * to.Y)) / distance;
                 if (ahead < BodySightCosine || cast(brain.Position + eyeHeight, corpse.Position + bodyHeight, out _))
                 {
                     continue;
@@ -301,8 +301,8 @@ public sealed partial class SoldierSimulation
         // Laid along the way it faced, head and feet a body's length either side of the hips, the wrists at its sides.
         double half = WorldUnits.FromMetres(0.85);
         double side = WorldUnits.FromMetres(0.3);
-        double fx = -Math.Sin(brain.Facing);
-        double fy = Math.Cos(brain.Facing);
+        double fx = -SimMath.Sin(brain.Facing);
+        double fy = SimMath.Cos(brain.Facing);
         Vector3d hips = brain.Position;
         Vector3d At(double along, double across) =>
             new(hips.X + (fx * along) + (fy * across), hips.Y + (fy * along) - (fx * across), hips.Z);
@@ -390,7 +390,7 @@ public sealed partial class SoldierSimulation
         private void DropHeldItem(Vector3d hand)
         {
             _dropOnContact = false;
-            Vector3d away = new(-Math.Sin(brain.Facing) * WorldUnits.FromMetres(0.3), Math.Cos(brain.Facing) * WorldUnits.FromMetres(0.3), 0.0);
+            Vector3d away = new(-SimMath.Sin(brain.Facing) * WorldUnits.FromMetres(0.3), SimMath.Cos(brain.Facing) * WorldUnits.FromMetres(0.3), 0.0);
             simulation._damage.DropGun(view, hand, away);
         }
 

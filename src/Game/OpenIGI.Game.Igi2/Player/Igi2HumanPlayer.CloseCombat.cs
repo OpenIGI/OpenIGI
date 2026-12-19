@@ -81,8 +81,8 @@ public sealed partial class Igi2HumanPlayer
         ArgumentNullException.ThrowIfNull(soldier);
         double back = WorldUnits.FromMetres(CloseCombatTiming.StagingMetresOf(move));
         Position = new Vector3d(
-            soldier.Position.X + (Math.Sin(soldier.Gamma) * back),
-            soldier.Position.Y - (Math.Cos(soldier.Gamma) * back),
+            soldier.Position.X + (SimMath.Sin(soldier.Gamma) * back),
+            soldier.Position.Y - (SimMath.Cos(soldier.Gamma) * back),
             soldier.Position.Z);
         Gamma = soldier.Gamma;
         IdealGamma = soldier.Gamma;

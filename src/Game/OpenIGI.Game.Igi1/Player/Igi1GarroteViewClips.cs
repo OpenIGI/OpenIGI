@@ -85,8 +85,8 @@ public static class Igi1GarroteViewClips
         BoneAnimation Clip(int id, float seconds, float breath, float bob) => ContactClipBuilder.KeyedClip(skeleton, id, seconds, loops: true, (t, locals) =>
         {
             // A slow breath lifts both fists and draws them a touch apart; a walk bobs them twice a stride.
-            float lift = ((breath * MathF.Sin(MathF.Tau * t)) + (bob * MathF.Sin(2f * MathF.Tau * t))) * Metre;
-            float apart = breath * 0.5f * MathF.Sin(MathF.Tau * t) * Metre;
+            float lift = ((breath * SimMathF.Sin(MathF.Tau * t)) + (bob * SimMathF.Sin(2f * MathF.Tau * t))) * Metre;
+            float apart = breath * 0.5f * SimMathF.Sin(MathF.Tau * t) * Metre;
             Vector3f right = rightGrip + new Vector3f(apart, 0f, lift);
             Vector3f left = leftGrip + new Vector3f(-apart, 0f, lift);
             ContactPose marks = new(root, root, root, root, root, root, left, right, root, root, weapon, secondary);

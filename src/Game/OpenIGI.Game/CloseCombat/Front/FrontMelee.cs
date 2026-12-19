@@ -74,8 +74,8 @@ public sealed class FrontMelee
     {
         double dx = from.X - attacker.X;
         double dy = from.Y - attacker.Y;
-        double ahead = (dx * -Math.Sin(attackerFacing)) + (dy * Math.Cos(attackerFacing));
-        double right = (dx * Math.Cos(attackerFacing)) + (dy * Math.Sin(attackerFacing));
+        double ahead = (dx * -SimMath.Sin(attackerFacing)) + (dy * SimMath.Cos(attackerFacing));
+        double right = (dx * SimMath.Cos(attackerFacing)) + (dy * SimMath.Sin(attackerFacing));
         return Math.Abs(ahead) >= Math.Abs(right)
             ? (ahead >= 0.0 ? FrontSide.Front : FrontSide.Back)
             : (right >= 0.0 ? FrontSide.Right : FrontSide.Left);

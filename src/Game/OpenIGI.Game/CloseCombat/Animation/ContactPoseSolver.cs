@@ -233,7 +233,7 @@ public sealed class ContactPoseSolver
     private static Quaternion32 Scaled(Quaternion32 turn, float share)
     {
         float w = Math.Clamp(turn.W, -1f, 1f);
-        float angle = 2f * MathF.Acos(w);
+        float angle = 2f * SimMathF.Acos(w);
         float sine = MathF.Sqrt(Math.Max(0f, 1f - (w * w)));
         return sine < 1e-5f
             ? Quaternion32.Identity

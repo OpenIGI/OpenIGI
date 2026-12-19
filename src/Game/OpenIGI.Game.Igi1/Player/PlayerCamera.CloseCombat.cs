@@ -179,7 +179,7 @@ public sealed partial class PlayerCamera
             Drag.Begin(body, _dragOfferGrip);
             Vector3d toGrip = body.GripPoint(_dragOfferGrip) - _body.Position;
             _gripTurnFrom = _body.Yaw;
-            _gripTurnTo = MathF.Atan2((float)toGrip.X, (float)toGrip.Y);
+            _gripTurnTo = SimMathF.Atan2((float)toGrip.X, (float)toGrip.Y);
             _dragOffer = null;
             return true;
         }

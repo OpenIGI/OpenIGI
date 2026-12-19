@@ -209,7 +209,7 @@ public sealed partial class GameHost
         ];
         string[] cached = [.. _resources.Entries
             .Where(e => e.Parent is null
-                && (e.Name.StartsWith("MISSION:", StringComparison.OrdinalIgnoreCase)
+                && (e.Name.StartsWith(Core.ResourcePath.MissionDrive, StringComparison.OrdinalIgnoreCase)
                     || folders.Any(f => Core.ResourcePath.Normalize(e.Name).Contains(f, StringComparison.OrdinalIgnoreCase))))
             .Select(static e => e.Name)];
         foreach (string name in cached)

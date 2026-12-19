@@ -172,7 +172,7 @@ public sealed class BodyTurn
             return 0f;
         }
 
-        float eased = size * (1f - MathF.Exp(-seconds / IkTuning.TurnEaseSeconds));
+        float eased = size * (1f - SimMathF.Exp(-seconds / IkTuning.TurnEaseSeconds));
         float caught = Math.Min(eased, (moving ? IkTuning.MostTurnSpeed : how.HipsSpeed) * seconds);
         lag -= MathF.CopySign(caught, lag);
         if (MathF.Abs(lag) < IkTuning.SettledTurn)

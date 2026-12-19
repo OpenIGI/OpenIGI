@@ -69,7 +69,7 @@ public sealed partial class GameHost
 
     private byte[]? ReadSolveFile(string path)
     {
-        if (!_fileSystem.TryOpenRead("LOCAL:" + path.Replace('\\', '/').TrimStart('/'), out Stream? stream))
+        if (!_fileSystem.TryOpenRead(Core.ResourcePath.LocalDrive + path.Replace('\\', '/').TrimStart('/'), out Stream? stream))
         {
             return null;
         }

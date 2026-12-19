@@ -46,7 +46,7 @@ public static class CloseCombatWarps
 
             // The pelvis's turn since the stretch began, about the up axis: unwrapped, so a turn past half round is not read back.
             Vector3f ahead = (frame.Rotation(MotionBone.Pelvis) * start.Conjugate()).Rotate(new Vector3f(0f, 1f, 0f));
-            float angle = MathF.Atan2(ahead.X, ahead.Y);
+            float angle = SimMathF.Atan2(ahead.X, ahead.Y);
             angle = previous + Wrap(angle - Wrap(previous));
             yaw[i] = angle;
             previous = angle;

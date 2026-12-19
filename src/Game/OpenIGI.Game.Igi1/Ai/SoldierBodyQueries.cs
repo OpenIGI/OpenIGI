@@ -372,7 +372,7 @@ internal sealed class SoldierBodyQueries(SoldierContext context)
             }
 
             double heading = brain.Facing + view.DrawnTurn;
-            double x = -Math.Sin(heading), y = Math.Cos(heading);
+            double x = -SimMath.Sin(heading), y = SimMath.Cos(heading);
             Vector3d feet = WorldScene.ToMetres(view.Position);
             float level = MathF.Sqrt(1f - (TorchDip * TorchDip));
             into.Add(new HandTorch(

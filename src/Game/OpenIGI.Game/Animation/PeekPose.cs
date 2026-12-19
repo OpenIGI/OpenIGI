@@ -47,7 +47,7 @@ public static class PeekPose
 
 
     /// <summary>Gets how far the lean puts the eye to the side of where it stood, in metres.</summary>
-    public static float LeanEyeReach { get; } = LeanShift + (MathF.Sin(LeanRoll) * TrunkToEye);
+    public static float LeanEyeReach { get; } = LeanShift + (SimMathF.Sin(LeanRoll) * TrunkToEye);
 
     /// <summary>Lays a peek over a pose.</summary>
     /// <param name="pose">The pose, as the body plays it.</param>
@@ -73,7 +73,7 @@ public static class PeekPose
         // The trunk bends forward over the hips and rolls out to the side, from the spine's joint.
         float bend = duck * DuckBend;
         float roll = lean * LeanRoll;
-        Vector3f leaned = ((frame.Up * (MathF.Cos(bend) * MathF.Cos(roll))) + (frame.Ahead * MathF.Sin(bend)) + (frame.Right * (MathF.Sin(roll) * MathF.Cos(bend)))).Normalized();
+        Vector3f leaned = ((frame.Up * (SimMathF.Cos(bend) * SimMathF.Cos(roll))) + (frame.Ahead * SimMathF.Sin(bend)) + (frame.Right * (SimMathF.Sin(roll) * SimMathF.Cos(bend)))).Normalized();
         return PoseOps.Turned(moved, rig.Spine, frame.Up, leaned);
     }
 

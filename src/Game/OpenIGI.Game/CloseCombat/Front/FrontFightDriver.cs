@@ -68,8 +68,8 @@ public sealed class FrontFightDriver
         }
 
         double reach = WorldUnits.FromMetres(ReachMetres);
-        double forwardX = -Math.Sin(attackerFacing);
-        double forwardY = Math.Cos(attackerFacing);
+        double forwardX = -SimMath.Sin(attackerFacing);
+        double forwardY = SimMath.Cos(attackerFacing);
         ICloseCombatTarget? best = null;
         double bestAim = FacingCosine;
         foreach (ICloseCombatTarget target in targets)

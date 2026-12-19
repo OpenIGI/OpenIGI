@@ -81,8 +81,8 @@ public sealed class CoupDeGrace
         }
 
         double reach = WorldUnits.FromMetres(ReachMetres);
-        double forwardX = -Math.Sin(facing);
-        double forwardY = Math.Cos(facing);
+        double forwardX = -SimMath.Sin(facing);
+        double forwardY = SimMath.Cos(facing);
         IFinishableBody? best = null;
         double bestAim = FacingCosine;
         foreach (IFinishableBody body in bodies)

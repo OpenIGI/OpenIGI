@@ -63,7 +63,7 @@ public sealed class Igi1MapWorld(
         Vector3d feet = player.Body.Position;
         Vector3d eye = player.SeenEyeUnits;
         double yaw = player.Yaw, pitch = player.Pitch;
-        Vector3d look = new(Math.Sin(yaw) * Math.Cos(pitch), Math.Cos(yaw) * Math.Cos(pitch), Math.Sin(pitch));
+        Vector3d look = new(SimMath.Sin(yaw) * SimMath.Cos(pitch), SimMath.Cos(yaw) * SimMath.Cos(pitch), SimMath.Sin(pitch));
         double height = Math.Max(eye.Z - feet.Z, 0) + (HeadroomMetres * UnitsPerMetre);
         _bodies.Add(new MapBody(PlayerBody, feet, height, RadiusMetres * UnitsPerMetre, eye, look, IsPlayer: true, player.IsActivating));
     }

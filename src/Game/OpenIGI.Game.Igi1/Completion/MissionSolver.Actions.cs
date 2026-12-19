@@ -92,7 +92,7 @@ public sealed partial class MissionSolver
                 for (int step = 0; step < 16; step++)
                 {
                     double angle = step * Math.PI / 8.0;
-                    Vector3d feet = new(anchor.X + (Math.Cos(angle) * reach), anchor.Y + (Math.Sin(angle) * reach), anchor.Z - OriginAboveFeet);
+                    Vector3d feet = new(anchor.X + (SimMath.Cos(angle) * reach), anchor.Y + (SimMath.Sin(angle) * reach), anchor.Z - OriginAboveFeet);
                     (interaction.CanOfferFrom(feet + new Vector3d(0, 0, eyeHeight)) ? _spots : fallback).Add(feet);
                 }
             }

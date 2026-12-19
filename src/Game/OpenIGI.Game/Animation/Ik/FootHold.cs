@@ -64,7 +64,7 @@ public sealed class FootHold
     public void Step(Vector3d foot, float height, in BodyPlacement placement, float seconds, bool mayStep = true)
     {
         float metre = placement.Frame.Metre;
-        float facing = MathF.Atan2(placement.Frame.Ahead.Y, placement.Frame.Ahead.X);
+        float facing = SimMathF.Atan2(placement.Frame.Ahead.Y, placement.Frame.Ahead.X);
 
         // Still in the world -- the foot a walk stands on as the body goes over it -- or still on the body -- a turn or a shove on
         // the spot, which carries a foot the clip does not move through the world with the body.
@@ -133,7 +133,7 @@ public sealed class FootHold
         float eased = done * done * (3f - (2f * done));
         Slide = _fromSlide * (1f - eased);
         Twist = _fromTwist * (1f - eased);
-        Lift = IkTuning.StepHeight * placement.Frame.Metre * MathF.Sin(MathF.PI * done);
+        Lift = IkTuning.StepHeight * placement.Frame.Metre * SimMathF.Sin(MathF.PI * done);
         if (done < 1f)
         {
             return;

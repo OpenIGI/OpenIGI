@@ -88,7 +88,7 @@ public static class PoseOps
         float half = MathF.Sqrt(Math.Max(0f, 1f - (w * w)));
         return half < 1e-5f
             ? pose
-            : pose.TurnSubtree(bone, new Vector3f(q.X / half, q.Y / half, q.Z / half), 2f * MathF.Acos(w));
+            : pose.TurnSubtree(bone, new Vector3f(q.X / half, q.Y / half, q.Z / half), 2f * SimMathF.Acos(w));
     }
 
     /// <summary>Bends a limb onto a mark with the two-bone solve, keeping its end turned as it was.</summary>

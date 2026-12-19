@@ -562,7 +562,7 @@ public sealed class SnowLayer : IDisposable
         _queue.Sort((a, b) =>
         {
             int unbuilt = _tiles[a].Built.CompareTo(_tiles[b].Built);
-            return unbuilt != 0 ? unbuilt : Distance(a, eye).CompareTo(Distance(b, eye));
+            return unbuilt != 0 ? unbuilt : TileCentreDistanceSquared(a, eye).CompareTo(TileCentreDistanceSquared(b, eye));
         });
 
         long started = Stopwatch.GetTimestamp();
@@ -581,7 +581,7 @@ public sealed class SnowLayer : IDisposable
         _queue.RemoveRange(0, built);
     }
 
-    private static double Distance(TileKey key, Vector3d eye)
+    private static double TileCentreDistanceSquared(TileKey key, Vector3d eye)
     {
         double tile = TileOf(key.Level);
         double dx = ((key.X + 0.5) * tile) - eye.X;

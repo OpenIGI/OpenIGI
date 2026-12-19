@@ -289,14 +289,14 @@ internal static class SoundTools
         {
             if (statement is QscExpressionStatement { Expression: QscCall call })
             {
-                Walk(call, string.Empty, where, found);
+                CollectDefinitions(call, string.Empty, where, found);
             }
         }
 
         return found;
     }
 
-    private static void Walk(QscCall call, string group, string where, List<Definition> found)
+    private static void CollectDefinitions(QscCall call, string group, string where, List<Definition> found)
     {
         if (call.Arguments is not [QscStringLiteral { Value: var name }, ..])
         {
@@ -307,7 +307,7 @@ internal static class SoundTools
         {
             foreach (QscCall member in call.Arguments.OfType<QscCall>())
             {
-                Walk(member, name, where, found);
+                CollectDefinitions(member, name, where, found);
             }
 
             return;

@@ -18,7 +18,7 @@ public static class CloseCombatFrame
     /// <returns>The same offset in the world's axes.</returns>
     public static Vector3f ToWorld(float facing, Vector3f local)
     {
-        float c = MathF.Cos(facing), s = MathF.Sin(facing);
+        float c = SimMathF.Cos(facing), s = SimMathF.Sin(facing);
         return new Vector3f((local.X * c) - (local.Y * s), (local.X * s) + (local.Y * c), local.Z);
     }
 
@@ -28,7 +28,7 @@ public static class CloseCombatFrame
     /// <returns>The offset in the attacker's frame.</returns>
     public static Vector3f ToLocal(float facing, Vector3f world)
     {
-        float c = MathF.Cos(facing), s = MathF.Sin(facing);
+        float c = SimMathF.Cos(facing), s = SimMathF.Sin(facing);
         return new Vector3f((world.X * c) + (world.Y * s), (-world.X * s) + (world.Y * c), world.Z);
     }
 }

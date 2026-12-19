@@ -28,6 +28,8 @@ public sealed partial class SimulationCVarTests
     private static readonly Dictionary<string, string> Unaffecting = new(StringComparer.Ordinal)
     {
         ["AudioCVars.Preset"] = "names which file a death cry plays; the draw that picks it is the same either way",
+        ["GameplayCVars.CloseCombatSlowMotion"] = "only scales real time between simulation ticks in single player",
+        ["GameplayCVars.CloseCombatWindowSeconds"] = "sets the real-time duration of slow motion without changing the tick count",
         ["GameplayCVars.Igi1Saves"] = "offers the save menus; a recorded run that loads a save is no longer ranked anyway",
         ["GameplayCVars.ImpactSounds"] = "only whether a round's landing is played; its picks are drawn either way",
         ["ModifierCVars.HeadshotSlowMotion"] = "only how fast the host's clock brings the ticks; what each does is the same",

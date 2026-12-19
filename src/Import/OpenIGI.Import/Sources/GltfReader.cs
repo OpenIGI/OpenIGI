@@ -45,7 +45,7 @@ public static class GltfReader
             : root.TryGetProperty("nodes", out JsonElement all) ? Enumerable.Range(0, all.GetArrayLength()) : [];
         foreach (int node in roots)
         {
-            Walk(context, node, Matrix4x4.Identity, scene, mesh, materials, scale, surface, solid, depth: 0);
+            ImportNode(context, node, Matrix4x4.Identity, scene, mesh, materials, scale, surface, solid, depth: 0);
         }
 
         if (mesh.Triangles.Count == 0)
@@ -91,7 +91,7 @@ public static class GltfReader
         return (json ?? throw new InvalidDataException("The GLB has no JSON chunk."), bin);
     }
 
-    private static void Walk(Context context, int index, Matrix4x4 parent, ImportedScene scene, ImportedMesh mesh, Dictionary<int, int> materials, double scale, SurfaceKind? surface, bool solid, int depth)
+    private static void ImportNode(Context context, int index, Matrix4x4 parent, ImportedScene scene, ImportedMesh mesh, Dictionary<int, int> materials, double scale, SurfaceKind? surface, bool solid, int depth)
     {
         if (depth > 64 || !context.Root.TryGetProperty("nodes", out JsonElement nodes) || index < 0 || index >= nodes.GetArrayLength())
         {
@@ -109,7 +109,7 @@ public static class GltfReader
         {
             foreach (JsonElement child in children.EnumerateArray())
             {
-                Walk(context, child.GetInt32(), world, scene, mesh, materials, scale, surface, solid, depth + 1);
+                ImportNode(context, child.GetInt32(), world, scene, mesh, materials, scale, surface, solid, depth + 1);
             }
         }
     }

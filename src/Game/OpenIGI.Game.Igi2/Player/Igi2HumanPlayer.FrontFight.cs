@@ -44,7 +44,7 @@ public sealed partial class Igi2HumanPlayer
     {
         ArgumentNullException.ThrowIfNull(foe);
         double ahead = WorldUnits.FromMetres(1.0);
-        Position = new Vector3d(foe.Position.X - (Math.Sin(foe.Facing) * ahead), foe.Position.Y + (Math.Cos(foe.Facing) * ahead), foe.Position.Z);
+        Position = new Vector3d(foe.Position.X - (SimMath.Sin(foe.Facing) * ahead), foe.Position.Y + (SimMath.Cos(foe.Facing) * ahead), foe.Position.Z);
         Gamma = foe.Facing + MathF.PI;
         IdealGamma = Gamma;
         BeginFront(foe, lethal, defend);

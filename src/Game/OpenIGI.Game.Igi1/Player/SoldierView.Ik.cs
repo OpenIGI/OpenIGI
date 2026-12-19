@@ -69,7 +69,7 @@ public sealed partial class SoldierView
         }
 
         _turn.Step(
-            MathF.Atan2(frame.Ahead.Y, frame.Ahead.X),
+            SimMathF.Atan2(frame.Ahead.Y, frame.Ahead.X),
             on,
             seconds,
             Turn,

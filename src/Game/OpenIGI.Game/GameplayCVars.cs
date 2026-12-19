@@ -306,12 +306,12 @@ public static class GameplayCVars
 
     /// <summary>Whether guards who see a body, dead or out cold, go to look at it.</summary>
     public static readonly BoolCVar BodyDiscovery = CVar.Bool(
-        "g_body_discovery", true, CVarOptions.Archive,
+        "g_body_discovery", true, CVarOptions.Archive | CVarOptions.Simulation,
         "Guards who see a body, dead or knocked out, go to investigate it. Off is the original, whose guards ignore their dead.");
 
     /// <summary>Whether the player carries a garrote as well as the mission's loadout.</summary>
     public static readonly BoolCVar Garrote = CVar.Bool(
-        "g_garrote", true, CVarOptions.Archive,
+        "g_garrote", true, CVarOptions.Archive | CVarOptions.Simulation,
         "The player carries a garrote: from behind a soldier, use takes him by the throat.");
 
     /// <summary>Whether to show the user's old single-mesh prop in place of the articulated one.</summary>

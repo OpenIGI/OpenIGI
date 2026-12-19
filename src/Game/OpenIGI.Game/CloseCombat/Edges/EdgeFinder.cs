@@ -61,7 +61,7 @@ public static class EdgeFinder
     public static Edge? Find(WorldRayCast cast, Vector3d feet, float facing, double nearestMetres, double farthestMetres)
     {
         ArgumentNullException.ThrowIfNull(cast);
-        Vector3d ahead = new(-Math.Sin(facing), Math.Cos(facing), 0.0);
+        Vector3d ahead = new(-SimMath.Sin(facing), SimMath.Cos(facing), 0.0);
         double metre = WorldUnits.FromMetres(1.0);
         Vector3d At(double metres, double up) => feet + (ahead * (metres * metre)) + new Vector3d(0.0, 0.0, up * metre);
 

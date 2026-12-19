@@ -97,8 +97,8 @@ public sealed class CloseCombatDriver
         }
 
         double reach = Math.Max(CloseCombatTiming.ReachMetresOf(move), CloseCombatTiming.ReachMetresOf(lethalMove));
-        double forwardX = -Math.Sin(attackerFacing);
-        double forwardY = Math.Cos(attackerFacing);
+        double forwardX = -SimMath.Sin(attackerFacing);
+        double forwardY = SimMath.Cos(attackerFacing);
         ICloseCombatTarget? best = null;
         double bestAim = double.NegativeInfinity;
         foreach (ICloseCombatTarget target in targets)
@@ -322,8 +322,8 @@ public sealed class CloseCombatDriver
     {
         double reach = WorldUnits.FromMetres(HoldMetres);
         return new Vector3d(
-            attacker.X - (Math.Sin(attackerFacing) * reach),
-            attacker.Y + (Math.Cos(attackerFacing) * reach),
+            attacker.X - (SimMath.Sin(attackerFacing) * reach),
+            attacker.Y + (SimMath.Cos(attackerFacing) * reach),
             attacker.Z);
     }
 

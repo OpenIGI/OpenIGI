@@ -27,7 +27,7 @@ public readonly record struct AxisTurn(Vector3f Axis, float Angle)
                 : new AxisTurn(Across(from), MathF.PI);
         }
 
-        return new AxisTurn(axis * (1f / sine), MathF.Atan2(sine, cosine));
+        return new AxisTurn(axis * (1f / sine), SimMathF.Atan2(sine, cosine));
     }
 
     /// <summary>Turns a direction by this turn (Rodrigues' rotation).</summary>
@@ -40,8 +40,8 @@ public readonly record struct AxisTurn(Vector3f Axis, float Angle)
             return v;
         }
 
-        float cos = MathF.Cos(Angle);
-        float sin = MathF.Sin(Angle);
+        float cos = SimMathF.Cos(Angle);
+        float sin = SimMathF.Sin(Angle);
         return (v * cos) + (Vector3f.Cross(Axis, v) * sin) + (Axis * (Vector3f.Dot(Axis, v) * (1f - cos)));
     }
 
@@ -123,7 +123,7 @@ public static class TwoBoneIk
     {
         float hard = longest * Math.Clamp(soften, 0f, 1f);
         float soft = longest - hard;
-        return soft <= 0f || wanted <= hard ? wanted : hard + (soft * (1f - MathF.Exp(-(wanted - hard) / soft)));
+        return soft <= 0f || wanted <= hard ? wanted : hard + (soft * (1f - SimMathF.Exp(-(wanted - hard) / soft)));
     }
 
     private static Vector3f Square(Vector3f v) =>

@@ -80,7 +80,7 @@ public sealed class WeaponInspection
         if (pressed && !Active)
         {
             _item = item;
-            string id = ModelId(item);
+            string id = item.ModelId;
             _take = For(item.Category, id);
             if (item.CloseRig)
             {
@@ -309,17 +309,6 @@ public sealed class WeaponInspection
 
         return t < c ? Pose.Mix(_take.Turn, _take.Check, Ease((t - b) / (c - b)))
             : Pose.Mix(_take.Check, default, Ease((t - c) / (1 - c)));
-    }
-
-    private static string ModelId(InspectableWeapon item)
-    {
-        string id = (item.Id ?? string.Empty).ToUpperInvariant();
-        if (id.StartsWith("WEAPON_ID_", StringComparison.Ordinal))
-        {
-            id = id[10..];
-        }
-
-        return id;
     }
 
     private static Take For(WeaponCategory category, string id)

@@ -37,8 +37,8 @@ internal static class Igi1StealthCommands
                 double length = Math.Max(1e-6, Math.Sqrt((dx * dx) + (dy * dy)));
                 (dx, dy) = (dx / length, dy / length);
                 Vector3d at = new(soldier.Position.X + (dx * off), soldier.Position.Y + (dy * off), player.Body.Position.Z);
-                Ai.SoldierSimulation.TurnForTest(soldier, (float)Math.Atan2(-dx, dy));
-                player.StandAt(at, (float)Math.Atan2(-dx, -dy));
+                Ai.SoldierSimulation.TurnForTest(soldier, (float)SimMath.Atan2(-dx, dy));
+                player.StandAt(at, (float)SimMath.Atan2(-dx, -dy));
                 string report = string.Create(CultureInfo.InvariantCulture, $"threat_test: {off / OpenIGI.Game.World.WorldScene.UnitsPerMetre:0.#} m in front of soldier {soldier.Id}.");
                 context.Print(report);
                 logger.Information(Category, report);
@@ -63,7 +63,7 @@ internal static class Igi1StealthCommands
                 {
                     // Stepped back from the place, still facing it, so it is in view.
                     float yaw = player.Yaw;
-                    player.StandAt(new Vector3d(seen.X - (Math.Sin(yaw) * back * metre), seen.Y - (Math.Cos(yaw) * back * metre), seen.Z), yaw);
+                    player.StandAt(new Vector3d(seen.X - (SimMath.Sin(yaw) * back * metre), seen.Y - (SimMath.Cos(yaw) * back * metre), seen.Z), yaw);
                 }
 
                 string report = string.Create(

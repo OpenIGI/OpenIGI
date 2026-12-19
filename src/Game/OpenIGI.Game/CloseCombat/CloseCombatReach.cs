@@ -130,8 +130,8 @@ public static class CloseCombatReach
         }
 
         // Forward is (-sin, cos); behind is its negation.
-        double backX = Math.Sin(facing);
-        double backY = -Math.Cos(facing);
+        double backX = SimMath.Sin(facing);
+        double backY = -SimMath.Cos(facing);
         return ((dx * backX) + (dy * backY)) / length > BehindConeCosine;
     }
 }

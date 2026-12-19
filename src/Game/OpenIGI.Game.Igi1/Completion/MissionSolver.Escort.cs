@@ -107,7 +107,7 @@ public sealed partial class MissionSolver
         }
 
         List<string> counters = [];
-        if (Descendants(soldier).FirstOrDefault(t => t.Type.Name == "HumanAI") is { Id: >= 0 } ai
+        if (soldier.Descendants().FirstOrDefault(t => t.Type.Name == "HumanAI") is { Id: >= 0 } ai
             && _hosting.ReadFile?.Invoke($"missions/location0/level{_missionId}/ai/{ai.Id}.qvm") is { } script)
         {
             foreach (string? symbol in OpenIGI.Scripting.Qvm.QvmProgram.Read(script).SymbolNames)
@@ -127,7 +127,7 @@ public sealed partial class MissionSolver
     // car that is not driving yet, else wait for one to arrive.
     private Goal NeedVehicle(GameTask area, string word)
     {
-        foreach (GameTask driver in Descendants(_tree.Root))
+        foreach (GameTask driver in _tree.Root.Descendants())
         {
             Goal? start = null;
             if (driver.Type.Name == "CarAI" && InactiveContainer(driver) is { } stopped)

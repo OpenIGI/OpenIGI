@@ -39,6 +39,8 @@ public sealed class LevelResetCoverageTests
         [nameof(MissionState.Ground)] = "data",
         [nameof(MissionState.SectorCull)] = "data: the level's buildings and rooms, decided afresh for every view",
         [nameof(MissionState.LevelRoot)] = "data: an arena keeps every task (pickups keep theirs when taken)",
+        [nameof(MissionWorld.MapLogic)] = "reset through MissionWorld.MapLogicReset in the round reset list",
+        [nameof(MissionWorld.MapWorld)] = "adapter for MapLogic, whose reset restarts the tasks that restore removed objects",
         [nameof(MissionWorld.AiConfig)] = "data",
         [nameof(MissionWorld.AnimationTriggers)] = "data",
         [nameof(MissionWorld.MineFieldExpressions)] = "reads the variables, holds none",

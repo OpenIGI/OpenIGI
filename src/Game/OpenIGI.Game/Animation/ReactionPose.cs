@@ -45,7 +45,7 @@ public static class ReactionPose
         // The trunk bends over the hips from the spine, forward for a positive bend, and turns there about the body's up, a
         // positive twist toward the side it came from (a turn to the right is a negative one about the up).
         float bend = amount * shape.Bend;
-        Vector3f leaned = (frame.Up * MathF.Cos(bend)) + (frame.Ahead * MathF.Sin(bend));
+        Vector3f leaned = (frame.Up * SimMathF.Cos(bend)) + (frame.Ahead * SimMathF.Sin(bend));
         moved = PoseOps.Turned(moved, rig.Spine, frame.Up, leaned);
         moved = PoseOps.Turned(moved, rig.Spine, new AxisTurn(frame.Up, -side * amount * shape.Twist));
         return PoseOps.Laid(moved, rig.Head, head);

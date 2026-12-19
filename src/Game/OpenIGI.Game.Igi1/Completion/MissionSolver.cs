@@ -376,18 +376,6 @@ public sealed partial class MissionSolver : IMissionSolveRun
         return null;
     }
 
-    private static IEnumerable<GameTask> Descendants(GameTask root)
-    {
-        foreach (GameTask child in root.Children)
-        {
-            yield return child;
-            foreach (GameTask nested in Descendants(child))
-            {
-                yield return nested;
-            }
-        }
-    }
-
     // A timer or anything else that runs itself while its On expression holds (LevelTimer's "On").
     private Goal? NeedOn(GameTask task)
     {
@@ -475,7 +463,8 @@ public sealed partial class MissionSolver : IMissionSolveRun
     // Whether a task is read here by its level parameters: a type with no class of its own, or one of the flow types
     // that have one.
     private static bool ReadByParameters(GameTask task) =>
-        task is OpenIGI.Engine.Tasks.DeclaredTask or OpenIGI.Game.Flow.EditVariableTask or OpenIGI.Game.Flow.LevelTimerTask
+        task.Type.IsDeclarationOnly || task.Type.TakesDeclaredParameters
+            || task is OpenIGI.Game.Flow.EditVariableTask or OpenIGI.Game.Flow.LevelTimerTask
             or OpenIGI.Game.Flow.AreaActivateTask or OpenIGI.Game.Flow.LevelFlowTask
             or OpenIGI.Game.Flow.DefineComputerObjectiveTask or OpenIGI.Game.World.Igi1StatusMessageTask;
 

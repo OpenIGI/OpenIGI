@@ -9,6 +9,12 @@ namespace OpenIGI.Core;
 /// </remarks>
 public static class ResourcePath
 {
+    /// <summary>The virtual drive for files relative to the installation.</summary>
+    public const string LocalDrive = "LOCAL:";
+
+    /// <summary>The virtual drive for files relative to the active mission.</summary>
+    public const string MissionDrive = "MISSION:";
+
     /// <summary>The separator resource names use once normalized.</summary>
     public const char DirectorySeparator = '/';
 
