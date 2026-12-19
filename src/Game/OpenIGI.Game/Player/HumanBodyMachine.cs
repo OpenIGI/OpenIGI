@@ -92,6 +92,9 @@ public abstract class HumanBodyMachine
     /// <returns><see langword="true"/> for the airborne state.</returns>
     protected virtual bool IsAirborne(int state) => false;
 
+    /// <summary>Gets whether the body is in the air: jumping or falling.</summary>
+    public bool IsInAir => IsAirborne(State);
+
     /// <summary>Gets whether the body turns to look along its view — the human's look byte, which <c>0x489F70</c> reads.</summary>
     /// <remarks>
     /// On from the human's creation. The flinch, death and scripted-clip entries turn it off (<c>0x48A330</c>), and only

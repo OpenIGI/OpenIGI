@@ -214,6 +214,25 @@ public static class FlashlightCVars
         CVarOptions.None,
         "How much of the flashlight lights the player's hands and gun.");
 
+    /// <summary>How strong a torch someone else in the level carries is.</summary>
+    /// <remarks><b>Not retail.</b> Lit only where the player's own flashlight can be (<see cref="Flashlight"/>); nought puts them all out.</remarks>
+    public static readonly NumericCVar<float> CarriedTorchIntensity = CVar.Float(
+        "r_carried_torch_intensity",
+        14f,
+        0f,
+        1000f,
+        CVarOptions.None,
+        "Strength of a torch a guard carries, on its axis at one metre, in the lamps' units. 0 draws none.");
+
+    /// <summary>How wide the beam of a torch someone else carries is, as the angle from its axis to its edge, in degrees.</summary>
+    public static readonly NumericCVar<float> CarriedTorchAngle = CVar.Float(
+        "r_carried_torch_angle",
+        15f,
+        2f,
+        60f,
+        CVarOptions.None,
+        "Half angle of the beam of a torch a guard carries, in degrees.");
+
     /// <summary>The registry the renderer's own settings describe themselves to.</summary>
     private static GraphicsPresetRegistry Presets => GraphicsPresetRegistry.Default;
 }

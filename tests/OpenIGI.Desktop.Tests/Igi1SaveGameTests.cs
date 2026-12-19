@@ -75,7 +75,8 @@ public sealed class Igi1SaveGameTests : IDisposable
     private void ReadOntoThePlayedLevel()
     {
         using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-nosave", "-frames", "1000000");
+        // A round trip requires a save charge even when the active profile plays on Hard.
+        GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-nosave", "-difficulty", "easy", "-frames", "1000000");
         host.Start();
         for (int i = 0; i < 20_000 && (host.Player() is null || host.Soldiers() is null); i++)
         {

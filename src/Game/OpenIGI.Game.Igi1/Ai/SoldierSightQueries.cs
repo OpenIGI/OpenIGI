@@ -324,6 +324,12 @@ internal sealed class SoldierSightQueries(SoldierContext context, Action<string,
                 {
                     RebuildEye(member, view, brain);
                 }
+                else if (brain.Behaviours is { HasSenses: true, EyeFollowsBody: true })
+                {
+                    // Not retail: a behaviour has his eye follow his body (IGuardSenses.EyeFollowsBody) -- the rest eye, turned
+                    // by the heading he has now.
+                    return brain.Orientation * RestEyeOrientation;
+                }
 
                 return member.EyeOrientation ?? placedEye;
             });
@@ -561,22 +567,27 @@ internal sealed class SoldierSightQueries(SoldierContext context, Action<string,
         Matrix3f toWorld = view.Orientation.Transposed();
         if (HumanAttachPoints.AiEye < pose.BoneCount)
         {
-            Vector3f eye = toWorld.Transform(pose.Positions[HumanAttachPoints.AiEye]);
+            Vector3f eye = toWorld.Transform(AsFaced(view, pose.Positions[HumanAttachPoints.AiEye]));
             member.EyeOffset = new Vector3d(eye.X, eye.Y, eye.Z);
         }
 
         if (HumanAttachPoints.ThirdPersonWeapon < pose.BoneCount)
         {
-            Vector3f hand = toWorld.Transform(pose.Positions[HumanAttachPoints.ThirdPersonWeapon]);
+            Vector3f hand = toWorld.Transform(AsFaced(view, pose.Positions[HumanAttachPoints.ThirdPersonWeapon]));
             member.GunOffset = new Vector3d(hand.X, hand.Y, hand.Z);
         }
 
         if (HumanAttachPoints.AiThrow < pose.BoneCount)
         {
-            Vector3f thrown = toWorld.Transform(pose.Positions[HumanAttachPoints.AiThrow]);
+            Vector3f thrown = toWorld.Transform(AsFaced(view, pose.Positions[HumanAttachPoints.AiThrow]));
             member.ThrowOffset = new Vector3d(thrown.X, thrown.Y, thrown.Z);
         }
     }
+
+    // A point of the unturned pose where it would be had the drawn body not been coming round after the facing: the eye, the gun
+    // and the throw are the mind's, taken from where it faces.
+    private static Vector3f AsFaced(SoldierView view, Vector3f point) =>
+        view.DrawnTurn == 0f ? point : new OpenIGI.Game.Animation.Ik.AxisTurn(SoldierView.Up(null), -view.DrawnTurn).Rotate(point);
 
     /// <summary>The eye matrix a palette rebuilt now would hold: the body's matrix times the eye bone's posed rotation.</summary>
     /// <param name="view">The soldier's rig.</param>
@@ -586,9 +597,40 @@ internal sealed class SoldierSightQueries(SoldierContext context, Action<string,
     {
         // The palette is rebuilt between ticks, from clocks already a tick past the pose the body was stepped with.
         BonePose pose = view.UnrotatedPoseAhead();
-        return HumanAttachPoints.AiEye < pose.BoneCount
-            ? brain.Orientation * pose.Rotations[HumanAttachPoints.AiEye]
-            : brain.ViewOrientation;
+        if (HumanAttachPoints.AiEye >= pose.BoneCount)
+        {
+            return brain.ViewOrientation;
+        }
+
+        // A head turned on its neck (the modern mind's glance) is not the eye's: his senses turn that, by the same amount. Nor
+        // is what the drawn head goes ahead of a trunk still coming round by, laid on with it. Nor is its nod, laid on before
+        // the turn and so taken off after it.
+        Matrix3f eye = pose.Rotations[HumanAttachPoints.AiEye];
+        float headTurn = (SoldierView.HeadTurnSign * view.HeadTurn) + view.DrawnHeadCarry;
+        if (headTurn != 0f)
+        {
+            eye = BonePose.TurnAbout(SoldierView.Up(null), -headTurn) * eye;
+        }
+
+        if (view.Look.Nod != 0f)
+        {
+            eye = BonePose.TurnAbout(SoldierView.Side(null), -view.Look.Nod) * eye;
+        }
+
+        // Nor is a listener's cock of the head, laid on under both.
+        float roll = view.Gesture.HeadRoll;
+        if (roll != 0f)
+        {
+            eye = BonePose.TurnAbout(SoldierView.Ahead(null), -roll) * eye;
+        }
+
+        // Nor is the drawn body's coming round after his facing: he sees along the facing his mind turned him to.
+        if (view.DrawnTurn != 0f)
+        {
+            eye = BonePose.TurnAbout(SoldierView.Up(null), -view.DrawnTurn) * eye;
+        }
+
+        return brain.Orientation * eye;
     }
 
     /// <summary>

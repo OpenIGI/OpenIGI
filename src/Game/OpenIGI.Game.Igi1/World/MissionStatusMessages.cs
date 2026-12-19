@@ -87,7 +87,10 @@ internal sealed class MissionStatusMessages
     /// <param name="exchange">The exchange.</param>
     public void Exchange(Saves.StateExchange exchange)
     {
-        StatusMessage[] transient = exchange.Run(_transientMessages, StatusMessage.ExchangeTransient);
+        // Save/load confirmations belong to this session. Use the same filtered order
+        // for the saved messages and their slot indices so later events still line up.
+        List<StatusMessage> saved = _transientMessages.FindAll(static m => !m.IsSaveReport);
+        StatusMessage[] transient = exchange.Run(saved, StatusMessage.ExchangeTransient);
         if (exchange.IsReading)
         {
             // The slots and the walk name messages by their places, these among them.
@@ -95,13 +98,13 @@ internal sealed class MissionStatusMessages
             _transientMessages.AddRange(transient);
         }
 
-        int[] slots = exchange.Run([.. _messageSlots.Select(PlaceOf)], static (e, place) => e.Int(place));
+        int[] slots = exchange.Run([.. _messageSlots.Select(m => PlaceOf(m, saved))], static (e, place) => e.Int(place));
         MissionComputerLogEntry[] log = exchange.Run(_log, static (e, entry) =>
         {
             string resource = e.Text(entry?.TextResource ?? string.Empty);
             return new MissionComputerLogEntry(resource) { Text = e.Text(entry?.Text ?? string.Empty) };
         });
-        int[] walked = exchange.Run([.. _walkedMessages.Select(PlaceOf).Order()], static (e, place) => e.Int(place));
+        int[] walked = exchange.Run([.. _walkedMessages.Select(m => PlaceOf(m, saved)).Order()], static (e, place) => e.Int(place));
         if (!exchange.IsReading)
         {
             return;
@@ -121,7 +124,7 @@ internal sealed class MissionStatusMessages
     // A message's place for a save: among the level's own, or past them among those no task sent; -1 for none.
     private const int TransientPlaces = 100000;
 
-    private int PlaceOf(StatusMessage? message)
+    private int PlaceOf(StatusMessage? message, List<StatusMessage> saved)
     {
         if (message is null)
         {
@@ -134,7 +137,7 @@ internal sealed class MissionStatusMessages
             return own;
         }
 
-        int transient = _transientMessages.IndexOf(message);
+        int transient = saved.IndexOf(message);
         return transient >= 0 ? TransientPlaces + transient : -1;
     }
 
@@ -206,7 +209,8 @@ internal sealed class MissionStatusMessages
     /// <param name="durationSeconds">How long the text holds after it has typed out.</param>
     /// <param name="portrait">The sprite drawn beside it, by its name in the status archive, or empty.</param>
     /// <returns><see langword="true"/> when a display slot was available.</returns>
-    public bool ShowTransient(string text, float durationSeconds, string portrait = "")
+    /// <param name="isSaveReport">Whether this confirmation should be omitted from saved mission state.</param>
+    public bool ShowTransient(string text, float durationSeconds, string portrait = "", bool isSaveReport = false)
     {
         StatusMessage message = new(
             owner: null,
@@ -219,6 +223,7 @@ internal sealed class MissionStatusMessages
             IsSent = true,
             SentTick = _tick(),
             Portrait = portrait ?? string.Empty,
+            IsSaveReport = isSaveReport,
         };
         if (!TryTakeMessageSlot(message))
         {

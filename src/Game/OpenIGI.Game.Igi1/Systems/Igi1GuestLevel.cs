@@ -42,6 +42,9 @@ public sealed class Igi1GuestLevel
     // What the player walks on: the host's ground, or what the host made of it for the player.
     private IGroundHeightField? _playerGround;
 
+    // The player as the host's title path runs it, whose view frames its climbs and its work by hand.
+    private Igi1TitlePlayer? _titlePlayer;
+
     private Igi1GuestLevel(Igi1GuestContent content, LevelTask root)
     {
         _content = content;
@@ -215,11 +218,12 @@ public sealed class Igi1GuestLevel
         task.StandIn = task;
         world.AddCollider(new Igi1HumanLineCollider(task, start.HumanGroup, start.HumanMaterial));
         Igi1TitlePlayer player = new(human, footing);
+        _titlePlayer = player;
 
         // As it dies, the camera pulls back from where it falls, kept off the host's walls.
         if (start.Surroundings is Igi1GuestPlayerSurroundings surroundings)
         {
-            surroundings.DeathCamera = (feet, facing) => player.BeginDeathView(feet, facing, world.Cast);
+            surroundings.DeathCamera = (feet, facing) => player.BeginDeathView(feet, facing, CameraWalls(world));
         }
 
         return player;
@@ -372,7 +376,7 @@ public sealed class Igi1GuestLevel
             hosted.PlayerSave = Saves.Igi1PlayerSave.GuestSection(player.Rig, player.Life, arsenal.Weapons, arsenal.Ammunition);
             HearPlayer(hosted, player.Rig, player.Surroundings, steps);
             KeepPlayer(hosted, player.Rig, player.Life, player.Surroundings, reports);
-            RunClimbs(hosted, player.Rig, _playerGround ?? world.Ground);
+            RunClimbs(hosted, player.Rig, _titlePlayer, _playerGround ?? world.Ground, CameraWalls(world));
         }
 
         return hosted;
@@ -402,6 +406,10 @@ public sealed class Igi1GuestLevel
 
     // What the game's own mission does for its player as each tick closes (Igi1MissionTick.EndTick and its audio): the weapon in
     // its hands sounds, the red wash of a hit and a flashbang's white fade, and its body, once it has fallen, plays its fall out.
+    // And the original's render of the tick (Igi1MissionTick.ObserveSoldiers), from the player's own eye: which soldiers it would
+    // draw and re-skin. A soldier's eye is the one its last re-skin left, so without it a guard that turned to the player still
+    // looked the way it used to, never saw the player before it, and stood there. The host's level has no sector cull of the
+    // game's; the frustum and the re-skin distance decide alone.
     private void KeepPlayer(
         Igi1HostedLevel hosted, PlayerCamera rig, Igi1PlayerLife life, IIgi1PlayerSurroundings surroundings, Igi1GuestWeaponSounds? reports)
     {
@@ -418,6 +426,7 @@ public sealed class Igi1GuestLevel
             life.DamageFlash.Tick();
             life.FlashbangFlash.Tick();
             hosted.Presenter?.TickPlayerBody();
+            hosted.Soldiers.ObserveFrom(rig.Camera, rig.SmoothedSightZoom(1f).TanX, cull: null);
         });
         if (reports is not null)
         {
@@ -426,18 +435,43 @@ public sealed class Igi1GuestLevel
     }
 
     // The player's climbs and its work by hand, which the game's own mission runs beside the rig each tick
-    // (Igi1MissionTick.TickClimbsAndInteractions): the ladder's rungs and slide, and the clip that carries the body over a fence
-    // or along a wire. The body is one only the simulation keeps, as a headless run's is; nothing here draws it.
-    private static void RunClimbs(Igi1HostedLevel hosted, PlayerCamera rig, IGroundHeightField? ground)
+    // (Igi1MissionTick.TickClimbsAndInteractions): the ladder's rungs and slide, the clip that carries the body over a fence or
+    // along a wire, and the clip it works a lock, a computer or a cabinet with. Where a presenter draws the soldiers the body is
+    // the player's own drawn one, framed by the view's orbit round it as the game's own missions frame theirs; else one only the
+    // simulation keeps, as a headless run's is.
+    private static void RunClimbs(
+        Igi1HostedLevel hosted, PlayerCamera rig, Igi1TitlePlayer? view, IGroundHeightField? ground, WorldRayCast? walls)
     {
         LadderClimb climb = new();
         InteractionMotion motion = new();
-        ILadderBody? body = null;
+        ILadderBody? simulated = null;
+        ILadderBody? Body() => hosted.Presenter is { } drawn
+            ? new PresentedLadderBody(drawn)
+            : simulated ??= rig.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
+
+        // Mode 3 round the climbing or working body: begun as it gets on, then following it.
+        void Frame(Core.Numerics.Vector3d origin, float facing)
+        {
+            if (view is null || hosted.Presenter is null)
+            {
+                return;
+            }
+
+            if (view.IsInteractionViewActive)
+            {
+                view.FollowInteractionView(origin);
+            }
+            else
+            {
+                view.BeginInteractionView(origin, facing, walls);
+            }
+        }
+
         hosted.EachTick(() =>
         {
             if (rig.IsOnLadder && ground is not null)
             {
-                body ??= rig.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
+                ILadderBody? body = Body();
                 PlayerInputFrame frame = rig.LastFrame;
                 climb.Tick(
                     rig,
@@ -447,21 +481,53 @@ public sealed class Igi1GuestLevel
                     frame[(int)PlayerInputSlot.Activate] > 0.5f,
                     ground,
                     static _ => { });
+                if (rig.IsOnLadder)
+                {
+                    Frame(rig.LadderFeet, rig.LadderFacing);
+                }
             }
 
             if (rig.IsInWorldInteraction)
             {
-                body ??= rig.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
-                motion.Tick(rig, body);
+                motion.Tick(rig, Body());
+
+                // A mounted gun keeps the eye on its sight, and draws no body (Igi1MissionTick.TickClimbsAndInteractions).
+                if (rig.IsMountedStationaryGun)
+                {
+                    hosted.Soldiers.HidePlayerBodyClimbing();
+                    view?.ResetInteractionView();
+                }
+                else
+                {
+                    Frame(hosted.Soldiers.PlayerInteractionCameraFeet(rig.InteractionFeet), rig.InteractionFacing);
+                }
             }
 
-            if (!rig.IsOnLadder && !rig.IsInWorldInteraction && (climb.IsActive || motion.IsActive))
+            if (!rig.IsOnLadder && !rig.IsInWorldInteraction && (climb.IsActive || motion.IsActive || view?.IsInteractionViewActive == true))
             {
+                hosted.Soldiers.HidePlayerBodyClimbing();
+                view?.ResetInteractionView();
                 climb.Reset();
                 motion.Reset();
             }
         });
     }
+
+    // What the player's orbit cameras keep off: the level's ground and objects, as the game's own missions give theirs
+    // (Igi1MissionTick, GameHost's death view). Not its humans: the player's own body stands among them, and a line from the
+    // body to the camera met it, so the camera took the body for a wall and was pulled in onto it.
+    private static WorldRayCast CameraWalls(IHostCollisionWorld world) =>
+        (Core.Numerics.Vector3d origin, Core.Numerics.Vector3d end, out WorldRayHit hit) =>
+        {
+            if (world.Trace(new WorldTraceRequest(origin, end, WorldTraceMask.World), out WorldTraceHit met))
+            {
+                hit = met.RayHit;
+                return true;
+            }
+
+            hit = default;
+            return false;
+        };
 
     // The type a soldier's guns are made as: the game's levels declare it, and a guest session of it, which reads no level, has
     // it declared with what the game reads of a gun (PlayerLoadout.WeaponsOf).

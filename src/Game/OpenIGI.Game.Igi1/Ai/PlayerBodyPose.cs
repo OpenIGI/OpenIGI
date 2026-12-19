@@ -19,6 +19,7 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// Modern aim's lean, radians, positive to the right: the torso rolls out from the hips with it (<see cref="Player.SoldierView.LeanAlong"/>).
 /// </param>
 /// <param name="Aim">How far the weapon is up on its sights, nought to one: the head settles onto the stock.</param>
+/// <param name="Grounded">Whether the player stands on the ground, for the body's feet to be put on it: not in the air.</param>
 /// <remarks>
 /// <para>
 /// Carried as one value rather than five arguments because the five are one thing — the state of the
@@ -38,4 +39,5 @@ public readonly record struct PlayerBodyPose(
     int UpperBodySequence,
     float AimPitch,
     float LeanRoll = 0f,
-    float Aim = 0f);
+    float Aim = 0f,
+    bool Grounded = true);

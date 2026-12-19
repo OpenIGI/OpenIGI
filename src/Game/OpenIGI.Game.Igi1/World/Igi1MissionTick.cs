@@ -180,7 +180,12 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         bool body = Walking();
         Vector3d eye = body ? PlayerEye : host.FreeCameraPosition ?? PlayerEyeIfAny ?? default;
         Vector3d feet = body ? PlayerFeet : eye;
-        SoldierEnemy own = new(eye, !mission.IsPlayerDead && mission.Cutscenes?.IsPlaying != true, feet, body && PlayerCrouched);
+        SoldierEnemy own = new(
+            eye,
+            !mission.IsPlayerDead && mission.Cutscenes?.IsPlaying != true,
+            feet,
+            body && PlayerCrouched,
+            Look: body && mission.Player is { } rig ? Facing(rig.Yaw) : null);
         return mission.NetworkPlayers.Count == 0 ? own : NearestEnemy(own);
     }
 
@@ -206,12 +211,15 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             if (distance < bestDistance)
             {
                 bestDistance = distance;
-                best = new SoldierEnemy(other.Player.SeenEyeUnits, true, other.Player.Body.Position, other.Player.IsCrouched, other);
+                best = new SoldierEnemy(other.Player.SeenEyeUnits, true, other.Player.Body.Position, other.Player.IsCrouched, other, Facing(other.Player.Yaw));
             }
         }
 
         return best;
     }
+
+    // Which way a view of a given yaw faces across the ground: nought along +Y, turning toward +X.
+    private static Vector3d Facing(float yaw) => new(Math.Sin(yaw), Math.Cos(yaw), 0.0);
 
     /// <summary>The player as an area counts it at the moment the area updates.</summary>
     /// <returns>The player as an area's occupant.</returns>
@@ -844,6 +852,15 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             soldiers.NotifyGrenadeLand(origin);
         }
 
+        // The modern AI's distraction (not retail): the throw only where its guards listen, and each magazine landing as a
+        // noise at that spot, with the knock it makes.
+        rig.CanThrowDistractions = soldiers.Stealth is not null;
+        foreach (Vector3d at in rig.Distractions.Landed)
+        {
+            soldiers.NotifyDistraction(at, soldiers.Stealth?.DistractionRadius ?? 0.0);
+            audio.PlayGrenadeBounce(at);
+        }
+
         // IGI1's proximity task emits proxy_arm on the first human entering its activation radius.
         // This is a one-shot rising-edge cue, not the mine's placement/arming sound.
         foreach (Vector3d origin in rig.Grenades.MineTriggers)
@@ -1289,7 +1306,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             if (host.BodyFollowAllowed
                     && !mission.IsPlayerDead
                     && mission.Cutscenes?.IsPlaying != true
-                    && mission.Player is { IsOnLadder: false, IsInWorldInteraction: false } walkingBody)
+                    && mission.Player is { IsOnLadder: false, IsInWorldInteraction: false, HasCloseCombatBody: false } walkingBody)
 
                 // ...and in FIRST person too, unconditionally, which it did not used to be.
                 //

@@ -12,7 +12,7 @@ public sealed partial class GraphicsDevice
     private readonly List<GhostBodyDraw> _ghostDraws = [];
     private GhostPass? _ghost;
     private GhostLook _ghostLook;
-    private TextureHandle _ghostRamp;
+    private readonly Dictionary<GhostColours, TextureHandle> _ghostRamps = [];
 
     // The texels of the ramp a ghost drawn straight into the frame is coloured by.
     private const int GhostRampTexels = 64;
@@ -41,7 +41,7 @@ public sealed partial class GraphicsDevice
         // goes, as I.G.I. 2's infrared view draws a body: unlit, its edges bright and its middle faint, over what is behind it.
         if (!Capturing)
         {
-            DrawInfrared(mesh, ranges, modelView, GhostRamp(), InfraredDraw.SeenThrough);
+            DrawInfrared(mesh, ranges, modelView, GhostRamp(look.Palette), InfraredDraw.SeenThrough);
             return;
         }
 
@@ -89,14 +89,14 @@ public sealed partial class GraphicsDevice
 
     /// <summary>
     /// The ramp a ghost drawn straight into the frame is coloured by, made the first time one is: across it, from a face turned to
-    /// the eye to one edge-on (the infrared shader's ramp coordinate), the ghost's green (<see cref="GhostPalette"/>), near clear,
-    /// brightening to its near-white and near opaque at the rim, which is the ghost's outline.
+    /// the eye to one edge-on (the infrared shader's ramp coordinate), the ghost's colour (<see cref="GhostPalette"/>), near clear,
+    /// brightening to its near-white and near opaque at the rim, which is the ghost's outline. One for each palette.
     /// </summary>
-    private TextureHandle GhostRamp()
+    private TextureHandle GhostRamp(in GhostColours colours)
     {
-        if (_ghostRamp.IsValid)
+        if (_ghostRamps.TryGetValue(colours, out TextureHandle made) && made.IsValid)
         {
-            return _ghostRamp;
+            return made;
         }
 
         Span<Bgra32> texels = stackalloc Bgra32[GhostRampTexels];
@@ -105,17 +105,18 @@ public sealed partial class GraphicsDevice
             float rim = MathF.Pow(i / (float)(GhostRampTexels - 1), 1.5f);
             float white = rim * rim * rim;
             texels[i] = new Bgra32(
-                Byte(float.Lerp(GhostPalette.Tint.B, GhostPalette.Hot.B, white)),
-                Byte(float.Lerp(GhostPalette.Tint.G, GhostPalette.Hot.G, white)),
-                Byte(float.Lerp(GhostPalette.Tint.R, GhostPalette.Hot.R, white)),
+                Byte(float.Lerp(colours.Tint.B, colours.Hot.B, white)),
+                Byte(float.Lerp(colours.Tint.G, colours.Hot.G, white)),
+                Byte(float.Lerp(colours.Tint.R, colours.Hot.R, white)),
                 Byte(0.12f + (0.88f * rim * rim)));
         }
 
-        _ghostRamp = _textures.Create(
+        TextureHandle ramp = _textures.Create(
             new TextureDescription(GhostRampTexels, 1, 1, TextureFilter.Linear, TextureAddressMode.Clamp),
             texels,
             "ghost.ramp");
-        return _ghostRamp;
+        _ghostRamps[colours] = ramp;
+        return ramp;
 
         static byte Byte(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
     }

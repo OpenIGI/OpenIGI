@@ -24,7 +24,7 @@ namespace OpenIGI.Game.Hosting;
 public sealed class TitleMission(IMissionHostServices host, ITitleGameplay gameplay) : IHostedMission
 {
     private readonly ITitleGameplay _gameplay = gameplay ?? throw new ArgumentNullException(nameof(gameplay));
-    private readonly Parts _parts = new(host ?? throw new ArgumentNullException(nameof(host)));
+    private readonly Parts _parts = new(host ?? throw new ArgumentNullException(nameof(host)), gameplay);
 
     /// <inheritdoc/>
     public bool OwnsLevel => false;
@@ -78,7 +78,7 @@ public sealed class TitleMission(IMissionHostServices host, ITitleGameplay gamep
     }
 
     // The tick and the parts a title of this kind has nothing of.
-    private sealed class Parts(IMissionHostServices host) : IMissionTick, IMissionSetup, IMissionAudio, IMissionCries, IMissionImpacts
+    private sealed class Parts(IMissionHostServices host, ITitleGameplay gameplay) : IMissionTick, IMissionSetup, IMissionAudio, IMissionCries, IMissionImpacts
     {
         public MissionState State { get; } = new();
 
@@ -166,9 +166,9 @@ public sealed class TitleMission(IMissionHostServices host, ITitleGameplay gamep
         {
         }
 
-        public void Register(ConsoleSystem console, Func<Camera3D> eye, IOpenIgiLogger logger)
-        {
-        }
+        // A title with commands of its own registers them here; one without has none.
+        public void Register(ConsoleSystem console, Func<Camera3D> eye, IOpenIgiLogger logger) =>
+            (gameplay as ITitleCommands)?.Register(console, logger);
     }
 
     // The bring-up of a player the mission does not have: the title's own stands instead.

@@ -80,7 +80,7 @@ public static class HitSounds
         ResonantSynthesis.Noise(samples, 0f, 3.2f, (110f, Draw(ref r, 4200f, 6500f)), (0.0004f, 0.004f, Draw(ref r, 0.005f, 0.008f)), XorShift32.Next(ref r));
         ResonantSynthesis.Noise(samples, 0f, 6f, (180f, 900f), (0.0005f, 0.006f, 0.008f), XorShift32.Next(ref r));
         ResonantSynthesis.Glide(samples, 0f, 1.5f, thud * 1.35f, thud, glide: 0.03f, rise: 0.003f, decay: Draw(ref r, 0.045f, 0.06f));
-        Release(samples, 0.03f);
+        ResonantSynthesis.Release(samples, 0.03f);
         return (samples, Draw(ref r, 0.45f, 0.67f));
     }
 
@@ -120,7 +120,7 @@ public static class HitSounds
 
         // The shimmer ringing on, faintly.
         ResonantSynthesis.Tones(samples, hit + 0.15f, 0.012f, shimmer.AsSpan(1, 5), (0.04f, 0.06f, 0.08f), XorShift32.Next(ref r));
-        Release(samples, 0.08f);
+        ResonantSynthesis.Release(samples, 0.08f);
         return (samples, 0.97f);
     }
 
@@ -134,7 +134,7 @@ public static class HitSounds
         ResonantSynthesis.Noise(samples, 0f, 5f, (300f, 1400f), (0.0005f, 0.012f, Draw(ref r, 0.012f, 0.02f)), XorShift32.Next(ref r));
         ResonantSynthesis.Knock(samples, 0f, 2f, Draw(ref r, 700f, 1100f), XorShift32.Next(ref r));
         ResonantSynthesis.Glide(samples, Draw(ref r, 0f, 0.006f), 2f, thud * 1.6f, thud, glide: 0.03f, rise: 0.016f, decay: Draw(ref r, 0.02f, 0.028f));
-        Release(samples, 0.03f);
+        ResonantSynthesis.Release(samples, 0.03f);
         return (samples, 0.95f);
     }
 
@@ -149,18 +149,8 @@ public static class HitSounds
         (float Attack, float Hold, float Decay) wet = (attack, Draw(ref r, 0.03f, 0.08f), Draw(ref r, 0.06f, 0.11f));
         ResonantSynthesis.Noise(samples, 0f, 1.6f, (Draw(ref r, 600f, 900f), 3000f), wet, XorShift32.Next(ref r), grain: 0.8f);
         ResonantSynthesis.Noise(samples, 0f, 0.55f, (2500f, 12000f), wet, XorShift32.Next(ref r), grain: 0.8f);
-        Release(samples, 0.04f);
+        ResonantSynthesis.Release(samples, 0.04f);
         return (samples, Draw(ref r, 0.12f, 0.45f));
-    }
-
-    // A short fade to silence at the end, so no sound stops on a click.
-    private static void Release(float[] samples, float seconds)
-    {
-        int fade = Math.Min(samples.Length, (int)(seconds * ResonantSynthesis.SampleRate));
-        for (int i = 0; i < fade; i++)
-        {
-            samples[samples.Length - 1 - i] *= i / (float)fade;
-        }
     }
 }
 

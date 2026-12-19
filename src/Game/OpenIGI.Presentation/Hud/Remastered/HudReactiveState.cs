@@ -33,12 +33,6 @@ public sealed class HudReactiveState
     /// <summary>How long a part takes to dim, once its attention has run out, in seconds.</summary>
     public const float DimSeconds = 0.6f;
 
-    /// <summary>How long the alert banner takes to come up, in seconds.</summary>
-    public const float BannerInSeconds = 0.25f;
-
-    /// <summary>How long the alert banner lingers, fading, once the soldiers are off the player, in seconds.</summary>
-    public const float BannerOutSeconds = 1.4f;
-
     /// <summary>How far the display trails a turning view at most, in design pixels.</summary>
     public const float MaximumSway = 4f;
 
@@ -57,10 +51,6 @@ public sealed class HudReactiveState
     private float _alertAt = float.NegativeInfinity;
     private string? _firstActionKey;
     private float _actionAt = float.NegativeInfinity;
-    private PlayerAlertStatus _alert;
-    private PlayerAlertStatus _banner;
-    private float _bannerAt = float.NegativeInfinity;
-    private float _bannerGoneAt = float.NegativeInfinity;
     private float _weaponAt = float.NegativeInfinity;
     private float _statusAt = float.NegativeInfinity;
     private int? _lastMagazine;
@@ -76,6 +66,9 @@ public sealed class HudReactiveState
 
     /// <summary>Gets the crosshair's motion: its opening, its enemy colour, its hit and kill marks.</summary>
     public HudCrosshairState Crosshair { get; } = new();
+
+    /// <summary>Gets the threat display's reading of who is onto the player: its level, its blades and its moments.</summary>
+    public HudDetection Detection { get; } = new();
 
     /// <summary>Gets the health drawn, easing to the true health.</summary>
     public float Health => _health.Value;
@@ -97,16 +90,6 @@ public sealed class HudReactiveState
 
     /// <summary>Gets how far the first action has flickered in since it changed, nought to one.</summary>
     public float ActionAppear => 1f - Remaining(_actionAt, AppearSeconds);
-
-    /// <summary>Gets the alert the banner tells: the soldiers' status now, or the last one while it fades.</summary>
-    public PlayerAlertStatus Banner => _banner;
-
-    /// <summary>Gets how much of the alert banner shows: up over a moment as the status changes, fading after it clears.</summary>
-    public float BannerOpacity =>
-        _alert != PlayerAlertStatus.None ? 1f - Remaining(_bannerAt, BannerInSeconds) : Remaining(_bannerGoneAt, BannerOutSeconds);
-
-    /// <summary>Gets the flash the banner gives as its status changes, one at the change to nought.</summary>
-    public float BannerFlash => _alert != PlayerAlertStatus.None ? Remaining(_bannerAt, BannerInSeconds * 3f) : 0f;
 
     /// <summary>Gets the visibility warning's pulse, one at its peak to nought, repeating while the player can be seen.</summary>
     public float AlertPulse => _wasAlert ? 1f - (((Seconds - _alertAt) % PulseSeconds) / PulseSeconds) : 0f;
@@ -241,23 +224,8 @@ public sealed class HudReactiveState
 
         // The threat eases, so the visor's tint swells and fades rather than blinking.
         _threat.Target = model.ThreatLevel;
-
-        // The alert banner: a new status comes up with a flash; one cleared lingers, fading.
-        if (model.AlertStatus != _alert)
-        {
-            if (model.AlertStatus != PlayerAlertStatus.None)
-            {
-                _banner = model.AlertStatus;
-                _bannerAt = seconds;
-            }
-            else
-            {
-                _bannerGoneAt = seconds;
-            }
-
-            _alert = model.AlertStatus;
-        }
         _threat.Update(elapsed);
+        Detection.Update(model.Threats, model.AlertStatus, model.HeadingRadians, model.LastKnownMetres, seconds);
 
         // The sway: the display lags the way the view turns, by how fast it turns, and springs back.
         float yawRate = 0f, pitchRate = 0f;

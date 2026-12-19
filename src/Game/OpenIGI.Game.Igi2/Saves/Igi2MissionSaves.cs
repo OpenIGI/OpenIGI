@@ -51,6 +51,13 @@ public sealed class Igi2MissionSaves : MissionSaves
         set => _level.Glass = value;
     }
 
+    /// <summary>Gets or sets the remaster's own statements, kept after the level's and read back by their owners. Not retail.</summary>
+    public IReadOnlyList<ISaveSection> OwnSections
+    {
+        get => _level.OwnSections;
+        set => _level.OwnSections = value;
+    }
+
     /// <summary>Gets or sets the level's pickups: the weapons lying in it, which a save keeps and a load makes again.</summary>
     public Pickups.Igi2PickupList? Pickups
     {
@@ -145,6 +152,8 @@ public sealed class Igi2MissionSaves : MissionSaves
 
         public Func<Igi2LevelMines?> Mines { get; set; } = static () => null;
 
+        public IReadOnlyList<ISaveSection> OwnSections { get; set; } = [];
+
         public Igi2StatusMessageScreen? StatusMessages { get; set; }
 
         public Audio.Igi2Sounds? Sounds { get; set; }
@@ -176,7 +185,7 @@ public sealed class Igi2MissionSaves : MissionSaves
         }
 
         // Its tasks, its dropped weapons, its mines and its glass.
-        public SaveContext Context => Igi2SaveFormat.Context(Glass, Pickups, level.Root, Mines(), level.Joined.SaveSections);
+        public SaveContext Context => Igi2SaveFormat.Context(Glass, Pickups, level.Root, Mines(), [.. level.Joined.SaveSections, .. OwnSections]);
 
         // Game_LoadFromSlot: every sound the level made is deleted (Game_KillSoundTasks), each owner making again what it should
         // play -- a sound generator what its save had playing as it is read, an ambient area its bed as it runs; every mine and

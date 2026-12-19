@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Ai;
+using OpenIGI.Game.Animation;
 
 namespace OpenIGI.Game.Igi1.Ai;
 
@@ -20,6 +21,13 @@ public interface IGuardLife : IGuardBehaviour
 
     /// <summary>Gets a value indicating whether his body stays when nobody saw it fall, which the game takes away; it stays if any behaviour keeps it.</summary>
     bool KeepsUnseenBody => false;
+
+    /// <summary>
+    /// Gets a value indicating whether the behaviour has his mind this tick, his script none of it: no IDLE is posted and no
+    /// event reaches the script, every waiting one is let go, and only what the behaviour gives him (<see
+    /// cref="GuardControl"/>) runs. He is held if any behaviour holds him; asked after <see cref="BeforeIdle"/>.
+    /// </summary>
+    bool HoldsScript => false;
 
     /// <summary>His tick begins, once the humans he may see have been offered to him.</summary>
     /// <param name="tick">The tick.</param>
@@ -56,6 +64,54 @@ public interface IGuardSenses : IGuardBehaviour
 
     /// <summary>Gets a turn added to where his eye looks, in radians about the vertical: a glance. Every behaviour's are added.</summary>
     float EyeTurn => 0f;
+
+    /// <summary>
+    /// Gets whether his eye follows his body while nothing rebuilds it. The game's own eye is his posed head's, rebuilt only while
+    /// he is in the player's view or a sight ray or a round passes him: out of view he goes on seeing the way it last pointed,
+    /// whichever way he has turned since. With this he sees along the way he faces instead.
+    /// </summary>
+    bool EyeFollowsBody => false;
+
+    /// <summary>
+    /// Gets how his body shows his glance (<see cref="OpenIGI.Game.Animation.Ik.LookChain"/>): how much of <see cref="EyeTurn"/> his
+    /// trunk carries, and the tip of his head, which his eye is turned by none of. The first behaviour's with either counts; the
+    /// turn drawn is always the whole of <see cref="EyeTurn"/>.
+    /// </summary>
+    BodyLook Look => new(EyeTurn, 0f, 0f);
+
+    /// <summary>
+    /// Gets how he peeks from cover: his body is posed by it (<see cref="PeekPose"/>), and his eye, his gun and the parts he is hit
+    /// in go with it. The first behaviour's with one counts.
+    /// </summary>
+    BodyPeek Peek => default;
+
+    /// <summary>
+    /// Gets how he starts at what took him aback: his body is posed by it (<see cref="ReactionPose"/>), his eye moved with it and
+    /// turned by none of it. The first behaviour's with one counts.
+    /// </summary>
+    BodyReaction Reaction => default;
+
+    /// <summary>
+    /// Gets the manner his body is drawn turning and setting off in (<see cref="OpenIGI.Game.Animation.Ik.BodyTurn"/>): how fast
+    /// his legs and trunk come round, and how far he may turn before his legs move. The first behaviour's with one of its own
+    /// counts; none, and he turns in the plain one.
+    /// </summary>
+    OpenIGI.Game.Animation.Ik.TurnManner Turn => default;
+
+    /// <summary>
+    /// Gets the gesture his body makes of his own accord (<see cref="GesturePose"/>): a hand to his ear, his head cocked, his
+    /// weight on one leg. The first behaviour's with one counts.
+    /// </summary>
+    BodyGesture Gesture => default;
+
+    /// <summary>
+    /// Gets whether he carries his gun up at his shoulder rather than low, over whatever his legs are doing. Any behaviour's
+    /// asking has it up.
+    /// </summary>
+    bool GunUp => false;
+
+    /// <summary>Gets whether he carries a torch lit. Any behaviour's asking has it lit.</summary>
+    bool TorchOn => false;
 
     /// <summary>Asked about something he senses, before the game hands it to his script; each behaviour in turn, until one answers.</summary>
     /// <param name="stimulus">What he senses; a behaviour may move where he believes it came from, and the next is asked of that.</param>
@@ -98,6 +154,12 @@ public interface IGuardMovement : IGuardBehaviour
     void PatrolCommandFinished(int tick)
     {
     }
+
+    /// <summary>
+    /// Gets whether a change of gait in mid stride leaves his body going as it went that tick. The game's own change starts the
+    /// new clip part way through and moves his body by all the ground that clip covers up to there: metres at once into a long one.
+    /// </summary>
+    bool KeepsPaceOnGaitChange => false;
 }
 
 /// <summary>A behaviour's say in how a guard fights. <b>Not retail.</b></summary>
@@ -106,6 +168,9 @@ public interface IGuardCombat : IGuardBehaviour
     /// <summary>Gets a value indicating whether a round asked of his gun this tick may leave it. Every behaviour is asked, and it leaves only if all let it.</summary>
     bool MayFire => true;
 
+    /// <summary>Gets a value indicating whether the behaviour has him call out for himself: if any does, the game's own one shout a fight at a player found is not made.</summary>
+    bool CallsOutHimself => false;
+
     /// <summary>Asked each tick he fights, before the game's own fighting: the place for a fight of the behaviour's own. The first to fight for him has the tick.</summary>
     /// <param name="enemy">Where he last knew the enemy's feet, in world units.</param>
     /// <returns>Whether it fought for him this tick; if so no other behaviour is asked and the game's fighting does not run.</returns>
@@ -113,6 +178,11 @@ public interface IGuardCombat : IGuardBehaviour
 
     /// <summary>His fight is over.</summary>
     void CombatEnded()
+    {
+    }
+
+    /// <summary>A round he fired has hit a player.</summary>
+    void RoundHit()
     {
     }
 }
@@ -150,6 +220,15 @@ public enum GuardStimulusKind
 
     /// <summary>A soldier of his own side seen dead.</summary>
     FallenFriend,
+
+    /// <summary>An explosion heard.</summary>
+    Explosion,
+
+    /// <summary>A grenade seen thrown, or heard landing near him.</summary>
+    Grenade,
+
+    /// <summary>A flashbang going off in view.</summary>
+    Flashbang,
 }
 
 /// <summary>Something a guard senses. <b>Not retail.</b></summary>
@@ -175,6 +254,12 @@ public struct GuardStimulus
 
     /// <summary>Gets or sets where the shooter stood, for a round, in world units.</summary>
     public Vector3d? From { get; set; }
+
+    /// <summary>
+    /// Gets or sets what made a noise, where whoever sent it said: a footstep, something thrown landing, a round striking.
+    /// <b>Not retail</b>: the game's own event says no more than the kind it posts.
+    /// </summary>
+    public OpenIGI.Game.Ai.Stealth.HeardEvent? Sound { get; set; }
 }
 
 /// <summary>What a sweep of a guard's eyes found of one human: the facts, for a mod to judge. <b>Not retail.</b></summary>

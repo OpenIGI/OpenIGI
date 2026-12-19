@@ -61,7 +61,7 @@ internal static class SoldierLevelOfDetail
     /// <returns>The level, or <c>-1</c> when the soldier is beyond its cutoff and not drawn.</returns>
     public static int Select(ModelLodPolicy lod, SoldierGroup group, SoldierMember member, in Camera3D camera, float fieldOfView) =>
         group.Body.Model is { } first && group.Instance is { } instance
-            ? lod.SelectBone(instance.Name, first, group.Triangles, member.DrawnWhere, camera, fieldOfView)
+            ? lod.SelectBone(instance.Name, first, group.Triangles, member.BoundsWhere, camera, fieldOfView)
             : 0;
 
     /// <summary>Keeps a soldier's lower-level mesh posed at the level it was last drawn at, once its tick's pose is settled.</summary>

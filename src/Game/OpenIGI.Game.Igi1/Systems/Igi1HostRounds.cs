@@ -152,6 +152,7 @@ internal sealed class Igi1HostRounds(
                 break;
             case PlayerContact player:
                 // The game's own round on the game's own player: its hit as the game's own missions deliver it, unscaled.
+                soldiers.NotifyGuardHit(round.Shooter as SoldierView);
                 player.Target.Task.WeaponHit(new Igi1WeaponHit(
                     player.Hit, round.Origin, end, round.DamageFactor, round.Weapon.Category, round.Shooter as SoldierView, FromPlayer: false).ToShared());
                 break;

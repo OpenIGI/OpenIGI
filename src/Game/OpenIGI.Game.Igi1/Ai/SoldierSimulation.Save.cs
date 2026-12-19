@@ -51,6 +51,9 @@ public sealed partial class SoldierSimulation : ISavedStateSource
         _seenSince.Clear();
         _binoculars.Detected.Clear();
         _binoculars.Visibility.Clear();
+
+        // The modern mind forgets the guards it had: each made afresh enlists again, and the save puts back what it knew.
+        Stealth?.ResetForLoad();
         _generators.RemakeAll();
 
         // The alarm's edge is read again from the controls the save puts back.

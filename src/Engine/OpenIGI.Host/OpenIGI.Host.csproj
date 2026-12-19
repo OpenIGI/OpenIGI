@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The remastered threat display's own sounds (DetectionSounds), rendered offline: not retail. -->
+    <EmbeddedResource Include="Audio\Detection\*.wav" LogicalName="OpenIGI.Host.Detection.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Emits the [CVarContainer] registrations. Build-time only: nothing of it ships. -->
     <ProjectReference Include="..\..\Core\OpenIGI.Generators\OpenIGI.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

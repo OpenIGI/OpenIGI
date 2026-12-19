@@ -93,6 +93,8 @@ public static class InteractionPromptPresentation
             "weapon.spr" => "Take Weapon",
             "note.spr" => "Read Note",
             "anya.spr" => "Talk",
+            "a_codepad.spr" => "Use Keypad",
+            "a_silent.spr" => "Silent Kill",
             _ => TitleForType(target.Type),
         };
     }
@@ -126,9 +128,9 @@ public static class InteractionPromptPresentation
         return string.Join(" · ", tags);
     }
 
-    /// <summary>Whether the badge draws a progress ring, and what it reads.</summary>
+    /// <summary>Whether the strip draws a progress meter, and what it reads.</summary>
     /// <remarks>
-    /// The same states the retail status handler gives a bar to, so the ring appears exactly when the
+    /// The same states the retail status handler gives a bar to, so the meter appears exactly when the
     /// original's progress display would: the timed states, never a fence, a wire or a mounted gun.
     /// </remarks>
     public static float? RingProgress(in InteractionPromptTarget target) =>
@@ -193,83 +195,5 @@ public static class InteractionPromptPresentation
     };
 }
 
-/// <summary>
-/// The prompt's own wall clock: which offer is on screen, how far it has faded up, and how far its
-/// entry pop has run.
-/// </summary>
-/// <remarks>
-/// <para>
-/// State the renderer must not own, for the reason <c>BinocularOptics</c> does not: the fade is
-/// measured in real seconds so it runs at the same rate at any frame rate, and it has to survive the
-/// frames when nothing is offered at all — otherwise the marker vanishes the instant the player's aim
-/// leaves the door instead of falling away from it.
-/// </para>
-/// <para>
-/// The last offer is retained while it fades out, so the marker fades where it stood rather than
-/// jumping to the screen centre or blinking off.
-/// </para>
-/// </remarks>
-public sealed class InteractionPromptAnimation
-{
-    /// <summary>How long the marker takes to reach full opacity.</summary>
-    public const float FadeInSeconds = 0.11f;
-
-    /// <summary>How long the marker takes to fade away once nothing is offered.</summary>
-    public const float FadeOutSeconds = 0.08f;
-
-    /// <summary>How long the entry pop takes to settle.</summary>
-    public const float PopSeconds = 0.22f;
-
-    /// <summary>The largest step the clock accepts, so a hitch cannot skip the animation.</summary>
-    private const float MaxStepSeconds = 0.1f;
-
-    private InteractionPromptTarget? _target;
-    private float _opacity;
-    private float _pop;
-
-    /// <summary>Gets the offer being drawn, which outlives the live one by exactly its fade.</summary>
-    public InteractionPromptTarget? Visible => _opacity > 0f ? _target : null;
-
-    /// <summary>Gets the fade, in <c>[0,1]</c>.</summary>
-    public float Opacity => _opacity;
-
-    /// <summary>Gets the eased entry scale, in <c>[0,1]</c>.</summary>
-    public float Pop => Easing.Evaluate(Ease.OutBack, _pop);
-
-    /// <summary>Advances the clock with this frame's real elapsed time.</summary>
-    /// <param name="target">What the resolver offers now, or <see langword="null"/> for nothing.</param>
-    /// <param name="elapsedSeconds">Real wall-clock seconds since the previous frame.</param>
-    public void Update(InteractionPromptTarget? target, float elapsedSeconds)
-    {
-        float step = Math.Clamp(elapsedSeconds, 0f, MaxStepSeconds);
-        if (target is { } offered)
-        {
-            // A different task under the aim is a new marker, not the same one moved: restart the pop
-            // so the badge lands on the new object instead of sliding across the screen to it.
-            if (_target is not { } shown || shown.Id != offered.Id)
-            {
-                _pop = 0f;
-            }
-
-            _target = offered;
-            _opacity = MathF.Min(1f, _opacity + (step / FadeInSeconds));
-            _pop = MathF.Min(1f, _pop + (step / PopSeconds));
-            return;
-        }
-
-        _opacity = MathF.Max(0f, _opacity - (step / FadeOutSeconds));
-        if (_opacity <= 0f)
-        {
-            _target = null;
-            _pop = 0f;
-        }
-    }
-
-    /// <summary>Drops the marker outright, for a mission change or a cut that must not fade.</summary>
-    public void Reset()
-    {
-        _target = null;
-        _opacity = 0f;
-        _pop = 0f;
-    }
-}
+/// <summary>The interaction marker's own wall clock (<see cref="PromptAnimation{T}"/>), an offer told apart by its task.</summary>
+public sealed class InteractionPromptAnimation() : PromptAnimation<InteractionPromptTarget>(static target => target.Id);

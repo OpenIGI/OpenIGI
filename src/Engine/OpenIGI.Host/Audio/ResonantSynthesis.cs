@@ -217,6 +217,18 @@ internal static class ResonantSynthesis
         }
     }
 
+    /// <summary>A short fade to silence at a sound's end, so it never stops on a click.</summary>
+    /// <param name="samples">The sound, faded in place.</param>
+    /// <param name="seconds">How long the fade is.</param>
+    public static void Release(float[] samples, float seconds)
+    {
+        int fade = Math.Min(samples.Length, (int)(seconds * SampleRate));
+        for (int i = 0; i < fade; i++)
+        {
+            samples[samples.Length - 1 - i] *= i / (float)fade;
+        }
+    }
+
     /// <summary>Normalises samples to a peak and writes them out as little-endian sixteen-bit PCM.</summary>
     /// <param name="samples">The samples.</param>
     /// <param name="peakLevel">The peak, as a fraction of full scale: how loud each sound is against another is the player's gain.</param>

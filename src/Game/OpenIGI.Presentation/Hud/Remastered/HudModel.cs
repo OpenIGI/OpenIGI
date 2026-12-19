@@ -169,7 +169,17 @@ public readonly record struct HudMessageView(string Text, float Opacity, int Key
 /// <param name="Bearing">Where they are from the view's facing, in radians clockwise: nought ahead, π behind.</param>
 /// <param name="Awareness">How far they are to seeing the player, nought (not at all) to one (seen).</param>
 /// <param name="Mark">The point over their head the eye is drawn at, in world units, or <see langword="null"/> for none.</param>
-public readonly record struct HudThreat(float Bearing, float Awareness, OpenIGI.Core.Numerics.Vector3d? Mark = null);
+/// <param name="Tier">
+/// How far onto the player they are, in the alert's words: <see cref="OpenIGI.Game.Ai.PlayerAlertStatus.None"/> while only
+/// noticing, suspicious, searching, or detected -- the last for a title whose AI has no stage short of seeing.
+/// </param>
+/// <param name="Key">What tells them apart from frame to frame, so their blade can drain and fade once they let the player go.</param>
+public readonly record struct HudThreat(
+    float Bearing,
+    float Awareness,
+    OpenIGI.Core.Numerics.Vector3d? Mark = null,
+    OpenIGI.Game.Ai.PlayerAlertStatus Tier = OpenIGI.Game.Ai.PlayerAlertStatus.Detected,
+    int Key = 0);
 
 /// <summary>One weapon on the weapon wheel.</summary>
 /// <param name="Icon">Its picture.</param>
@@ -310,6 +320,12 @@ public sealed class HudModel
     /// <summary>Gets or sets how far the soldiers are onto the player, as the title's AI tells it.</summary>
     public OpenIGI.Game.Ai.PlayerAlertStatus AlertStatus { get; set; }
 
+    /// <summary>
+    /// Gets or sets how far the player is from where the soldiers last knew it to be, in metres, or <see langword="null"/> where
+    /// they know of nowhere: what lets the threat display go quiet in a fight they know the place of (<see cref="HudDetection"/>).
+    /// </summary>
+    public float? LastKnownMetres { get; set; }
+
     /// <summary>Gets the scopes of snipers aiming at the player: where each is in the level, and how bright its glint is.</summary>
     public IReadOnlyList<(OpenIGI.Core.Numerics.Vector3d At, float Strength)> Glints => _glints;
 
@@ -365,6 +381,7 @@ public sealed class HudModel
         _threats.Clear();
         _glints.Clear();
         AlertStatus = OpenIGI.Game.Ai.PlayerAlertStatus.None;
+        LastKnownMetres = null;
         Wheel.Reset();
     }
 

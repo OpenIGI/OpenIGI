@@ -324,24 +324,7 @@ public sealed partial class GameHost
         // builds the ground and the sky and stops there, so a promoted mission that skipped these would
         // be a level with no trees and no water in it -- which is what pressing Play produced while this
         // sat with the rest.
-        ScenePresentationRequest adornments = new(
-            _device,
-            levelRoot,
-            _resources,
-            name => loaded.TryGetModel(name, out MefModel? model) ? model : null,
-            (name, slot) => loaded.TryGetTextureName(name, slot, out string texture) ? texture : null,
-            _logger,
-            _title?.Services);
-
-        _forest?.Dispose();
-        _forest = _presentation.Presenters.Create<ScenePresentationRequest, IForestPresenter>(adornments);
-
-        _water?.Dispose();
-        _water = _presentation.Presenters.Create<ScenePresentationRequest, IWaterPresenter>(adornments);
-
-        // The level's weather as its original draws it, for the original's look.
-        _retailWeather?.Dispose();
-        _retailWeather = _presentation.Presenters.Create<ScenePresentationRequest, IWeatherPresenter>(adornments);
+        BuildAdornments(loaded, levelRoot);
         MakeTaskPresenters(levelRoot);
 
         // The menus are done; without closing their screens the last one would keep drawing over the world.
@@ -407,5 +390,77 @@ public sealed partial class GameHost
         }
 
         _hudOverlays.Clear();
+    }
+
+    /// <summary>Builds the level's trees, water and weather, replacing whatever stood before.</summary>
+    /// <param name="loaded">The mission, for its models and their textures.</param>
+    /// <param name="levelRoot">The level's task tree.</param>
+    /// <remarks>Also what an override change rebuilds them with; see <c>RebuildTitleScenery</c>.</remarks>
+    private void BuildAdornments(LoadedMission loaded, LevelTask levelRoot)
+    {
+        ScenePresentationRequest adornments = new(
+            _device,
+            levelRoot,
+            _resources,
+            name => loaded.TryGetModel(name, out MefModel? model) ? model : null,
+            (name, slot) => loaded.TryGetTextureName(name, slot, out string texture) ? texture : null,
+            _logger,
+            _title?.Services);
+
+        _forest?.Dispose();
+        _forest = _presentation.Presenters.Create<ScenePresentationRequest, IForestPresenter>(adornments);
+
+        _water?.Dispose();
+        _water = _presentation.Presenters.Create<ScenePresentationRequest, IWaterPresenter>(adornments);
+
+        // The level's weather as its original draws it, for the original's look.
+        _retailWeather?.Dispose();
+        _retailWeather = _presentation.Presenters.Create<ScenePresentationRequest, IWeatherPresenter>(adornments);
+    }
+
+    /// <summary>Rebuilds what a title's own presenters drew from its textures, for a title whose ground it reads itself.</summary>
+    /// <returns><see langword="true"/> when the title built its own ground and it was rebuilt.</returns>
+    /// <remarks>
+    /// <para>
+    /// I.G.I. 2's ground, sky, trees, water, HUD and first-person arms each upload their textures once and hand the
+    /// handles on -- the ground to every chunk it builds -- so nothing short of building them again shows a pack going
+    /// on or off. Without this, F8 swapped the level's models and left all of those as they were loaded, which read as
+    /// "the pack changes nothing here".
+    /// </para>
+    /// <para>
+    /// Rebuilt with the very requests the mission load makes. A title that answers no ground request -- Project
+    /// I.G.I., whose ground the host builds from a tile atlas -- gets nothing here and is reloaded by
+    /// <see cref="ReloadTerrainTiles"/> instead, as it always was.
+    /// </para>
+    /// </remarks>
+    private bool RebuildTitleScenery()
+    {
+        if (_session.LevelRoot is not { } levelRoot || _loadedMissionForWeapon is not { } loaded)
+        {
+            return false;
+        }
+
+        ITerrainPresenter? ground = _presentation.Presenters.Create<GroundPresentationRequest, ITerrainPresenter>(
+            new GroundPresentationRequest(_device, levelRoot, _resources, _logger));
+
+        if (ground is null)
+        {
+            return false;
+        }
+
+        _terrain?.Dispose();
+        _terrain = ground;
+
+        _sky?.Dispose();
+        _sky = _presentation.Presenters.Create<SkyPresentationRequest, ISkyPresenter>(
+            new SkyPresentationRequest(_device, levelRoot, _fileSystem, _resources, FarPlane, _logger));
+
+        BuildAdornments(loaded, levelRoot);
+
+        // Each of these releases what it holds before it reads again.
+        _titleHud?.Load(_resources.FileSystem);
+        _titleArms?.Load(loaded);
+        _titleWorldModels?.Load(loaded);
+        return true;
     }
 }

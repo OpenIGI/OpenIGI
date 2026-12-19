@@ -243,17 +243,26 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
                 return;
             }
 
+            // A body killed or put out in someone's hands is a body whatever the setting, let down rather than thrown: it goes on
+            // from the hands' hold, its muscles holding that pose as their tone goes, and the drag that may follow pulls it.
+            bool held = fall.Held != HeldFall.None;
             member.Ragdoll = SeedRagdoll(
                 fall.View,
                 fall.Origin,
                 fall.Heading ?? fall.View.Orientation,
                 fall.Bone,
-                fall.Travel,
+                held ? Vector3d.Zero : fall.Travel,
                 fall.Category,
                 fall.Velocity,
                 _sim.FindModel(fall.View),
                 weapon: null,
-                fall.Struck);
+                fall.Struck,
+                always: held);
+            if (held)
+            {
+                member.Ragdoll?.HoldOwnPose(fall.Held == HeldFall.KnockedOut ? RagdollBody.KnockedOutMuscle : 1.0);
+            }
+
             if (fall.DroppedWeapon)
             {
                 member.Weapon = null;
@@ -554,8 +563,9 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         Vector3d carriedVelocity,
         MefModel? model,
         SoldierHeldWeapon? weapon,
-        Vector3d? struck = null) =>
-        _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck);
+        Vector3d? struck = null,
+        bool always = false) =>
+        _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck, always);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -638,8 +648,8 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         _playerBody.StartLadderAnimation(animation, loops, backwards, paused);
 
     /// <inheritdoc/>
-    public void StartPlayerInteractionAnimation(int animation, bool loops) =>
-        _playerBody.StartInteractionAnimation(animation, loops);
+    public void StartPlayerInteractionAnimation(int animation, bool loops, float blendSeconds = 0f) =>
+        _playerBody.StartInteractionAnimation(animation, loops, blendSeconds);
 
     /// <inheritdoc/>
     public void AdvancePlayerLadderAnimation(float facing, out Vector3d rootDelta, out float? rungEventTime, out bool ended) =>
@@ -653,7 +663,30 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     public void DrawPlayerBody(in Camera3D camera, in Matrix4f projection)
     {
         _playerBody.Draw(in camera, in projection);
+        DrawGarrote(_playerBody, in camera, in projection);
         DrawPartners(in camera, in projection);
+    }
+
+    // The garrote between a body's hands while it plays one of the garrote's clips.
+    private void DrawGarrote(PlayerBodyRenderer body, in Camera3D camera, in Matrix4f projection)
+    {
+        int clip = body.CurrentAnimation;
+        if (!Game.CloseCombat.Animation.CloseCombatChoreography.IsGarroteClip(clip)
+            || body.BoneAttachmentOf(Game.Igi1.Physics.HumanRagdollProfile.LeftHand) is not { } left
+            || body.BoneAttachmentOf(Game.Igi1.Physics.HumanRagdollProfile.RightHand) is not { } right)
+        {
+            return;
+        }
+
+        _garrote ??= new GarroteRenderer(_device);
+        _garrote.Sun = Sun?.Invoke();
+        // The body rig's hand bones start at the wrists. Its next joints are
+        // the knuckles, so use the centre of each glove for the rigid meshes.
+        _garrote.Draw(Palm(left, Game.Igi1.Physics.HumanRagdollProfile.LeftHand),
+            Palm(right, Game.Igi1.Physics.HumanRagdollProfile.RightHand), camera, projection);
+
+        Vector3d Palm(BoneAttachment wrist, int bone) => body.BoneAttachmentOf(bone + 1) is { } knuckle
+            ? Vector3d.Lerp(wrist.Position, knuckle.Position, 0.58) : wrist.Position;
     }
 
     /// <inheritdoc/>
@@ -893,6 +926,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
                 bool streamed = member.PoseUploads.ShouldUpload(drawn) && Game.Igi1.World.MefSkinner.IsSkinned(group.Body.Model);
                 if (!streamed)
                 {
+                    SoldierSkinning.NoteTick(member, moved: false);
                     FollowLevel(group, member, posed: false);
                     continue;
                 }
@@ -913,6 +947,8 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
                     member.PreviousSkinnedPose = member.SkinnedPose;
                     member.SkinnedPose = drawn;
                 }
+
+                SoldierSkinning.NoteTick(member, moved: true);
 
                 // Queued rather than skinned: the mesh takes it when a pass first draws the body, so a guard nobody sees costs
                 // nothing (see SoldierSkinning.Defer).

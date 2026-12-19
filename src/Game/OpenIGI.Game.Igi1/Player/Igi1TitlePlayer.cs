@@ -1,5 +1,6 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 
@@ -18,7 +19,7 @@ namespace OpenIGI.Game.Igi1.Player;
 /// <param name="ground">The ground it walks on.</param>
 public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? ground)
     : ITitlePlayer, ITitleFirstPerson, ITitlePlayerLook, ITitlePlayerPlacement, IWeaponWheelPlayer, ITitleMatchPlayer, ITitleBinoculars,
-        ITitleOrbitView
+        ITitleOrbitView, IPlayerTimeScale, ICloseCombatPromptSource
 {
     private TitleLookPreview? _look;
 
@@ -29,10 +30,14 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
     private readonly HumanOrbitCamera _death = new();
     private Vector3d _deathFeet;
 
+    // Frame climbing and manual interactions with a mode-3 orbit when the mission has no Igi1Viewpoint.
+    private readonly HumanOrbitCamera _interaction = new();
+    private Vector3d _interactionOrigin;
+
     /// <summary>
     /// Gets what runs a tick of the rig where the player is the game's own mission's: the mission's steps around it
     /// (<c>Igi1MissionTick.StepPlayer</c>), which answer whether the player ticks at all. <see langword="null"/> to tick the rig
-    /// alone, as in another game's level.
+    /// alone when no mission tick is available.
     /// </summary>
     public Func<Action<PlayerCamera>, bool>? Step { get; init; }
 
@@ -46,8 +51,11 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
     public Scoring.MissionScoreSheet? ScoreSheet(int missionId) => Scorer?.Sheet(missionId);
 
     /// <inheritdoc/>
-    /// <remarks>Not while dead, nor on a mounted gun, whose look turns the gun rather than the head.</remarks>
-    public bool CanPreviewLook => !Human.Life.IsDead && Human.Rig.MountedStationaryGun is null;
+    /// <remarks>
+    /// Not while dead, nor on a mounted gun, whose look turns the gun rather than the head, nor while the orbit frames a climb or
+    /// an interaction, whose look turns the orbit.
+    /// </remarks>
+    public bool CanPreviewLook => !Human.Life.IsDead && Human.Rig.MountedStationaryGun is null && !IsInteractionViewActive;
 
     /// <inheritdoc/>
     public Matrix3f LookOrientation => Look.Orientation;
@@ -62,13 +70,19 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
     public Vector3d Position => Human.Rig.PositionUnits;
 
     /// <inheritdoc/>
-    public Vector3d EyePosition => IsDeathViewActive ? _death.Camera.Position * WorldScene.UnitsPerMetre : Human.Rig.EyeUnits;
+    public Vector3d EyePosition => Orbit is { } orbit ? orbit.Camera.Position * WorldScene.UnitsPerMetre : Human.Rig.EyeUnits;
 
     /// <inheritdoc/>
-    public Matrix3f ViewOrientation => IsDeathViewActive ? _death.Camera.Orientation : Human.Rig.Camera.Orientation;
+    public Matrix3f ViewOrientation => Orbit is { } orbit ? orbit.Camera.Orientation : Human.Rig.Camera.Orientation;
 
     /// <inheritdoc/>
     public WeaponWheel Wheel => Human.Rig.Wheel;
+
+    /// <inheritdoc/>
+    public float TimeScale => Human.Rig.Front.TimeScale;
+
+    /// <inheritdoc/>
+    public CloseCombatPrompt? CloseCombatPrompt => Human.Rig.CloseCombatPromptNow;
 
     /// <inheritdoc/>
     public PlayerWeapons? Weapons => Human.Rig.Weapons;
@@ -98,18 +112,50 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
     public float? Heading => Human.Rig.Yaw;
 
     /// <inheritdoc/>
+    public InspectableWeapon? Inspectable => Human.Rig.Inspectable;
+
+    /// <inheritdoc/>
     public bool IsComputerOpen => Human.Rig.IsMapComputerOpen;
 
     /// <summary>Gets a value indicating whether the death camera has the view: the player is dead and its camera pulled back.</summary>
     public bool IsDeathViewActive => Human.Life.IsDead && _death.IsActive;
 
+    /// <summary>
+    /// Gets a value indicating whether the orbit round the body has the view while it climbs a ladder or works something by hand
+    /// (the human camera's mode 3), as the game's own missions frame theirs.
+    /// </summary>
+    public bool IsInteractionViewActive => !Human.Life.IsDead && _interaction.IsActive;
+
     /// <inheritdoc/>
-    /// <remarks>The death camera, which the tick turns by the tick's mouse and the frame draws between ticks.</remarks>
-    public bool IsOrbiting => IsDeathViewActive;
+    /// <remarks>
+    /// The death camera, or the orbit round a climb or an interaction: each turned by the tick's mouse and drawn by the frame
+    /// between ticks.
+    /// </remarks>
+    public bool IsOrbiting => Orbit is not null;
 
     /// <inheritdoc/>
     public Camera3D PreviewOrbit(float tickBlend, float mouseX, float mouseY, float sensitivity, bool invertMouse) =>
-        _death.Preview(tickBlend, mouseX, mouseY, MouseLookSettings.FromSensitivity(sensitivity, invertMouse));
+        (Orbit ?? _death).Preview(tickBlend, mouseX, mouseY, MouseLookSettings.FromSensitivity(sensitivity, invertMouse));
+
+    // The orbit that has the view, or none while the eye has it.
+    private HumanOrbitCamera? Orbit => IsDeathViewActive ? _death : IsInteractionViewActive ? _interaction : null;
+
+    /// <summary>Takes the view round the body as it gets on a ladder or begins to work something (the human camera's mode 3).</summary>
+    /// <param name="origin">The human's origin, in world units, which the orbit looks over.</param>
+    /// <param name="facing">The body's facing; the orbit starts straight behind it.</param>
+    /// <param name="walls">What the camera keeps off, or <see langword="null"/> for nothing.</param>
+    public void BeginInteractionView(Vector3d origin, float facing, WorldRayCast? walls)
+    {
+        _interactionOrigin = origin;
+        _interaction.Begin(EyeOverOrigin(origin), origin, facing, walls, death: false);
+    }
+
+    /// <summary>Follows the body the orbit frames as the climb or the interaction carries it.</summary>
+    /// <param name="origin">The human's origin, in world units.</param>
+    public void FollowInteractionView(Vector3d origin) => _interactionOrigin = origin;
+
+    /// <summary>Hands the view back to the eye as the climb or the interaction ends.</summary>
+    public void ResetInteractionView() => _interaction.Reset();
 
     /// <summary>Pulls the camera back from the player's body as it falls (the human camera's mode 5).</summary>
     /// <param name="feet">Where the body lies, in world units.</param>
@@ -129,7 +175,7 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
     /// clip, nor while the binoculars or a scope replace the view.
     /// </remarks>
     public TitleFirstPersonView? FirstPerson =>
-        Human.Life.IsDead || Human.Rig is { IsBinocularsOpen: true } or { IsSniperScoped: true } || Human.Rig.View is not { IsPosed: true } view
+        Human.Life.IsDead || IsInteractionViewActive || Human.Rig is { IsBinocularsOpen: true } or { IsSniperScoped: true } || Human.Rig.View is not { IsPosed: true } view
             ? null
             : new TitleFirstPersonView(Human.Rig.EyeUnits, Human.Rig.Camera.Orientation, view.ViewModelTanX, Ticks, []);
 
@@ -171,7 +217,21 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
             return;
         }
 
+        // While the orbit frames a climb or an interaction the mouse turns the orbit, not the head, as the game's own missions
+        // hand it to their interaction view (HumanCamera_ThirdPersonControlInput).
+        if (IsInteractionViewActive)
+        {
+            _interaction.LookSettings = MouseLookSettings.FromSensitivity(input.MouseSensitivity, input.InvertMouse);
+            _interaction.Control(input.MouseX, input.MouseY);
+            given = given with { MouseX = 0f, MouseY = 0f };
+        }
+
         TickRig(Human.Rig, given);
+        if (IsInteractionViewActive)
+        {
+            _interaction.Tick(EyeOverOrigin(_interactionOrigin), _interactionOrigin);
+            _interaction.Present(1f);
+        }
 
         // The look gathered since the last tick is the rig's now.
         Look.Reset();
@@ -244,4 +304,7 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
 
     // The eye of a body standing on these feet, which the death camera orbits and looks at.
     private static Vector3d EyeOver(Vector3d feet) => new(feet.X, feet.Y, feet.Z + PlayerBody.StandingEyeHeight);
+
+    // The eye over a climbing or interacting human's origin, which the mode-3 orbit looks at (HumanView_GetEye, 0x465800).
+    private static Vector3d EyeOverOrigin(Vector3d origin) => new(origin.X, origin.Y, origin.Z + PlayerBody.StandingEyeOverOrigin);
 }

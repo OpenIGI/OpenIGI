@@ -222,6 +222,10 @@ public sealed partial class Igi1HumanAi
     /// <summary>Gets or sets where the soldier's view stands (the view's <c>+224</c>, copied to <c>HumanAI+56</c>).</summary>
     public Func<Vector3d>? ViewPositionProvider { get; set; }
 
+    /// <summary>Gets where the soldier's view stands: the point it measures its aim from and its rounds leave from.</summary>
+    /// <returns>The view's position, or the eye's when no view is bound.</returns>
+    public Vector3d ViewPosition() => ViewPositionProvider?.Invoke() ?? EyePosition();
+
     /// <summary>The turn-to-point entry — <c>0x4525B0</c>, which sets the clamps to pi first.</summary>
     /// <param name="target">The point to turn to.</param>
     /// <param name="tolerance">How close counts as facing it.</param>
@@ -255,6 +259,7 @@ public sealed partial class Igi1HumanAi
             yawError = Igi1AiGeometry.Wrap((float)SimMath.Atan2(-dx, dy) - (Facing + RecoilYaw));
         }
 
+        _lastYawError = yawError;
         float yawLimit = _steering.YawClamp;
         _turnInput = Math.Clamp(yawError, -yawLimit, yawLimit) / MathF.PI;
 
@@ -263,7 +268,7 @@ public sealed partial class Igi1HumanAi
         {
             // 0x4522D0 measures from the AI's frame (+56), which is the view's position: the origin raised 0.7 m, or
             // 0.35 m with the crouch byte set -- not the eye bone.
-            Vector3d eye = ViewPositionProvider?.Invoke() ?? EyePosition();
+            Vector3d eye = ViewPosition();
             double ex = target.X - eye.X;
             double ey = target.Y - eye.Y;
             elevation = (float)SimMath.Atan2(target.Z - eye.Z, Math.Sqrt((ex * ex) + (ey * ey)));

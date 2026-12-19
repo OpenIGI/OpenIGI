@@ -275,6 +275,43 @@ public readonly struct WorldCanvas
         Bgra32 colour)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        FillShaded(batch, ax, ay, bx, by, cx, cy, dx, dy, colour, colour);
+    }
+
+    /// <summary>Fills a rectangle of the canvas with a colour that runs from one side to the other.</summary>
+    /// <param name="batch">The open sprite batch.</param>
+    /// <param name="x">The rectangle's left edge in canvas units.</param>
+    /// <param name="y">The rectangle's top edge in canvas units.</param>
+    /// <param name="width">The rectangle's width in canvas units.</param>
+    /// <param name="height">The rectangle's height in canvas units.</param>
+    /// <param name="left">The colour at the left edge.</param>
+    /// <param name="right">The colour at the right edge.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="batch"/> is <see langword="null"/>.</exception>
+    public void FillHorizontal(SpriteBatch batch, float x, float y, float width, float height, Bgra32 left, Bgra32 right)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (width <= 0f || height <= 0f || (left.A == 0 && right.A == 0))
+        {
+            return;
+        }
+
+        FillShaded(batch, x, y, x + width, y, x + width, y + height, x, y + height, left, right);
+    }
+
+    // A four-cornered patch whose first and fourth corners take one colour and the second and third the other.
+    private void FillShaded(
+        SpriteBatch batch,
+        float ax,
+        float ay,
+        float bx,
+        float by,
+        float cx,
+        float cy,
+        float dx,
+        float dy,
+        Bgra32 first,
+        Bgra32 second)
+    {
         if (!TryProject(ax, ay, out float sax, out float say)
             || !TryProject(bx, by, out float sbx, out float sby)
             || !TryProject(cx, cy, out float scx, out float scy)
@@ -285,10 +322,10 @@ public readonly struct WorldCanvas
 
         batch.DrawQuad(
             TextureHandle.None,
-            new Vertex2D(sax, say, 0f, 0f, colour),
-            new Vertex2D(sbx, sby, 1f, 0f, colour),
-            new Vertex2D(scx, scy, 1f, 1f, colour),
-            new Vertex2D(sdx, sdy, 0f, 1f, colour));
+            new Vertex2D(sax, say, 0f, 0f, first),
+            new Vertex2D(sbx, sby, 1f, 0f, second),
+            new Vertex2D(scx, scy, 1f, 1f, second),
+            new Vertex2D(sdx, sdy, 0f, 1f, first));
     }
 
     /// <summary>Sets a run of text on the canvas.</summary>

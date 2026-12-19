@@ -37,7 +37,7 @@ public readonly record struct ViewpointFrame(
 /// A title's own player's viewpoint: the eye it looks through, and the cameras that take it -- the one that watches the body
 /// fall, the orbit around a climbing or interacting body, and the move over the shoulder.
 /// </summary>
-public interface IMissionViewpoint
+public interface IMissionViewpoint : IInteractionPromptSource
 {
     /// <summary>Sets how far the mouse turns the cameras it orbits: the player's own look settings.</summary>
     MouseLookSettings LookSettings { set; }
@@ -110,11 +110,6 @@ public interface IMissionViewpoint
     /// <param name="tanX">The frame's horizontal half-angle tangent.</param>
     /// <returns>The fraction, or nought when there is no player.</returns>
     float BinocularZoomIn(float tanX);
-
-    /// <summary>Gets what the player's interaction resolver is offering this frame.</summary>
-    /// <param name="tickBlend">How far the frame is between ticks.</param>
-    /// <returns>The target, or <see langword="null"/> when there is none.</returns>
-    InteractionPromptTarget? InteractionPrompt(float tickBlend);
 
     /// <summary>Gets the walking player's own eye, smoothed between ticks when asked, which the map computer is held in front of.</summary>
     /// <param name="smooth">Whether the frame is smoothed between ticks.</param>

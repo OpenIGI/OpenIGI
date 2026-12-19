@@ -728,6 +728,9 @@ public sealed partial class GameHost
         // A race's ghost, handed to the picture's ghost pass: nothing of the level, only drawn.
         DrawRaceGhost(eye);
 
+        // Where the guards last knew the player to be, the player as they were then, through the same pass.
+        DrawLastKnown(eye);
+
         // The title's thermal goggles: its people in heat colours, through walls, in the forward pass with the tracers.
         DrawTitleInfrared(eye, projection);
 
@@ -779,11 +782,27 @@ public sealed partial class GameHost
         _firstPerson ??= _presentation.Presenters.Create<MissionPresentationRequest, IMissionFirstPersonView>(
             new MissionPresentationRequest(_device, _hosted, _logger));
 
+    private readonly WeaponInspection _inspection = new();
+    private bool _inspectRequested;
+    private Input.KeyCode? _inspectKey;
+
     /// <summary>Draws the first-person rig, or the scope that replaces it.</summary>
     /// <returns>The binocular range to show, in metres, or <see langword="null"/> when the glasses are down.</returns>
     private float? DrawFirstPersonView(Camera3D eye, bool showViewModel, SightZoomFrame sight, bool smoothPresentation, float tickBlend)
     {
-        FirstPersonResult drawn = FirstPersonView?.Draw(
+        var view = FirstPersonView;
+        bool playing = _playerMode && !_computerOpen && !_menuFlow.MenuMode && !_entry.IsCameraActive
+            && _mission.Scenes?.IsPlaying != true && !_mission.IsPlayerDead && !WheelHoldsInput;
+        InspectableWeapon? item = view is not null ? (showViewModel ? view.Inspectable : null)
+            : TitleShowsViewModel ? _titleFeatures?.FirstPerson?.Inspectable : null;
+        bool held = _inspectKey is { } key && _window.Input.Keyboard.IsDown(key);
+        InspectionFrame? inspection = _inspection.Update(eye, playing ? item : null, _inspectRequested, _loop.TimeSource.Milliseconds, held);
+        if (!held || inspection is null)
+        {
+            _inspectKey = null;
+        }
+        _inspectRequested = false;
+        FirstPersonResult drawn = view?.Draw(
             eye,
             new FirstPersonFrame(
                 showViewModel,
@@ -796,10 +815,10 @@ public sealed partial class GameHost
                 _heldWeapon,
                 _loadedMissionForWeapon,
                 _world?.Shading.Sun,
-                (float)_window.Width / Math.Max(1, _window.Height))) ?? default;
+                (float)_window.Width / Math.Max(1, _window.Height)) { Inspection = inspection }) ?? default;
         if (!drawn.DrewRig)
         {
-            DrawTitleFirstPerson(eye);
+            DrawTitleFirstPerson(eye, inspection);
         }
 
         return drawn.BinocularRangeMetres;

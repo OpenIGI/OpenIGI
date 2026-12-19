@@ -119,6 +119,24 @@ public sealed class BonePoseTests
     }
 
     [Fact]
+    public void ABlendSweepsTheArcRatherThanTheChord()
+    {
+        // An arm swung through a right angle between two poses: half way, the hand is half way round the arc, the arm its
+        // full length, where moving the points straight across would draw it a third short.
+        BoneSkeleton skeleton = Chain(new Vector3f(0f, 0f, 0f), new Vector3f(10f, 0f, 0f), new Vector3f(10f, 0f, 0f));
+        BonePose from = BonePose.Evaluate(skeleton, [Identity, Identity, Identity]);
+        BonePose to = BonePose.Evaluate(skeleton, [AboutZ(MathF.PI / 2f), Identity, Identity]);
+
+        BonePose half = BonePose.Blend(from, to, 0.5f);
+
+        float diagonal = 20f * MathF.Sqrt(0.5f);
+        AssertClose(new Vector3f(diagonal, diagonal, 0f), half.Positions[2]);
+        AssertClose(BonePose.ToMatrix(AboutZ(MathF.PI / 4f)), half.Rotations[1]);
+        Assert.Same(from, BonePose.Blend(from, to, 0f));
+        Assert.Same(to, BonePose.Blend(from, to, 1f));
+    }
+
+    [Fact]
     public void TheRootTransformIsAppliedAboveTheSkeleton()
     {
         BoneSkeleton skeleton = Chain(new Vector3f(0f, 0f, 0f), new Vector3f(10f, 0f, 0f));

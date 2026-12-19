@@ -147,12 +147,20 @@ public static class Igi1HudTheme
                 model.AddGlint(scope, strength);
             }
 
-            foreach ((OpenIGI.Core.Numerics.Vector3d at, float awareness) in soldiers.Threats())
+            foreach ((int id, OpenIGI.Core.Numerics.Vector3d at, float awareness, OpenIGI.Game.Ai.PlayerAlertStatus tier) in soldiers.Threats())
             {
                 double dx = at.X - player.Body.Position.X, dy = at.Y - player.Body.Position.Y;
                 float ahead = (float)((dx * forwardX) + (dy * forwardY));
                 float across = (float)((dx * forwardY) - (dy * forwardX));
-                model.AddThreat(new HudThreat(MathF.Atan2(across, ahead), awareness, at + new OpenIGI.Core.Numerics.Vector3d(0.0, 0.0, OverHead)));
+                model.AddThreat(new HudThreat(MathF.Atan2(across, ahead), awareness, at + new OpenIGI.Core.Numerics.Vector3d(0.0, 0.0, OverHead), tier, id));
+            }
+
+            // How far the player is from where they last knew it to be: near it in a fight, the threat display goes quiet.
+            if (soldiers.StealthReadout is { HasLastKnown: true } readout)
+            {
+                OpenIGI.Core.Numerics.Vector3d known = readout.LastKnown, here = player.Body.Position;
+                double kx = here.X - known.X, ky = here.Y - known.Y, kz = here.Z - known.Z;
+                model.LastKnownMetres = (float)(Math.Sqrt((kx * kx) + (ky * ky) + (kz * kz)) / 4096.0);
             }
         }
 

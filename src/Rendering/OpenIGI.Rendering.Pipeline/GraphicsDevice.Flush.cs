@@ -38,6 +38,9 @@ public sealed partial class GraphicsDevice
 
         record?.Invoke(Encoder());
 
+        // The interface drawn so far reads its vertices from the ring, which otherwise goes up only as the frame ends.
+        _sprites.UploadGeometry();
+
         SealEncoder("frame.flush");
         _device.Submit(CollectionsMarshal.AsSpan(_sealed));
         _sealed.Clear();

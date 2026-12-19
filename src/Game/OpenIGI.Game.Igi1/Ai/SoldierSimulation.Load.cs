@@ -121,5 +121,6 @@ public sealed partial class SoldierSimulation
         Sight = null;
         ForgetRagdollRigs();
         RagdollWorld = null;
+        ClearCloseCombat();
     }
 }

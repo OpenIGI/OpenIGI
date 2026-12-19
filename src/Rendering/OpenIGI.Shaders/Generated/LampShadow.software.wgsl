@@ -202,9 +202,26 @@ fn LampFaces_0( direction_0 : vec4<f32>) -> bool
     return (dot(_S15, _S15)) > 0.25f;
 }
 
+fn LampBeam_0( axisLength_0 : f32,  cosine_0 : f32) -> f32
+{
+    var outer_0 : f32 = axisLength_0 - 1.0f;
+    return smoothstep(outer_0, mix(outer_0, 1.0f, 0.40000000596046448f), cosine_0);
+}
+
 fn LampCone_0( axis_0 : vec3<f32>,  centreDir_0 : vec3<f32>) -> f32
 {
-    return max(dot(normalize(axis_0), (vec3<f32>(0) - centreDir_0)), 0.0f);
+    var axisLength_1 : f32 = length(axis_0);
+    var _S16 : f32 = max(dot(axis_0 / vec3<f32>(max(axisLength_1, 0.00009999999747379f)), (vec3<f32>(0) - centreDir_0)), 0.0f);
+    var _S17 : f32;
+    if(axisLength_1 >= 1.5f)
+    {
+        _S17 = LampBeam_0(axisLength_1, _S16);
+    }
+    else
+    {
+        _S17 = _S16;
+    }
+    return _S17;
 }
 
 fn LampSource_0( direction_1 : vec4<f32>) -> f32
@@ -216,17 +233,17 @@ fn LampTubeBound_0( normal_0 : vec3<f32>,  toCentre_0 : vec3<f32>,  halfAxis_0 :
 {
     var start_0 : vec3<f32> = toCentre_0 - halfAxis_0;
     var end_0 : vec3<f32> = toCentre_0 + halfAxis_0;
-    var _S16 : f32 = max(dot(start_0, start_0), 9.99999993922529029e-09f);
-    var _S17 : f32 = max(dot(end_0, end_0), 9.99999993922529029e-09f);
-    var _S18 : f32 = max(dot(toCentre_0, toCentre_0), 9.99999993922529029e-09f);
-    var startFacing_0 : f32 = dot(normal_0, start_0) * rsqrt_0(_S16);
-    var endFacing_0 : f32 = dot(normal_0, end_0) * rsqrt_0(_S17);
+    var _S18 : f32 = max(dot(start_0, start_0), 9.99999993922529029e-09f);
+    var _S19 : f32 = max(dot(end_0, end_0), 9.99999993922529029e-09f);
+    var _S20 : f32 = max(dot(toCentre_0, toCentre_0), 9.99999993922529029e-09f);
+    var startFacing_0 : f32 = dot(normal_0, start_0) * rsqrt_0(_S18);
+    var endFacing_0 : f32 = dot(normal_0, end_0) * rsqrt_0(_S19);
     if((max(startFacing_0, endFacing_0)) <= 0.0f)
     {
         return 0.0f;
     }
     var soft_0 : f32 = thickness_0 * thickness_0;
-    return max(max(saturate(startFacing_0) / max(_S16, soft_0), saturate(endFacing_0) / max(_S17, soft_0)), saturate(dot(normal_0, toCentre_0) * rsqrt_0(_S18)) / max(_S18, soft_0));
+    return max(max(saturate(startFacing_0) / max(_S18, soft_0), saturate(endFacing_0) / max(_S19, soft_0)), saturate(dot(normal_0, toCentre_0) * rsqrt_0(_S20)) / max(_S20, soft_0));
 }
 
 fn LampPointIrradiance_0( normal_1 : vec3<f32>,  centreDir_1 : vec3<f32>,  distanceSq_1 : f32,  source_0 : f32) -> f32
@@ -243,16 +260,16 @@ fn LampMapMatrix_0( slot_0 : i32) -> mat4x4<f32>
 fn LampMapDepthTerms_0( slot_1 : i32) -> vec2<f32>
 {
     var pair_0 : vec4<f32> = uFieldRows_0[i32(966) + ((slot_1 >> (u32(1))))];
-    var _S19 : vec2<f32>;
+    var _S21 : vec2<f32>;
     if(((slot_1 & (i32(1)))) != i32(0))
     {
-        _S19 = pair_0.zw;
+        _S21 = pair_0.zw;
     }
     else
     {
-        _S19 = pair_0.xy;
+        _S21 = pair_0.xy;
     }
-    return _S19;
+    return _S21;
 }
 
 fn LampMapPlaneDepth_0( uv_4 : vec2<f32>,  scale_0 : f32,  normalView_0 : vec3<f32>,  planeOffset_0 : f32,  viewZ_2 : f32,  across_0 : f32) -> f32
@@ -284,17 +301,17 @@ fn LampMapViewDepth_0( stored_0 : f32,  terms_1 : vec2<f32>) -> f32
 fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNormal_0 : vec3<f32>,  sourceWidth_0 : f32) -> f32
 {
     var blockerSum_0 : f32;
-    var _S20 : vec4<i32> = (bitcast<vec4<i32>>((uFieldRows_0[i32(1086) + ((lamp_0 >> (u32(2))))])));
-    var _S21 : i32 = (lamp_0 & (i32(3)));
-    if((_S20[_S21]) < i32(0))
+    var _S22 : vec4<i32> = (bitcast<vec4<i32>>((uFieldRows_0[i32(1086) + ((lamp_0 >> (u32(2))))])));
+    var _S23 : i32 = (lamp_0 & (i32(3)));
+    if((_S22[_S23]) < i32(0))
     {
         return -1.0f;
     }
-    var slot_2 : i32 = ((_S20[_S21]) & (i32(255)));
+    var slot_2 : i32 = ((_S22[_S23]) & (i32(255)));
     var m_0 : mat4x4<f32> = LampMapMatrix_0(slot_2);
-    var _S22 : vec4<f32> = vec4<f32>(cameraRelative_0, 1.0f);
-    var clip_0 : vec4<f32> = (((_S22) * (m_0)));
-    const _S23 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    var _S24 : vec4<f32> = vec4<f32>(cameraRelative_0, 1.0f);
+    var clip_0 : vec4<f32> = (((_S24) * (m_0)));
+    const _S25 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
     var blockerSum_1 : f32;
     var ndc_1 : vec3<f32>;
     var clip_1 : vec4<f32>;
@@ -302,39 +319,39 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
     var by_0 : i32;
     var slot_3 : i32;
     var bx_0 : i32;
-    if((((_S20[_S21]) & (i32(256)))) != i32(0))
+    if((((_S22[_S23]) & (i32(256)))) != i32(0))
     {
         var found_0 : bool = false;
-        ndc_1 = _S23;
+        ndc_1 = _S25;
         clip_1 = clip_0;
         m_1 = m_0;
         by_0 = i32(0);
         slot_3 = slot_2;
         for(;;)
         {
-            var _S24 : bool;
+            var _S26 : bool;
             if(by_0 < i32(6))
             {
-                _S24 = !found_0;
+                _S26 = !found_0;
             }
             else
             {
-                _S24 = false;
+                _S26 = false;
             }
-            if(_S24)
+            if(_S26)
             {
             }
             else
             {
                 break;
             }
-            var _S25 : i32 = slot_3 + by_0;
-            var faceMatrix_0 : mat4x4<f32> = LampMapMatrix_0(_S25);
-            var faceClip_0 : vec4<f32> = (((_S22) * (faceMatrix_0)));
-            var _S26 : f32 = faceClip_0.w;
-            if(_S26 > 0.00009999999747379f)
+            var _S27 : i32 = slot_3 + by_0;
+            var faceMatrix_0 : mat4x4<f32> = LampMapMatrix_0(_S27);
+            var faceClip_0 : vec4<f32> = (((_S24) * (faceMatrix_0)));
+            var _S28 : f32 = faceClip_0.w;
+            if(_S28 > 0.00009999999747379f)
             {
-                var faceNdc_0 : vec3<f32> = faceClip_0.xyz / vec3<f32>(_S26);
+                var faceNdc_0 : vec3<f32> = faceClip_0.xyz / vec3<f32>(_S28);
                 var found_1 : bool;
                 var ndc_2 : vec3<f32>;
                 var clip_2 : vec4<f32>;
@@ -345,7 +362,7 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
                     ndc_2 = faceNdc_0;
                     clip_2 = faceClip_0;
                     m_2 = faceMatrix_0;
-                    bx_0 = _S25;
+                    bx_0 = _S27;
                 }
                 else
                 {
@@ -376,15 +393,15 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
     {
         var nearTerms_0 : vec2<f32> = LampMapDepthTerms_0(slot_2);
         var mapNear_0 : f32 = nearTerms_0.y / (-1.0f - nearTerms_0.x);
-        var _S27 : f32 = clip_0.w;
-        if(_S27 <= mapNear_0)
+        var _S29 : f32 = clip_0.w;
+        if(_S29 <= mapNear_0)
         {
             return 1.0f;
         }
-        var ndc_3 : vec3<f32> = clip_0.xyz / vec3<f32>(_S27);
+        var ndc_3 : vec3<f32> = clip_0.xyz / vec3<f32>(_S29);
         if((any(((abs(ndc_3.xy)) > vec2<f32>(0.98000001907348633f, 0.98000001907348633f)))))
         {
-            var fromLamp_0 : vec3<f32> = vec3<f32>(clip_0.xy / vec2<f32>(max(length(vec3<f32>(m_0[i32(0)][i32(0)], m_0[i32(0)][i32(1)], m_0[i32(0)][i32(2)])), 0.00100000004749745f)), _S27 - mapNear_0);
+            var fromLamp_0 : vec3<f32> = vec3<f32>(clip_0.xy / vec2<f32>(max(length(vec3<f32>(m_0[i32(0)][i32(0)], m_0[i32(0)][i32(1)], m_0[i32(0)][i32(2)])), 0.00100000004749745f)), _S29 - mapNear_0);
             if((dot(fromLamp_0, fromLamp_0)) < 2.25f)
             {
                 blockerSum_1 = 1.0f;
@@ -401,26 +418,26 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
         slot_3 = slot_2;
     }
     var viewZ_4 : f32 = clip_1.w;
-    var _S28 : vec3<f32> = vec3<f32>(m_1[i32(0)][i32(0)], m_1[i32(0)][i32(1)], m_1[i32(0)][i32(2)]);
-    var _S29 : f32 = max(length(_S28), 0.00100000004749745f);
+    var _S30 : vec3<f32> = vec3<f32>(m_1[i32(0)][i32(0)], m_1[i32(0)][i32(1)], m_1[i32(0)][i32(2)]);
+    var _S31 : f32 = max(length(_S30), 0.00100000004749745f);
     var terms_2 : vec2<f32> = LampMapDepthTerms_0(slot_3);
     var nearPlane_0 : f32 = terms_2.y / (-1.0f - terms_2.x);
-    var _S30 : f32 = ndc_1.x;
-    var _S31 : f32 = ndc_1.y;
-    var uv_5 : vec2<f32> = vec2<f32>(_S30 * 0.5f + 0.5f, 0.5f - _S31 * 0.5f);
+    var _S32 : f32 = ndc_1.x;
+    var _S33 : f32 = ndc_1.y;
+    var uv_5 : vec2<f32> = vec2<f32>(_S32 * 0.5f + 0.5f, 0.5f - _S33 * 0.5f);
     var width_1 : u32;
     var height_1 : u32;
     var layers_0 : u32;
     {var dim = textureDimensions((uLampMaps_0));((width_1)) = dim.x;((height_1)) = dim.y;((layers_0)) = textureNumLayers((uLampMaps_0));};
     var texel_0 : f32 = 1.0f / f32(max(width_1, u32(1)));
     var size_0 : vec2<i32> = vec2<i32>(i32(width_1), i32(height_1));
-    var normalView_1 : vec3<f32> = vec3<f32>(dot(_S28, receiverNormal_0) / _S29, dot(vec3<f32>(m_1[i32(1)][i32(0)], m_1[i32(1)][i32(1)], m_1[i32(1)][i32(2)]), receiverNormal_0) / _S29, dot(vec3<f32>(m_1[i32(3)][i32(0)], m_1[i32(3)][i32(1)], m_1[i32(3)][i32(2)]), receiverNormal_0));
-    var _S32 : f32 = dot(normalView_1, vec3<f32>(_S30 * viewZ_4 / _S29, _S31 * viewZ_4 / _S29, viewZ_4));
-    var _S33 : f32 = 0.01499999966472387f + 0.00300000002607703f * viewZ_4 + 1.5f * (viewZ_4 * (2.0f / _S29) / f32(max(width_1, u32(1))));
-    var frustumAtUnit_0 : f32 = 2.0f / _S29;
+    var normalView_1 : vec3<f32> = vec3<f32>(dot(_S30, receiverNormal_0) / _S31, dot(vec3<f32>(m_1[i32(1)][i32(0)], m_1[i32(1)][i32(1)], m_1[i32(1)][i32(2)]), receiverNormal_0) / _S31, dot(vec3<f32>(m_1[i32(3)][i32(0)], m_1[i32(3)][i32(1)], m_1[i32(3)][i32(2)]), receiverNormal_0));
+    var _S34 : f32 = dot(normalView_1, vec3<f32>(_S32 * viewZ_4 / _S31, _S33 * viewZ_4 / _S31, viewZ_4));
+    var _S35 : f32 = 0.01499999966472387f + 0.00300000002607703f * viewZ_4 + 1.5f * (viewZ_4 * (2.0f / _S31) / f32(max(width_1, u32(1))));
+    var frustumAtUnit_0 : f32 = 2.0f / _S31;
     var lightUv_0 : f32 = sourceWidth_0 / frustumAtUnit_0;
-    var _S34 : f32 = max(viewZ_4 * 0.25f, nearPlane_0 + 0.00999999977648258f);
-    var _S35 : f32 = clamp(lightUv_0 * 0.5f * max(viewZ_4 - _S34, 0.0f) / (_S34 * viewZ_4), 2.0f * texel_0, 32.0f * texel_0);
+    var _S36 : f32 = max(viewZ_4 * 0.25f, nearPlane_0 + 0.00999999977648258f);
+    var _S37 : f32 = clamp(lightUv_0 * 0.5f * max(viewZ_4 - _S36, 0.0f) / (_S36 * viewZ_4), 2.0f * texel_0, 32.0f * texel_0);
     by_0 = i32(-2);
     blockerSum_1 = 0.0f;
     var blockers_0 : f32 = 0.0f;
@@ -445,10 +462,10 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
             {
                 break;
             }
-            var at_1 : vec2<f32> = uv_5 + vec2<f32>(f32(bx_0), f32(by_0)) * vec2<f32>((_S35 * 0.5f));
-            var _S36 : vec4<i32> = vec4<i32>(clamp(vec2<i32>(at_1 * vec2<f32>(size_0)), vec2<i32>(i32(0), i32(0)), size_0 - vec2<i32>(i32(1))), slot_3, i32(0));
-            var stored_1 : f32 = (textureLoad((uLampMaps_0), ((_S36)).xy, i32(((_S36)).z), ((_S36)).w));
-            if(stored_1 < (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_1, _S29, normalView_1, _S32, viewZ_4, length(at_1 - uv_5) * frustumAtUnit_0 * viewZ_4) - _S33, nearPlane_0 + 0.00499999988824129f), terms_2)))
+            var at_1 : vec2<f32> = uv_5 + vec2<f32>(f32(bx_0), f32(by_0)) * vec2<f32>((_S37 * 0.5f));
+            var _S38 : vec4<i32> = vec4<i32>(clamp(vec2<i32>(at_1 * vec2<f32>(size_0)), vec2<i32>(i32(0), i32(0)), size_0 - vec2<i32>(i32(1))), slot_3, i32(0));
+            var stored_1 : f32 = (textureLoad((uLampMaps_0), ((_S38)).xy, i32(((_S38)).z), ((_S38)).w));
+            if(stored_1 < (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_1, _S31, normalView_1, _S34, viewZ_4, length(at_1 - uv_5) * frustumAtUnit_0 * viewZ_4) - _S35, nearPlane_0 + 0.00499999988824129f), terms_2)))
             {
                 var blockers_2 : f32 = blockers_1 + 1.0f;
                 blockerSum_0 = blockerSum_0 + LampMapViewDepth_0(stored_1, terms_2);
@@ -464,12 +481,12 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
     {
         return 1.0f;
     }
-    var _S37 : f32 = max(blockerSum_1 / blockers_0, 0.05000000074505806f);
-    var _S38 : f32 = clamp(lightUv_0 * max(viewZ_4 - _S37, 0.0f) / (_S37 * viewZ_4) * 0.5f, texel_0, 24.0f * texel_0);
+    var _S39 : f32 = max(blockerSum_1 / blockers_0, 0.05000000074505806f);
+    var _S40 : f32 = clamp(lightUv_0 * max(viewZ_4 - _S39, 0.0f) / (_S39 * viewZ_4) * 0.5f, texel_0, 24.0f * texel_0);
     var angle_0 : f32 = fract(52.98291778564453125f * fract(dot(uv_5 * vec2<f32>(size_0), vec2<f32>(0.06711056083440781f, 0.00583714991807938f)))) * 6.28318548202514648f;
-    var _S39 : f32 = sin(angle_0);
-    var _S40 : f32 = cos(angle_0);
-    var _S41 : array<vec2<f32>, i32(12)> = array<vec2<f32>, i32(12)>( vec2<f32>(-0.32600000500679016f, -0.40599998831748962f), vec2<f32>(-0.8399999737739563f, -0.07400000095367432f), vec2<f32>(-0.69599997997283936f, 0.45699998736381531f), vec2<f32>(-0.20299999415874481f, 0.62099999189376831f), vec2<f32>(0.96200001239776611f, -0.19499999284744263f), vec2<f32>(0.47299998998641968f, -0.47999998927116394f), vec2<f32>(0.51899999380111694f, 0.76700001955032349f), vec2<f32>(0.18500000238418579f, -0.89300000667572021f), vec2<f32>(0.50700002908706665f, 0.06400000303983688f), vec2<f32>(0.89600002765655518f, 0.41200000047683716f), vec2<f32>(-0.32199999690055847f, -0.93300002813339233f), vec2<f32>(-0.79199999570846558f, -0.59799998998641968f) );
+    var _S41 : f32 = sin(angle_0);
+    var _S42 : f32 = cos(angle_0);
+    var _S43 : array<vec2<f32>, i32(12)> = array<vec2<f32>, i32(12)>( vec2<f32>(-0.32600000500679016f, -0.40599998831748962f), vec2<f32>(-0.8399999737739563f, -0.07400000095367432f), vec2<f32>(-0.69599997997283936f, 0.45699998736381531f), vec2<f32>(-0.20299999415874481f, 0.62099999189376831f), vec2<f32>(0.96200001239776611f, -0.19499999284744263f), vec2<f32>(0.47299998998641968f, -0.47999998927116394f), vec2<f32>(0.51899999380111694f, 0.76700001955032349f), vec2<f32>(0.18500000238418579f, -0.89300000667572021f), vec2<f32>(0.50700002908706665f, 0.06400000303983688f), vec2<f32>(0.89600002765655518f, 0.41200000047683716f), vec2<f32>(-0.32199999690055847f, -0.93300002813339233f), vec2<f32>(-0.79199999570846558f, -0.59799998998641968f) );
     bx_0 = i32(0);
     blockerSum_0 = 0.0f;
     for(;;)
@@ -481,12 +498,12 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
         {
             break;
         }
-        var _S42 : f32 = _S41[bx_0].x;
-        var _S43 : f32 = _S41[bx_0].y;
-        var offset_0 : vec2<f32> = vec2<f32>(_S42 * _S40 - _S43 * _S39, _S42 * _S39 + _S43 * _S40) * vec2<f32>(_S38);
+        var _S44 : f32 = _S43[bx_0].x;
+        var _S45 : f32 = _S43[bx_0].y;
+        var offset_0 : vec2<f32> = vec2<f32>(_S44 * _S42 - _S45 * _S41, _S44 * _S41 + _S45 * _S42) * vec2<f32>(_S40);
         var at_2 : vec2<f32> = uv_5 + offset_0;
-        var _S44 : vec3<f32> = vec3<f32>(at_2, f32(slot_3));
-        var sum_0 : f32 = blockerSum_0 + (textureSampleCompareLevel((uLampMaps_0), (uLampMapSampler_0), ((_S44)).xy, i32(((_S44)).z), (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_2, _S29, normalView_1, _S32, viewZ_4, length(offset_0) * frustumAtUnit_0 * viewZ_4) - _S33, nearPlane_0 + 0.00499999988824129f), terms_2))));
+        var _S46 : vec3<f32> = vec3<f32>(at_2, f32(slot_3));
+        var sum_0 : f32 = blockerSum_0 + (textureSampleCompareLevel((uLampMaps_0), (uLampMapSampler_0), ((_S46)).xy, i32(((_S46)).z), (LampMapDeviceDepth_0(max(LampMapPlaneDepth_0(at_2, _S31, normalView_1, _S34, viewZ_4, length(offset_0) * frustumAtUnit_0 * viewZ_4) - _S35, nearPlane_0 + 0.00499999988824129f), terms_2))));
         bx_0 = bx_0 + i32(1);
         blockerSum_0 = sum_0;
     }
@@ -495,16 +512,16 @@ fn LampMapVisibility_0( lamp_0 : i32,  cameraRelative_0 : vec3<f32>,  receiverNo
 
 fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_2 : vec3<f32>) -> f32
 {
-    var _S45 : bool;
+    var _S47 : bool;
     if(lamp_1 < i32(0))
     {
-        _S45 = true;
+        _S47 = true;
     }
     else
     {
-        _S45 = lamp_1 >= i32(160);
+        _S47 = lamp_1 >= i32(160);
     }
-    if(_S45)
+    if(_S47)
     {
         return -1.0f;
     }
@@ -528,10 +545,10 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
         {
             break;
         }
-        var _S46 : f32 = max(pointZ_0, dot(c_0.record_0[(first_2 + face_0) * i32(4) + i32(2)].xyz, cameraRelative_1) + c_0.record_0[(first_2 + face_0) * i32(4) + i32(2)].w);
-        var _S47 : i32 = face_0 + i32(1);
-        pointZ_0 = _S46;
-        face_0 = _S47;
+        var _S48 : f32 = max(pointZ_0, dot(c_0.record_0[(first_2 + face_0) * i32(4) + i32(2)].xyz, cameraRelative_1) + c_0.record_0[(first_2 + face_0) * i32(4) + i32(2)].w);
+        var _S49 : i32 = face_0 + i32(1);
+        pointZ_0 = _S48;
+        face_0 = _S49;
     }
     var at_3 : vec3<f32> = cameraRelative_1 + normal_2 * vec3<f32>((0.05000000074505806f + 1.5f * (pointZ_0 * 2.0f / f32(max(width_2, u32(1))))));
     var deepest_0 : f32 = -1.00000001504746622e+30f;
@@ -546,39 +563,39 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
         {
             break;
         }
-        var _S48 : i32 = first_2 + face_0;
-        var depth_4 : f32 = dot(c_0.record_0[_S48 * i32(4) + i32(2)].xyz, at_3) + c_0.record_0[_S48 * i32(4) + i32(2)].w;
+        var _S50 : i32 = first_2 + face_0;
+        var depth_4 : f32 = dot(c_0.record_0[_S50 * i32(4) + i32(2)].xyz, at_3) + c_0.record_0[_S50 * i32(4) + i32(2)].w;
         if(depth_4 > deepest_0)
         {
             deepest_0 = depth_4;
-            slot_4 = _S48;
+            slot_4 = _S50;
         }
         face_0 = face_0 + i32(1);
     }
-    var _S49 : i32 = slot_4 * i32(4);
-    var terms_3 : vec4<f32> = c_0.record_0[_S49 + i32(3)];
-    if((c_0.record_0[_S49 + i32(3)].z) <= 0.0f)
+    var _S51 : i32 = slot_4 * i32(4);
+    var terms_3 : vec4<f32> = c_0.record_0[_S51 + i32(3)];
+    if((c_0.record_0[_S51 + i32(3)].z) <= 0.0f)
     {
         return -1.0f;
     }
-    var row0_0 : vec4<f32> = c_0.record_0[_S49];
-    var row1_0 : vec4<f32> = c_0.record_0[_S49 + i32(1)];
-    var _S50 : f32 = terms_3.y;
-    var _S51 : f32 = terms_3.x;
-    if(deepest_0 <= (_S50 / (-1.0f - _S51)))
+    var row0_0 : vec4<f32> = c_0.record_0[_S51];
+    var row1_0 : vec4<f32> = c_0.record_0[_S51 + i32(1)];
+    var _S52 : f32 = terms_3.y;
+    var _S53 : f32 = terms_3.x;
+    if(deepest_0 <= (_S52 / (-1.0f - _S53)))
     {
         return 1.0f;
     }
-    var _S52 : vec3<f32> = row0_0.xyz;
-    var ndc_4 : vec2<f32> = vec2<f32>(dot(_S52, at_3) + row0_0.w, dot(row1_0.xyz, at_3) + row1_0.w) / vec2<f32>(deepest_0);
+    var _S54 : vec3<f32> = row0_0.xyz;
+    var ndc_4 : vec2<f32> = vec2<f32>(dot(_S54, at_3) + row0_0.w, dot(row1_0.xyz, at_3) + row1_0.w) / vec2<f32>(deepest_0);
     var size_1 : vec2<i32> = vec2<i32>(i32(width_2), i32(height_2));
-    var _S53 : f32 = 0.05000000074505806f + 0.00499999988824129f * deepest_0 + 2.0f * (deepest_0 * (2.0f / max(length(_S52), 0.00100000004749745f)) / f32(max(width_2, u32(1))));
-    var _S54 : i32 = i32(terms_3.w + 0.5f);
+    var _S55 : f32 = 0.05000000074505806f + 0.00499999988824129f * deepest_0 + 2.0f * (deepest_0 * (2.0f / max(length(_S54), 0.00100000004749745f)) / f32(max(width_2, u32(1))));
+    var _S56 : i32 = i32(terms_3.w + 0.5f);
     var texelAt_0 : vec2<f32> = vec2<f32>(ndc_4.x * 0.5f + 0.5f, 0.5f - ndc_4.y * 0.5f) * vec2<f32>(size_1) - vec2<f32>(0.5f);
-    var _S55 : vec2<f32> = floor(texelAt_0);
-    var _S56 : vec2<i32> = vec2<i32>(i32(1));
-    var _S57 : vec2<i32> = vec2<i32>(_S55) - _S56;
-    var _S58 : vec2<f32> = texelAt_0 - _S55;
+    var _S57 : vec2<f32> = floor(texelAt_0);
+    var _S58 : vec2<i32> = vec2<i32>(i32(1));
+    var _S59 : vec2<i32> = vec2<i32>(_S57) - _S58;
+    var _S60 : vec2<f32> = texelAt_0 - _S57;
     var y_0 : i32 = i32(0);
     var lit_0 : f32 = 0.0f;
     var weightSum_0 : f32 = 0.0f;
@@ -601,10 +618,10 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
             {
                 break;
             }
-            var _S59 : vec4<i32> = vec4<i32>(clamp(_S57 + vec2<i32>(x_1, y_0), vec2<i32>(i32(0), i32(0)), size_1 - _S56), _S54, i32(0));
-            var tent_0 : vec2<f32> = saturate(vec2<f32>(1.0f) - abs(vec2<f32>(f32(x_1) - 1.0f, f32(y_0) - 1.0f) - _S58) / vec2<f32>(2.0f));
+            var _S61 : vec4<i32> = vec4<i32>(clamp(_S59 + vec2<i32>(x_1, y_0), vec2<i32>(i32(0), i32(0)), size_1 - _S58), _S56, i32(0));
+            var tent_0 : vec2<f32> = saturate(vec2<f32>(1.0f) - abs(vec2<f32>(f32(x_1) - 1.0f, f32(y_0) - 1.0f) - _S60) / vec2<f32>(2.0f));
             var weight_1 : f32 = tent_0.x * tent_0.y;
-            if((_S50 / min((textureLoad((uCoarseMaps_0), ((_S59)).xy, i32(((_S59)).z), ((_S59)).w)) * 2.0f - 1.0f - _S51, -9.99999997475242708e-07f)) >= (deepest_0 - _S53))
+            if((_S52 / min((textureLoad((uCoarseMaps_0), ((_S61)).xy, i32(((_S61)).z), ((_S61)).w)) * 2.0f - 1.0f - _S53, -9.99999997475242708e-07f)) >= (deepest_0 - _S55))
             {
                 pointZ_0 = weight_1;
             }
@@ -625,9 +642,9 @@ fn CoarseLampVisibility_0( lamp_1 : i32,  cameraRelative_1 : vec3<f32>,  normal_
 
 fn ProjectToUv_0( viewPosition_0 : vec3<f32>) -> vec2<f32>
 {
-    var _S60 : f32 = viewPosition_0.z;
-    var _S61 : vec2<f32> = vec2<f32>(0.5f);
-    return vec2<f32>(viewPosition_0.x * p_0.unproject_0.x / _S60, - viewPosition_0.y * p_0.unproject_0.y / _S60) * _S61 + _S61;
+    var _S62 : f32 = viewPosition_0.z;
+    var _S63 : vec2<f32> = vec2<f32>(0.5f);
+    return vec2<f32>(viewPosition_0.x * p_0.unproject_0.x / _S62, - viewPosition_0.y * p_0.unproject_0.y / _S62) * _S63 + _S63;
 }
 
 fn LampLevelDistance_0( level_0 : i32,  voxel_0 : vec3<f32>) -> f32
@@ -649,58 +666,58 @@ fn LampDistanceAt_0( world_0 : vec3<f32>,  known_0 : ptr<function, bool>,  resol
         {
             break;
         }
-        var _S62 : f32 = f_0.origin_0[level_1].w;
-        var voxel_1 : vec3<f32> = (world_0 - f_0.origin_0[level_1].xyz) / vec3<f32>(_S62);
+        var _S64 : f32 = f_0.origin_0[level_1].w;
+        var voxel_1 : vec3<f32> = (world_0 - f_0.origin_0[level_1].xyz) / vec3<f32>(_S64);
         var top_0 : f32 = f32(f_0.levels_0.y) - 0.5f;
-        const _S63 : vec3<f32> = vec3<f32>(0.5f, 0.5f, 0.5f);
-        var _S64 : bool;
-        if((any((voxel_1 < _S63))))
+        const _S65 : vec3<f32> = vec3<f32>(0.5f, 0.5f, 0.5f);
+        var _S66 : bool;
+        if((any((voxel_1 < _S65))))
         {
-            _S64 = true;
+            _S66 = true;
         }
         else
         {
-            _S64 = (any((voxel_1 > vec3<f32>(top_0, top_0, top_0))));
+            _S66 = (any((voxel_1 > vec3<f32>(top_0, top_0, top_0))));
         }
-        if(_S64)
+        if(_S66)
         {
             level_1 = level_1 + i32(1);
             continue;
         }
         (*known_0) = true;
         var here_0 : f32 = LampLevelDistance_0(level_1, voxel_1);
-        (*resolved_0) = _S62;
+        (*resolved_0) = _S64;
         var fromEdge_0 : vec3<f32> = min(voxel_1 - vec3<f32>(0.5f), vec3<f32>(top_0) - voxel_1);
         var handOver_0 : f32 = saturate(1.0f - min(fromEdge_0.x, min(fromEdge_0.y, fromEdge_0.z)) / 8.0f);
         if(handOver_0 <= 0.0f)
         {
-            _S64 = true;
+            _S66 = true;
         }
         else
         {
-            _S64 = (level_1 + i32(1)) >= (f_0.levels_0.x);
+            _S66 = (level_1 + i32(1)) >= (f_0.levels_0.x);
         }
-        if(_S64)
+        if(_S66)
         {
             return here_0;
         }
-        var _S65 : i32 = level_1 + i32(1);
-        var _S66 : f32 = f_0.origin_0[_S65].w;
-        var outerVoxel_0 : vec3<f32> = (world_0 - f_0.origin_0[_S65].xyz) / vec3<f32>(_S66);
-        if((any((outerVoxel_0 < _S63))))
+        var _S67 : i32 = level_1 + i32(1);
+        var _S68 : f32 = f_0.origin_0[_S67].w;
+        var outerVoxel_0 : vec3<f32> = (world_0 - f_0.origin_0[_S67].xyz) / vec3<f32>(_S68);
+        if((any((outerVoxel_0 < _S65))))
         {
-            _S64 = true;
+            _S66 = true;
         }
         else
         {
-            _S64 = (any((outerVoxel_0 > vec3<f32>(top_0, top_0, top_0))));
+            _S66 = (any((outerVoxel_0 > vec3<f32>(top_0, top_0, top_0))));
         }
-        if(_S64)
+        if(_S66)
         {
             return here_0;
         }
-        (*resolved_0) = mix(_S62, _S66, handOver_0);
-        return mix(here_0, LampLevelDistance_0(_S65, outerVoxel_0), handOver_0);
+        (*resolved_0) = mix(_S64, _S68, handOver_0);
+        return mix(here_0, LampLevelDistance_0(_S67, outerVoxel_0), handOver_0);
     }
     return 1.0e+06f;
 }
@@ -708,9 +725,9 @@ fn LampDistanceAt_0( world_0 : vec3<f32>,  known_0 : ptr<function, bool>,  resol
 fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 : f32,  receiverLift_0 : f32,  receiverRise_0 : f32,  lampDistance_0 : f32,  lampRise_0 : f32,  hitT_0 : ptr<function, f32>,  nearMiss_0 : ptr<function, f32>) -> bool
 {
     var leaving_0 : bool;
-    var _S67 : bool;
+    var _S69 : bool;
     (*hitT_0) = 0.0f;
-    var _S68 : f32 = min(segment_0, 1.0f);
+    var _S70 : f32 = min(segment_0, 1.0f);
     var screenT_0 : f32 = 0.0f;
     var i_0 : i32 = i32(1);
     for(;;)
@@ -722,10 +739,10 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
         {
             break;
         }
-        var t_0 : f32 = _S68 * (f32(i_0) / 16.0f);
+        var t_0 : f32 = _S70 * (f32(i_0) / 16.0f);
         var view_0 : vec3<f32> = (((mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])) * (vec4<f32>(from_0 + direction_2 * vec3<f32>(t_0), 0.0f)))).xyz;
-        var _S69 : f32 = view_0.z;
-        if(_S69 <= (p_0.unproject_0.z))
+        var _S71 : f32 = view_0.z;
+        if(_S71 <= (p_0.unproject_0.z))
         {
             break;
         }
@@ -746,53 +763,53 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
         if(depth_5 > 0.0f)
         {
             var sceneZ_0 : f32 = ViewDepthAt_0(depth_5, p_0.unproject_0);
-            var behind_0 : f32 = _S69 - sceneZ_0;
+            var behind_0 : f32 = _S71 - sceneZ_0;
             if(behind_0 > 0.01999999955296516f)
             {
-                _S67 = behind_0 < (max(0.05000000074505806f, 0.00999999977648258f * sceneZ_0));
+                _S69 = behind_0 < (max(0.05000000074505806f, 0.00999999977648258f * sceneZ_0));
             }
             else
             {
-                _S67 = false;
+                _S69 = false;
             }
-            if(_S67)
+            if(_S69)
             {
                 (*hitT_0) = t_0;
                 return true;
             }
         }
-        var _S70 : i32 = i_0 + i32(1);
+        var _S72 : i32 = i_0 + i32(1);
         screenT_0 = t_0;
-        i_0 = _S70;
+        i_0 = _S72;
     }
     if((f_0.levels_0.x) <= i32(0))
     {
         return false;
     }
-    var _S71 : f32 = 0.5f * f_0.origin_0[i32(0)].w;
-    var _S72 : f32 = max(screenT_0, _S71);
-    var end_1 : f32 = segment_0 - _S71;
+    var _S73 : f32 = 0.5f * f_0.origin_0[i32(0)].w;
+    var _S74 : f32 = max(screenT_0, _S73);
+    var end_1 : f32 = segment_0 - _S73;
     var startKnown_0 : bool;
     var startResolved_0 : f32;
-    var _S73 : f32 = LampDistanceAt_0(from_0 + direction_2 * vec3<f32>(_S72), &(startKnown_0), &(startResolved_0));
+    var _S75 : f32 = LampDistanceAt_0(from_0 + direction_2 * vec3<f32>(_S74), &(startKnown_0), &(startResolved_0));
     var endKnown_0 : bool;
     var endResolved_0 : f32;
-    var _S74 : f32 = LampDistanceAt_0(from_0 + direction_2 * vec3<f32>(end_1), &(endKnown_0), &(endResolved_0));
+    var _S76 : f32 = LampDistanceAt_0(from_0 + direction_2 * vec3<f32>(end_1), &(endKnown_0), &(endResolved_0));
     leaving_0 = true;
     var leaveBy_0 : f32 = 0.0f;
     var step_0 : i32 = i32(0);
-    var travelled_0 : f32 = _S72;
+    var travelled_0 : f32 = _S74;
     for(;;)
     {
         if(step_0 < i32(64))
         {
-            _S67 = travelled_0 < end_1;
+            _S69 = travelled_0 < end_1;
         }
         else
         {
-            _S67 = false;
+            _S69 = false;
         }
-        if(_S67)
+        if(_S69)
         {
         }
         else
@@ -829,9 +846,9 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
             if(leaving_1)
             {
                 travelled_0 = travelled_0 + resolved_1 * 0.25f;
-                var _S75 : i32 = step_0 + i32(1);
+                var _S77 : i32 = step_0 + i32(1);
                 leaveBy_0 = leaveBy_1;
-                step_0 = _S75;
+                step_0 = _S77;
                 continue;
             }
             leaving_1 = false;
@@ -846,16 +863,16 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
         var aboveReceiver_0 : f32;
         if(startKnown_0)
         {
-            aboveReceiver_0 = _S73 + (travelled_0 - _S72) * receiverRise_0;
+            aboveReceiver_0 = _S75 + (travelled_0 - _S74) * receiverRise_0;
         }
         else
         {
             aboveReceiver_0 = receiverLift_0 + travelled_0 * receiverRise_0;
         }
         var toLamp_0 : f32 = lampDistance_0 - travelled_0;
-        var _S76 : bool = lampRise_0 <= 0.0f;
+        var _S78 : bool = lampRise_0 <= 0.0f;
         var belowLamp_0 : f32;
-        if(_S76)
+        if(_S78)
         {
             belowLamp_0 = 1.0e+09f;
         }
@@ -863,7 +880,7 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
         {
             if(endKnown_0)
             {
-                screenT_0 = _S74 + (end_1 - travelled_0) * lampRise_0;
+                screenT_0 = _S76 + (end_1 - travelled_0) * lampRise_0;
             }
             else
             {
@@ -872,7 +889,7 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
             belowLamp_0 = screenT_0;
         }
         var atFitting_0 : bool;
-        if(_S76)
+        if(_S78)
         {
             atFitting_0 = toLamp_0 < (1.5f * resolved_1);
         }
@@ -881,63 +898,63 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
             atFitting_0 = false;
         }
         var touching_0 : bool = distance_0 < hitRadius_0;
-        var _S77 : bool;
-        var _S78 : bool;
+        var _S79 : bool;
+        var _S80 : bool;
         if(touching_0)
         {
             if(atFitting_0)
             {
-                _S77 = true;
+                _S79 = true;
             }
             else
             {
-                _S77 = distance_0 >= (aboveReceiver_0 - margin_0);
+                _S79 = distance_0 >= (aboveReceiver_0 - margin_0);
             }
-            if(_S77)
+            if(_S79)
             {
-                _S78 = true;
+                _S80 = true;
             }
             else
             {
-                _S78 = distance_0 >= (belowLamp_0 - 0.25f * resolved_1);
+                _S80 = distance_0 >= (belowLamp_0 - 0.25f * resolved_1);
             }
-            _S77 = _S78;
-        }
-        else
-        {
-            _S77 = false;
-        }
-        if(_S77)
-        {
-            (*nearMiss_0) = 1.0f;
-        }
-        if(!atFitting_0)
-        {
-            _S78 = touching_0;
-        }
-        else
-        {
-            _S78 = false;
-        }
-        var _S79 : bool;
-        if(_S78)
-        {
-            _S79 = distance_0 < (aboveReceiver_0 - margin_0);
+            _S79 = _S80;
         }
         else
         {
             _S79 = false;
         }
-        var _S80 : bool;
         if(_S79)
         {
-            _S80 = distance_0 < (belowLamp_0 - 0.25f * resolved_1);
+            (*nearMiss_0) = 1.0f;
+        }
+        if(!atFitting_0)
+        {
+            _S80 = touching_0;
         }
         else
         {
             _S80 = false;
         }
+        var _S81 : bool;
         if(_S80)
+        {
+            _S81 = distance_0 < (aboveReceiver_0 - margin_0);
+        }
+        else
+        {
+            _S81 = false;
+        }
+        var _S82 : bool;
+        if(_S81)
+        {
+            _S82 = distance_0 < (belowLamp_0 - 0.25f * resolved_1);
+        }
+        else
+        {
+            _S82 = false;
+        }
+        if(_S82)
         {
             (*hitT_0) = travelled_0;
             return true;
@@ -945,9 +962,9 @@ fn SoftwareBlocked_0( from_0 : vec3<f32>,  direction_2 : vec3<f32>,  segment_0 :
         var travelled_1 : f32 = travelled_0 + max(distance_0, resolved_1 * 0.25f);
         leaving_0 = leaving_1;
         travelled_0 = travelled_1;
-        var _S75 : i32 = step_0 + i32(1);
+        var _S77 : i32 = step_0 + i32(1);
         leaveBy_0 = leaveBy_1;
-        step_0 = _S75;
+        step_0 = _S77;
     }
     return false;
 }
@@ -959,15 +976,15 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var window_1 : f32;
     var lit_2 : f32;
     var stopShort_0 : f32;
-    var _S81 : vec2<i32> = vec2<i32>(id_0.xy);
+    var _S83 : vec2<i32> = vec2<i32>(id_0.xy);
     var lampGridded_0 : bool;
-    if((_S81.x) >= i32(p_0.resolution_0.x))
+    if((_S83.x) >= i32(p_0.resolution_0.x))
     {
         lampGridded_0 = true;
     }
     else
     {
-        lampGridded_0 = (_S81.y) >= i32(p_0.resolution_0.y);
+        lampGridded_0 = (_S83.y) >= i32(p_0.resolution_0.y);
     }
     if(lampGridded_0)
     {
@@ -976,21 +993,21 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var lampCount_0 : i32 = i32(p_0.lampControl_0.x + 0.5f);
     if(lampCount_0 <= i32(0))
     {
-        textureStore((uVisibility_0), (vec2<u32>(_S81)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
+        textureStore((uVisibility_0), (vec2<u32>(_S83)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
         return;
     }
-    var uv_7 : vec2<f32> = (vec2<f32>(_S81) + vec2<f32>(0.5f)) * p_0.resolution_0.zw;
+    var uv_7 : vec2<f32> = (vec2<f32>(_S83) + vec2<f32>(0.5f)) * p_0.resolution_0.zw;
     var depth_6 : f32 = DepthBilinear_0(uDepth_0, uDepthSampler_0, uv_7);
     if(depth_6 <= 0.0f)
     {
-        textureStore((uVisibility_0), (vec2<u32>(_S81)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
+        textureStore((uVisibility_0), (vec2<u32>(_S83)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
         return;
     }
     var viewPos_0 : vec3<f32> = ViewPositionAt_0(uv_7, depth_6, p_0.unproject_0);
     var normal_3 : vec3<f32> = normalize((textureSampleLevel((uNormal_0), (uNormalSampler_0), (uv_7), (0.0f))).xyz * vec3<f32>(2.0f) - vec3<f32>(1.0f));
-    var _S82 : f32 = viewPos_0.z;
-    var originLift_0 : f32 = 0.07999999821186066f + 0.00050000002374873f * _S82;
-    var _S83 : vec3<f32> = (((vec4<f32>(viewPos_0, 1.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz + p_0.cameraFrame_0.xyz + normal_3 * vec3<f32>(originLift_0);
+    var _S84 : f32 = viewPos_0.z;
+    var originLift_0 : f32 = 0.07999999821186066f + 0.00050000002374873f * _S84;
+    var _S85 : vec3<f32> = (((vec4<f32>(viewPos_0, 1.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz + p_0.cameraFrame_0.xyz + normal_3 * vec3<f32>(originLift_0);
     var rawNoise_0 : bool = (p_0.lampControl_0.w) > 0.5f;
     var frame_1 : f32;
     if(rawNoise_0)
@@ -1004,15 +1021,15 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var pixelRandom_0 : vec3<f32>;
     if(rawNoise_0)
     {
-        pixelRandom_0 = WhiteNoise3_0(_S81, u32(p_0.cameraFrame_0.w), u32(6717));
+        pixelRandom_0 = WhiteNoise3_0(_S83, u32(p_0.cameraFrame_0.w), u32(6717));
     }
     else
     {
-        pixelRandom_0 = PixelRandom_0(_S81);
+        pixelRandom_0 = PixelRandom_0(_S83);
     }
     var chosen_0 : array<i32, i32(2)>;
     var pick_0 : array<f32, i32(2)>;
-    var _S84 : f32 = fract(pixelRandom_0.x + frame_1 * 0.6180340051651001f);
+    var _S86 : f32 = fract(pixelRandom_0.x + frame_1 * 0.6180340051651001f);
     var k_0 : i32 = i32(0);
     for(;;)
     {
@@ -1024,17 +1041,17 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             break;
         }
         chosen_0[k_0] = i32(-1);
-        pick_0[k_0] = fract(_S84 + f32(k_0) / 2.0f);
+        pick_0[k_0] = fract(_S86 + f32(k_0) / 2.0f);
         k_0 = k_0 + i32(1);
     }
     var lampFirst_0 : u32 = u32(0);
     var lampListed_0 : u32 = u32(0);
     var lampCell_0 : u32;
-    var _S85 : bool = LampGridCell_0(uv_7, _S82, &(lampCell_0));
-    if(_S85)
+    var _S87 : bool = LampGridCell_0(uv_7, _S84, &(lampCell_0));
+    if(_S87)
     {
-        var _S86 : bool = LampGridList_0(lampCell_0, &(lampFirst_0), &(lampListed_0));
-        lampGridded_0 = _S86;
+        var _S88 : bool = LampGridList_0(lampCell_0, &(lampFirst_0), &(lampListed_0));
+        lampGridded_0 = _S88;
     }
     else
     {
@@ -1111,7 +1128,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             continue;
         }
         var weightSum_3 : f32 = weightSum_2 + weight_2;
-        var _S87 : f32 = weight_2 / max(weightSum_3, 9.99999997475242708e-07f);
+        var _S89 : f32 = weight_2 / max(weightSum_3, 9.99999997475242708e-07f);
         var k_1 : i32 = i32(0);
         for(;;)
         {
@@ -1122,14 +1139,14 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             {
                 break;
             }
-            if((pick_0[k_1]) < _S87)
+            if((pick_0[k_1]) < _S89)
             {
                 chosen_0[k_1] = i_1;
-                pick_0[k_1] = pick_0[k_1] / max(_S87, 9.99999997475242708e-07f);
+                pick_0[k_1] = pick_0[k_1] / max(_S89, 9.99999997475242708e-07f);
             }
             else
             {
-                pick_0[k_1] = (pick_0[k_1] - _S87) / max(1.0f - _S87, 9.99999997475242708e-07f);
+                pick_0[k_1] = (pick_0[k_1] - _S89) / max(1.0f - _S89, 9.99999997475242708e-07f);
             }
             pick_0[k_1] = min(pick_0[k_1], 0.99999994039535522f);
             k_1 = k_1 + i32(1);
@@ -1147,8 +1164,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     if(lampGridded_0)
     {
-        var _S88 : vec3<i32> = vec3<i32>(_S81, i32(0));
-        window_1 = p_0.sunLight_0.w * max(dot(normal_3, p_0.sunLight_0.xyz), 0.0f) * saturate((textureLoad((uSunVisibility_0), ((_S88)).xy, ((_S88)).z)).x);
+        var _S90 : vec3<i32> = vec3<i32>(_S83, i32(0));
+        window_1 = p_0.sunLight_0.w * max(dot(normal_3, p_0.sunLight_0.xyz), 0.0f) * saturate((textureLoad((uSunVisibility_0), ((_S90)).xy, ((_S90)).z)).x);
     }
     else
     {
@@ -1172,7 +1189,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     if(lampGridded_0)
     {
-        textureStore((uVisibility_0), (vec2<u32>(_S81)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
+        textureStore((uVisibility_0), (vec2<u32>(_S83)), (vec4<f32>(1.0f, 0.0f, 0.0f, 0.0f)));
         return;
     }
     k_0 = i32(0);
@@ -1193,27 +1210,27 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         }
         var lamp_2 : i32 = chosen_0[k_0];
         var lampCentre_0 : vec3<f32> = (((vec4<f32>(p_0.lampPositionRadius_0[chosen_0[k_0]].xyz, 1.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz + p_0.cameraFrame_0.xyz;
-        var lampDir_0 : vec3<f32> = normalize(lampCentre_0 - _S83);
+        var lampDir_0 : vec3<f32> = normalize(lampCentre_0 - _S85);
         var source_2 : f32 = clamp(p_0.lampDirection_0[chosen_0[k_0]].w, 0.01999999955296516f, p_0.lampSource_0.x);
-        const _S89 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
-        var _S90 : vec3<f32> = p_0.lampDirection_0[chosen_0[k_0]].xyz;
+        const _S91 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+        var _S92 : vec3<f32> = p_0.lampDirection_0[chosen_0[k_0]].xyz;
         var emitting_0 : vec3<f32>;
         var axis_1 : vec3<f32>;
-        if((dot(_S90, _S90)) > 0.25f)
+        if((dot(_S92, _S92)) > 0.25f)
         {
-            var axis_2 : vec3<f32> = normalize((((vec4<f32>(_S90, 0.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz);
+            var axis_2 : vec3<f32> = normalize((((vec4<f32>(_S92, 0.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz);
             emitting_0 = axis_2 * vec3<f32>(0.01999999955296516f);
             axis_1 = axis_2;
         }
         else
         {
-            emitting_0 = _S89;
+            emitting_0 = _S91;
             axis_1 = lampDir_0;
         }
         var rand_0 : vec2<f32> = fract(pixelRandom_0.yz + vec2<f32>((frame_1 * 2.0f + f32(k_0))) * vec2<f32>(0.75487768650054932f, 0.56984031200408936f));
         var rect_1 : vec4<f32> = p_0.lampRect_0[lamp_2];
-        var _S91 : bool = (dot(emitting_0, emitting_0)) > 0.0f;
-        if(_S91)
+        var _S93 : bool = (dot(emitting_0, emitting_0)) > 0.0f;
+        if(_S93)
         {
             lampGridded_0 = (rect_1.w) > 0.0f;
         }
@@ -1221,18 +1238,18 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             lampGridded_0 = false;
         }
-        var _S92 : bool;
+        var _S94 : bool;
         if(lampGridded_0)
         {
-            var _S93 : vec3<f32> = rect_1.xyz;
-            _S92 = (dot(_S93, _S93)) > 0.0f;
+            var _S95 : vec3<f32> = rect_1.xyz;
+            _S94 = (dot(_S95, _S95)) > 0.0f;
         }
         else
         {
-            _S92 = false;
+            _S94 = false;
         }
         var target_0 : vec3<f32>;
-        if(_S92)
+        if(_S94)
         {
             var halfLength_0 : vec3<f32> = (((vec4<f32>(rect_1.xyz, 0.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz;
             var uv_8 : vec2<f32> = rand_0 * vec2<f32>(2.0f) - vec2<f32>(1.0f);
@@ -1253,22 +1270,22 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             var around_0 : f32 = 6.28318548202514648f * rand_0.y;
             target_0 = lampCentre_0 + emitting_0 + across_1 * vec3<f32>((spread_0 * cos(around_0))) + cross(axis_1, across_1) * vec3<f32>((spread_0 * sin(around_0)));
         }
-        var toTarget_0 : vec3<f32> = target_0 - _S83;
+        var toTarget_0 : vec3<f32> = target_0 - _S85;
         var distance_1 : f32 = length(toTarget_0);
-        var _S94 : bool;
-        if(_S91)
+        var _S96 : bool;
+        if(_S93)
         {
-            _S94 = (rect_1.w) > 0.0f;
+            _S96 = (rect_1.w) > 0.0f;
         }
         else
         {
-            _S94 = false;
+            _S96 = false;
         }
         var onRect_0 : bool;
-        if(_S94)
+        if(_S96)
         {
-            var _S95 : vec3<f32> = rect_1.xyz;
-            onRect_0 = (dot(_S95, _S95)) > 0.0f;
+            var _S97 : vec3<f32> = rect_1.xyz;
+            onRect_0 = (dot(_S97, _S97)) > 0.0f;
         }
         else
         {
@@ -1296,7 +1313,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         }
         var t_1 : f32;
         var nearMiss_1 : f32 = 0.0f;
-        var _S96 : vec3<f32> = _S83 - p_0.cameraFrame_0.xyz;
+        var _S98 : vec3<f32> = _S85 - p_0.cameraFrame_0.xyz;
         if(onRect_0)
         {
             weightSum_2 = length(rect_1.xyz) + rect_1.w;
@@ -1305,11 +1322,11 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             weightSum_2 = 2.0f * source_2;
         }
-        var mapped_0 : f32 = LampMapVisibility_0(lamp_2, _S96, normal_3, weightSum_2);
+        var mapped_0 : f32 = LampMapVisibility_0(lamp_2, _S98, normal_3, weightSum_2);
         var mapped_1 : f32;
         if(mapped_0 == -1.0f)
         {
-            mapped_1 = CoarseLampVisibility_0(lamp_2, _S83 - p_0.cameraFrame_0.xyz, normal_3);
+            mapped_1 = CoarseLampVisibility_0(lamp_2, _S85 - p_0.cameraFrame_0.xyz, normal_3);
         }
         else
         {
@@ -1321,9 +1338,9 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             var visibleSum_0 : f32 = lit_2 + mapped_1;
             if(mapped_1 < 1.0f)
             {
-                var _S97 : f32 = 1.0f - mapped_1;
-                var penumbraSum_2 : f32 = penumbraSum_0 + _S97 * 0.05000000074505806f;
-                blocked_1 = blocked_0 + _S97;
+                var _S99 : f32 = 1.0f - mapped_1;
+                var penumbraSum_2 : f32 = penumbraSum_0 + _S99 * 0.05000000074505806f;
+                blocked_1 = blocked_0 + _S99;
                 penumbraSum_1 = penumbraSum_2;
             }
             else
@@ -1340,10 +1357,10 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         }
         var fieldRays_1 : f32 = fieldRays_0 + 1.0f;
         var rayDirection_0 : vec3<f32> = toTarget_0 / vec3<f32>(distance_1);
-        var _S98 : vec3<f32> = _S83 - p_0.cameraFrame_0.xyz;
-        var _S99 : f32 = distance_1 - stopShort_0;
-        var _S100 : f32 = max(dot(rayDirection_0, normal_3), 0.0f);
-        if(_S91)
+        var _S100 : vec3<f32> = _S85 - p_0.cameraFrame_0.xyz;
+        var _S101 : f32 = distance_1 - stopShort_0;
+        var _S102 : f32 = max(dot(rayDirection_0, normal_3), 0.0f);
+        if(_S93)
         {
             window_1 = dot((vec3<f32>(0) - rayDirection_0), axis_1);
         }
@@ -1351,7 +1368,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             window_1 = 0.0f;
         }
-        var hit_0 : bool = SoftwareBlocked_0(_S98, rayDirection_0, _S99, originLift_0, _S100, distance_1, window_1, &(t_1), &(nearMiss_1));
+        var hit_0 : bool = SoftwareBlocked_0(_S100, rayDirection_0, _S101, originLift_0, _S102, distance_1, window_1, &(t_1), &(nearMiss_1));
         var nearMissSum_1 : f32 = nearMissSum_0 + nearMiss_1;
         var visibleSum_1 : f32;
         if(!hit_0)
@@ -1393,25 +1410,25 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     if((f_0.levels_0.z) == i32(2))
     {
-        textureStore((uVisibility_0), (vec2<u32>(_S81)), (vec4<f32>(mappedLitSum_0 / 2.0f, 0.0020000000949949f + fieldRays_0 / 2.0f, 0.0f, 0.0f)));
+        textureStore((uVisibility_0), (vec2<u32>(_S83)), (vec4<f32>(mappedLitSum_0 / 2.0f, 0.0020000000949949f + fieldRays_0 / 2.0f, 0.0f, 0.0f)));
         return;
     }
     if((f_0.levels_0.z) != i32(0))
     {
-        textureStore((uVisibility_0), (vec2<u32>(_S81)), (vec4<f32>(blocked_0 / 2.0f, max(nearMissSum_0 / 2.0f, 0.0020000000949949f), 0.0f, 0.0f)));
+        textureStore((uVisibility_0), (vec2<u32>(_S83)), (vec4<f32>(blocked_0 / 2.0f, max(nearMissSum_0 / 2.0f, 0.0020000000949949f), 0.0f, 0.0f)));
         return;
     }
-    var _S101 : vec2<u32> = vec2<u32>(_S81);
-    var _S102 : f32 = lit_2 / 2.0f;
+    var _S103 : vec2<u32> = vec2<u32>(_S83);
+    var _S104 : f32 = lit_2 / 2.0f;
     if(rawNoise_0)
     {
-        frame_1 = _S82;
+        frame_1 = _S84;
     }
     else
     {
         frame_1 = 0.0f;
     }
-    textureStore((uVisibility_0), (_S101), (vec4<f32>(_S102, stopShort_0, frame_1, 0.0f)));
+    textureStore((uVisibility_0), (_S103), (vec4<f32>(_S104, stopShort_0, frame_1, 0.0f)));
     return;
 }
 

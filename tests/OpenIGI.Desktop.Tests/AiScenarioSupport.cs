@@ -110,7 +110,19 @@ internal sealed class AiScenarioSupport : IDisposable
     /// <param name="simulationOnly">Whether it only simulates, drawing nothing, as the dedicated server and the replay checker do.</param>
     /// <param name="args">The command line.</param>
     /// <returns>The host, not yet started.</returns>
-    public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, params string[] args)
+    public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, params string[] args) =>
+        Host(device, window, simulationOnly, new SilentAudioFactory(), args);
+
+    /// <summary>A host over the installed game, with the scenario log, heard through the given audio.</summary>
+    /// <param name="device">The graphics device it records into.</param>
+    /// <param name="window">The window it draws into.</param>
+    /// <param name="audio">What opens its audio device.</param>
+    /// <param name="args">The command line.</param>
+    /// <returns>The host, not yet started.</returns>
+    public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, IAudioDeviceFactory audio, params string[] args) =>
+        Host(device, window, simulationOnly: false, audio, args);
+
+    private GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, IAudioDeviceFactory audio, string[] args)
     {
         string root = GameData.RequireRoot();
         IGameTitleRuntime runtime = TitleCatalog.Default;
@@ -133,7 +145,7 @@ internal sealed class AiScenarioSupport : IDisposable
             new HeadlessPlatformHost(),
             window,
             device,
-            new SilentAudioFactory(),
+            audio,
             SynchronousParallelWorkScheduler.Instance,
             AlwaysReadyLoadGate.Instance,
             TitleCatalog.Catalog,

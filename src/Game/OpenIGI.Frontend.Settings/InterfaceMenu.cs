@@ -42,6 +42,15 @@ public static class InterfaceMenu
                     "Alert Status",
                     "Says at the top of the screen how far the soldiers are onto you: searching, suspicious, alarm or detected."),
                 new SettingRow(
+                    "r_hud_threat_sounds",
+                    "Alert Sounds",
+                    "A short sound as a soldier starts noticing you, becomes sure of you and starts fighting you, and another "
+                        + "when they give you up or lose you.") { ShownWhen = new("r_hud_threat") },
+                new SettingRow(
+                    "r_hud_threat_marks",
+                    "Alert Marks Over Heads",
+                    "A ? over each soldier wondering about you or searching, and a ! once he has you.") { ShownWhen = new("r_hud_threat") },
+                new SettingRow(
                     "r_hud_fx",
                     "HUD Visor Effects",
                     "Projects the remastered HUD as if on a visor: a slight bend, colour fringing, scanlines, a glow on "

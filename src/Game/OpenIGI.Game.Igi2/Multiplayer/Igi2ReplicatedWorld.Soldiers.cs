@@ -39,7 +39,9 @@ public sealed partial class Igi2ReplicatedWorld
             Quantize.AngleToBits(pose.Gamma),
             Quantize.AngleToBits(pose.Pitch),
             (ushort)Math.Clamp(pose.State, 0, ushort.MaxValue),
-            0,
+
+            // A soldier a move holds: where in the move, for a client to pose its copy by.
+            soldier.CloseCombatShownPacked,
             soldier.Weapon.Inventory?.HeldForSnapshot ?? 0,
             SoldierVitality.Encode(left, ownMaximum, foreseeable),
             (byte)Math.Clamp(soldier.Team, 0, 255),

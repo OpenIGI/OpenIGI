@@ -317,6 +317,11 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
         && light.IsDestroyed
         && string.Equals(light.Task.Type.Name, WorldScene.AlarmLightType, StringComparison.Ordinal);
 
+    /// <summary>Gets whether a task is one of the level's speakers, whose sound the mission's audio keeps.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns><see langword="true"/> for a siren, an alarm light, a camera's proxy or an alarm's ConditionalSound.</returns>
+    public bool Owns(GameTask task) => _byTask.ContainsKey(task);
+
     /// <summary>Gets whether the placed destructible task has already been shot out.</summary>
     public bool IsDestroyed(GameTask task) =>
         _byTask.TryGetValue(task, out AlarmSpeaker? speaker) && speaker.IsDestroyed;

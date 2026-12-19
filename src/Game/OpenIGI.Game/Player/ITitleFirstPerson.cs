@@ -11,6 +11,9 @@ namespace OpenIGI.Game.Player;
 /// </remarks>
 public interface ITitleFirstPerson
 {
+    /// <summary>Gets the item available for a cosmetic inspection while the hands are free.</summary>
+    InspectableWeapon? Inspectable => null;
+
     /// <summary>Gets what the eyes hold as of the last tick, or <see langword="null"/> when nothing is drawn.</summary>
     TitleFirstPersonView? FirstPerson { get; }
 }

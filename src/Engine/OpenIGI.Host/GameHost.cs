@@ -867,6 +867,7 @@ public sealed partial class GameHost : IDisposable
                 PlaybackOpeningTicked(ran);
                 CutsceneTicked(ran);
                 RaceTicked(ran);
+                LastKnownTicked();
                 DigestTick();
             }
 
@@ -958,7 +959,12 @@ public sealed partial class GameHost : IDisposable
                 // Nothing bound runs under a replay being watched: its level plays only the recording.
                 if (executeBinds && !Watching && !PlaytestOwns(key))
                 {
+                    bool pending = _inspectRequested;
                     state.Console.System.ExecuteBind(Input.BindKeyNames.NameOf(key));
+                    if (!pending && _inspectRequested)
+                    {
+                        _inspectKey = key;
+                    }
                 }
             }
         }

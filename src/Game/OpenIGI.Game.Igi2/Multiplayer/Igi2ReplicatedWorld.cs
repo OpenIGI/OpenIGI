@@ -531,7 +531,10 @@ public sealed partial class Igi2ReplicatedWorld : IReplicatedWorld
             // The state its main clip was last set from, as the original's player sends it
             // (iStateLastUsedToSetMainAnimation): fallen, the death it fell in -- each game once drew its own, and the partner
             // fell one way on its own screen and another on the others' -- and at work, the clip of what it works.
-            ClipTime: (ushort)Math.Clamp(human.Animation.LastState, 0, ushort.MaxValue));
+            ClipTime: (ushort)Math.Clamp(human.Animation.LastState, 0, ushort.MaxValue),
+
+            // In a move from behind: where in it, for a client to pose its copy by.
+            Source: human is Igi2HumanPlayer player ? player.CloseCombatShownPacked : (ushort)0);
     }
 
     private sealed class RewindScope(List<(Igi2Human Human, Vector3d Was, Matrix3f Turned)> moved) : IDisposable

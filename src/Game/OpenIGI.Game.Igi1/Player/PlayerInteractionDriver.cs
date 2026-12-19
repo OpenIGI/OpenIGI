@@ -179,9 +179,9 @@ internal sealed class PlayerInteractionDriver
     /// <summary>Gets the retail full-body animation selected by the active state.</summary>
     internal int Animation => _activeInteraction?.Type switch
     {
-        InteractionActivateType.Door => 89,
-        InteractionActivateType.Cabinet => 84,
-        InteractionActivateType.Terminal => 90,
+        InteractionActivateType.Door => InteractionClips.PickLock,
+        InteractionActivateType.Cabinet => InteractionClips.Cabinet,
+        InteractionActivateType.Terminal => InteractionClips.Terminal,
         InteractionActivateType.StationaryGun => 198,
         InteractionActivateType.Fence => HumanLocomotionStates.For(41).AnimationId,
         InteractionActivateType.Wire => IsSloped(_activeInteraction.End - _activeInteraction.Anchor)

@@ -94,6 +94,11 @@ public sealed class Igi1SaveStates : ISaveStates
         yield return Igi1PlayerSave.Section(world);
         yield return Igi1MissionScoreSave.Section(world);
         yield return Igi1LevelSave.Section(world);
+        if (world.Soldiers is { } soldiers)
+        {
+            yield return soldiers.CloseCombatSaveSection;
+        }
+
         if (world.Objectives is { } objectives)
         {
             yield return objectives.SaveSection;
@@ -102,6 +107,11 @@ public sealed class Igi1SaveStates : ISaveStates
         if (world.Cutscenes is { } walk)
         {
             yield return walk.SaveSection;
+        }
+
+        if (world.Soldiers is { } guards)
+        {
+            yield return OpenIGI.Game.Igi1.Ai.Stealth.Igi1Stealth.SaveSection(guards);
         }
 
         if (world.GunPickups is { } guns)
@@ -166,9 +176,13 @@ public sealed class Igi1MissionSaves : MissionSaves
     public override bool LoadRestartsMission => _restarted;
 
     /// <inheritdoc/>
-    /// <remarks>Not with the player dead, a cut-scene playing, or the level's menus switched off for one.</remarks>
+    /// <remarks>
+    /// Not with the player dead, a cut-scene playing, the level's menus switched off for one, or a move at close quarters under
+    /// way: a move is played out, never saved halfway.
+    /// </remarks>
     public override bool CanSave =>
-        !SaveGameLock.IsHeld && !_world.IsPlayerDead && _world.Cutscenes?.IsPlaying != true && _world.MenusEnabled;
+        !SaveGameLock.IsHeld && !_world.IsPlayerDead && _world.Cutscenes?.IsPlaying != true && _world.MenusEnabled
+        && _world.Player?.IsInCloseCombat != true;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -235,7 +249,7 @@ public sealed class Igi1MissionSaves : MissionSaves
         {
             if (report != SaveReport.LoadFailed || IsFresh)
             {
-                world.Objectives?.ShowTransientMessage(SaveReports.Line(report));
+                world.Objectives?.ShowSaveReport(SaveReports.Line(report));
             }
         }
 

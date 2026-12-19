@@ -246,6 +246,20 @@ public sealed partial class Igi1HumanAi
         Position = new Vector3d(x, y, z);
     }
 
+    /// <summary>Moves a corpse that is being dragged: from here it lies where it is pulled, its death fall over.</summary>
+    /// <param name="position">Where its body is, in engine units.</param>
+    public void DragCorpseTo(Vector3d position)
+    {
+        if (Activity != AiSoldierActivity.Dead)
+        {
+            return;
+        }
+
+        _deathClipEnded = true;
+        DeathFallVelocity = default;
+        Position = position;
+    }
+
     /// <summary>Runs one 30 Hz tick.</summary>
     /// <param name="tick">The engine tick counter, which the detection phase gate keys off.</param>
     /// <param name="enemy">The enemy's world position — the player's eye.</param>
@@ -545,13 +559,22 @@ public sealed partial class Igi1HumanAi
         // pending" condition never let IDLE through while the alarm posted ALARMON every tick, which froze
         // a guard in place for the rest of the alarm. A mod's behaviour may give him something first (BeforeIdle).
         Behaviours?.BeforeIdle();
-        if (!_pendingActions.HasPending)
+        if (Behaviours?.HoldsScript == true)
         {
-            Events.Post(AiEventRecord.Simple(AiEvent.Idle), owner: 0, worldTests: null);
+            // Not retail: a behaviour has his mind (IGuardLife.HoldsScript). Nothing reaches his script, and what waited
+            // is let go as a tick's undispatched events always are; the actions the behaviour gave him still run below.
+            Drain();
         }
+        else
+        {
+            if (!_pendingActions.HasPending)
+            {
+                Events.Post(AiEventRecord.Simple(AiEvent.Idle), owner: 0, worldTests: null);
+            }
 
-        // ONE event type dispatches per tick, in priority order, and the script decides what to do about it.
-        RunScript();
+            // ONE event type dispatches per tick, in priority order, and the script decides what to do about it.
+            RunScript();
+        }
 
         // 0x44FEC0, every tick, after the pump: the head of the action stack runs, and only the head.
         // Whatever lies beneath it is suspended rather than cancelled, and carries on once everything

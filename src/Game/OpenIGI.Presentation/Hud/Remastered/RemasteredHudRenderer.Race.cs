@@ -59,7 +59,7 @@ public sealed partial class RemasteredHudRenderer
         bool inView = canvas.PinToScreen(o.Px(48f), out float x, out float y);
         var centre = new UiVec2(x, y);
         float radius = o.Px(GhostMarkDiamond);
-        Bgra32 green = HudOverlay.Fade(GhostPalette.Interface, opacity);
+        Bgra32 green = HudOverlay.Fade(GhostPalette.Race.Interface, opacity);
         o.Diamond(centre, radius + o.Px(2f), HudOverlay.Fade(Bgra32.FromRgba(0, 0, 0, 160), opacity));
         o.Diamond(centre, radius, green);
         o.Diamond(centre, radius - MathF.Max(1.5f, o.Px(2f)), HudOverlay.Fade(Bgra32.FromRgba(0, 0, 0, 200), opacity));
@@ -72,7 +72,7 @@ public sealed partial class RemasteredHudRenderer
         // under it, where the edge's room is.
         float captionHeight = o.Text.LineHeightAt(o.Px(HudOverlay.Small));
         float captionTop = inView ? centre.Y - radius - o.Px(4f) - captionHeight : centre.Y + radius + o.Px(4f);
-        o.Caption(centre.X, captionTop, "GHOST", HudOverlay.Distance(canvas.DistanceMetres), GhostPalette.Interface, opacity, HudOverlay.Small);
+        o.Caption(centre.X, captionTop, "GHOST", HudOverlay.Distance(canvas.DistanceMetres), GhostPalette.Race.Interface, opacity, HudOverlay.Small);
     }
 
     /// <inheritdoc/>
@@ -101,7 +101,7 @@ public sealed partial class RemasteredHudRenderer
         var plate = new UiRect(centre - (width * 0.5f), top, width, height);
         o.Plate(plate, Bgra32.FromRgba(0, 0, 0, 160));
         float lineY = plate.Y + ((plate.Height - o.Text.LineHeightAt(large)) * 0.5f);
-        float tagRight = o.Tag("GHOST", plate.X + o.Px(14f), plate.Y + ((plate.Height - o.Text.LineHeightAt(small) - o.Px(4f)) * 0.5f), GhostPalette.Interface);
+        float tagRight = o.Tag("GHOST", plate.X + o.Px(14f), plate.Y + ((plate.Height - o.Text.LineHeightAt(small) - o.Px(4f)) * 0.5f), GhostPalette.Race.Interface);
         o.Text.DrawCentredAt(gap, (tagRight + plate.Right) * 0.5f, lineY, large, ink, shadow: true);
 
         // The splits so far, the newest last.

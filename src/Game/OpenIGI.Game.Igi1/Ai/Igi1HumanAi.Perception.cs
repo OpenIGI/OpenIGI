@@ -285,6 +285,11 @@ public sealed partial class Igi1HumanAi
             return false;
         }
 
+        if (Sensed(GuardStimulusKind.Explosion, ref explosionPosition, -1, rangeInUnits, AiEvent.Explosion) is { } answered)
+        {
+            return answered;
+        }
+
         if (!Events.Post(
                 new AiEventRecord(
                     AiEvent.Explosion,
@@ -436,7 +441,7 @@ public sealed partial class Igi1HumanAi
         Vector3d impactPosition,
         Vector3d shooterPosition,
         double radiusInUnits = GroundImpactRadiusInUnits) =>
-        ReceiveHumanNoise(AiEvent.GroundImpact, impactPosition, shooterPosition, radiusInUnits);
+        ReceiveHumanNoise(AiEvent.GroundImpact, impactPosition, shooterPosition, radiusInUnits, OpenIGI.Game.Ai.Stealth.HeardEvent.RoundStrike);
 
     /// <summary>The IGI1 bullet-impact reaction radius: five metres, or 20480 engine units.</summary>
     public const double GroundImpactRadiusInUnits = 5.0 * 4096.0;
@@ -453,7 +458,7 @@ public sealed partial class Igi1HumanAi
     /// with <c>AIAction_SetCombat</c>, which is how a guard investigates footsteps it cannot see.
     /// </remarks>
     public bool ReceiveWalk(Vector3d stepPosition, Vector3d walkerPosition, double radiusInUnits) =>
-        ReceiveHumanNoise(AiEvent.Walk, stepPosition, walkerPosition, radiusInUnits);
+        ReceiveHumanNoise(AiEvent.Walk, stepPosition, walkerPosition, radiusInUnits, OpenIGI.Game.Ai.Stealth.HeardEvent.Footstep);
 
     /// <summary>The radius of the noise a door, a fence climb or a ladder step makes — 5 m (<c>0x46A00000</c>).</summary>
     public const double HumanNoiseRadiusInUnits = 5.0 * 4096.0;
@@ -469,6 +474,7 @@ public sealed partial class Igi1HumanAi
     /// <param name="position">Where the noise is — the human's own position for a door, fence or ladder.</param>
     /// <param name="source">The human's live position, for the actions that read the event's source.</param>
     /// <param name="radiusInUnits">How far it carries.</param>
+    /// <param name="sound"><b>Not retail.</b> What made it, for a behaviour to tell by; <see langword="null"/> for no more than the event says.</param>
     /// <returns><see langword="true"/> when the soldier heard it.</returns>
     /// <remarks>
     /// Each is broadcast to every AI with filter <c>0x46</c> — in range, from a live human, of the other
@@ -478,7 +484,7 @@ public sealed partial class Igi1HumanAi
     /// climb but its first and last) and the three ladder states' step (<c>0x40D6B0</c>, <c>0x40D920</c>,
     /// <c>0x40DA80</c>).
     /// </remarks>
-    public bool ReceiveHumanNoise(AiEvent type, Vector3d position, Vector3d source, double radiusInUnits)
+    public bool ReceiveHumanNoise(AiEvent type, Vector3d position, Vector3d source, double radiusInUnits, OpenIGI.Game.Ai.Stealth.HeardEvent? sound = null)
     {
         if (Activity == AiSoldierActivity.Dead || !PlayerIsEnemy || radiusInUnits < 0.0)
         {
@@ -491,7 +497,7 @@ public sealed partial class Igi1HumanAi
             return false;
         }
 
-        if (Sensed(GuardStimulusKind.Noise, ref position, AiDetectionCandidate.PlayerId, radiusInUnits, type) is { } answered)
+        if (Sensed(GuardStimulusKind.Noise, ref position, AiDetectionCandidate.PlayerId, radiusInUnits, type, sound: sound) is { } answered)
         {
             return answered;
         }
@@ -530,6 +536,11 @@ public sealed partial class Igi1HumanAi
             || !Vision.IsVisible(EyePosition(), EyeOrientation(), grenadePosition, Alerted))
         {
             return false;
+        }
+
+        if (Sensed(GuardStimulusKind.Grenade, ref grenadePosition, -1, type: AiEvent.GrenadeThrown) is { } answered)
+        {
+            return answered;
         }
 
         if (!Events.Post(
@@ -573,6 +584,11 @@ public sealed partial class Igi1HumanAi
             return false;
         }
 
+        if (Sensed(GuardStimulusKind.Grenade, ref grenadePosition, -1, radiusInUnits, AiEvent.GrenadeLand) is { } answered)
+        {
+            return answered;
+        }
+
         if (!Events.Post(
                 new AiEventRecord(
                     AiEvent.GrenadeLand,
@@ -614,6 +630,11 @@ public sealed partial class Igi1HumanAi
             || !Vision.IsVisible(EyePosition(), EyeOrientation(), grenadePosition, Alerted))
         {
             return false;
+        }
+
+        if (Sensed(GuardStimulusKind.Flashbang, ref grenadePosition, -1, radiusInUnits, AiEvent.Flashbang) is { } answered)
+        {
+            return answered;
         }
 
         if (!Events.Post(

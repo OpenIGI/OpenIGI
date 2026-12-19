@@ -209,7 +209,7 @@ public sealed class HumanLocomotionRootMotionTests
         s.Append("using OpenIGI.Formats.Animation;\n\n");
         s.Append("namespace OpenIGI.Game.Player;\n\n");
         s.Append("public static partial class HumanLocomotionRootMotion\n{\n");
-        s.Append("    private static readonly RootMotionClip[] BakedClips =\n    [\n");
+        s.Append("    private static RootMotionClip[] BakedClips() =>\n    [\n");
         foreach (RootMotionClip clip in clips)
         {
             s.Append(CultureInfo.InvariantCulture, $"        new({clip.Id}, {F(clip.Duration)}, 0x{clip.Flags:X8}u,\n            [\n");

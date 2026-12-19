@@ -551,10 +551,29 @@ public interface IRemasteredHudPresenter : IDisposable
     {
     }
 
+    /// <summary>Draws the available combat actions at the bottom centre of the HUD.</summary>
+    /// <param name="batch">The batch to draw into.</param>
+    /// <param name="view">What the prompt offers and where it stands.</param>
+    /// <param name="eye">Current camera for presenters that use world anchors.</param>
+    /// <param name="horizontalTangent">The horizontal half-tangent of the view.</param>
+    /// <param name="aspectRatio">The viewport's width divided by its height.</param>
+    /// <param name="screenWidth">The target width in pixels.</param>
+    /// <param name="screenHeight">The target height in pixels.</param>
+    void DrawCloseCombatPrompt(
+        SpriteBatch batch,
+        in CloseCombatPromptView view,
+        in Camera3D eye,
+        float horizontalTangent,
+        float aspectRatio,
+        int screenWidth,
+        int screenHeight)
+    {
+    }
+
     /// <summary>Draws the prompt for the action available where the player is looking.</summary>
     /// <param name="batch">The batch to draw into.</param>
     /// <param name="view">What the prompt should say and where it is anchored.</param>
-    /// <param name="eye">Where the world is seen from, for projecting the anchor.</param>
+    /// <param name="eye">Current camera for presenters that use world anchors.</param>
     /// <param name="horizontalTangent">The horizontal half-tangent of the view.</param>
     /// <param name="aspectRatio">The viewport's width divided by its height.</param>
     /// <param name="screenWidth">The target width in pixels.</param>
@@ -599,19 +618,34 @@ public readonly record struct RemasteredHudSnapshot(
     bool SniperScoped,
     bool WorldInteractionPrompt);
 
-/// <summary>Everything one prompt draw needs, in the level rather than on the screen.</summary>
-/// <param name="AnchorMetres">Where the badge's centre stands, in metres.</param>
+/// <summary>A close-combat prompt as the display draws it.</summary>
+/// <param name="AnchorMetres">Where it stands, in metres: over the soldier's head, or the body's hips.</param>
 /// <param name="Opacity">The fade, in <c>[0,1]</c>.</param>
-/// <param name="Pop">The eased entry scale, in <c>[0,1]</c>.</param>
+/// <param name="Pop">The eased entry animation, in <c>[0,1]</c>.</param>
+/// <param name="Rows">The actions, the main one first.</param>
+/// <param name="Seconds">Real-time clock in seconds for the timed input pulse.</param>
+public readonly record struct CloseCombatPromptView(
+    Vector3d AnchorMetres,
+    float Opacity,
+    float Pop,
+    IReadOnlyList<CloseCombatPromptRowView> Rows,
+    float Seconds);
+
+/// <summary>One action of a close-combat prompt as the display draws it.</summary>
+/// <param name="KeyLabel">The bound key, compacted, printed in the badge.</param>
+/// <param name="Verb">What it does.</param>
+/// <param name="Press">How it is given.</param>
+/// <param name="Progress">The meter's fill in <c>[0,1]</c>, or <see langword="null"/> for none.</param>
+public readonly record struct CloseCombatPromptRowView(string KeyLabel, string Verb, Game.CloseCombat.CloseCombatPress Press, float? Progress);
+
+/// <summary>A world interaction and its current display state.</summary>
+/// <param name="AnchorMetres">World point used to position the strip, in metres.</param>
+/// <param name="Opacity">The fade, in <c>[0,1]</c>.</param>
+/// <param name="Pop">The eased entry animation, in <c>[0,1]</c>.</param>
 /// <param name="KeyLabel">What is printed inside the badge — the bound key, compacted.</param>
 /// <param name="Title">The action, in sentence case.</param>
 /// <param name="Detail">The qualifier line under the title, or empty.</param>
-/// <param name="Progress">The ring's fill in <c>[0,1]</c>, or <see langword="null"/> for no ring.</param>
-/// <remarks>
-/// In the seam because a presenter names it in its signature. The prompt that <em>fills</em> it is
-/// title content and stays where it is — it maps one game's sprite names to wording — but what a
-/// prompt looks like on screen is an anchor, an opacity and three strings in any game.
-/// </remarks>
+/// <param name="Progress">The meter's fill in <c>[0,1]</c>, or <see langword="null"/> for no meter.</param>
 public readonly record struct InteractionPromptView(
     Vector3d AnchorMetres,
     float Opacity,
@@ -619,4 +653,8 @@ public readonly record struct InteractionPromptView(
     string KeyLabel,
     string Title,
     string Detail,
-    float? Progress);
+    float? Progress)
+{
+    /// <summary>Gets the action art borrowed from the title's HUD for this draw.</summary>
+    public SpriteResource? Icon { get; init; }
+}

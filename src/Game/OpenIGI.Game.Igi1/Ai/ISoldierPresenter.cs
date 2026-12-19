@@ -153,7 +153,10 @@ public interface ISoldierPresenter : ISoldierBodies, IShootableBodies
     /// Wire animations 172/173 carry a non-zero root-height track. IGI1 adds that sample when locating
     /// the body; suppressing it as if the wire were a ladder leaves both hands visibly off the cable.
     /// </remarks>
-    void StartPlayerInteractionAnimation(int animation, bool loops);
+    /// <param name="animation">The clip.</param>
+    /// <param name="loops">Whether it repeats.</param>
+    /// <param name="blendSeconds">How long it eases in from what the body played: nought, as every world interaction's is, is a cut.</param>
+    void StartPlayerInteractionAnimation(int animation, bool loops, float blendSeconds = 0f);
 
     /// <summary>Advances the current ladder clip and returns its movement and state signals.</summary>
     /// <param name="facing">Which way the body faces — into the ladder.</param>
@@ -249,6 +252,15 @@ public interface ISoldierPresenter : ISoldierBodies, IShootableBodies
 
     /// <inheritdoc/>
     IEnumerable<HumanOccupant> ISoldierBodies.LiveOccupants() => Simulation.LiveOccupants();
+
+    /// <inheritdoc/>
+    bool ISoldierBodies.Night
+    {
+        set => Simulation.Stealth?.Night = value;
+    }
+
+    /// <inheritdoc/>
+    void ISoldierBodies.Torches(List<HandTorch> into) => Simulation.Torches(into);
 
     /// <inheritdoc/>
     void ISoldierBodies.Snapshot(List<SoldierSnapshot> into) => Simulation.Snapshot(into);

@@ -125,7 +125,40 @@ public sealed partial class GameHost
                 height);
         }
 
+        if (Wants("prompts") || asked is "door" or "lock" or "ladder" or "fight" or "garrote")
+        {
+            DrawPreviewPrompts(state, hud, eye, horizontalTangent, aspectRatio, width, height, asked);
+        }
+
         state.Batch.End();
+    }
+
+    private void DrawPreviewPrompts(
+        FrameLoopState state, IRemasteredHudPresenter hud, in Camera3D eye, float horizontalTangent, float aspectRatio,
+        int width, int height, string sample)
+    {
+        Vector3d anchor = eye.Position + new Vector3d(eye.Orientation.M31, eye.Orientation.M32, eye.Orientation.M33);
+        if (sample is "door" or "lock" or "ladder")
+        {
+            InteractionPromptView action = sample switch
+            {
+                "door" => new(anchor, 1f, 1f, "E", "Open Door", string.Empty, null) { Icon = PromptIcon("a_door.spr") },
+                "lock" => new(anchor, 1f, 1f, "E", "Pick Lock", "Locked \u00B7 Hold 3s", .62f) { Icon = PromptIcon("action_picklock.spr") },
+                _ => new(anchor, 1f, 1f, "SPACE", "Climb Ladder", string.Empty, null) { Icon = PromptIcon("a_ladder.spr") },
+            };
+            hud.DrawInteractionPrompt(state.Batch, action, eye, horizontalTangent, aspectRatio, width, height);
+            return;
+        }
+
+        CloseCombatPromptRowView[] rows = sample switch
+        {
+            "fight" => [new("W", "Strike", Game.CloseCombat.CloseCombatPress.Timed, .45f)],
+            "garrote" => [new("E", "Garrote", Game.CloseCombat.CloseCombatPress.Press, null)],
+            _ => [new("E", "Choke out", Game.CloseCombat.CloseCombatPress.Mash, .3f),
+                  new("M1", "Snap neck", Game.CloseCombat.CloseCombatPress.Press, null)],
+        };
+        hud.DrawCloseCombatPrompt(state.Batch, new CloseCombatPromptView(anchor, 1f, 1f, rows, Environment.TickCount64 / 1000f),
+            eye, horizontalTangent, aspectRatio, width, height);
     }
 
     // A completed mission's rank screen, as r_hud_overlay_preview missionscore asks -- one figure short of the next rank -- or

@@ -456,6 +456,8 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
         ArgumentNullException.ThrowIfNull(eye);
         ArgumentNullException.ThrowIfNull(logger);
         _eye = eye;
+        Igi1CloseCombatCommands.Register(console, mission, logger);
+        Igi1StealthCommands.Register(console, mission, logger);
         console.Commands.Add(
             "ragdoll_test",
             "Kills a soldier with a round: ragdoll_test [gun|pistol|shotgun|grenade|list] [soldier id]; ragdoll_test bleed [id] fires a harmless round along the view, or at where that soldier lies.",

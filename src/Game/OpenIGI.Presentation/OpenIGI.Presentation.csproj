@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../assets/props/garrote/garrote.bin" LogicalName="OpenIGI.Presentation.garrote.bin" />
+    <EmbeddedResource Include="../../../assets/combat-actions.png" LogicalName="OpenIGI.Presentation.combat-actions.png" />
     <!-- The touch controls' icons, baked from assets/touch-icons by tools/OpenIGI.Tools.IconAtlas (TouchIconAtlas reads it). -->
     <EmbeddedResource Include="Hud/Remastered/Touch/touch-icons.bin" LogicalName="OpenIGI.Presentation.touch-icons.bin" />
   </ItemGroup>

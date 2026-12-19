@@ -5,6 +5,7 @@ using OpenIGI.Game.Igi2.Pickups;
 using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Presentation.Hud.Remastered;
+using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
 namespace OpenIGI.Presentation.Igi2.Hud;
@@ -126,12 +127,12 @@ public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
                 model.AddGlint(scope, strength);
             }
 
-            foreach ((OpenIGI.Core.Numerics.Vector3d at, float awareness) in title.Threats())
+            foreach ((int id, OpenIGI.Core.Numerics.Vector3d at, float awareness, OpenIGI.Game.Ai.PlayerAlertStatus tier) in title.Threats())
             {
                 double dx = at.X - human.Position.X, dy = at.Y - human.Position.Y;
                 float ahead = (float)((dx * forwardX) + (dy * forwardY));
                 float across = (float)((dx * view.M11) + (dy * view.M21));
-                model.AddThreat(new HudThreat(MathF.Atan2(across, ahead), awareness, at));
+                model.AddThreat(new HudThreat(MathF.Atan2(across, ahead), awareness, at, tier, id));
             }
         }
 
@@ -158,8 +159,10 @@ public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
             BuildWheel(title, inventory, model);
         }
 
-        BuildActions(human, model);
-        if (human.IsProgressBar)
+        // With the prompt standing at the thing, the thing it marks is not listed again, nor the timed action its ring fills with.
+        bool worldPrompt = InteractionPromptPresentation.UsesWorldPrompt(remasteredHudEnabled: true, HudCVars.InteractionPrompt.Value);
+        BuildActions(human, model, worldPrompt);
+        if (human.IsProgressBar && !(worldPrompt && human.ActivatingTarget is not null))
         {
             model.Progress = human.TimedActionTime > 0 ? Math.Clamp((float)human.TimedActionTimer / human.TimedActionTime, 0f, 1f) : 1f;
         }
@@ -297,16 +300,25 @@ public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
         }
     }
 
-    // What may be done: the action menu's items, a thing's badge, or a swap's two weapons under the throw-away badge.
-    private static void BuildActions(Igi2HumanPlayer human, HudModel model)
+    // What may be done: the action menu's items, a thing's badge, or a swap's two weapons under the throw-away badge. The first,
+    // when it is a thing to work and the prompt stands at it, is left to that prompt.
+    private static void BuildActions(Igi2HumanPlayer human, HudModel model, bool worldPrompt)
     {
         if (human.ActionMenu.NoDrawTimeout != 0)
         {
             return;
         }
 
+        bool first = true;
         foreach ((object item, object? context) in human.ActionMenu.Items)
         {
+            bool marked = first && worldPrompt && item is IIgi2Activatable;
+            first = false;
+            if (marked)
+            {
+                continue;
+            }
+
             if (item is Igi2GunPickup pickup)
             {
                 HudIcon second = context is Igi2WeaponTypeTask give ? new HudIcon(give.PickupSprite) : HudIcon.None;

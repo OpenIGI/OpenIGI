@@ -100,13 +100,17 @@ public sealed partial class Igi1MissionTick
             }
         }
 
-        if ((mission.Player is null || (!mission.Player.IsOnLadder && !mission.Player.IsInWorldInteraction))
-            && (_ownClimb.IsActive || _ownInteraction.IsActive || host.IsInteractionViewActive))
+        TickCloseCombatView();
+
+        if ((mission.Player is null || (!mission.Player.IsOnLadder && !mission.Player.IsInWorldInteraction && !mission.Player.HasCloseCombatBody))
+            && (_ownClimb.IsActive || _ownInteraction.IsActive || _ownCloseCombat.IsActive || host.IsInteractionViewActive))
         {
-            mission.Soldiers?.HidePlayerBodyClimbing();
+            // Out of a move or a drag the body eases back into walking; off a ladder or an interaction it is a cut.
+            mission.Soldiers?.HidePlayerBodyClimbing(_ownCloseCombat.IsActive ? _ownCloseCombat.HandBackSeconds : 0f);
             host.ResetInteractionView();
             _ownClimb.Reset();
             _ownInteraction.Reset();
+            _ownCloseCombat.Reset();
         }
     }
 }

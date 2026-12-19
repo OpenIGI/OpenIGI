@@ -19,4 +19,10 @@ internal sealed class OpenAlVoice : VoiceSlot
 
     /// <summary>Gets or sets the OpenAL buffers a streaming voice cycles through.</summary>
     public uint[]? StreamBuffers { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a streaming voice plays its stereo stream folded to mono, placed.</summary>
+    public bool StreamFolded { get; set; }
+
+    /// <summary>Gets or sets where a folded stream's mono samples are made, kept for the slot's life.</summary>
+    public short[]? FoldedStreamSamples { get; set; }
 }

@@ -45,7 +45,8 @@ public sealed partial class PlayerCamera
         UpperBodySequence,
         AimPitch,
         BodyLeanRoll,
-        BodyAim);
+        BodyAim,
+        IsGrounded);
 
     /// <summary>Gets the eye the guards see the player's head at.</summary>
     /// <remarks>

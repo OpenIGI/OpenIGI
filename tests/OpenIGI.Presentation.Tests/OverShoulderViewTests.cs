@@ -55,6 +55,17 @@ public sealed class OverShoulderViewTests
     }
 
     [Fact]
+    public void An_orbit_hands_over_directly_to_the_shoulder()
+    {
+        OverShoulderView view = new();
+        view.Reset(100);
+        Camera3D first = view.Compose(true, true, Eye, 100, paused: false, walls: null, cutToShoulder: true);
+        Assert.True(view.ShowsBody);
+        Assert.False(view.ShowsViewModel);
+        Assert.Equal(Out(out _).Compose(true, true, Eye, 2000, paused: false, walls: null).Position, first.Position);
+    }
+
+    [Fact]
     public void A_pause_holds_the_camera_where_it_is()
     {
         OverShoulderView view = new();

@@ -81,7 +81,7 @@ public sealed partial class GameHost
                 _wheelPick = int.TryParse(choices[pick], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int number)
                     ? number
                     : null;
-                PlayWheelSound(WeaponWheelSounds.ChooseSoundName, 0.8f);
+                PlayInterfaceSound(WeaponWheelSounds.ChooseSoundName, 0.8f);
             }
 
             return false;
@@ -90,7 +90,7 @@ public sealed partial class GameHost
         _wheelSteered = true;
         if (wheel.Steer(rawX, rawY))
         {
-            PlayWheelSound(WeaponWheelSounds.TickSoundName, 0.55f);
+            PlayInterfaceSound(WeaponWheelSounds.TickSoundName, 0.55f);
         }
 
         return true;
@@ -109,8 +109,9 @@ public sealed partial class GameHost
         _wheelSteered = false;
         wheel?.Animate(elapsed);
         float openness = _options.Lockstep ? 0f : wheel?.Openness ?? 0f;
-        // A play-test run slower or faster from the editor scales the clock the same way.
-        float scale = (1f + ((WheelTimeScale - 1f) * openness)) * PlaytestTimeScale * HeadshotTimeScale(elapsed);
+        // A play-test run slower or faster from the editor scales the clock the same way, and so does a fight's window.
+        float fight = FightTimeScale();
+        float scale = (1f + ((WheelTimeScale - 1f) * openness)) * PlaytestTimeScale * HeadshotTimeScale(elapsed) * fight;
 
         // Faster than real time, never more ticks a frame than the clock may catch up on: past that the clock fell behind its
         // own schedule, and a replay run through at speed -- its opening cutscene, a seek -- went on at the catch-up's pace
@@ -136,10 +137,20 @@ public sealed partial class GameHost
 
         // And the world is heard slowed: every voice and the music pitched down and muffled as the wheel opens. The bomb's
         // concussion muffles it too, through the same filter, as the shock front stuns whoever it reaches.
-        _audioOut.Device.SetTimeWarp(1f - ((1f - WheelAudioPitch) * openness), MathF.Max(openness, _blastStun * 0.85f));
+        // A fight's slowed window is heard the same way, as deep as it is slowed.
+        float heard = MathF.Max(openness, Math.Clamp((1f - fight) / (1f - Game.CloseCombat.Front.FrontSlowMotion.SpanScale), 0f, 1f));
+        _audioOut.Device.SetTimeWarp(1f - ((1f - WheelAudioPitch) * heard), MathF.Max(heard, _blastStun * 0.85f));
     }
 
-    private void PlayWheelSound(string name, float gain) => _audioOut.Sounds?.PlayExternal(name, gain: gain, priority: 180);
+    // The clock the player's fight wants: slowed through a window to answer, in single player only. Like the headshot's, only
+    // how fast the ticks come, and never where the clock is shared (a lockstep test, a multiplayer or co-op session).
+    private float FightTimeScale() =>
+        !_options.Lockstep && !Game.Player.PlayerCheatLock.IsHeld && !_mission.IsPlayerDead
+        && TitlePlayer is Game.Player.IPlayerTimeScale player
+            ? Math.Clamp(player.TimeScale, 0.01f, 1f)
+            : 1f;
+
+    private void PlayInterfaceSound(string name, float gain) => _audioOut.Sounds?.PlayExternal(name, gain: gain, priority: 180);
 
     private ShotTally? _heardTally;
     private int _heardHits;
@@ -235,7 +246,7 @@ public sealed partial class GameHost
     {
         if (pool.Count > 0)
         {
-            PlayWheelSound(pool[Random.Shared.Next(pool.Count)], 1f);
+            PlayInterfaceSound(pool[Random.Shared.Next(pool.Count)], 1f);
         }
     }
 }

@@ -71,8 +71,8 @@ public sealed class GhostPassTests
         Assert.Equal([960f, 540f, 0.5f, 0.5f], block[4..8].ToArray());
         Assert.Equal([1.5f, 2f, 0.1f, 100000f], block[8..12].ToArray());
         Assert.Equal([5f, 2f, 1f, 4f], block[12..16].ToArray());
-        Assert.Equal([GhostPalette.Tint.R, GhostPalette.Tint.G, GhostPalette.Tint.B, GhostPalette.Strength], block[16..20].ToArray());
-        Assert.Equal([GhostPalette.Hot.R, GhostPalette.Hot.G, GhostPalette.Hot.B, 0f], block[20..24].ToArray());
+        Assert.Equal([GhostPalette.Race.Tint.R, GhostPalette.Race.Tint.G, GhostPalette.Race.Tint.B, GhostPalette.Race.Strength], block[16..20].ToArray());
+        Assert.Equal([GhostPalette.Race.Hot.R, GhostPalette.Race.Hot.G, GhostPalette.Race.Hot.B, 0f], block[20..24].ToArray());
         Assert.Equal([0.5f, 0.25f, 0f, 0f], block[24..28].ToArray());
     }
 

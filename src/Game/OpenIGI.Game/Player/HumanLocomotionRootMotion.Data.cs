@@ -5,7 +5,7 @@ namespace OpenIGI.Game.Player;
 
 public static partial class HumanLocomotionRootMotion
 {
-    private static readonly RootMotionClip[] BakedClips =
+    private static RootMotionClip[] BakedClips() =>
     [
         new(2, 13280f, 0x00000000u,
             [

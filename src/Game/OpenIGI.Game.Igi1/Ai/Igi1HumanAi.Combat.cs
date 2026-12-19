@@ -34,6 +34,7 @@ public sealed partial class Igi1HumanAi
 
         _type = type;
         _weapon = weapon;
+        _combatParameters = parameters;
         if (SoldierClass.SwapsClipsByAiType && Body is HumanSoldierBodyMachine soldierBody)
         {
             soldierBody.UseClips(SoldierClipsFor(type));
@@ -190,6 +191,7 @@ public sealed partial class Igi1HumanAi
         }
 
         _seatedOnGunThisTick = false;
+        bool wasDown = IsKneelState(Body.State);
         int state = Body.Tick(new HumanBodyInput(
             WrittenFrame(dropUseObject: seated),
             animationDone,
@@ -204,6 +206,8 @@ public sealed partial class Igi1HumanAi
         // 0x45D080 clears the flinch bit straight after the machine's tick: it is a one-tick pulse, and a
         // state that does not test it on that tick loses it.
         _flinchZone = -1;
+
+        FollowOrderedKneel(wasDown, state, animationDone);
 
         // ...and flips the run byte on a slot-20 press, after the machine has read it (see WalkGait).
         WalkGait = _runByte;
@@ -360,6 +364,12 @@ public sealed partial class Igi1HumanAi
 
         return Vector3d.Distance(Position, position);
     }
+
+    /// <summary>Gets how far a level task is from him, or -1 for one the level cannot place. <b>Not retail.</b></summary>
+    /// <param name="taskId">The task.</param>
+    /// <returns>The distance, in world units.</returns>
+    internal double DistanceToTask(int taskId) =>
+        _locateTask is not null && _locateTask(taskId, out Vector3d position) ? Vector3d.Distance(Position, position) : -1.0;
 
     private Func<int, bool>? _alarmStatus;
     private Func<int, bool?>? _gunnerStatus;
@@ -540,8 +550,9 @@ public sealed partial class Igi1HumanAi
         // sub_48A920: the bark needs a visible target whose class is HumanPlayer (word_5385B0), tested before
         // the per-action latch -- so a soldier fighting an NPC neither shouts nor spends its one bark, and
         // still challenges the player when it turns on him. The latch is set even when another AI holds
-        // the shared 90-tick sound gate, so this engagement never retries.
-        if (TargetSlot.IsVisible && !TargetIsSoldier && !_detectionShoutDone)
+        // the shared 90-tick sound gate, so this engagement never retries. A guard whose behaviour calls out
+        // for him makes no shout of the game's own.
+        if (TargetSlot.IsVisible && !TargetIsSoldier && !_detectionShoutDone && Behaviours is not { CallsOutHimself: true })
         {
             DetectionShoutRequestedThisTick = true;
             _detectionShoutDone = true;

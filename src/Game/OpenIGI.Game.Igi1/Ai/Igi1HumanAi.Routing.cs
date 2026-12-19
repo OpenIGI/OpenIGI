@@ -100,6 +100,61 @@ public sealed partial class Igi1HumanAi
         return false;
     }
 
+    /// <summary>
+    /// Plans a walk along a chain of linked nodes rather than the route table's shortest way: as <see cref="GoTo"/> lays its
+    /// points, edge to edge, but through the nodes given. For a walk of the modern mind's own, round what an enemy can see. The
+    /// walker steps it as any other (<see cref="RunAlongRoute"/> in a fight). <b>Not retail.</b>
+    /// </summary>
+    /// <param name="nodes">The node ids, each linked to the next; the first is entered from wherever he stands.</param>
+    /// <param name="claim">Whether the walk claims its last node's cell first, as a walk of the game's own does.</param>
+    /// <returns>Whether the walk was planned: false for no graph, or a node it does not have.</returns>
+    internal bool PlanAlong(ReadOnlySpan<int> nodes, bool claim)
+    {
+        if (_graph is null || nodes.IsEmpty || _graph.NodeAt(nodes[0]) is not { } first || _graph.NodeAt(nodes[^1]) is not { } target)
+        {
+            return false;
+        }
+
+        if (claim && _occupancy is not null)
+        {
+            _combatFreePosition = _occupancy.ClaimAt(_graph, target, this, target.Position);
+        }
+
+        _route.Clear();
+        DestinationNode = nodes[^1];
+        if (!IsInsideNodeBox(Position, first, NodeDevianceMetres))
+        {
+            Vector3d toward = new(first.Position.X - Position.X, first.Position.Y - Position.Y, 0.0);
+            _route.Add(new AiWaypoint(Igi1AiGeometry.EdgePoint(first, toward, exit: false), nodes[0], Door: false));
+        }
+
+        if (nodes.Length == 1)
+        {
+            _route.Add(new AiWaypoint(first.Position, nodes[0], Door: false));
+            return true;
+        }
+
+        for (int i = 0; i + 1 < nodes.Length; i++)
+        {
+            if (_graph.NodeAt(nodes[i]) is not { } from || _graph.NodeAt(nodes[i + 1]) is not { } to)
+            {
+                return _route.Count > 0;
+            }
+
+            bool door = Igi1AiGeometry.IsDoorNode(from) && Igi1AiGeometry.IsDoorNode(to);
+            Vector3d hop = to.Position - from.Position;
+            _route.Add(new AiWaypoint(Igi1AiGeometry.EdgePoint(from, hop, exit: true), nodes[i], door));
+            _route.Add(i + 2 == nodes.Length
+                ? new AiWaypoint(to.Position, nodes[i + 1], door)
+                : new AiWaypoint(Igi1AiGeometry.EdgePoint(to, hop, exit: false), nodes[i + 1], Door: false));
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets a value indicating whether he has a walk planned that he has not finished.</summary>
+    internal bool HasRoute => _route.Count > 0;
+
     // The deviance every node-square test in the planner and the walker adds to the radius -- 0.3 m.
     private const double NodeDevianceMetres = 0.3;
 

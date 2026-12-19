@@ -51,7 +51,8 @@ public sealed partial class Igi1MissionTick
     {
         if (mission.PromptOffers.Count == 0
             || player is not { IsOnLadder: false, IsInWorldInteraction: false, ControlTaken: false }
-            || player.InteractionPrompt(1f) is not null)
+            || player.InteractionPrompt(1f) is not null
+            || player.CloseCombatPromptNow is not null)
         {
             return null;
         }

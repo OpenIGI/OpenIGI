@@ -27,6 +27,30 @@ public sealed partial class Igi2HumanPlayer
             return;
         }
 
+        // A body out cold finished off in this slot (Igi2HumanPlayer.CoupDeGrace).
+        if (_pendingFinish is { } finish)
+        {
+            _pendingFinish = null;
+            EnterFinish(finish);
+            return;
+        }
+
+        // A face-to-face fight in this slot (Igi2HumanPlayer.FrontFight).
+        if (_pendingFront is { } front)
+        {
+            _pendingFront = null;
+            EnterFront(front);
+            return;
+        }
+
+        // Activated with the garrote in hand, or for the non-lethal finish: another move in this slot (Igi2HumanPlayer.CloseCombat).
+        if (_pendingCloseCombat is { } pending)
+        {
+            _pendingCloseCombat = null;
+            EnterCloseCombat(pending);
+            return;
+        }
+
         PreviousStance = Pose;
         Pose = Igi2HumanPose.Standing;
         CurrentUpperBody = 0;

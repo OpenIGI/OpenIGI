@@ -96,6 +96,18 @@ public sealed partial class RagdollBody
     /// </remarks>
     public const double TorsionalFriction = 0.15;
 
+    /// <summary>How much of a bone's speed along a surface a contact takes while the body is held and dragged.</summary>
+    /// <remarks>Next to nothing: a dragged body slides behind the hands rather than snagging on the floor and jerking at the grip.</remarks>
+    public const double DraggedFriction = 0.05;
+
+    /// <summary>What fraction of a body's speed survives one tick while it is held and dragged.</summary>
+    /// <remarks>A damping of one a second, <c>1 / (1 + 1/30)</c> a tick: the limbs trail the grip heavily instead of swinging.</remarks>
+    public const double DraggedLinearDamping = 30.0 / 31.0;
+
+    /// <summary>What fraction of a body's spin survives one tick while it is held and dragged.</summary>
+    /// <remarks>A damping of five a second, <c>1 / (1 + 5/30)</c> a tick: a dragged body does not roll about its own length.</remarks>
+    public const double DraggedAngularDamping = 30.0 / 35.0;
+
     /// <summary>How far a bone may sink into a surface before it is pushed out, in engine units.</summary>
     /// <remarks>
     /// Two centimetres, and it is a <b>deadband rather than a target</b>. Correcting penetration to
@@ -215,6 +227,12 @@ public sealed partial class RagdollBody
     /// </remarks>
     public const double MuscleStrength = 0.2;
 
+    /// <summary>
+    /// How much stiffer the muscles of a body put out cold are than a dead one's: 1.6 against 0.6. One out cold keeps more of its
+    /// tone as it goes down, so it slumps rather than drops.
+    /// </summary>
+    public const double KnockedOutMuscle = 1.6 / 0.6;
+
     /// <summary>How far from its origin a body may get before it is abandoned, in engine units.</summary>
     /// <remarks>
     /// <b>A backstop, not a limit.</b> A corpse has no business travelling a hundred metres from where it
@@ -232,6 +250,9 @@ public sealed partial class RagdollBody
     private readonly Quaternion32[] _driveTarget;
     private readonly Quaternion32[] _held;
     private readonly float[] _bend;
+
+    // How long one substep of the step being taken is, in seconds: what a spring's stiffness is measured against.
+    private double _substepSeconds = 1.0 / RagdollImpulse.TicksPerSecond;
     private readonly Quaternion32[] _world;
     private readonly bool[] _worldDone;
 
@@ -314,6 +335,7 @@ public sealed partial class RagdollBody
         }
 
         _bend = new float[position.Length];
+        _limitPush = new double[links.Length * StopsPerJoint];
         _world = new Quaternion32[_boneCount];
         _worldDone = new bool[_boneCount];
 
@@ -391,6 +413,7 @@ public sealed partial class RagdollBody
         _contactArm = new Vector3d[contacts];
         _contactNormal = new Vector3d[contacts];
         _contactApproach = new double[contacts];
+        RootAtSeed = PositionOf(0) - Origin;
     }
 
     /// <summary>Gets the rig this body wears.</summary>
@@ -403,6 +426,10 @@ public sealed partial class RagdollBody
     /// world turn is carried inside the root bone's own rotation.
     /// </remarks>
     public Vector3d Origin { get; }
+
+    /// <summary>Gets where the root bone sat relative to <see cref="Origin"/> as the body was seeded, in engine units.</summary>
+    /// <remarks>How far the root is from it now, less this, is how far the round, the fall or a drag has carried the body.</remarks>
+    public Vector3d RootAtSeed { get; }
 
     /// <summary>Gets whether the body has stopped moving and no longer needs stepping.</summary>
     public bool IsAtRest { get; private set; }
@@ -566,12 +593,12 @@ public sealed partial class RagdollBody
             return;
         }
 
-        // How far through the fade the body is: 0 at death, 1 once even the longest-held joint has let go.
-        double progress = muscleTicks > 0.0 ? _age / muscleTicks : 1.0;
+        // How far through the fade the body is: 0 at death, 1 once even the longest-held joint has let go. A limp body has none.
+        double progress = !IsLimp && muscleTicks > 0.0 ? _age / muscleTicks : 1.0;
         _driving = progress < 1.0;
         if (_driving)
         {
-            _following = muscle is not null && muscle.BoneCount == _boneCount;
+            _following = !HoldsOwnPose && muscle is not null && muscle.BoneCount == _boneCount;
             if (_following)
             {
                 Aim(muscle!);
@@ -586,16 +613,22 @@ public sealed partial class RagdollBody
         Survey(world);
 
         double step = 1.0 / substeps;
+        _substepSeconds = step / RagdollImpulse.TicksPerSecond;
         double gravity = Gravity * gravityScale * step;
         double stubborn = Math.Clamp(_restingTicks / (double)SettleRampTicks, 0.0, 1.0);
         double settle = 1.0 - (SettleDamping * stubborn);
-        double linear = SimMath.Pow(LinearDamping * settle, step);
-        double angular = SimMath.Pow(AngularDamping * settle, step);
+        double linear = SimMath.Pow((IsPinned ? DraggedLinearDamping : LinearDamping) * settle, step);
+        double angular = SimMath.Pow((IsPinned ? DraggedAngularDamping : AngularDamping) * settle, step);
         double joint = SimMath.Pow(1.0 - JointDamping, step);
 
         for (int i = 0; i < substeps; i++)
         {
             Integrate(step, gravity);
+            if (IsPinned)
+            {
+                BeginHeldSubstep();
+            }
+
             if (_driving)
             {
                 Drive(progress);
@@ -610,6 +643,7 @@ public sealed partial class RagdollBody
                 SolveContacts(step, record: pass == 0);
                 SolveSelfCollision(step);
                 SolveJoints();
+                SolvePins();
             }
 
             Recover(step, linear, angular);
@@ -812,7 +846,14 @@ public sealed partial class RagdollBody
 
     private void Track(double averageMovement)
     {
-        if (_age >= MaximumActiveTicks)
+        // A held body is being moved on purpose, and never rests while it is.
+        if (IsPinned)
+        {
+            _stillTicks = 0;
+            return;
+        }
+
+        if (_age - _wokenAt >= MaximumActiveTicks)
         {
             IsAtRest = true;
             return;

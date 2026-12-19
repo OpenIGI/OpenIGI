@@ -105,6 +105,9 @@ public sealed partial class SoldierRenderer
     private readonly HashSet<object> _partnerHolding = [];
     private BombRenderer? _carriedBombs;
 
+    // The garrote in a body's hands in a move.
+    private GarroteRenderer? _garrote;
+
     // The rig's chest, which the charge rides on.
     private const int BombBone = 3;
     private (LoadedMission Mission, string Model, BoneAnimationSet Animations)? _partnerLoad;
@@ -332,11 +335,7 @@ public sealed partial class SoldierRenderer
             body.ResolveFrameState();
         }
 
-        // A race's ghost is posed for the frame as a partner is, though only its silhouette is drawn of it: no shadow, no trace.
-        if (_ghostShown)
-        {
-            _ghost?.ResolveFrameState();
-        }
+        ResolveGhostFrameStates();
     }
 
     private void DrawPartners(in Camera3D camera, in Matrix4f projection)
@@ -349,6 +348,7 @@ public sealed partial class SoldierRenderer
         foreach ((object key, PlayerBodyRenderer body) in _partners)
         {
             body.Draw(in camera, in projection);
+            DrawGarrote(body, in camera, in projection);
 
             // The weapon in its hand, drawn as a soldier's is: the gun's body only, its flame being light.
             if (_partnerGuns.TryGetValue(key, out (SoldierHeldWeapon? Gun, int ShotSequence, bool Fired) gun)
@@ -416,6 +416,8 @@ public sealed partial class SoldierRenderer
         _partnerBombs.Clear();
         _partnerHolding.Clear();
         _carriedBombs?.Dispose();
+        _garrote?.Dispose();
+        _garrote = null;
         _carriedBombs = null;
         _partnerNames.Clear();
         _partnerHealth.Clear();

@@ -35,6 +35,25 @@ public readonly record struct SkyDomeColours(
     /// <summary>The task type the level declares its sky as.</summary>
     public const string TaskTypeName = "FlatSky";
 
+    /// <summary>The dome luminance at or under which a level is drawn as night.</summary>
+    /// <remarks>
+    /// <para>
+    /// Fitted to a gap in the data rather than to a continuum. Measured as
+    /// <see cref="MeanLuminance"/> over the thirteen missions that declare a sky, the
+    /// daylit ones read 0.47 (1, 4), 0.50 (8), 0.52 (5) and 0.86 (2, 6, 10); the dark ones read 0.23
+    /// (12), 0.26 (11), 0.28 (3, 9), 0.30 (13) and 0.35 (7). Nothing falls between 0.35 and 0.47.
+    /// </para>
+    /// <para>
+    /// The dark six are what vanilla draws as night -- a slate or navy dome over ground lit by its bake --
+    /// and they are exactly the six the dynamic path drew as a bright noon, because their <c>Dirlight</c>
+    /// is authored at the same 12 o'clock as everyone else's. Mission 14 is indoors and declares no sky.
+    /// </para>
+    /// </remarks>
+    public const float NightLuminance = 0.4f;
+
+    /// <summary>Gets a value indicating whether the dome is painted as night: the level is one the original draws as night.</summary>
+    public bool IsNight => MeanLuminance <= NightLuminance;
+
     /// <summary>
     /// Gets the dome's mean luminance: the zenith, the middle pair and the horizon pair weighted alike.
     /// </summary>

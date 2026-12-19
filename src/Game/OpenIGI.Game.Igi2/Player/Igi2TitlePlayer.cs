@@ -8,14 +8,56 @@ using OpenIGI.Game.Igi2.Humans;
 using OpenIGI.Game.Igi2.ViewModel;
 using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Igi2.World;
+using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
+using OpenIGI.Game.Weapons;
 
 namespace OpenIGI.Game.Igi2.Player;
 
 /// <summary>The ported player as the host steps it.</summary>
-public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, ITitleWorldModels, IWeaponWheelPlayer, IShotTallySource, OpenIGI.Game.Replays.IGhostSource
+public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, ITitleWorldModels, IWeaponWheelPlayer, IShotTallySource, OpenIGI.Game.Replays.IGhostSource,
+    IPlayerTimeScale, ICloseCombatPromptSource, IInteractionPromptSource
 {
+    /// <inheritdoc/>
+    public InspectableWeapon? Inspectable
+    {
+        get
+        {
+            if (ActingStandIn is { } standIn)
+            {
+                return (standIn as ITitleFirstPerson)?.Inspectable;
+            }
+
+            if (Human.CameraMode != 1 || Human.IsThirdPerson || IsComputerShown || Level?.CutsceneView is not null
+                || Human.ActionState != Igi2PlayerActionState.Idle || Human.IsActivating || Human.IsDead
+                || Human.CloseCombat.Busy || Human.Front.Busy || Human.Finisher.Busy || Human.View.IsZoomMode
+                || Inventory?.Current?.WeaponType is not { } item)
+            {
+                return null;
+            }
+
+            WeaponCategory category = item.WeaponType switch
+            {
+                Igi2WeaponTypeKind.Garrote => WeaponCategory.Garrote,
+                Igi2WeaponTypeKind.Knife => WeaponCategory.Knife,
+                Igi2WeaponTypeKind.Pistol => WeaponCategory.Pistol,
+                Igi2WeaponTypeKind.Shotgun => WeaponCategory.Shotgun,
+                Igi2WeaponTypeKind.Grenade => WeaponCategory.Grenade,
+                Igi2WeaponTypeKind.ProximityMine => WeaponCategory.ProximityMine,
+                _ => item.WeaponCategory switch
+                {
+                    Igi2WeaponCategory.Medipack => WeaponCategory.Medipack,
+                    Igi2WeaponCategory.C4 or Igi2WeaponCategory.ThermoChemical => WeaponCategory.Bomb,
+                    Igi2WeaponCategory.Binoculars => WeaponCategory.Binocular,
+                    Igi2WeaponCategory.Grenade or Igi2WeaponCategory.SmokeGrenade or Igi2WeaponCategory.Flashbang => WeaponCategory.Grenade,
+                    _ => WeaponCategory.Gun,
+                },
+            };
+            return new(item.WeaponId, category, CloseRig: true);
+        }
+    }
+
     /// <summary>Gets or sets the title profile whose HUD preferences are currently active.</summary>
     public Config.Igi2GameConfig? GameConfig { get; set; }
 
@@ -156,6 +198,16 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
 
     /// <summary>Gets the ported player.</summary>
     public Igi2HumanPlayer Human { get; }
+
+    /// <inheritdoc/>
+    public float TimeScale => ActingStandIn is null ? Human.Front.TimeScale : 1f;
+
+    /// <inheritdoc/>
+    public CloseCombatPrompt? CloseCombatPrompt => ActingStandIn is null && !Human.IsDead ? Human.CloseCombatPromptNow : null;
+
+    /// <inheritdoc/>
+    /// <remarks>The tick's own eye: what is offered is offered on the tick, and the prompt places itself through the drawn eye.</remarks>
+    public InteractionPromptTarget? InteractionPrompt(float tickBlend) => ActingStandIn is null && !Human.IsDead ? Human.InteractionPromptNow(EyePosition) : null;
 
     /// <summary>Gets the player's weapons, or <see langword="null"/> when the session has none.</summary>
     public Igi2PlayerWeapons? Weapons { get; }

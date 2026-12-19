@@ -75,6 +75,9 @@ public interface IViewModelPresenter : IDisposable
 /// </remarks>
 public interface ITitleViewModelPresenter : IDisposable
 {
+    /// <summary>Gets or sets the foreground inspection pose for this draw.</summary>
+    Rendering.InspectionFrame? Inspection { get => null; set { } }
+
     /// <summary>Gets or sets how the level lights an object with no bake, which is what the view's models are.</summary>
     ObjectShading Shading { get; set; }
 
@@ -270,6 +273,14 @@ public interface IHeldWeaponPresenter : IDisposable
         WeaponDrawParts parts = WeaponDrawParts.All,
         BoneAttachment? magazineAttachment = null,
         BoneAttachment? movingPartAttachment = null);
+
+    /// <summary>Hands the weapon, its parts put together as <see cref="Draw"/> puts them, to the picture's ghost pass.</summary>
+    /// <param name="attachment">Where the hand holds it.</param>
+    /// <param name="camera">The eye.</param>
+    /// <param name="look">How the ghost looks this frame.</param>
+    /// <param name="ranges">A list to gather each part's index ranges in, reused.</param>
+    /// <returns>Whether it drew anything: <see langword="false"/> with no model loaded.</returns>
+    bool DrawGhost(BoneAttachment attachment, in Camera3D camera, in GhostLook look, List<MeshDrawRange> ranges);
 }
 
 /// <summary>Draws the grenades a level has in flight.</summary>

@@ -34,7 +34,11 @@ public static class PngReader
     // into an allocation or decompression bomb before the caller can reject it.
     private const int MaxPixelCount = 16 * 1024 * 1024;
     private const int MaxCompressedBytes = 64 * 1024 * 1024;
-    private const int MaxDecodedBytes = 64 * 1024 * 1024;
+
+    // The largest picture the pixel cap admits, as 8-bit RGBA, plus the filter byte that starts every row.
+    // Exactly 64 MiB looked the same and was not: it left no room for those row bytes, so a 4096x4096
+    // texture -- precisely the cap, and what a 4x upscale of a 1024 texture comes to -- was refused.
+    private const int MaxDecodedBytes = (MaxPixelCount * 4) + MaxPixelCount;
 
     /// <summary>Reads a PNG file.</summary>
     /// <param name="path">The file to read.</param>

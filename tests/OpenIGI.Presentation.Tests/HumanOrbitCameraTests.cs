@@ -156,13 +156,13 @@ public sealed class HumanOrbitCameraTests
             return true;
         };
 
-        Igi1HumanCamera camera = new();
+        HumanOrbitCamera camera = new();
         camera.Begin(Eye, Feet, facing: 0f, slanted, death: false);
 
-        Vector3d eye = camera.Camera.Position * Igi1HumanCamera.UnitsPerMetre;
+        Vector3d eye = camera.Camera.Position * HumanOrbitCamera.UnitsPerMetre;
         double off = ((4 * eye.X) + eye.Y + 6000) / Math.Sqrt(17);
         double cos = 1 / Math.Sqrt(17), sin = 4 / Math.Sqrt(17);
-        double corners = Igi1HumanCamera.NearPlaneInUnits * ((Igi1HumanCamera.NearCornerReach * sin) - cos);
+        double corners = HumanOrbitCamera.NearPlaneInUnits * ((HumanOrbitCamera.NearCornerReach * sin) - cos);
         Assert.True(off >= corners, $"{off} off the wall, the near plane's corners reach {corners}");
         Assert.True(eye.Y < 0 && eye.Y > -6000);
     }

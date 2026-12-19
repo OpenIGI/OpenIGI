@@ -35,7 +35,7 @@ namespace OpenIGI.Presentation.Igi1;
 /// <param name="sim">The soldiers' simulation, which holds the body's pose and placement.</param>
 /// <param name="logger">Where load problems are reported.</param>
 /// <param name="state">What the body is doing: <see langword="null"/> for the player's own, which the soldiers' code shares; a co-op partner's its own.</param>
-internal sealed class PlayerBodyRenderer(
+internal sealed partial class PlayerBodyRenderer(
     SoldierRenderer owner, IGraphicsDevice device, SoldierSimulation sim, IOpenIgiLogger logger, SoldierPlayerBody? state = null)
 {
     private readonly SoldierRenderer _owner = owner;
@@ -72,7 +72,6 @@ internal sealed class PlayerBodyRenderer(
     private bool _hasTickState;
     private int _captureTick = -1;
     private int _skinTick = -1;
-
 
     /// <inheritdoc cref="ISoldierBodies.PlayerBodyFollowVisible"/>
     public bool FollowVisible { get; set; } = true;
@@ -307,7 +306,7 @@ internal sealed class PlayerBodyRenderer(
         bool posed = !appearing;
         if ((appearing || _skinTick != _sim.TickCount) && _group?.Body.Model is { } model)
         {
-            view.Tick();
+            _sim.TickBody(view, standing: true, feetUnits);
             Reskin(view, model);
             posed = true;
         }
@@ -328,9 +327,6 @@ internal sealed class PlayerBodyRenderer(
         }
     }
 
-
-
-
     /// <inheritdoc cref="ISoldierPresenter.FollowPlayerBody"/>
     public void Follow(Vector3d feetUnits, float facing, int animation, bool loops, in PlayerBodyPose pose)
     {
@@ -341,7 +337,10 @@ internal sealed class PlayerBodyRenderer(
             return;
         }
 
-        bool appearing = !_state.Following;
+        // Taken back from a clip it was posed in a tick ago, it eases into walking from there rather than appearing afresh.
+        float handBack = _state.TakeHandBack();
+        bool easedBack = handBack > 0f && !_state.Following && _skinTick >= _sim.TickCount - 1;
+        bool appearing = !_state.Following && !easedBack;
         _facing = facing;
         _state.SuppressRootHeight = false;
 
@@ -349,7 +348,7 @@ internal sealed class PlayerBodyRenderer(
         {
             // A no-op when the state has not changed, so holding a direction does not restart the walk
             // every tick — the same contract the player's own animator keeps.
-            view.PlayStateAnimation(animation, loops);
+            view.PlayStateAnimation(animation, loops, easedBack ? handBack : 0f);
         }
 
         // The torso, on bone 1. A new request is a new clip even when it names the one already playing,
@@ -378,7 +377,7 @@ internal sealed class PlayerBodyRenderer(
         bool posed = !appearing;
         if ((appearing || _skinTick != _sim.TickCount) && _group?.Body.Model is { } model)
         {
-            view.Tick();
+            _sim.TickBody(view, pose.Grounded, feetUnits);
             Reskin(view, model);
             posed = true;
         }
@@ -415,7 +414,7 @@ internal sealed class PlayerBodyRenderer(
 
         Vector3f hand = pose.Positions[HumanAttachPoints.ThirdPersonWeapon];
         Matrix3f handRotation = pose.Rotations[HumanAttachPoints.ThirdPersonWeapon];
-        if (_owner.FrameSmooth && member.HasHandState)
+        if (Smoothed && member.HasHandState)
         {
             hand = member.PrevTickHandPosition + ((member.TickHandPosition - member.PrevTickHandPosition) * _owner.FrameAlpha);
             handRotation = Interpolation.InterpolateRotation(
@@ -423,7 +422,7 @@ internal sealed class PlayerBodyRenderer(
         }
 
         (Vector3d where, Matrix3f orientation) = Placement();
-        if (_owner.FrameSmooth && _hasTickState && !PlacedEveryFrame)
+        if (Smoothed && _hasTickState && !PlacedEveryFrame)
         {
             where = Vector3d.Lerp(_prevTickWhere, _tickWhere, _owner.FrameAlpha);
         }
@@ -438,6 +437,9 @@ internal sealed class PlayerBodyRenderer(
                 (where.Z * WorldScene.UnitsPerMetre) + turned.Z),
             orientation * handRotation);
     }
+
+    /// <summary>Gets the whole-body clip the body plays in a move or an interaction, or -1 while it plays none: walking, or hidden.</summary>
+    public int CurrentAnimation => _state.Climbing ? _state.View?.CurrentAnimation ?? -1 : -1;
 
     /// <summary>Gets this body as it is drawn this frame: its pose in its own frame, and where that frame stands.</summary>
     /// <param name="pose">Receives the pose, unturned.</param>
@@ -457,7 +459,7 @@ internal sealed class PlayerBodyRenderer(
 
         pose = view.UnrotatedPose();
         (Vector3d where, Matrix3f turned) = Placement();
-        if (_owner.FrameSmooth && _hasTickState && !PlacedEveryFrame)
+        if (Smoothed && _hasTickState && !PlacedEveryFrame)
         {
             where = Vector3d.Lerp(_prevTickWhere, _tickWhere, _owner.FrameAlpha);
         }
@@ -500,7 +502,7 @@ internal sealed class PlayerBodyRenderer(
         BonePose pose = view.UnrotatedPose();
         Vector3f head = HumanAttachPoints.AiEye < pose.BoneCount ? pose.Positions[HumanAttachPoints.AiEye] : new Vector3f(0f, 0f, 1.7f * (float)WorldScene.UnitsPerMetre);
         (Vector3d where, Matrix3f orientation) = Placement();
-        if (_owner.FrameSmooth && _hasTickState)
+        if (Smoothed && _hasTickState)
         {
             where = Vector3d.Lerp(_prevTickWhere, _tickWhere, _owner.FrameAlpha);
         }
@@ -514,72 +516,6 @@ internal sealed class PlayerBodyRenderer(
 
     // How far over the eye a name stands: clear of the head.
     private const double HeadTagLiftMetres = 0.42;
-
-    /// <inheritdoc cref="ISoldierPresenter.StartPlayerLadderAnimation"/>
-    public void StartLadderAnimation(
-        int animation,
-        bool loops,
-        bool backwards = false,
-        bool paused = false)
-    {
-        ObjectDisposedException.ThrowIf(_owner.IsDisposed, _owner);
-        if (_state.View is not { } view)
-        {
-            return;
-        }
-
-        _state.StartTraversalAnimation(
-            view, animation, loops, backwards, paused, suppressRootHeight: true);
-
-        // Mounting is a cut: the body appears on the rungs, so neither the interpolation pair nor the
-        // temporal history may bridge from wherever it stood before.
-        ResetTraversalHistory();
-    }
-
-    /// <inheritdoc cref="ISoldierPresenter.StartPlayerInteractionAnimation"/>
-    /// <remarks>
-    /// <para>
-    /// The exact-motion clips -- the fence's 171 and the wires' 172 and 173 -- are drawn like a ladder's: their task
-    /// position IS the Human's origin, which the root motion carries step by step (Z included), so the root height is
-    /// already in the position. Drawing it again put the vault 0.96 m in the air, and hung a level wire's rider with
-    /// both wrists a metre over the cable. Without it, the posed wrists of 172 under the 2150.4 hang and of 173 under
-    /// the 3686.4 one both sit within 0.08 m of the cable.
-    /// </para>
-    /// <para>
-    /// The computer, cabinet, door and charge clips are the walk's kind: the task position is the feet, and the root
-    /// height lifts the body onto them.
-    /// </para>
-    /// </remarks>
-    public void StartInteractionAnimation(int animation, bool loops)
-    {
-        ObjectDisposedException.ThrowIf(_owner.IsDisposed, _owner);
-        if (_state.View is not { } view)
-        {
-            return;
-        }
-
-        _state.StartTraversalAnimation(
-            view,
-            animation,
-            loops,
-            backwards: false,
-            paused: false,
-            suppressRootHeight: !PlayerCamera.KeepsRootHeight(animation));
-        ResetTraversalHistory();
-    }
-
-
-    private void ResetTraversalHistory()
-    {
-        // Mounting is a cut: the body appears on the rungs, so neither the interpolation pair nor the
-        // temporal history may bridge from wherever it stood before.
-        _hasTickState = false;
-        _skinTick = -1;
-        if (_member is { } member)
-        {
-            member.HasFrameState = false;
-        }
-    }
 
     /// <inheritdoc cref="ISoldierPresenter.AdvancePlayerLadderAnimation"/>
     public void AdvanceLadderAnimation(
@@ -683,7 +619,6 @@ internal sealed class PlayerBodyRenderer(
         CaptureTickState(snap: false);
     }
 
-
     // Re-poses the player body's animated mesh in place. Shared by the death fall and the ladder climb.
     private void Reskin(SoldierView view, MefModel model)
     {
@@ -692,10 +627,13 @@ internal sealed class PlayerBodyRenderer(
             return;
         }
 
+        // A tick's pose is put straight on the mesh, so a frame's pose still queued from before it is stale.
+        SoldierSkinning.ForgetQueued(member);
         BonePose pose = _ragdoll is { } corpse ? corpse.Pose() : view.UnrotatedPose();
         member.DrawnPose = pose;
         if (!member.PoseUploads.ShouldUpload(pose))
         {
+            SoldierSkinning.NoteTick(member, moved: false);
             _skinTick = _sim.TickCount;
             return;
         }
@@ -705,6 +643,9 @@ internal sealed class PlayerBodyRenderer(
             return;
         }
 
+        member.PreviousSkinnedPose = member.SkinnedPose ?? pose;
+        member.SkinnedPose = pose;
+        SoldierSkinning.NoteTick(member, moved: true);
         _skinTick = _sim.TickCount;
     }
 
@@ -758,7 +699,7 @@ internal sealed class PlayerBodyRenderer(
             return;
         }
 
-        Vector3d where = Placement().Where;
+        (Vector3d where, Matrix3f orientation) = Placement();
 
         if (snap || !_hasTickState)
         {
@@ -821,6 +762,12 @@ internal sealed class PlayerBodyRenderer(
     /// </summary>
     internal bool PlacedEveryFrame { get; set; }
 
+    /// <summary>Gets or sets whether the body is drawn as its last tick left it, not between its last two: an echo held still.</summary>
+    internal bool HoldsStill { get; set; }
+
+    // Whether the body is drawn between its last two ticks this frame.
+    private bool Smoothed => _owner.FrameSmooth && !HoldsStill;
+
     internal void ResolveFrameState()
     {
         if (_state.View is null || _member is not { } member)
@@ -829,7 +776,7 @@ internal sealed class PlayerBodyRenderer(
         }
 
         (Vector3d where, Matrix3f orientation) = Placement();
-        if (_owner.FrameSmooth && _hasTickState && !PlacedEveryFrame)
+        if (Smoothed && _hasTickState && !PlacedEveryFrame)
         {
             where = Vector3d.Lerp(_prevTickWhere, _tickWhere, _owner.FrameAlpha);
         }
@@ -837,9 +784,10 @@ internal sealed class PlayerBodyRenderer(
         member.PreviousDrawn = member.HasFrameState ? (member.DrawnWhere, member.DrawnOrientation) : null;
         member.DrawnWhere = where;
         member.DrawnOrientation = orientation;
-        member.PreviousPoseBlend = member.PoseFlippedSinceFrame ? 1f : member.PoseBlend;
-        member.PoseBlend = _owner.FrameSmooth ? 1f - _owner.FrameAlpha : 0f;
+        member.PreviousPoseBlend = HoldsStill ? 0f : member.PoseFlippedSinceFrame ? 1f : member.PoseBlend;
+        member.PoseBlend = Smoothed ? 1f - _owner.FrameAlpha : 0f;
         member.PoseFlippedSinceFrame = false;
+        SoldierSkinning.ArcBetweenTicks(member, _owner.FrameAlpha, Smoothed && _hasTickState && !PlacedEveryFrame);
         member.NoHistoryThisFrame = !member.HasFrameState;
         member.HasFrameState = true;
     }

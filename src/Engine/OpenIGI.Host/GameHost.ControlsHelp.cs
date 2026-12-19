@@ -131,6 +131,7 @@ public sealed partial class GameHost
         }
 
         Add(combat, Bound(PlayerAction.Reload), "Reload");
+        Add(combat, BoundCommand("inspect"), "Inspect weapon");
         Add(combat, Bound(PlayerAction.NextWeapon), "Next weapon");
         Add(combat, Bound(PlayerAction.PreviousWeapon), "Previous weapon");
         Add(combat, Bound(PlayerAction.WeaponWheel), "Weapon wheel (hold)");
@@ -234,6 +235,7 @@ public sealed partial class GameHost
 
         string label = squashed switch
         {
+            "PERIOD" => ".",
             "SPACE" or "SPACEBAR" => "SPACE",
             "RETURN" or "ENTER" => "ENTER",
             "NUMPADENTER" => "NUM ENTER",

@@ -24,6 +24,18 @@ public static class GameplayMenu
                     "Lets you save and load in the middle of a Project I.G.I. mission, from the pause menu and the quick save "
                         + "keys, which the original never allowed. Off plays each mission through in one go. I.G.I. 2 keeps its own saves."),
                 new SettingRow(
+                    "g_ai_model",
+                    "Enemy AI",
+                    "How Project I.G.I.'s guards think. Modern gives them a stealth game's senses: they notice you gradually, "
+                        + "more slowly in the dark and when you crouch, hear footsteps and thrown objects, search where they last "
+                        + "saw you, find bodies, miss teammates on the radio and fight as a squad. Classic plays them exactly as "
+                        + "the original does.",
+                    Choices: new Dictionary<string, string>
+                    {
+                        ["classic"] = "Classic",
+                        ["modern"] = "Modern",
+                    }),
+                new SettingRow(
                     "g_igi2_movement",
                     "I.G.I. 2 Movement",
                     "How you move and look in I.G.I. 2. Project I.G.I. gives the sequel's soldier the first game's walk, run, "
@@ -66,6 +78,25 @@ public static class GameplayMenu
                         ["original"] = "Original",
                         ["manual"] = "Manual (Reload Key)",
                     }),
+                new SettingRow(
+                    "g_body_discovery",
+                    "Guards Find Bodies",
+                    "Guards who see a body, dead or knocked out, go to investigate it. Off plays the "
+                        + "original, whose guards ignore their dead."),
+                new SettingRow(
+                    "g_garrote",
+                    "Garrote",
+                    "You carry a garrote as well as the mission's loadout: from behind a soldier, use takes him by the throat."),
+                new SettingRow(
+                    "g_cc_slowmo",
+                    "Close Combat Slow Motion",
+                    "In single player, a face-to-face fight slows time through each moment you have to answer, so you can "
+                        + "see it coming. Never in co-op or multiplayer, where the clock is shared."),
+                new SettingRow(
+                    "g_cc_slowmo_window",
+                    "Slow Motion Length",
+                    "How many real seconds each slowed moment to answer lasts.",
+                    Step: 0.1f) { Advanced = true, ShownWhen = new("g_cc_slowmo") },
             ]),
 
         new SettingsPanel(
@@ -77,6 +108,11 @@ public static class GameplayMenu
                     "Ragdoll Deaths",
                     "The dead fall as real bodies, thrown by the round that killed them, instead of playing the original's "
                         + "canned death animations."),
+                new SettingRow(
+                    "g_body_ik",
+                    "Body IK",
+                    "Every body stands with each foot on its own ground, on slopes and stairs alike, and a planted foot stays put "
+                        + "while the body turns over it. Off stands them as the original's animations do."),
                 new SettingRow(
                     "g_realistic_drops",
                     "Realistic Weapon Drops",

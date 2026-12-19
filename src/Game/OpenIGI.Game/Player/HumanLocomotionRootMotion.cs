@@ -23,7 +23,7 @@ namespace OpenIGI.Game.Player;
 /// </remarks>
 public static partial class HumanLocomotionRootMotion
 {
-    private static readonly Lazy<BoneAnimationSet> RetailSet = new(() => Build(BakedClips));
+    private static readonly Lazy<BoneAnimationSet> RetailSet = new(() => Build(BakedClips()));
 
     /// <summary>Gets the animations the locomotion states play, each once, in id order.</summary>
     public static IReadOnlyList<int> AnimationIds { get; } =

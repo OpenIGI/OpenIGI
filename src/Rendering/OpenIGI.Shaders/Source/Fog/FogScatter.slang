@@ -614,10 +614,16 @@ void computeMain(uint3 id : SV_DispatchThreadID)
             float attenuation = (window * window) / (distanceSquared + 1.0);
             float3 direction = toLight / sqrt(max(distanceSquared, 1e-8));
 
+            // A facing a unit long is a fitting's and lights the half of the world before it; one a half longer
+            // or more is a beam's, its length less one the cosine of its half angle (DeferredLocalLight.Beam).
             float3 facing = p.lampDirection[i].xyz;
-            if (dot(facing, facing) > 0.25)
+            float facingSquared = dot(facing, facing);
+            if (facingSquared > 0.25)
             {
-                attenuation *= max(dot(normalize(facing), -direction), 0.0);
+                float facingLength = sqrt(facingSquared);
+                float cosine = max(dot(facing / facingLength, -direction), 0.0);
+                float outer = facingLength - 1.0;
+                attenuation *= facingLength >= 1.5 ? smoothstep(outer, lerp(outer, 1.0, 0.4), cosine) : cosine;
             }
 
             float3 lampLight = p.lampColour[i].rgb * p.lampColour[i].w * attenuation * Phase(dot(rayView, direction));

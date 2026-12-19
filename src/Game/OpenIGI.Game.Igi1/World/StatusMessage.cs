@@ -22,6 +22,7 @@ internal sealed class StatusMessage(
 
     /// <summary>Gets the sprite drawn beside the text, from the status archive; none for an authored message.</summary>
     public string Portrait { get; init; } = string.Empty;
+    public bool IsSaveReport { get; init; }
     public bool IsSent { get; set; }
 
     /// <summary>Gets or sets how many times the message has been sent, which a co-op server tells its clients.</summary>

@@ -92,11 +92,27 @@ float LampReachWindow(float distanceSq, float reach)
     return window * window;
 }
 
-/// The fitting's cone: how squarely it faces back down the way to it. axis is the fitting's facing in world
-/// space, unnormalised, and centreDir the unit direction from the surface to its centre.
+/// A facing at least this long is a beam's, not a fitting's: its length less one is the cosine of the beam's
+/// half angle (DeferredLocalLight.Beam). A fitting's facing is never longer than a unit.
+static const float kLampBeamLength = 1.5;
+
+/// How much of a beam reaches a way off its axis, cosine being the cosine of that way and axisLength the
+/// length its facing was given: all of it inside, none outside the half angle, eased between over the outer
+/// two fifths.
+float LampBeam(float axisLength, float cosine)
+{
+    float outer = axisLength - 1.0;
+    return smoothstep(outer, lerp(outer, 1.0, 0.4), cosine);
+}
+
+/// The fitting's cone: how squarely it faces back down the way to it, or for a beam how much of it reaches
+/// there. axis is the facing in world space, unnormalised, and centreDir the unit direction from the surface
+/// to its centre.
 float LampCone(float3 axis, float3 centreDir)
 {
-    return max(dot(normalize(axis), -centreDir), 0.0);
+    float axisLength = length(axis);
+    float cosine = max(dot(axis / max(axisLength, 1e-4), -centreDir), 0.0);
+    return axisLength >= kLampBeamLength ? LampBeam(axisLength, cosine) : cosine;
 }
 
 /// Whether a lamp's direction entry says it faces a way at all.

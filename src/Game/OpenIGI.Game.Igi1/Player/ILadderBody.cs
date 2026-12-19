@@ -21,7 +21,12 @@ public interface ILadderBody
     /// <summary>Starts a world interaction's clip: a computer, a wire, a vault.</summary>
     /// <param name="animation">The clip.</param>
     /// <param name="loops">Whether it repeats.</param>
-    void StartInteractionClip(int animation, bool loops);
+    /// <param name="blendSeconds">How long it eases in from what the body played; nought is a cut.</param>
+    void StartInteractionClip(int animation, bool loops, float blendSeconds = 0f);
+
+    /// <summary>Samples a paired clip at the same normalized time as the other body.</summary>
+    /// <param name="progress">The move clock's phase progress.</param>
+    void SetInteractionProgress(float progress);
 
     /// <summary>Changes the clip's playback direction without restarting it.</summary>
     /// <param name="direction">−1 down, 0 paused at a boundary, or +1 up.</param>
@@ -56,7 +61,12 @@ public sealed class PresentedLadderBody(ISoldierPresenter soldiers) : ILadderBod
         _soldiers.StartPlayerLadderAnimation(animation, loops, backwards);
 
     /// <inheritdoc/>
-    public void StartInteractionClip(int animation, bool loops) => _soldiers.StartPlayerInteractionAnimation(animation, loops);
+    public void StartInteractionClip(int animation, bool loops, float blendSeconds = 0f) =>
+        _soldiers.StartPlayerInteractionAnimation(animation, loops, blendSeconds);
+
+    /// <inheritdoc/>
+    public void SetInteractionProgress(float progress) =>
+        _soldiers.Simulation.PlayerBodyView?.SetInteractionProgress(progress);
 
     /// <inheritdoc/>
     public void SetLadderPlaybackDirection(int direction) => _soldiers.Simulation.SetPlayerLadderPlaybackDirection(direction);
@@ -104,7 +114,11 @@ public sealed class SimulatedLadderBody : ILadderBody
 
     /// <inheritdoc/>
     /// <remarks>Undrawn, so the root height a drawn body keeps or drops for its picture is nothing to it.</remarks>
-    public void StartInteractionClip(int animation, bool loops) => _view.StartLadderAnimation(animation, loops);
+    public void StartInteractionClip(int animation, bool loops, float blendSeconds = 0f) =>
+        _view.StartLadderAnimation(animation, loops, blendSeconds: blendSeconds);
+
+    /// <inheritdoc/>
+    public void SetInteractionProgress(float progress) => _view.SetInteractionProgress(progress);
 
     /// <inheritdoc/>
     public void SetLadderPlaybackDirection(int direction) => _view.SetLadderPlaybackDirection(direction);

@@ -159,6 +159,12 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
     /// <summary>Where the body is drawn this frame — between the two tick states when smoothing.</summary>
     public Vector3d DrawnWhere { get; set; }
 
+    /// <summary>
+    /// Where the body is looked for by the culls this frame: <see cref="DrawnWhere"/>, carried along with a corpse's root as far as the
+    /// round, the fall or a drag has taken it from where it was seeded.
+    /// </summary>
+    public Vector3d BoundsWhere { get; set; }
+
     /// <summary>Its world 3×3 this frame.</summary>
     public Matrix3f DrawnOrientation { get; set; } = Matrix3f.Identity;
 
@@ -173,6 +179,12 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
 
     /// <summary>The share that reconstructs LAST frame's position from the same streams.</summary>
     public float PreviousPoseBlend { get; set; }
+
+    /// <summary>
+    /// How many more ticks the body is drawn between its tick poses joint by joint, skinned each frame, rather than by the
+    /// streams' straight blend; see <see cref="SoldierSkinning.ArcBetweenTicks"/>.
+    /// </summary>
+    public int ArcTicks { get; set; }
 
     /// <summary>Whether this frame is the body's first — nothing on screen is its history.</summary>
     public bool NoHistoryThisFrame { get; set; }

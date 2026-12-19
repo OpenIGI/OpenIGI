@@ -14,9 +14,11 @@ namespace OpenIGI.Game.Player.Aim;
 /// view.
 /// </para>
 /// <para>
-/// A weapon's clip moves the bone every tick -- a breath at rest, a kick on every shot. The move is therefore worked out twice:
-/// once for the weapon's still stand pose (<see cref="Reference"/>), and once for the pose being drawn. Blending the two by the
-/// profile's <see cref="AdsProfile.Steadiness"/> keeps that share of the clip's motion off the sight picture.
+/// A weapon's clip moves the bone every tick -- a breath at rest, a kick on every shot, the muzzle thrown up. The round goes
+/// along the eye's line of sight whatever the clip does, so the sights are laid on that line in the pose being drawn
+/// (<see cref="Hold"/>): only the clip's push along the line, back and forth, is let through, and the profile's
+/// <see cref="AdsProfile.Steadiness"/> holds that share of it still. Turned off the line by the clip, the front sight stood above
+/// where every round of a burst went.
 /// </para>
 /// </remarks>
 public static class SightAlignment
@@ -37,14 +39,37 @@ public static class SightAlignment
             return new RigOffset(Matrix3f.Identity, profile.FocusOffsetMetres * (float)WorldScene.UnitsPerMetre);
         }
 
-        float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
-        Vector3f bone = hold + bonePosition;
-        Vector3f rear = bone + RigOffset.Multiply(boneRotation, profile.RearSight * unitsPerMetre);
-        Vector3f front = bone + RigOffset.Multiply(boneRotation, profile.FrontSight * unitsPerMetre);
-
+        (Vector3f rear, Vector3f front) = Sights(profile, hold, bonePosition, boneRotation);
         Matrix3f turn = Turn(front - rear, Ahead);
-        Vector3f relief = new(0f, profile.EyeReliefMetres * unitsPerMetre, 0f);
+        Vector3f relief = new(0f, profile.EyeReliefMetres * (float)WorldScene.UnitsPerMetre, 0f);
         return new RigOffset(turn, relief - RigOffset.Multiply(turn, rear));
+    }
+
+    /// <summary>
+    /// The move that keeps a weapon's sights on the eye's line of sight in the pose being drawn, its clip's push along that line
+    /// held <see cref="AdsProfile.Steadiness"/> still.
+    /// </summary>
+    /// <param name="profile">The weapon's profile.</param>
+    /// <param name="reference">The move at the weapon's still stand pose (<see cref="Reference"/>).</param>
+    /// <param name="hold">The rig's hold offset in this pose, in world units in the eye's frame.</param>
+    /// <param name="bonePosition">The weapon bone's position in this pose, from the rig's origin, in world units.</param>
+    /// <param name="boneRotation">The weapon bone's rotation in this pose, applied as <c>M · v</c>.</param>
+    /// <returns>The move, in world units: both sights on the line, the rear one where the stand pose's move and the steadiness put it along it.</returns>
+    public static RigOffset Hold(AdsProfile profile, RigOffset reference, Vector3f hold, Vector3f bonePosition, in Matrix3f boneRotation)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        RigOffset aligned = Solve(profile, hold, bonePosition, boneRotation);
+        if (profile.Kind == AdsKind.Focus)
+        {
+            return aligned;
+        }
+
+        // How far the clip has carried the rear sight along the line from where the still pose's move lays it, of which the
+        // unsteady share is left in.
+        Vector3f rear = Sights(profile, hold, bonePosition, boneRotation).Rear;
+        float push = reference.Apply(rear).Y - (profile.EyeReliefMetres * (float)WorldScene.UnitsPerMetre);
+        float left = (1f - Math.Clamp(profile.Steadiness, 0f, 1f)) * push;
+        return aligned.Then(new RigOffset(Matrix3f.Identity, new Vector3f(0f, left, 0f)));
     }
 
     /// <summary>The move that aligns a weapon at its own stand pose: its stand clip's first frame, still.</summary>
@@ -67,6 +92,16 @@ public static class SightAlignment
         return bone < pose.BoneCount
             ? Solve(profile, bones.SampleRootMotion(), pose.Positions[bone], pose.Rotations[bone])
             : RigOffset.Identity;
+    }
+
+    // The rear and front sights of a weapon held on a bone at this pose, in world units in the eye's frame.
+    private static (Vector3f Rear, Vector3f Front) Sights(AdsProfile profile, Vector3f hold, Vector3f bonePosition, in Matrix3f boneRotation)
+    {
+        float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
+        Vector3f bone = hold + bonePosition;
+        return (
+            bone + RigOffset.Multiply(boneRotation, profile.RearSight * unitsPerMetre),
+            bone + RigOffset.Multiply(boneRotation, profile.FrontSight * unitsPerMetre));
     }
 
     // The shortest turn that takes one direction onto another.

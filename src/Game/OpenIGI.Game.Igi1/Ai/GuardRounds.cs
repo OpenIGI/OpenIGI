@@ -446,6 +446,7 @@ public sealed class GuardRounds
     {
         HumanHealth health = _mission.PlayerLife.Health;
         HitsOnPlayer++;
+        _soldiers.NotifyGuardHit(shooter);
         Igi1WeaponHit round = new(struck, from, to, damageFactor, weapon.Category, shooter, FromPlayer: false);
         if (_mission.PlayerTask is { } task)
         {
@@ -598,6 +599,7 @@ public sealed class GuardRounds
                     break;
                 case PartnerContact partner:
                     // The player's own hit handler, for a player that holds no task in the level to be handed it.
+                    rounds._soldiers.NotifyGuardHit(round.Shooter as SoldierView);
                     rounds._mission.PlayerEvents?.TakeRound(
                         partner.Partner,
                         new Igi1WeaponHit(partner.Hit, round.Origin, end, round.DamageFactor, round.Weapon.Category, round.Shooter as SoldierView, FromPlayer: false));

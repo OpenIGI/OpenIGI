@@ -22,6 +22,10 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// point. The struck bone the hit reports is coarse — a round into the upper back can come back as the
 /// pelvis — and pushing the hips of a standing man forwards sits him down backwards.
 /// </param>
+/// <param name="Held">
+/// What hands it was in when it went down, if any. A body killed or put out in someone's hands comes down from the pose it was held
+/// in, holding that pose as its tone goes rather than following a death clip; see <see cref="HeldFall"/>.
+/// </param>
 public readonly record struct SoldierFall(
     SoldierView View,
     Vector3d Origin,
@@ -31,4 +35,18 @@ public readonly record struct SoldierFall(
     Vector3d Velocity,
     bool DroppedWeapon,
     Matrix3f? Heading = null,
-    Vector3d? Struck = null);
+    Vector3d? Struck = null,
+    HeldFall Held = HeldFall.None);
+
+/// <summary>What hands a soldier was in when it went down, which sets how its body comes down.</summary>
+public enum HeldFall
+{
+    /// <summary>In none: an ordinary death, the round or the blast's.</summary>
+    None,
+
+    /// <summary>Killed in someone's hands: it slumps from the pose it was held in with a dead man's tone.</summary>
+    Killed,
+
+    /// <summary>Put out cold in someone's hands: it slumps from the pose it was held in, stiffer than a dead man.</summary>
+    KnockedOut,
+}

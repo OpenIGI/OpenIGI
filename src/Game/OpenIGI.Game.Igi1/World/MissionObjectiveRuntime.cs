@@ -349,6 +349,8 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
         return _messages.ShowTransient(text, durationSeconds, portrait);
     }
 
+    internal void ShowSaveReport(string text) => _messages.ShowTransient(text, 2f, isSaveReport: true);
+
     /// <summary>Gets the messages on screen now, in the slot order the original draws them in; while <see cref="Silenced"/>, only
     /// what the game itself says of an event (a weapon picked up), as a multiplayer arena shows it.</summary>
     /// <remarks>

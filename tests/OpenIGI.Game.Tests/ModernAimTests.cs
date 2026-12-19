@@ -204,6 +204,25 @@ public sealed class ModernAimTests
     }
 
     [Fact]
+    public void ThroughTheSightsAShotsKickLeavesTheSightsOnTheLineOfSight()
+    {
+        AdsProfile profile = new() { ScriptId = "W", EyeReliefMetres = 0.2f, SwayScale = 0f };
+        Vector3f rearSight = new(0f, 0.2f * UnitsPerMetre, 0f);
+        Vector3f frontSight = new(0f, 0.6f * UnitsPerMetre, 0f);
+        ViewModelMotion motion = new();
+        motion.Advance(new ViewModelMotionFrame(1f / 60f, 0f, 0f, 0f, 0, profile, 1f));
+
+        for (int frame = 0; frame < 30; frame++)
+        {
+            RigOffset kicked = motion.Advance(new ViewModelMotionFrame(1f / 60f, 0f, 0f, 0f, 1 + (frame / 6), profile, 1f));
+            Vector3f rear = kicked.Apply(rearSight) / UnitsPerMetre;
+            Vector3f front = kicked.Apply(frontSight) / UnitsPerMetre;
+            Assert.True(MathF.Abs(rear.X) < 1e-4f && MathF.Abs(rear.Z) < 1e-4f, $"Frame {frame}: the rear sight sits at {rear}.");
+            Assert.True(MathF.Abs(front.X) < 1e-4f && MathF.Abs(front.Z) < 1e-4f, $"Frame {frame}: the front sight sits at {front}.");
+        }
+    }
+
+    [Fact]
     public void TheSpreadScaleNeverReachesNoughtSoTheRandomDrawsAreTheOriginals()
     {
         Weapons.HeldGun gun = new(new Weapons.WeaponType()) { SpreadScale = 0f };

@@ -198,7 +198,7 @@ public sealed class Igi1HostedLevel
         EachTick(() =>
         {
             follower.Follow();
-            if (rider?.Human.Rig is { IsOnLadder: false, IsInWorldInteraction: false } rig)
+            if (rider?.Human.Rig is { IsOnLadder: false, IsInWorldInteraction: false, HasCloseCombatBody: false } rig)
             {
                 carrier.Carry(rig.Body);
             }

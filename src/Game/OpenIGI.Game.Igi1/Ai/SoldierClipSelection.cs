@@ -131,14 +131,17 @@ internal static class SoldierClipSelection
                 view.SetMoving(false, walkAnimation);
             }
         }
-        else if (brain.IsCrouching)
+        else if (brain.IsCrouching || brain.KneelsOnOrder)
         {
             // A patrol's Crouch command holds the kneel channel every tick (0x48E920): the body goes
-            // down (state 13) and holds the kneel (19) until a walk releases it.
-            int state = brain.CombatState;
-            int animation = brain.Body.CurrentAnimation;
+            // down (state 13) and holds the kneel (19) until a walk releases it. Not retail: so does a kneel a behaviour
+            // ordered (KneelsOnOrder), which also plays its way back up (14).
+            bool rising = brain.RisesFromKneel;
+            int state = rising ? HumanSoldierStates.StandUpState : brain.CombatState;
+            int animation = rising ? brain.Body.StateTable.AnimationOf(state) : brain.Body.CurrentAnimation;
             if (animation < 0 || !view.PlayStateAnimation(animation, brain.Body.StateTable.Loops(state)))
             {
+                brain.EndRise();
                 view.SetMoving(false, walkAnimation);
             }
         }
@@ -202,7 +205,8 @@ internal static class SoldierClipSelection
         if (clipAfter is not null && !ReferenceEquals(clipAfter, clipBefore))
         {
             Vector3f jump = default;
-            if (clipBefore is not null && CarriesGaitPhase(brain, animationBefore, view.CurrentAnimation))
+            bool carried = clipBefore is not null && CarriesGaitPhase(brain, animationBefore, view.CurrentAnimation);
+            if (carried && clipBefore is not null)
             {
                 // 0x45ACA0/0x4581E0 (state 2) and 0x458250 (state 3): the new clip starts at the old one's phase, read
                 // before this tick's advance on the original's clock -- where this clock already is after its advance.
@@ -213,8 +217,12 @@ internal static class SoldierClipSelection
                 jump = new Vector3f(start.X - zero.X, start.Y - zero.Y, start.Z - zero.Z);
             }
 
-            stepForward = jump.Y;
-            stepLateral = jump.X;
+            // A behaviour may have him keep the pace he went at instead of that jump (IGuardMovement.KeepsPaceOnGaitChange).
+            if (!carried || brain.Behaviours is not { KeepsPaceOnGaitChange: true })
+            {
+                stepForward = jump.Y;
+                stepLateral = jump.X;
+            }
         }
 
         brain.StepBodyAfterClip(stepForward, stepLateral);

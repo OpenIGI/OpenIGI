@@ -10,10 +10,7 @@ using OpenIGI.Rendering.Headless;
 
 namespace OpenIGI.Game.Igi1.Tests;
 
-/// <summary>
-/// Draws the interaction marker into a recording device and measures what came out, so the badge's
-/// placement, its ring and its label are checked as geometry rather than as intent.
-/// </summary>
+/// <summary>Measures the actual prompt geometry emitted by the remastered renderer.</summary>
 public sealed class InteractionPromptRendererTests
 {
     private const int Width = 1920;
@@ -25,30 +22,36 @@ public sealed class InteractionPromptRendererTests
     /// <summary>An anchor two and a half metres ahead, which projects to the middle of the frame.</summary>
     private static Vector3d Ahead => new(0.0, 2.5, 1.7);
 
-    [Fact]
-    public void TheBadgeIsCentredOnTheProjectedAnchor()
+    [Theory]
+    [InlineData(0, 2.5, 1.7)]
+    [InlineData(20, 1, 15)]
+    [InlineData(-20, 1, -24)]
+    [InlineData(0, -2.5, 1.7)]
+    [InlineData(0, 0, 1.7)]
+    public void AValidOfferKeepsItsEntireStripOnScreen(double x, double y, double z)
     {
-        RecordingGraphicsDevice device = Draw(Badge(Ahead));
-
-        (float left, float right, float top, float bottom) = Bounds(device);
-        Assert.InRange((left + right) * 0.5f, 959f, 961f);
-        Assert.InRange((top + bottom) * 0.5f, 539f, 541f);
-
-        // A badge, not a full-screen wash: it stays within a small neighbourhood of its anchor at the
-        // design scale, which is what keeps it reading as a mark on the object.
-        Assert.True(right - left < 150f, $"badge spans {right - left:0} px");
+        var offer = View(new Vector3d(x, y, z)) with
+        {
+            KeyLabel = "SPACE", Title = "Climb Ladder", Detail = "Locked \u00B7 Hold 3s", Progress = .6f,
+        };
+        foreach ((int w, int h) in new[] { (640, 480), (1280, 720), (2560, 1080), (720, 1280) })
+        {
+            (float left, float right, float top, float bottom) = Bounds(Draw(offer, w, h));
+            Assert.InRange(left, 0f, w);
+            Assert.InRange(right, left + 1, w);
+            Assert.InRange(top, h * .5f, h);
+            Assert.InRange(bottom, top + 1, h);
+        }
     }
 
     [Fact]
-    public void TheBadgeIsDrawnFromTheAntialiasedAtlasRatherThanFromTriangles()
+    public void ObjectPromptsStayAtBottomCentreAsTargetsMove()
     {
-        RecordingGraphicsDevice device = Draw(Badge(Ahead));
-
-        // Every quad in a plain press prompt carries a texture. The painter rasterises triangles with
-        // no coverage at all, so a circle built from them shows its facets at the size a badge is
-        // drawn; the shape has to come from the interface's antialiased corner atlas.
-        Assert.NotEmpty(device.Draws);
-        Assert.All(device.Draws, draw => Assert.True(draw.Texture.IsValid, "an untextured quad was drawn"));
+        var centre = Bounds(Draw(View(Ahead)));
+        Assert.InRange((centre.Left + centre.Right) * .5f, 958f, 962f);
+        Assert.True(centre.Top > Height * .80f);
+        Assert.Equal(centre, Bounds(Draw(View(new Vector3d(-1, 2.5, 1.7)))));
+        Assert.Equal(centre, Bounds(Draw(View(new Vector3d(1, 2.5, 1.7)))));
     }
 
     [Fact]
@@ -79,7 +82,7 @@ public sealed class InteractionPromptRendererTests
     }
 
     [Fact]
-    public void TheHoldRingGrowsWithTheProgressItReports()
+    public void TheHoldMeterGrowsWithTheProgressItReports()
     {
         int none = QuadCount(View(Ahead));
         int quarter = QuadCount(View(Ahead) with { Progress = 0.25f });
@@ -92,54 +95,29 @@ public sealed class InteractionPromptRendererTests
     }
 
     [Fact]
-    public void TheLabelSitsBesideTheBadgeAndFlipsAwayFromTheEdgeOfTheFrame()
+    public void DoorLabelsStayTheSameSizeAsTheCameraApproaches()
     {
-        // Measured as what the name adds to the marker's extent, rather than by trying to tell the
-        // label's quads from the badge's: both are drawn from a texture.
-        Vector3d roomy = Ahead;
-        (float badgeLeft, float badgeRight, _, _) = Bounds(Draw(Badge(roomy)));
-        (float left, float right, _, _) = Bounds(Draw(View(roomy)));
-
-        Assert.True(right > badgeRight + 40f, $"the name should reach right of the badge, not to {right:0}");
-        Assert.Equal(badgeLeft, left, 1);
-
-        // Off to the right, where the name would run past the edge of the frame if it stayed on that
-        // side of the badge.
-        var edge = new Vector3d(2.3, 2.5, 1.7);
-        (float edgeBadgeLeft, float edgeBadgeRight, _, _) = Bounds(Draw(Badge(edge)));
-        (float edgeLeft, float edgeRight, _, _) = Bounds(Draw(View(edge)));
-
-        // Against the right edge the same label has to go the other way, or the action's name would be
-        // printed off the screen at exactly the moment the player needs to read it.
-        Assert.True(
-            edgeLeft < edgeBadgeLeft - 40f, $"the name should have flipped left, but starts at {edgeLeft:0}");
-        Assert.Equal(edgeBadgeRight, edgeRight, 1);
+        Assert.Equal(Bounds(Draw(View(Ahead))), Bounds(Draw(View(new Vector3d(0, 0.02, 1.7)))));
+        Assert.Equal(Bounds(Draw(View(Ahead))), Bounds(Draw(View(new Vector3d(0, 12, 1.7)))));
     }
 
     [Fact]
-    public void TheMarkerIsSmallerTheFurtherAwayTheThingIs()
+    public void FightWindowsStayFixedEvenBehindTheCameraAndDrainWithoutMovingTheKey()
     {
-        (float nearLeft, float nearRight, _, _) = Bounds(Draw(Badge(new Vector3d(0.0, 1.5, 1.7))));
-        (float farLeft, float farRight, _, _) = Bounds(Draw(Badge(new Vector3d(0.0, 3.0, 1.7))));
-
-        // Perspective, not a scale rule: at twice the distance the badge covers half the pixels.
-        Assert.Equal((nearRight - nearLeft) * 0.5f, farRight - farLeft, 1);
-    }
-
-    [Fact]
-    public void NothingIsDrawnForSomethingBehindThePlayer()
-    {
-        RecordingGraphicsDevice device = Draw(View(new Vector3d(0.0, -2.5, 1.7)));
-
-        Assert.Empty(device.Draws);
+        RecordingGraphicsDevice full = DrawFight(1f, Ahead);
+        RecordingGraphicsDevice half = DrawFight(.5f, new Vector3d(0, -3, 10));
+        RecordingGraphicsDevice empty = DrawFight(0f, new Vector3d(100, 1, -100));
+        Assert.Equal(Bounds(full), Bounds(half));
+        Assert.Equal(Bounds(full), Bounds(empty));
+        Assert.True(full.Draws.Sum(d => d.QuadCount) > half.Draws.Sum(d => d.QuadCount));
+        Assert.True(half.Draws.Sum(d => d.QuadCount) > empty.Draws.Sum(d => d.QuadCount));
+        Assert.True(Bounds(full).Top > Height * .80f);
     }
 
     [Fact]
     public void AZeroSizedFramebufferDrawsNothingAndThrowsNothing()
     {
-        RecordingGraphicsDevice device = Draw(View(Ahead), width: 0, height: 0);
-
-        Assert.True(device.Draws.Count >= 0);
+        Assert.Empty(Draw(View(Ahead), width: 0, height: 0).Draws);
     }
 
     private static InteractionPromptView View(Vector3d anchorMetres) => new(
@@ -168,6 +146,27 @@ public sealed class InteractionPromptRendererTests
         device.Set2DProjection(Math.Max(1, width), Math.Max(1, height));
         batch.Begin();
         renderer.DrawInteractionPrompt(batch, view, Eye, 1f, 16f / 9f, width, height);
+        batch.End();
+        return device;
+    }
+
+    // A fight's window, with no name beside it, the given share of its time left.
+    private static RecordingGraphicsDevice DrawFight(float timeLeft, Vector3d anchor)
+    {
+        RecordingGraphicsDevice device = new();
+        using RemasteredHudRenderer renderer = new(device, NullLogger.Instance, OpenIGI.Presentation.Igi1.Hud.Igi1HudTheme.Theme);
+        Assert.True(renderer.Load());
+        SpriteBatch batch = new(device);
+        device.Set2DProjection(Width, Height);
+        batch.Begin();
+        renderer.DrawCloseCombatPrompt(
+            batch,
+            new CloseCombatPromptView(anchor, 1f, 1f, [new CloseCombatPromptRowView("W", "Strike", Game.CloseCombat.CloseCombatPress.Timed, timeLeft)], Seconds: 0f),
+            Eye,
+            1f,
+            16f / 9f,
+            Width,
+            Height);
         batch.End();
         return device;
     }

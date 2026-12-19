@@ -110,7 +110,17 @@ public sealed partial class PlayerCamera
             return;
         }
 
+        // A move from behind holds the body still; a body in hand slows it to a walk and keeps the weapon down.
+        if (TickCloseCombat())
+        {
+            return;
+        }
+
         PlayerCommand command = PlayerInputSampler.Command(_input, running, CanJump);
+        if (Drag.Active)
+        {
+            command = command with { Run = false, Jump = false, Crouch = false };
+        }
 
         // A brace on a top lower than a standing body can bend to is held from a crouch.
         if (MountCrouches)
@@ -122,8 +132,13 @@ public sealed partial class PlayerCamera
 
         // The weapon machine, before the clips advance: 0x4EC1E0 over the weapon table runs in
         // HumanPlayer_Update ahead of 0x464800, so its clip-end flag is last tick's.
-        TickWeapons();
-        TickDrop();
+        if (!Drag.Active)
+        {
+            TickWeapons();
+            TickDrop();
+        }
+
+        TickDistraction();
 
         // The weapon machine's lean (0x40F370) forces the body into state 44 and its exit (0x40F3F0) puts it back in state 0,
         // both before the body's own machine runs this tick.
@@ -170,7 +185,10 @@ public sealed partial class PlayerCamera
         SyncView();
 
         // 0x462E50, which HumanPlayer_Update calls after 0x464BD0 has committed the view.
-        ResolveFire();
+        if (!Drag.Active)
+        {
+            ResolveFire();
+        }
 
         // After the fire, so a grenade or rocket let go this tick flies its first segment in the same tick.
         _shots.TickProjectiles();

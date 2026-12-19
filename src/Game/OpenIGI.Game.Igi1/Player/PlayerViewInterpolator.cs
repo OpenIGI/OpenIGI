@@ -24,9 +24,13 @@ internal sealed class PlayerViewInterpolator
     private double _tickWallPullback;
     private Vector3f _prevTickRootMotion;
     private Vector3f _tickRootMotion;
+    private BonePose? _previousPose;
+    private BonePose? _pose;
     private ViewBonePair _weaponBone;
     private ViewBonePair _magazineBone;
     private ViewBonePair _movingPartBone;
+    private (Vector3f Left, Vector3f Right) _previousPalms;
+    private (Vector3f Left, Vector3f Right) _palms;
     private float _prevTickSwayPitch;
     private float _tickSwayPitch;
     private float _prevTickSwayYaw;
@@ -70,6 +74,7 @@ internal sealed class PlayerViewInterpolator
     internal void Forget()
     {
         HasPair = false;
+        _previousPose = _pose = null;
         _weaponBone.Forget();
         _magazineBone.Forget();
         _movingPartBone.Forget();
@@ -146,6 +151,15 @@ internal sealed class PlayerViewInterpolator
         // applied per frame at draw. Equivalent by the same argument the third-person draw leans on:
         // the root rotation only ever left-multiplies every bone.
         BonePose unrotated = view.Bones.Pose();
+        _previousPose = HasPair ? _pose : null;
+        _pose = unrotated;
+        _previousPalms = _palms;
+        _palms = Palms(unrotated);
+        if (!HasPair)
+        {
+            _previousPalms = _palms;
+        }
+
         _weaponBone.Capture(unrotated, HumanAttachPoints.FirstPersonWeapon);
 
         // The magazine and the moving part ride bones of their own, and a reload clip moves all three
@@ -156,6 +170,25 @@ internal sealed class PlayerViewInterpolator
 
         HasPair = true;
     }
+
+    // The knuckle and thumb stay fixed relative to the palm while the fingers curl.
+    internal static (Vector3f Left, Vector3f Right) Palms(BonePose pose)
+    {
+        if (pose.BoneCount <= 48)
+        {
+            return default;
+        }
+
+        ReadOnlySpan<Vector3f> p = pose.Positions;
+        return (Vector3f.Lerp(p[30], p[48], 0.5f) + ((p[30] - p[29]) * 0.19f),
+            Vector3f.Lerp(p[15], p[25], 0.5f) + ((p[15] - p[6]) * 0.19f));
+    }
+
+    internal BonePose? InspectionPose(float alpha) => _previousPose is { } before && _pose is { } now
+        ? BonePose.Blend(before, now, alpha) : _pose;
+
+    internal (Vector3f Left, Vector3f Right) SmoothedPalms(float alpha) =>
+        (Vector3f.Lerp(_previousPalms.Left, _palms.Left, alpha), Vector3f.Lerp(_previousPalms.Right, _palms.Right, alpha));
 
     /// <summary>The drawn pitch with the view kick blended between its last two tick values.</summary>
     /// <param name="bodyPitch">The mouse-driven pitch, this frame's own.</param>
@@ -293,7 +326,8 @@ internal sealed class PlayerViewInterpolator
             _movingPartBone.Smoothed(origin, rig, alpha));
     }
 
-    // The sights' move at this frame's progress -- held this steady against the clip's own motion -- then the motion over it.
+    // The sights' move at this frame's progress -- on the line of sight in the pose drawn, the clip's push along it held this
+    // steady -- then the motion over it.
     private RigOffset Move(in RigAim aim, Vector3f hold, float alpha)
     {
         RigOffset move = RigOffset.Identity;
@@ -302,10 +336,7 @@ internal sealed class PlayerViewInterpolator
             RigOffset steady = aim.Reference;
             if (_weaponBone.TrySample(alpha, out Vector3f bonePosition, out Matrix3f boneRotation))
             {
-                steady = RigOffset.Blend(
-                    aim.Reference,
-                    SightAlignment.Solve(profile, hold, bonePosition, boneRotation),
-                    profile.Steadiness);
+                steady = SightAlignment.Hold(profile, aim.Reference, hold, bonePosition, boneRotation);
             }
 
             move = RigOffset.Blend(RigOffset.Identity, steady, aim.Amount);

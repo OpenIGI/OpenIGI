@@ -266,7 +266,22 @@ public sealed partial class SoldierSimulation
         }
 
         view.LookAlong(puppet.LookPitch);
-        view.Tick();
+
+        // Not retail: a guard the server's modern mind has looking at something turns his head here as there, peeks from his cover
+        // and starts at what takes him aback. One it says nothing of lets his look go, a little a tick, and has nothing on his
+        // mind: every guard of a server that runs that mind turns and sets off in his state of mind's manner.
+        OpenIGI.Game.Ai.Stealth.StealthGuardReadout guard = default;
+        bool told = RemoteStealth is { } remote && remote.TryGet(RuntimeIdOf(view), out guard);
+        view.LookWith(told ? guard.Look : view.Look.Straightened(OpenIGI.Game.Animation.Ik.IkTuning.LookSettleSpeed * IkTickSeconds));
+        view.PeekFrom(told ? guard.Peek : default);
+        view.ReactWith(told ? guard.Reaction : default);
+        view.TurnIn(RemoteStealth is null
+            ? default
+            : OpenIGI.Game.Ai.Stealth.StealthTuning.Standard.TurnOf(told ? guard.Tier : OpenIGI.Game.Ai.Stealth.StealthTier.Unaware));
+        view.GestureWith(told ? guard.Gesture : default);
+        view.CarryGun(told && guard.GunUp && Brains.TryGetValue(view, out Igi1HumanAi? carrier) ? ShoulderedClip(carrier, view) : -1, IkTickSeconds);
+        view.TorchLit = told && guard.Torch;
+        TickBody(view, standing: true, PlayerNear());
 
         // The server's soldier fired since the last pose: this one's gun flames and is heard as its own would be.
         if (_context.FindAgent(view) is { } agent && Brains.TryGetValue(view, out Igi1HumanAi? brain))

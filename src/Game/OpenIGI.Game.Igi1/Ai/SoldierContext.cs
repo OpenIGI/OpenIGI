@@ -246,39 +246,57 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
     public static Vector3d Stand(HumanSoldierTask soldier, SoldierModelGroup group, IGroundHeightField? terrain, WorldRayCast? cast)
     {
         Vector3d declared = soldier.Position;
-        double probeTop = declared.Z + ProbeAboveInUnits;
-        double groundZ = double.MinValue;
-        bool foundGround = false;
-
-        if (cast is not null
-            && cast(
-                new Vector3d(declared.X, declared.Y, probeTop),
-                new Vector3d(declared.X, declared.Y, declared.Z - ProbeBelowInUnits),
-                out WorldRayHit hit))
-        {
-            groundZ = hit.Position.Z;
-            foundGround = true;
-        }
-
-        if (terrain is not null
-            && terrain.TryGetGround(declared.X, declared.Y, probeTop, out TerrainGround ground)
-            && ground.Height >= declared.Z - ProbeBelowInUnits
-            && ground.Height <= probeTop)
-        {
-            groundZ = foundGround ? Math.Max(groundZ, ground.Height) : ground.Height;
-            foundGround = true;
-        }
-
-        if (!foundGround)
-        {
-            groundZ = declared.Z;
-        }
+        double groundZ = Probe(cast, terrain, declared.X, declared.Y, declared.Z + ProbeAboveInUnits, declared.Z - ProbeBelowInUnits) is { } found
+            ? found.Height
+            : declared.Z;
 
         return new Vector3d(
             declared.X / WorldScene.UnitsPerMetre,
             declared.Y / WorldScene.UnitsPerMetre,
             (groundZ / WorldScene.UnitsPerMetre) - group.Body.LowestVertexZ);
     }
+
+    /// <summary>The ground between two heights over a point: the highest of the placed objects' surfaces and the terrain's.</summary>
+    /// <param name="cast">The world's collision, if any.</param>
+    /// <param name="terrain">The terrain, if any.</param>
+    /// <param name="x">The point's X, in world units.</param>
+    /// <param name="y">Its Y.</param>
+    /// <param name="top">The highest the ground may be.</param>
+    /// <param name="bottom">The lowest.</param>
+    /// <returns>Its height and normal; <see langword="null"/> with none in reach.</returns>
+    internal static (double Height, Vector3f Normal)? Probe(WorldRayCast? cast, IGroundHeightField? terrain, double x, double y, double top, double bottom)
+    {
+        (double Height, Vector3f Normal)? found = null;
+        if (cast is not null && cast(new Vector3d(x, y, top), new Vector3d(x, y, bottom), out WorldRayHit hit))
+        {
+            found = (hit.Position.Z, hit.Normal);
+        }
+
+        if (terrain is not null
+            && terrain.TryGetGround(x, y, top, out TerrainGround ground)
+            && ground.Height >= bottom
+            && ground.Height <= top
+            && (found is null || ground.Height > found.Value.Height))
+        {
+            found = (ground.Height, new Vector3f((float)ground.NormalX, (float)ground.NormalY, (float)ground.NormalZ));
+        }
+
+        return found;
+    }
+
+    /// <summary>The ground under a foot, looked for from a little above it to a little below (<see cref="Animation.Ik.IkTuning"/>).</summary>
+    /// <param name="x">The foot's X, in world units.</param>
+    /// <param name="y">Its Y.</param>
+    /// <param name="z">Its height.</param>
+    /// <returns>The ground's height and normal; <see langword="null"/> with none in reach.</returns>
+    public (double Height, Vector3f Normal)? GroundUnder(double x, double y, double z) =>
+        Probe(
+            Cast,
+            Terrain,
+            x,
+            y,
+            z + (Animation.Ik.IkTuning.ProbeAbove * WorldScene.UnitsPerMetre),
+            z - (Animation.Ik.IkTuning.ProbeBelow * WorldScene.UnitsPerMetre));
 
     /// <summary>The collision surface under a point, in world units — placed objects first, terrain second.</summary>
     /// <param name="x">The point's X, in world units.</param>
@@ -302,29 +320,10 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
             return cached;
         }
 
-        double groundZ = double.MinValue;
-        bool foundGround = false;
-        double probeTop = declaredZ + ProbeAboveInUnits;
-
-        if (Cast is not null
-            && Cast(new Vector3d(x, y, probeTop), new Vector3d(x, y, declaredZ - ProbeBelowInUnits), out WorldRayHit hit))
-        {
-            groundZ = hit.Position.Z;
-            foundGround = true;
-        }
-
-        if (Terrain is not null
-            && Terrain.TryGetGround(x, y, probeTop, out TerrainGround ground)
-            && ground.Height >= declaredZ - ProbeBelowInUnits
-            && ground.Height <= probeTop)
-        {
-            groundZ = foundGround ? Math.Max(groundZ, ground.Height) : ground.Height;
-            foundGround = true;
-        }
+        double snapped = Probe(Cast, Terrain, x, y, declaredZ + ProbeAboveInUnits, declaredZ - ProbeBelowInUnits) is { } found ? found.Height : declaredZ;
 
         // Cached whether or not anything was found, because "nothing is under these feet" costs the
         // same two queries to establish as a floor does and is just as true for the rest of the frame.
-        double snapped = foundGround ? groundZ : declaredZ;
         _groundSnaps[key] = snapped;
         return snapped;
     }
@@ -342,33 +341,9 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
 
         return (x, y, z, out groundZ) =>
         {
-            groundZ = double.MinValue;
-            bool found = false;
-
-            if (cast is not null
-                && cast(
-                    new Vector3d(x, y, z),
-                    new Vector3d(x, y, z - ProbeBelowInUnits - ProbeAboveInUnits),
-                    out WorldRayHit hit))
-            {
-                groundZ = hit.Position.Z;
-                found = true;
-            }
-
-            if (terrain is not null
-                && terrain.TryGetGround(x, y, z, out TerrainGround ground)
-                && ground.Height >= z - ProbeBelowInUnits - ProbeAboveInUnits
-                && ground.Height <= z)
-            {
-                if (ground.Height > groundZ)
-                {
-                    groundZ = ground.Height;
-                }
-
-                found = true;
-            }
-
-            return found;
+            (double Height, Vector3f Normal)? ground = Probe(cast, terrain, x, y, z, z - ProbeBelowInUnits - ProbeAboveInUnits);
+            groundZ = ground?.Height ?? double.MinValue;
+            return ground is not null;
         };
     }
 

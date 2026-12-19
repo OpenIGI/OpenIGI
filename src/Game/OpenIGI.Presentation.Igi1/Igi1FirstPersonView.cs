@@ -25,10 +25,14 @@ internal sealed class Igi1FirstPersonView(
 
     // What draws the charge in the planter's hand, made the first time one plants.
     private BombRenderer? _charges;
+    private GarroteRenderer? _garrote;
 
     // Modern aim's motion over the weapon -- the lag, the lean, the swing to the eye, the kick -- stepped once a drawn frame.
     private readonly ViewModelMotion _motion = new();
     private long _lastFrame;
+
+    /// <inheritdoc/>
+    public InspectableWeapon? Inspectable => player()?.Inspectable;
 
     /// <inheritdoc/>
     public FirstPersonResult Draw(in Camera3D eye, in FirstPersonFrame frame)
@@ -169,7 +173,25 @@ internal sealed class Igi1FirstPersonView(
                 litHeld.Sun = frame.Sun;
             }
 
-            frame.Arms?.Draw(rig, eye, viewModelProjection, rigOriginUnits, previousPoseShare, rigOrientation);
+            Camera3D rigEye = frame.Inspection?.Eye ?? eye;
+            Vector3f spread = default;
+            if (frame.Arms is World.ViewModelRenderer arms)
+            {
+                arms.InspectionPose = null;
+                if (frame.Inspection is { } inspection && mission.Player.InspectionPose(1f - previousPoseShare) is { } pose)
+                {
+                    if (inspection.Spread != 0)
+                    {
+                        var palms = mission.Player.ViewPalms(1f - previousPoseShare);
+                        spread = (palms.Right - palms.Left).NormalizedOr(Vector3f.UnitX) * (inspection.Spread * (float)WorldUnits.PerMetre);
+                    }
+
+                    arms.InspectionPose = InspectionArms.Solve(pose, eye, rigEye, rigOriginUnits ?? rig.Position,
+                        rigOrientation ?? rig.Orientation, 29, 6, spread, inspection.Hands);
+                }
+            }
+
+            frame.Arms?.Draw(rig, rigEye, viewModelProjection, rigOriginUnits, previousPoseShare, rigOrientation);
 
             // Cycling weapons changes the model as well as the animations, so the renderer has to
             // follow whatever the cycle put in hand.
@@ -184,7 +206,9 @@ internal sealed class Igi1FirstPersonView(
                 flame.FlameScale = modernAim ? 1f - (0.65f * AimDownSights.Shape(mission.Player.Ads.Smoothed(rigBlend))) : 1f;
             }
 
+            bool garrote = mission.Player.Weapons?.InHand?.Weapon.Category == Game.Weapons.WeaponCategory.Garrote;
             if (mission.Player.Weapons?.HideFirstPersonWeapon != true
+                && !garrote
                 && !mission.Player.HandsOnBomb
                 && !mission.Player.HoldsBomb
                 && weaponAttachment is { } attachment
@@ -192,7 +216,7 @@ internal sealed class Igi1FirstPersonView(
             {
                 frame.Held.Draw(
                     attachment,
-                    eye,
+                    rigEye,
                     viewModelProjection,
                     // 0x473510 is a separate GunM16A2 task: it does not pass through the
                     // ordinary Gun_Fire/GUNFLAME path. Do not show the rifle muzzle flame on
@@ -204,9 +228,28 @@ internal sealed class Igi1FirstPersonView(
                     movingPartAttachment);
             }
 
+            // Use the very same pose blend, view sway and origin as the arm skin above.
+            if (garrote && mission.Player.Weapons?.HideFirstPersonWeapon != true)
+            {
+                _garrote ??= new GarroteRenderer(_device);
+                _garrote.Sun = frame.Sun;
+                (Vector3f left, Vector3f right) = frame.Arms is World.ViewModelRenderer { InspectionPose: { } solved }
+                    ? PlayerCamera.InspectionPalms(solved) : mission.Player.ViewPalms(1f - previousPoseShare);
+                Matrix3f turn = (rigOrientation ?? rig.Orientation).Transposed();
+                Vector3d origin = rigOriginUnits ?? rig.Position;
+                _garrote.Draw(Place(left), Place(right), rigEye, viewModelProjection,
+                    turn.Transform(Vector3f.UnitZ), frame.Inspection?.Spread ?? 0f);
+
+                Vector3d Place(Vector3f point)
+                {
+                    Vector3f p = turn.Transform(point);
+                    return origin + new Vector3d(p.X, p.Y, p.Z);
+                }
+            }
+
             if (mission.Player.FirstPersonBombClip is { } bombClip)
             {
-                DrawCharge(rig, bombClip.Animation, bombClip.Time, weaponAttachment, eye, viewModelProjection, frame.Sun);
+                DrawCharge(rig, bombClip.Animation, bombClip.Time, weaponAttachment, rigEye, viewModelProjection, frame.Sun);
             }
 
             _device.SetFirstPersonGeometry(false);

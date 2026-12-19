@@ -57,7 +57,7 @@ public static class Igi1PlayerArms
         weapons.Disarm();
         foreach (CarriedGun carried in guns)
         {
-            if (!weaponTypes.TryGet(carried.Weapon, out WeaponType type))
+            if (!Weapons.Igi1GarroteWeapon.TryResolve(weaponTypes, carried.Weapon, out WeaponType type))
             {
                 continue;
             }

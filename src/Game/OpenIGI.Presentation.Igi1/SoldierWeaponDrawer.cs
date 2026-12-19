@@ -131,13 +131,13 @@ internal sealed class SoldierWeaponDrawer(
                     continue;
                 }
 
-                Matrix4f modelView = camera.CreateModelView(member.DrawnWhere, member.DrawnOrientation);
-                if (!frustum.SphereWithinSides(modelView, ViewBounds(group)))
+                if (!frustum.SphereWithinSides(camera.CreateModelView(member.BoundsWhere, member.DrawnOrientation), ViewBounds(group)))
                 {
                     continue;
                 }
 
-                ViewClip? clip = clipping?.ClipOfObject(WorldScene.ToUnits(member.DrawnWhere));
+                Matrix4f modelView = camera.CreateModelView(member.DrawnWhere, member.DrawnOrientation);
+                ViewClip? clip = clipping?.ClipOfObject(WorldScene.ToUnits(member.BoundsWhere));
                 if (clip != appliedClip)
                 {
                     _device.SetDrawClip(clip);
@@ -167,7 +167,7 @@ internal sealed class SoldierWeaponDrawer(
                 if (OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook
                     && group.Body.Model is { } fogged)
                 {
-                    Vector3d offset = member.DrawnWhere - camera.Position;
+                    Vector3d offset = member.BoundsWhere - camera.Position;
                     Matrix3f view = camera.Orientation;
                     float depth = (float)((view.M31 * offset.X) + (view.M32 * offset.Y) + (view.M33 * offset.Z));
                     float radius = (float)(fogged.RenderSphereRadius / WorldScene.UnitsPerMetre);
@@ -239,7 +239,7 @@ internal sealed class SoldierWeaponDrawer(
     }
 
     private static bool IsDrawn(Game.Igi1.World.Igi1SectorVisibility cull, SoldierGroup group, SoldierMember member) =>
-        Game.Igi1.Ai.SoldierViewBounds.IsInSector(cull, group.Body, WorldScene.ToUnits(member.DrawnWhere), member.DrawnOrientation);
+        Game.Igi1.Ai.SoldierViewBounds.IsInSector(cull, group.Body, WorldScene.ToUnits(member.BoundsWhere), member.DrawnOrientation);
 
     private void DrawStationaryGuns(in Camera3D camera, in Matrix4f projection)
     {
@@ -459,8 +459,17 @@ internal sealed class SoldierWeaponDrawer(
     /// <param name="camera">The eye.</param>
     /// <param name="look">How the ghost looks this frame.</param>
     /// <param name="ranges">A list to gather the gun's index ranges in, reused.</param>
+    /// <remarks>
+    /// A weapon of several parts is put together by its presenter, each part at its own place on the hand: the model's own mesh
+    /// has its parts where the file keeps them, not where the hand holds them.
+    /// </remarks>
     internal void DrawHeldGhost(SoldierHeldWeapon weapon, BoneAttachment hand, in Camera3D camera, in GhostLook look, List<MeshDrawRange> ranges)
     {
+        if (weapon.Presentation is { } presentation && presentation.DrawGhost(hand, camera, look, ranges))
+        {
+            return;
+        }
+
         ranges.Clear();
         foreach (MeshSubset subset in weapon.Geometry.Subsets)
         {

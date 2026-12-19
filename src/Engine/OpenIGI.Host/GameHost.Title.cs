@@ -574,7 +574,7 @@ public sealed partial class GameHost
         if (swapped > 0)
         {
             _world?.ReloadTextures();
-            report += ReloadTerrainTiles() ? " Textures and ground reloaded." : " Textures reloaded.";
+            report += RebuildTitleScenery() || ReloadTerrainTiles() ? " Textures and ground reloaded." : " Textures reloaded.";
 
             // The card atlas has the diffuse baked into it, so the indirect light is still bouncing off
             // the old pixels until it is captured again. Discarding it re-converges the GI with it.

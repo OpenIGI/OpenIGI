@@ -334,6 +334,7 @@ public sealed partial class Igi2HumanAi : IIgi2SoldierMind
         }
 
         IsDetection = GetTarget(visibleOnly: true) is not null;
+        LookForBodies(soldier);
         MemberTimer++;
         _channels[22] = 0f;
         MaintainSoundQueue();

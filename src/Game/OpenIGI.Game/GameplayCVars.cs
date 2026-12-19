@@ -105,6 +105,51 @@ public static class GameplayCVars
         vanilla: "0",
         enhanced: "1");
 
+    /// <summary>Whether the bodies' IK is on: feet put on the ground and held where they plant, and a glance spread down the trunk.</summary>
+    /// <remarks>
+    /// <para>
+    /// On, every human near the player stands with each foot on its own ground -- the hips dropped as far as the lower foot needs,
+    /// each leg bent onto its foot, each foot tipped along the slope -- and a planted foot stays put while the body turns or the
+    /// clip slides over it. A guard glancing aside turns his trunk a little, his neck more and his head the rest. <b>Not retail.</b>
+    /// </para>
+    /// <para>
+    /// The pose is what a round is tested against, so this is a setting of the level's (<see cref="CVarOptions.Simulation"/>); the
+    /// Vanilla experience, which the regression gate runs, has it off and the bodies stand exactly as the clips put them.
+    /// </para>
+    /// </remarks>
+    public static readonly BoolCVar BodyIk = Experience.Define(
+        CVar.Bool(
+            "g_body_ik",
+            true,
+            CVarOptions.Archive | CVarOptions.Simulation,
+            "Put the bodies' feet on the ground and hold them where they plant, and spread a glance down the trunk. Off stands them as the original's clips do."),
+        vanilla: "0",
+        enhanced: "1");
+
+    /// <summary>Which mind Project I.G.I.'s guards think with: the original's, or the remaster's stealth AI.</summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Ai.AiModel.Classic"/> runs every guard exactly as the game shipped: his behaviour script answers each event,
+    /// and he sees the player or does not. <see cref="Ai.AiModel.Modern"/> leaves a guard who suspects nothing to that same
+    /// script -- his patrol, his idles, the level's set pieces -- and takes him over from the first thing he notices: a
+    /// detection meter that light, stance and movement fill, suspicion and investigation, a search from where the player was
+    /// last seen, bodies found and teammates missed on the radio, and squad tactics in a fight. <b>Not retail.</b>
+    /// </para>
+    /// <para>
+    /// How the guards play is game logic, so this is a setting of the level's (<see cref="CVarOptions.Simulation"/>). The
+    /// default is the remaster's, as the Enhanced experience's, like every setting a preset names; the Vanilla experience, which
+    /// the regression gate runs, chooses the original.
+    /// </para>
+    /// </remarks>
+    public static readonly EnumCVar<Ai.AiModel> AiModel = Experience.Define(
+        CVar.Choice(
+            "g_ai_model",
+            Ai.AiModel.Modern,
+            CVarOptions.Archive | CVarOptions.Simulation,
+            "Which mind Project I.G.I.'s guards think with: classic, the original's, or modern, the remaster's stealth AI.").ReadIn(Core.Titles.GameTitle.Igi1.Id),
+        vanilla: "classic",
+        enhanced: "modern");
+
     /// <summary>Whether I.G.I. 2's player's ground speed turns with him, or drifts on as retail's does.</summary>
     /// <remarks>
     /// Retail keeps the speed pointing where it pointed when the player turns, and clears the part left pointing sideways only
@@ -259,6 +304,36 @@ public static class GameplayCVars
         CVarOptions.Archive,
         "How hard a round throws the body it kills. 0 makes them simply fall.");
 
+    /// <summary>Whether guards who see a body, dead or out cold, go to look at it.</summary>
+    public static readonly BoolCVar BodyDiscovery = CVar.Bool(
+        "g_body_discovery", true, CVarOptions.Archive,
+        "Guards who see a body, dead or knocked out, go to investigate it. Off is the original, whose guards ignore their dead.");
+
+    /// <summary>Whether the player carries a garrote as well as the mission's loadout.</summary>
+    public static readonly BoolCVar Garrote = CVar.Bool(
+        "g_garrote", true, CVarOptions.Archive,
+        "The player carries a garrote: from behind a soldier, use takes him by the throat.");
+
+    /// <summary>Whether to show the user's old single-mesh prop in place of the articulated one.</summary>
+    public static readonly BoolCVar GarrotePlaceholder = CVar.Bool(
+        "r_garrote_placeholder", false, CVarOptions.Archive,
+        "Use placeholders/garrote_taut.obj if present. Takes effect on the next model load.");
+
+    /// <summary>Whether a face-to-face fight slows the world through its windows, in single player.</summary>
+    /// <remarks>Not a rule of the simulation: only how fast its ticks come. Never where the clock is shared (co-op, multiplayer).</remarks>
+    public static readonly BoolCVar CloseCombatSlowMotion = CVar.Bool(
+        "g_cc_slowmo", true, CVarOptions.Archive,
+        "A fight slows time through each window to answer, in single player.");
+
+    /// <summary>How long a fight's window to answer lasts in real time when slowed, in seconds; see <see cref="CloseCombat.Front.FrontSlowMotion"/>.</summary>
+    public static readonly NumericCVar<float> CloseCombatWindowSeconds = CVar.Float(
+        "g_cc_slowmo_window",
+        1.8f,
+        0.2f,
+        5f,
+        CVarOptions.Archive,
+        "How many real seconds a fight's window to answer is slowed to last.");
+
     /// <summary>What fraction of real gravity a corpse falls at.</summary>
     /// <remarks>
     /// <para>
@@ -321,6 +396,20 @@ public static class GameplayCVars
         false,
         CVarOptions.Archive,
         "Corpses play the original death animation first, then go limp: authored falls instead of physical ones.");
+
+    /// <summary>Draws what the modern enemy AI's guards think over the frame. <b>Not retail.</b></summary>
+    /// <remarks>
+    /// 1 labels each guard with his tier, step, meter and why; 2 adds where his attention is, where he walks to search and which
+    /// way he looks, where the base last knew each intruder to be, and who is down; 3 adds the base's belief of where a lost intruder is, on
+    /// every node of a searched graph. Only drawn, never simulated: a co-op client sees nothing, the host everything.
+    /// </remarks>
+    public static readonly NumericCVar<int> AiDebug = CVar.Int(
+        "ai_debug",
+        0,
+        0,
+        3,
+        CVarOptions.Developer | CVarOptions.Hidden,
+        "Draw what the modern AI's guards think: 1 their state, 2 their focus and search, 3 the search's belief.");
 
     /// <summary>Draws every soldier's bones and corpse shapes over the frame.</summary>
     /// <remarks>

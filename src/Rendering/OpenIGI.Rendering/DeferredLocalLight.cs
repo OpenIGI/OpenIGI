@@ -24,7 +24,9 @@ namespace OpenIGI.Rendering;
 /// <param name="Colour">The light's linear colour, its brightest channel around one.</param>
 /// <param name="Intensity">The light's relative strength, already scaled by whatever global knob the caller applies.</param>
 /// <param name="ViewDirection">
-/// The way the fixture faces, in view space, or zero for a light that shines every way.
+/// The way the fixture faces, in view space, or zero for a light that shines every way. A unit long (or shorter, for a
+/// fixture whose faces only partly agree) it lights the half of the world before it; made by <see cref="Beam"/> it is
+/// longer, and lights a cone.
 /// <para>
 /// A lamp is a housing with an opening: it throws light out of the opening and nothing out of the
 /// slab it is bolted to. Lit as a bare point instead, every ceiling fixture in the game puts a bright
@@ -86,4 +88,22 @@ public readonly record struct DeferredLocalLight(
     /// </para>
     /// </remarks>
     public const int Maximum = 160;
+
+    /// <summary>The widest beam there is, as the angle from its axis to its edge, in degrees.</summary>
+    public const float WidestBeamDegrees = 60f;
+
+    /// <summary>Makes the <see cref="ViewDirection"/> of a light that shines in a cone: a torch's beam.</summary>
+    /// <param name="axis">The way it points, in view space: a unit vector.</param>
+    /// <param name="halfAngleDegrees">The angle from its axis to its edge, in degrees, at most <see cref="WidestBeamDegrees"/>.</param>
+    /// <returns>The direction, with the cone's width carried in its length.</returns>
+    /// <remarks>
+    /// A fixture's facing is never longer than a unit, so a longer one is free to say more: its length is one more than the
+    /// cosine of the beam's half angle, which the shaders' lamp cone reads back. Sixty degrees is the widest that leaves the two
+    /// apart.
+    /// </remarks>
+    public static Vector3f Beam(Vector3f axis, float halfAngleDegrees)
+    {
+        float halfAngle = Math.Clamp(halfAngleDegrees, 0f, WidestBeamDegrees) * (MathF.PI / 180f);
+        return axis * (1f + MathF.Cos(halfAngle));
+    }
 }

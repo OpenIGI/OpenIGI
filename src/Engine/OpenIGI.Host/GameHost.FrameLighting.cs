@@ -108,6 +108,9 @@ public sealed partial class GameHost
         return sceneTarget;
     }
 
+    /// <summary>How far into night the sweep has to be for the soldiers to count it night: half way.</summary>
+    private const float SoldiersNightfall = 0.5f;
+
     /// <summary>Settles the sun the frame lights with, publishes what the night is doing, and drags the sun gizmo.</summary>
     private void ResolveFrameSun(ref FrameView view)
     {
@@ -132,6 +135,13 @@ public sealed partial class GameHost
         // threaded through every pass between. The fixed-sun path leaves it at nought, which is what
         // a comparison capture wants: a pinned sun and an unmodified exposure.
         ExposureCVars.Nightfall.Value = _timeOfDay.DayNight.Nightfall;
+
+        // And for the soldiers, who light torches by it: night once the sweep is more night than day. A pinned sun stops the
+        // clock, and leaves them the night or day their level was made as.
+        if (_options.SunDirection is null)
+        {
+            _soldiers?.Night = _timeOfDay.DayNight.Nightfall >= SoldiersNightfall;
+        }
 
         // And what the LEVEL says about its own darkness, which the adaptation cannot work out
         // for itself: a scene lit dimly all over reads to it as a correctly-exposed dark subject.

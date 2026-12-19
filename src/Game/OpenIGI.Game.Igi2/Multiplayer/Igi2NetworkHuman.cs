@@ -290,6 +290,7 @@ public sealed class Igi2NetworkHuman
         // Fallen on the server: it falls here, and its own death plays out where it lay; stood up there, it stands here.
         if (!alive)
         {
+            Human.ShowCloseCombat(0);
             if (!Human.IsDead)
             {
                 Human.Damage.Damage = Human.Damage.MaxDamage + 1f;
@@ -342,5 +343,6 @@ public sealed class Igi2NetworkHuman
             Quantize.AngleFromBits(target.Yaw),
             Quantize.AngleFromBits(target.Pitch),
             target.ClipTime);
+        Human.ShowCloseCombat(target.Source);
     }
 }

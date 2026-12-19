@@ -38,6 +38,7 @@ public sealed partial class GameHost
     private void OpenAudioDevice()
     {
         _audioOut.Open();
+        Presentation.Hud.Remastered.HudDetectionSounds.Sink = new InterfaceCueSounds(this);
         LoadRainAmbience();
         _hosted.Audio.OnDeviceOpened();
 
@@ -271,6 +272,13 @@ public sealed partial class GameHost
         public void Play(string name) => host._audioOut.Sounds?.Play(
             name,
             VoiceParameters.Default with { Category = SoundCategory.Effects, Priority = 100 });
+    }
+
+    /// <summary>The remastered display's own synthesised cues, played as the weapon wheel's and the crosshair's are.</summary>
+    /// <param name="host">The host, whose sound system is the one open at the time.</param>
+    private sealed class InterfaceCueSounds(GameHost host) : IUiSoundSink
+    {
+        public void Play(string name) => host.PlayInterfaceSound(name, 1f);
     }
 
 }

@@ -89,6 +89,10 @@ internal sealed class DebugOverlays(
     // How far out the bone view looks: a room or two, not the whole level.
     private const double BoneMarkRangeMetres = 30.0;
 
+    // ai_debug's marks, reused frame to frame, and how far out it looks: a compound's worth.
+    private readonly List<AiDebugMark> _aiMarks = [];
+    private const double AiMarkRangeMetres = 80.0;
+
     /// <inheritdoc/>
     public string Name => "Debug overlays";
 
@@ -156,6 +160,60 @@ internal sealed class DebugOverlays(
         state.Batch.End();
     }
 
+    // What the modern AI's guards think (ai_debug), labelled over them and drawn from them, projected through the eye.
+    private void DrawAiMarks(
+        FrameLoopState state, Camera3D eye, float tanX, ISoldierBodies soldiers, DebugOverlayRenderer overlay)
+    {
+        _aiMarks.Clear();
+        soldiers.CollectAiMarks(eye.Position, AiMarkRangeMetres, GameplayCVars.AiDebug.Value, _aiMarks);
+        if (_aiMarks.Count == 0 || tanX <= 0f)
+        {
+            return;
+        }
+
+        Matrix3f rows = eye.Orientation;
+        Vector3f right = rows.Row1;
+        Vector3f up = rows.Row2;
+        Vector3f forward = rows.Row3;
+        float width = window.Width;
+        float height = window.Height;
+        float tanY = tanX * height / Math.Max(1f, width);
+        float cx = width * 0.5f;
+        float cy = height * 0.5f;
+
+        bool Project(Vector3d at, out UI.Layout.UiVec2 screen)
+        {
+            double dx = at.X - eye.Position.X, dy = at.Y - eye.Position.Y, dz = at.Z - eye.Position.Z;
+            double x = (dx * right.X) + (dy * right.Y) + (dz * right.Z);
+            double y = (dx * up.X) + (dy * up.Y) + (dz * up.Z);
+            double depth = (dx * forward.X) + (dy * forward.Y) + (dz * forward.Z);
+            screen = new UI.Layout.UiVec2(
+                cx + (float)(x / Math.Max(depth, 1e-3) / tanX * cx),
+                cy - (float)(y / Math.Max(depth, 1e-3) / tanY * cy));
+            return depth > 0.05;
+        }
+
+        _screenMarks.Clear();
+        foreach (AiDebugMark mark in _aiMarks)
+        {
+            if (!Project(mark.From, out UI.Layout.UiVec2 from) || !Project(mark.To, out UI.Layout.UiVec2 to))
+            {
+                continue;
+            }
+
+            uint c = mark.Color;
+            Bgra32 color = Bgra32.FromRgba((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+            _screenMarks.Add(mark.Label is null
+                ? new ScreenMark(from, to, 1f, 1f, color, null)
+                : new ScreenMark(from, to, 0f, 0f, color, mark.Label));
+        }
+
+        device.Set2DProjection(host.SafeWindowWidth, host.SafeWindowHeight);
+        state.Batch.Begin();
+        overlay.DrawScreenMarks(state.Batch, _screenMarks, window.Width, window.Height);
+        state.Batch.End();
+    }
+
     /// <summary>Draws the tools over the frame: the sun gizmo, the F12 overlay and its crosshair, and the r_perflog panel.</summary>
     /// <param name="state">What the frame loop keeps from one frame to the next.</param>
     /// <param name="eye">The eye the frame was drawn from, which the crosshair readout is cast from.</param>
@@ -177,6 +235,13 @@ internal sealed class DebugOverlays(
         {
             device.BeginStageTiming(RenderStage.DebugRendering);
             DrawBoneMarks(state, eye, horizontalTangent, soldiers, boneOverlay);
+            device.EndStageTiming();
+        }
+
+        if (GameplayCVars.AiDebug.Value > 0 && soldiers is not null && host.Overlay is { IsReady: true } aiOverlay)
+        {
+            device.BeginStageTiming(RenderStage.DebugRendering);
+            DrawAiMarks(state, eye, horizontalTangent, soldiers, aiOverlay);
             device.EndStageTiming();
         }
 

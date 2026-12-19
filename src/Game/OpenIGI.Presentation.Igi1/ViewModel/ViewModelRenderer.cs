@@ -142,10 +142,17 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
             return;
         }
 
-        if ((_poseIsStale || !_mesh.IsValid) && !Reskin(view))
+        if ((_poseIsStale || !_mesh.IsValid || InspectionPose is not null || _inspected) && !Reskin(view))
         {
             return;
         }
+
+        if (InspectionPose is not null || _inspected)
+        {
+            previousPoseShare = 0f;
+        }
+
+        _inspected = InspectionPose is not null;
 
         // Drawn at the object's position with its own 3x3. The skin itself is built from a pose whose
         // root rotation is the IDENTITY, and the object's rotation is applied here instead -- which is
@@ -225,12 +232,15 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
         _textureCache?.Clear();
     }
 
+    internal BonePose? InspectionPose { get; set; }
+    private bool _inspected;
+
     private bool Reskin(HumanView view)
     {
         try
         {
             // The unrotated pose: see Draw for why the object's own 3x3 is left out of it.
-            BonePose pose = view.Bones.Pose();
+            BonePose pose = InspectionPose ?? view.Bones.Pose();
             MefSkinner.Skin(_model!, pose, (float)(1.0 / WorldScene.UnitsPerMetre), _skinned);
         }
         catch (ArgumentException ex)

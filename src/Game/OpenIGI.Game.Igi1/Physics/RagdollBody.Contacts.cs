@@ -286,7 +286,7 @@ public sealed partial class RagdollBody
             Vector3d tangent = point - (normal * Vector3d.Dot(point, normal));
             if (tangent.LengthSquared > 0.0)
             {
-                ApplyVelocity(bone, arm, tangent * (-Math.Min(Friction, 1.0)));
+                ApplyVelocity(bone, arm, tangent * (-Math.Min(IsPinned ? DraggedFriction : Friction, 1.0)));
             }
 
             // And the twisting the sliding friction above cannot see -- a bone turning about the surface

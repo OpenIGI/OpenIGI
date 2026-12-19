@@ -102,7 +102,17 @@ public sealed class Igi1MissionSetup(
 
                 return null;
             },
-            host.CutsceneSound,
+            sound =>
+            {
+                // An alarm's ConditionalSound is one of the level's speakers too, and the mission's audio already keeps
+                // its siren -- one voice at the speaker, started and restarted by its own expression, and left sounding
+                // through a skipped scene. Voiced here as well it rang twice from the same place. Its stop still goes
+                // through, which finds no voice and does nothing.
+                if (!sound.Playing || mission.AlarmSpeakers?.Owns(sound.Task) != true)
+                {
+                    host.CutsceneSound(sound);
+                }
+            },
             modelLength: name => CutsceneModelLength(loaded, name),
             modelPivot: name => CutsceneModelPivot(loaded, name),
             vehiclePhysics: mission.VehiclePhysics,
@@ -462,13 +472,15 @@ public sealed class Igi1MissionSetup(
     /// <param name="graphs">The level's nav graphs, by their task's id.</param>
     /// <param name="difficulty">The difficulty every guard reads its combat row at.</param>
     /// <param name="difficultySource">Where the difficulty came from, for the log.</param>
+    /// <param name="light">The light the level bakes into its ground, which the modern mind's guards see by, or <see langword="null"/>.</param>
     public void AnimateSoldiers(
         LevelTask levelRoot,
         WorldScene scene,
         WorldTraceCast worldTrace,
         Dictionary<int, GraphFile> graphs,
         AiDifficulty difficulty,
-        string difficultySource)
+        string difficultySource,
+        IBakedLight? light = null)
     {
         host.Logger.Information("Ai", $"Difficulty {HumanAiConfigRegistry.NameOf(difficulty)} ({difficulty}) {difficultySource}");
         ArgumentNullException.ThrowIfNull(levelRoot);
@@ -489,6 +501,20 @@ public sealed class Igi1MissionSetup(
             graphs, worldTrace, host.Resources, host.Game.Natives, levelRoot, mission.AiConfig, difficulty,
             host.Game.Variables, mission.LevelExpressions);
         host.EndStage("animating the soldiers' brains");
+
+        // Not retail: the remaster's stealth mind, where the player chose it. A co-op client's soldiers are the server's puppets,
+        // and the server's minds run them.
+        soldiers.Stealth?.Dispose();
+        bool modern = GameplayCVars.AiModel.Value == AiModel.Modern;
+        if (modern && !soldiers.PuppetsOnly)
+        {
+            bool night = SkyDomeColours.TryRead(levelRoot, out SkyDomeColours dome) && dome.IsNight;
+            OpenIGI.Game.Igi1.Ai.Stealth.Igi1Stealth.Attach(soldiers, difficulty, light, night);
+            host.Logger.Information("Ai", "Modern AI: the guards think with the stealth mind.");
+        }
+
+        // A co-op client is given what the server's mind shows once the server first sends it (Igi1ClientWorld.ApplyWorld).
+        soldiers.RemoteStealth = null;
 
         // The minefields, which blast at their target while their condition holds.
         mission.MineFields = Igi1MineFields.Build(levelRoot);

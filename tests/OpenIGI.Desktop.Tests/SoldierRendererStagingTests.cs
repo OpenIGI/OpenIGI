@@ -24,6 +24,30 @@ namespace OpenIGI.Desktop.Tests;
 public sealed class SoldierRendererStagingTests
 {
     [RequiresGameDataFact]
+    public void BorrowedPoseKeepsThePlacementOfItsSharedFrame()
+    {
+        using Scenario scenario = CreateScenario(missionNumber: 1);
+        SoldierRenderer renderer = scenario.Renderer;
+        SoldierView guard = RendererSoldiers(renderer).First(v => !v.IsDead && !MemberFor(renderer, v).Agent.IsCutsceneActor);
+        SoldierMember member = MemberFor(renderer, guard);
+        BonePose pose = guard.UnrotatedPose();
+        Matrix3f facing = Matrix3f.RotationZ(.6f);
+        Vector3d origin = guard.Position;
+        foreach (double offset in new[] { -.3, .25 })
+        {
+            Vector3d position = origin + new Vector3d(0, 0, Metre * offset);
+            Assert.True(renderer.Simulation.Lend(guard, position, facing, pose));
+            (Vector3d where, Matrix3f turn) = renderer.TickPlacementOfForTesting(member);
+            Vector3d expected = position + new Vector3d(0, 0, pose.Positions[0].Z);
+            Assert.InRange(((where * Metre) - expected).Length, 0, .01);
+            Assert.Equal(facing, turn);
+        }
+
+        renderer.Simulation.EndLending(guard, origin, facing);
+        Assert.False(guard.IsPoseBorrowed);
+    }
+
+    [RequiresGameDataFact]
     public void MissionThreeDisembarkRootTrackConsumesOnlyItsAuthoredDisplacement()
     {
         using Scenario scenario = CreateScenario(missionNumber: 3);

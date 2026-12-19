@@ -1,6 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Ai;
+using OpenIGI.Game.Animation;
 
 namespace OpenIGI.Game.Igi1.Ai;
 
@@ -99,6 +100,22 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
         }
     }
 
+    public bool HoldsScript
+    {
+        get
+        {
+            foreach (IGuardLife life in _life)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's HoldsScript", life, static b => b.HoldsScript, out bool holds) && holds)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public void TickStarted(int tick)
     {
         foreach (IGuardLife life in _life)
@@ -148,6 +165,22 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
         }
     }
 
+    public bool EyeFollowsBody
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's EyeFollowsBody", senses, static b => b.EyeFollowsBody, out bool follows) && follows)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public float EyeTurn
     {
         get
@@ -162,6 +195,119 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
             }
 
             return turn;
+        }
+    }
+
+    public BodyLook Look
+    {
+        get
+        {
+            float turn = EyeTurn;
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's Look", senses, static b => b.Look, out BodyLook own) && (own.Trunk != 0f || own.Nod != 0f))
+                {
+                    return new BodyLook(turn, own.Trunk, own.Nod);
+                }
+            }
+
+            return new BodyLook(turn, 0f, 0f);
+        }
+    }
+
+    public BodyPeek Peek
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's Peek", senses, static b => b.Peek, out BodyPeek own) && own.Kind != PeekKind.None)
+                {
+                    return own;
+                }
+            }
+
+            return default;
+        }
+    }
+
+    public OpenIGI.Game.Animation.Ik.TurnManner Turn
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's Turn", senses, static b => b.Turn, out OpenIGI.Game.Animation.Ik.TurnManner own) && !own.IsPlain)
+                {
+                    return own;
+                }
+            }
+
+            return default;
+        }
+    }
+
+    public BodyGesture Gesture
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's Gesture", senses, static b => b.Gesture, out BodyGesture own) && !own.IsNone)
+                {
+                    return own;
+                }
+            }
+
+            return default;
+        }
+    }
+
+    public bool TorchOn
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's TorchOn", senses, static b => b.TorchOn, out bool lit) && lit)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    public bool GunUp
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's GunUp", senses, static b => b.GunUp, out bool up) && up)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    public BodyReaction Reaction
+    {
+        get
+        {
+            foreach (IGuardSenses senses in _senses)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's Reaction", senses, static b => b.Reaction, out BodyReaction own) && own.Kind != ReactionKind.None)
+                {
+                    return own;
+                }
+            }
+
+            return default;
         }
     }
 
@@ -275,6 +421,22 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
         }
     }
 
+    public bool KeepsPaceOnGaitChange
+    {
+        get
+        {
+            foreach (IGuardMovement movement in _movement)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's KeepsPaceOnGaitChange", movement, static b => b.KeepsPaceOnGaitChange, out bool keeps) && keeps)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // Every behaviour is asked, whatever the others said: one may count the ticks it holds a round.
     public bool MayFire
     {
@@ -290,6 +452,22 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
             }
 
             return may;
+        }
+    }
+
+    public bool CallsOutHimself
+    {
+        get
+        {
+            foreach (IGuardCombat combat in _combat)
+            {
+                if (Contained.Run(logger, Category, "A guard behaviour's CallsOutHimself", combat, static b => b.CallsOutHimself, out bool own) && own)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -311,6 +489,14 @@ internal sealed class GuardBehaviourSet(IOpenIgiLogger logger)
         foreach (IGuardCombat combat in _combat)
         {
             Contained.Run(logger, Category, "A guard behaviour's CombatEnded", combat, static b => b.CombatEnded());
+        }
+    }
+
+    public void RoundHit()
+    {
+        foreach (IGuardCombat combat in _combat)
+        {
+            Contained.Run(logger, Category, "A guard behaviour's RoundHit", combat, static b => b.RoundHit());
         }
     }
 

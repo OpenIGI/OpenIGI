@@ -60,4 +60,49 @@ public sealed class AdsSightAlignmentTests
             Assert.True(rear.Y > 0.05f, $"{profile.ScriptId}'s rear sight is inside the near plane.");
         }
     }
+
+    [RequiresGameDataFact]
+    public void ThroughTheSightsEveryFrameOfAShotKeepsBothSightsWhereTheRoundGoes()
+    {
+        BoneAnimationSet set = BoneAnimationSet.Read(File.ReadAllBytes(
+            Path.Combine(GameData.RequireRoot(), "common", "anims", "005.iff")));
+        float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
+        float thrownMost = 0f;
+        foreach (AdsProfile profile in AdsProfileTable.Igi1.Profiles.Where(static p => p.Kind == AdsKind.Sights))
+        {
+            WeaponType weapon = Assert.Single(Roster.Value.Weapons, w => w.ScriptId == profile.ScriptId);
+            RigOffset reference = SightAlignment.Reference(profile, set, weapon.StandAnimation);
+            BoneObject bones = new(set);
+            if (bones.Play(0, weapon.FireAnimation1) is null)
+            {
+                continue;
+            }
+
+            for (int tick = 0; tick < 12; tick++)
+            {
+                BonePose pose = bones.Pose(Matrix3f.Identity);
+                Vector3f hold = bones.SampleRootMotion();
+                Vector3f bone = hold + pose.Positions[HumanAttachPoints.FirstPersonWeapon];
+                Matrix3f rotation = pose.Rotations[HumanAttachPoints.FirstPersonWeapon];
+                Vector3f rearSight = bone + RigOffset.Multiply(rotation, profile.RearSight * unitsPerMetre);
+                Vector3f frontSight = bone + RigOffset.Multiply(rotation, profile.FrontSight * unitsPerMetre);
+
+                // How far the clip throws the front sight off the line when the stand pose's move is kept.
+                Vector3f thrown = reference.Apply(frontSight) / unitsPerMetre;
+                thrownMost = MathF.Max(thrownMost, MathF.Max(MathF.Abs(thrown.X), MathF.Abs(thrown.Z)));
+
+                RigOffset held = SightAlignment.Hold(profile, reference, hold, bone - hold, rotation);
+                Vector3f rear = held.Apply(rearSight) / unitsPerMetre;
+                Vector3f front = held.Apply(frontSight) / unitsPerMetre;
+                string at = $"{profile.ScriptId} on tick {tick} of its shot";
+                Assert.True(MathF.Abs(rear.X) < 1e-4f && MathF.Abs(rear.Z) < 1e-4f, $"{at}: the rear sight sits at {rear}.");
+                Assert.True(MathF.Abs(front.X) < 1e-4f && MathF.Abs(front.Z) < 1e-4f, $"{at}: the front sight sits at {front}.");
+                Assert.True(rear.Y > 0.05f, $"{at}: the rear sight is inside the near plane.");
+                bones.Tick();
+            }
+        }
+
+        // The shots must throw the weapon about, or there was nothing to hold.
+        Assert.True(thrownMost > 0.002f, $"The fire clips threw a front sight at most {thrownMost} m off the line.");
+    }
 }

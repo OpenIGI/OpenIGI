@@ -571,6 +571,13 @@ public sealed partial class Igi1PlayerSetup(
             candidate.Carry(weapon, hasAmmo ? ammo : null);
         }
 
+        // The garrote, carried in every mission with the knife's grip.
+        if (GameplayCVars.Garrote.Value && roster.Weapons.FirstOrDefault(static w => w.Category == WeaponCategory.Knife) is { } knife)
+        {
+            candidate.Carry(Igi1GarroteWeapon.From(knife));
+            candidate.Weapons?.EnsureCycleContains(Igi1GarroteWeapon.Id);
+        }
+
         foreach (LoadoutAmmo declared in loadout.Ammunition)
         {
             AmmoType? pool = ammunition.Types.FirstOrDefault(a =>
@@ -628,6 +635,31 @@ public sealed partial class Igi1PlayerSetup(
             return found;
         };
         Igi1PlayerHearing.Attach(candidate, guards.Simulation);
+
+        // Moves from behind and the body drag: the soldiers are the targets and the bodies, the world's line test the reach,
+        // and a struggle a noise the guards around hear and come to see.
+        SoldierSimulation soldiers = guards.Simulation;
+        candidate.CloseCombatTargets = soldiers.CloseCombatTargets;
+        candidate.DraggableBodies = soldiers.DraggableBodies;
+        candidate.FinishableBodies = soldiers.FinishableBodies;
+        candidate.CloseCombatClear = (from, to) => soldiers.Cast is not { } cast || !cast(from, to, out _);
+        candidate.FrontBlowTaken = (from, health) => harm.StrikePlayer(from, health);
+        // The level's surfaces as the soldiers see them, read at each use, so the level loaded into them is the one searched.
+        candidate.EdgeCast = (Vector3d origin, Vector3d end, out WorldRayHit hit) =>
+        {
+            if (soldiers.Cast is { } cast)
+            {
+                return cast(origin, end, out hit);
+            }
+
+            hit = default;
+            return false;
+        };
+        candidate.CloseCombat.Noise = (position, move) => soldiers.NotifyHumanNoise(
+            OpenIGI.Game.Ai.AiEvent.Walk,
+            position,
+            candidate.Body.Position,
+            WorldUnits.FromMetres(OpenIGI.Game.CloseCombat.CloseCombatTiming.NoiseMetresOf(move)));
 
         // A glancing round whizzes where it turned, on the ricochet sound's own limit --
         // 0x47BD7B sounds it there directly rather than through the material's window.

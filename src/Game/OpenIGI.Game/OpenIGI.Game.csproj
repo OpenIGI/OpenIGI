@@ -21,6 +21,7 @@
     <EmbeddedResource Include="Resources\Bomb\*" LogicalName="OpenIGI.Game.Bomb.%(Filename)%(Extension)" />
     <!-- Each game's aim-down-sights table (Player/Aim/AdsProfileTable). -->
     <EmbeddedResource Include="Resources\Aim\*.json" LogicalName="OpenIGI.Game.Aim.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\CloseCombat\*.json" LogicalName="OpenIGI.Game.CloseCombat.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

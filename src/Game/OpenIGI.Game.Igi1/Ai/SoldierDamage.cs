@@ -166,13 +166,15 @@ internal sealed class SoldierDamage(SoldierContext context, SoldierFootsteps foo
     /// <param name="end">Where its line ended.</param>
     /// <param name="category">The killing weapon's kind.</param>
     /// <param name="mode">How the death is chosen.</param>
+    /// <param name="held">What hands it went down in, if any (<see cref="SoldierFall.Held"/>).</param>
     public void Die(
         SoldierView view,
         HumanHit hit,
         Vector3d origin,
         Vector3d end,
         WeaponCategory category,
-        SoldierDeathMode mode)
+        SoldierDeathMode mode,
+        HeldFall held = HeldFall.None)
     {
         Matrix3f orientation = view.Orientation;
         Vector3f forward = new(orientation.M12, orientation.M22, orientation.M32);
@@ -272,7 +274,7 @@ internal sealed class SoldierDamage(SoldierContext context, SoldierFootsteps foo
             // space by the heading.
             Vector3d velocity = SoldierDeathFall.RotateAboutZ(new Vector3d(carried.X, carried.Y, carried.Z), livingFacing);
             BodyFell?.Invoke(new SoldierFall(
-                view, ragdollOrigin, hit.Bone, travel, category, velocity, droppedWeapon is not null, orientation, hit.Position));
+                view, ragdollOrigin, hit.Bone, travel, category, velocity, droppedWeapon is not null, orientation, hit.Position, held));
 
             if (droppedWeapon is { } dropped)
             {

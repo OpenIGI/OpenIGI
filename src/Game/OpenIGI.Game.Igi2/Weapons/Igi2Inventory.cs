@@ -786,6 +786,9 @@ internal static class Igi2WeaponTypeKind
 
     /// <summary><c>WEAPONTYPE_SPECIAL</c>: the thermal goggles and the laser designator, which see in infrared.</summary>
     public const int Special = 9;
+
+    /// <summary>The garrote, used from behind a soldier. Not retail: past every kind the original defines.</summary>
+    public const int Garrote = 20;
 }
 
 /// <summary>The <c>WEAPONCATEGORY_*</c> values the inventory itself tests.</summary>

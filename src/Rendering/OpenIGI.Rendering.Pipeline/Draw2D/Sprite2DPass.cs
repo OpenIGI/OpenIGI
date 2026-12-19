@@ -142,7 +142,15 @@ public sealed class Sprite2DPass : IDisposable
     }
 
     /// <summary>Uploads what the frame appended. Must run before the frame's commands are submitted.</summary>
-    public void EndFrame() => _geometry.Flush(_device, _frame);
+    public void EndFrame() => UploadGeometry();
+
+    /// <summary>Uploads what the frame has appended so far, ahead of the work that draws it.</summary>
+    /// <remarks>
+    /// For a frame submitted part way through as well as at its end: the draws already recorded read the ring when that part
+    /// runs, and without this they would read whatever the ring held the last time its slot was used. Sent again at the end,
+    /// the part already drawn goes up a second time unchanged, after the work that read it has finished.
+    /// </remarks>
+    public void UploadGeometry() => _geometry.Flush(_device, _frame);
 
     /// <summary>Records a run of textured triangles.</summary>
     /// <param name="pass">The pass to record into.</param>

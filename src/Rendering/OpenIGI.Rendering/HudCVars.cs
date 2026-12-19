@@ -88,13 +88,40 @@ public static class HudCVars
         vanilla: "0",
         enhanced: "1");
 
-    /// <summary>Whether the remastered HUD says in a word, at the top of the screen, how far the soldiers are onto the player.</summary>
+    /// <summary>
+    /// Whether the remastered HUD says in a word, at the top of the screen, how far the soldiers are onto the player -- and under
+    /// the modern AI marks who: an arc round the crosshair the way each is, and where they last saw you. The marks over their
+    /// heads are a switch of their own (<see cref="HudThreatMarks"/>).
+    /// </summary>
     public static readonly BoolCVar HudThreat = Experience.Define(
         CVar.Bool(
             "r_hud_threat",
             true,
             CVarOptions.Archive,
-            "With the remaster HUD, say at the top of the screen how far the soldiers are onto you: searching, suspicious, alarm, detected."),
+            "With the remaster HUD, say at the top of the screen how far the soldiers are onto you: searching, suspicious, alarm, detected. Under the modern AI, also mark each soldier noticing you and where they last saw you."),
+        vanilla: "0",
+        enhanced: "1");
+
+    /// <summary>
+    /// Whether the remastered threat display also marks each soldier noticing the player over his head: a ? while he wonders or
+    /// searches, a ! once he has the player. Off in every preset.
+    /// </summary>
+    public static readonly BoolCVar HudThreatMarks = Experience.Define(
+        CVar.Bool(
+            "r_hud_threat_marks",
+            false,
+            CVarOptions.Archive,
+            "With the remaster HUD's threats shown, a ? over each soldier wondering about you or searching, and a ! once he has you."),
+        vanilla: "0",
+        enhanced: "0");
+
+    /// <summary>Whether the remastered threat display sounds as the soldiers come onto the player and lose it.</summary>
+    public static readonly BoolCVar HudThreatSounds = Experience.Define(
+        CVar.Bool(
+            "r_hud_threat_sounds",
+            true,
+            CVarOptions.Archive,
+            "With the remaster HUD's threats shown, a short sound as a soldier starts noticing you, is sure of you, starts fighting you, and when they give you up."),
         vanilla: "0",
         enhanced: "1");
 
@@ -234,13 +261,12 @@ public static class HudCVars
         vanilla: "0",
         enhanced: null);
 
-    /// <summary>Whether a usable object is marked in the world rather than captioned across the screen.</summary>
+    /// <summary>Whether to show the bottom-centre action strip for usable objects.</summary>
     /// <remarks>
     /// <para>
-    /// The modern presentation of the same offer: a key badge pinned to the door, cabinet or ladder the
-    /// activation scan resolved, carrying the control the player actually has bound, the action's name,
-    /// and — for the timed states — the hold as a ring that fills. Off returns the remaster HUD to its
-    /// single centred line of text.
+    /// The remastered strip stays at the bottom centre of the safe area. It shows the bound
+    /// control, the action art and name, and a segmented meter while a timed action runs.
+    /// Off returns the remaster HUD to its single centred line of text.
     /// </para>
     /// <para>
     /// Presentation only, and only while <see cref="RemasteredHud"/> is on. What can be used, from where,
@@ -254,7 +280,7 @@ public static class HudCVars
             "r_interaction_prompt",
             true,
             CVarOptions.Archive,
-            "With the remaster HUD, mark usable objects in the world. Off is the centred text prompt."),
+            "Show usable actions at the bottom centre of the remastered HUD. Off uses centred text."),
         vanilla: "0",
         enhanced: "1");
 
@@ -455,7 +481,7 @@ public static class HudCVars
         "r_hud_overlay_preview",
         string.Empty,
         CVarOptions.Developer | CVarOptions.Hidden,
-        "Lay a session overlay over play with made-up players, to look at: scoreboard, scoreboard_team, chat, chat_open, revive, downed, controls, teammenu, buymenu, mapvote, match, missionscore (a completed mission's rank screen), missionscore_coop (a co-op squad's), replay (the replay viewer's bar), replay_parted (one that parted from its recording), race (a race's timer and splits) or all.");
+        "Lay a session overlay over play with made-up players, to look at: scoreboard, scoreboard_team, chat, chat_open, revive, downed, controls, teammenu, buymenu, mapvote, match, missionscore (a completed mission's rank screen), missionscore_coop (a co-op squad's), replay (the replay viewer's bar), replay_parted (one that parted from its recording), race (a race's timer and splits), prompts, door, lock, ladder, fight, garrote or all.");
 
     /// <summary>The registry the renderer's own settings describe themselves to.</summary>
     private static ExperiencePresetRegistry Experience => ExperiencePresetRegistry.Default;

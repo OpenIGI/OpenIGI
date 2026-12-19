@@ -39,9 +39,14 @@ public static class Igi2GuestInteractions
     /// What seats the human on a mounted gun, answering whether it is now manned (<c>Igi2TitlePlayer.ManGunForStandIn</c>);
     /// <see langword="null"/> to leave the guns out.
     /// </param>
+    /// <param name="timedActionClip">
+    /// The clip, in the working human's own set, it works a timed action with, by the name of the clip I.G.I. 2's player works
+    /// that action with (<see cref="IIgi2TimedAction.ActivateAnimation"/>); <see langword="null"/>, or -1 from it, for none.
+    /// </param>
     /// <returns>The interactions.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="levelRoot"/> is <see langword="null"/>.</exception>
-    public static IReadOnlyList<WorldInteraction> Of(GameTask levelRoot, Func<Weapons.Igi2StationaryGunTask, bool>? man)
+    public static IReadOnlyList<WorldInteraction> Of(
+        GameTask levelRoot, Func<Weapons.Igi2StationaryGunTask, bool>? man, Func<string, int>? timedActionClip = null)
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
         List<WorldInteraction> made = [];
@@ -54,7 +59,7 @@ public static class Igi2GuestInteractions
                     made.Add(ForGun(gun, man));
                 }
             }
-            else if (task is IIgi2Activatable target && For(task, target) is { } interaction)
+            else if (task is IIgi2Activatable target && For(task, target, timedActionClip) is { } interaction)
             {
                 made.Add(interaction);
             }
@@ -93,7 +98,7 @@ public static class Igi2GuestInteractions
     }
 
     // The interaction a thing is worked through, or none for a kind a human does not work by hand.
-    private static WorldInteraction? For(GameTask task, IIgi2Activatable target)
+    private static WorldInteraction? For(GameTask task, IIgi2Activatable target, Func<string, int>? timedActionClip)
     {
         if (target is IIgi2Wire wire)
         {
@@ -139,7 +144,10 @@ public static class Igi2GuestInteractions
             localBoundsMaximum: default,
             hasLocalBounds: false,
             markerPoint: centre,
-            markerLocal: default)
+            markerLocal: default,
+            activateAnimation: target is IIgi2TimedAction timed && timedActionClip is not null
+                ? timedActionClip(timed.ActivateAnimation)
+                : -1)
         {
             Hosted = new Thing(task, target),
             TaskPosition = centre,

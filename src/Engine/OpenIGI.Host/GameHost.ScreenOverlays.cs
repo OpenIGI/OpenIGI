@@ -6,6 +6,7 @@ using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation;
 using OpenIGI.Presentation.Hud;
+using OpenIGI.Presentation.Hud.Remastered;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 using OpenIGI.UI;
@@ -15,6 +16,17 @@ namespace OpenIGI.Host;
 
 public sealed partial class GameHost
 {
+    private SpriteResource? PromptIcon(string? sprite)
+    {
+        if (string.IsNullOrEmpty(sprite))
+        {
+            return null;
+        }
+
+        var icons = (_hudOverlay as ITouchHudSource)?.Icons ?? (_titleHud as ITouchHudSource)?.Icons;
+        return icons?.Resolve(new HudIcon(sprite));
+    }
+
     // The retail HUD and the remaster's, built with the player's loadout.
     private IHudPresenter? _hud;
     private IRemasteredHudPresenter? _remasteredHud;
@@ -26,6 +38,9 @@ public sealed partial class GameHost
     // Kept on the host for the same reason as the binocular optics -- a fade measured in real seconds cannot live on a
     // renderer that is only asked to draw.
     private readonly InteractionPromptAnimation _interactionPrompt = new();
+
+    // The close-combat prompt's own fade: drawn whatever the display, since what a move wants pressed is never optional.
+    private readonly PromptAnimation<Game.CloseCombat.CloseCombatPrompt> _closeCombatPrompt = new(static prompt => prompt.Id);
     private int _lastInteractionPromptMilliseconds;
 
     /// <summary>Settles what the HUD shows over the frame, and scans the binocular detector once.</summary>
@@ -46,11 +61,11 @@ public sealed partial class GameHost
         bool tacticalMessages = RemasteredHudPresentation.UsesTacticalMessages(
             remasterHud,
             HudCVars.TacticalMessages.Value);
-        bool showPlayerHud = _playerMode && !_computerOpen && !_entry.IsCameraActive
+        bool playing = _playerMode && !_computerOpen && !_entry.IsCameraActive
             && _mission.Scenes?.IsPlaying != true
             && Viewpoint?.IsDeathViewActive != true
-            && _demoWatched is null
-            && Viewpoint?.HasPlayerHud == true;
+            && _demoWatched is null;
+        bool showPlayerHud = playing && Viewpoint?.HasPlayerHud == true;
 
         // On a stand retail draws no HUD at all -- captured in mission 4, the stance figure shown
         // beside the gun is gone the moment its sight takes the view -- hence the last condition.
@@ -69,11 +84,10 @@ public sealed partial class GameHost
             showFirstPersonHud = false;
         }
 
-        // What the interaction resolver is offering, advanced on its own wall clock so the
-        // marker fades at the same rate whatever the frame rate. Gated on showPlayerHud rather
-        // than showFirstPersonHud on purpose: a timed interaction hides the hands and the
-        // weapon, and that is exactly when the ring filling on the object is what the player
-        // is reading.
+        // IGI 2 owns its HUD and supplies prompts directly, without an IGI 1 viewpoint.
+        // The hands can disappear during a timed action while the prompt remains active.
+        bool showPrompts = showPlayerHud || (playing && !Game.Modifiers.ModifierCVars.NoHud.Value
+            && Viewpoint is null && TitlePlayer is { IsComputerOpen: false, IsCutscenePlaying: false });
         bool worldInteractionPrompt = InteractionPromptPresentation.UsesWorldPrompt(
             remasterHud,
             HudCVars.InteractionPrompt.Value);
@@ -81,11 +95,24 @@ public sealed partial class GameHost
         float interactionPromptElapsed =
             Math.Clamp((interactionPromptNow - _lastInteractionPromptMilliseconds) / 1000f, 0f, 0.1f);
         _lastInteractionPromptMilliseconds = interactionPromptNow;
-        _interactionPrompt.Update(
-            worldInteractionPrompt && showPlayerHud
-                ? Viewpoint?.InteractionPrompt(smoothPresentation ? tickBlend : 1f)
-                : null,
-            interactionPromptElapsed);
+        // The walking player's viewpoint offers it where the title has one; a title that brings its own player offers it itself.
+        IInteractionPromptSource? promptSource = Viewpoint ?? TitlePlayer as IInteractionPromptSource;
+        var combat = showPrompts && TitlePlayer is Game.CloseCombat.ICloseCombatPromptSource source ? source.CloseCombatPrompt : null;
+        var interaction = worldInteractionPrompt && showPrompts && combat is null
+            ? promptSource?.InteractionPrompt(smoothPresentation ? tickBlend : 1f) : null;
+        if (!showPrompts || combat is not null)
+        {
+            _interactionPrompt.Reset();
+        }
+
+        if (!showPrompts || interaction is not null ||
+            (combat is null && _closeCombatPrompt.Visible is { } previous && previous.Rows.Count > 0 && previous.Rows[0].Press == Game.CloseCombat.CloseCombatPress.Timed))
+        {
+            _closeCombatPrompt.Reset();
+        }
+
+        _interactionPrompt.Update(interaction, interactionPromptElapsed);
+        _closeCombatPrompt.Update(combat, interactionPromptElapsed);
 
         // The remastered detector's range grows with the zoom: from the base range at the
         // default field of view up to the zoomed range at the tightest magnification, so leaning
@@ -374,9 +401,7 @@ public sealed partial class GameHost
 
         _hudOverlay?.DrawRemasteredHud(state.Batch, hudFrame);
 
-        // The marker itself, over the finished frame and over the HUD. It is a surface standing
-        // in the level rather than an overlay on the picture, so it is handed the same presented
-        // eye and the same lens that drew the thing it belongs to, and it projects itself.
+        // Position object prompts with the same camera and lens used for this frame.
         if (worldInteractionPrompt
             && _interactionPrompt.Visible is { } promptTarget
             && _remasteredHud is { IsReady: true } promptHud)
@@ -395,7 +420,26 @@ public sealed partial class GameHost
                             PlayerInputBindings.ConfigName(PlayerAction.Activate))),
                     InteractionPromptPresentation.Title(promptTarget),
                     InteractionPromptPresentation.Detail(promptTarget),
-                    InteractionPromptPresentation.RingProgress(promptTarget)),
+                    InteractionPromptPresentation.RingProgress(promptTarget))
+                {
+                    Icon = PromptIcon(promptTarget.Locked ? "action_picklock.spr" : promptTarget.ActionSprite),
+                },
+                eye,
+                horizontalTangent,
+                aspectRatio,
+                SafeWindowWidth,
+                SafeWindowHeight);
+            state.Batch.End();
+        }
+
+        // Short input windows must be readable from their first frame.
+        if (_closeCombatPrompt.Visible is { } closeCombatPrompt && _remasteredHud is { IsReady: true } closeCombatHud)
+        {
+            _device.Set2DProjection(SafeWindowWidth, SafeWindowHeight);
+            state.Batch.Begin();
+            closeCombatHud.DrawCloseCombatPrompt(
+                state.Batch,
+                CloseCombatPromptView(closeCombatPrompt),
                 eye,
                 horizontalTangent,
                 aspectRatio,
@@ -665,5 +709,29 @@ public sealed partial class GameHost
         }
 
         return all;
+    }
+
+    // A close-combat prompt as the display draws it: each action's key read from the player's own bindings.
+    private CloseCombatPromptView CloseCombatPromptView(Game.CloseCombat.CloseCombatPrompt prompt)
+    {
+        CloseCombatPromptRowView[] rows = new CloseCombatPromptRowView[prompt.Rows.Count];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            Game.CloseCombat.CloseCombatPromptRow row = prompt.Rows[i];
+            rows[i] = new CloseCombatPromptRowView(
+                InteractionPromptPresentation.BadgeLabel(
+                    PlayerProfileInputBindings.BoundKeyName(_configuration.Active, PlayerInputBindings.ConfigName(row.Key))),
+                row.Verb,
+                row.Press,
+                row.Progress);
+        }
+
+        bool timed = rows.Length > 0 && rows[0].Press == Game.CloseCombat.CloseCombatPress.Timed;
+        return new CloseCombatPromptView(
+            prompt.AnchorUnits / WorldScene.UnitsPerMetre,
+            timed ? 1f : _closeCombatPrompt.Opacity,
+            timed ? 1f : _closeCombatPrompt.Pop,
+            rows,
+            _loop.TimeSource.Milliseconds / 1000f);
     }
 }

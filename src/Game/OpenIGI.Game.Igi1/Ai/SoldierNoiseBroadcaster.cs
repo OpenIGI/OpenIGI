@@ -35,6 +35,9 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
     /// <summary>Gets or sets the humans another game made for the level, which hear its AI events after its own.</summary>
     public LevelJoiners? Joined { get; set; }
 
+    /// <summary>Gets or sets what decides how far the noises carry, or <see langword="null"/> for the original's figures. Not retail.</summary>
+    public IGuardNoiseShaper? Shaper { get; set; }
+
     /// <summary>Delivers a gunshot to every soldier in earshot — the hearing side of <see cref="AiEvent.Gunshot"/>.</summary>
     /// <param name="origin">Where the shot was fired, in world units.</param>
     /// <param name="silenced">Whether the weapon is silenced (cuts the range to a thirtieth).</param>
@@ -61,6 +64,7 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
     /// </param>
     public void NotifyGunshot(Vector3d origin, double range, SoldierView? except = null, Vector3f line = default)
     {
+        range = Shaped(GuardNoiseKind.Gunshot, origin, range, fromPlayer: except is null);
         Igi1Noise noise = new((view, brain) =>
         {
             if (!ConditionalContainerGate.IsTaskActive(view.Soldier))
@@ -120,6 +124,7 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
         double radiusInUnits = Igi1HumanAi.GroundImpactRadiusInUnits,
         Vector3f flight = default)
     {
+        radiusInUnits = Shaped(GuardNoiseKind.Impact, impact, radiusInUnits, fromPlayer: true);
         Igi1Noise noise = new((view, brain) =>
         {
             if (!ConditionalContainerGate.IsTaskActive(view.Soldier))
@@ -137,18 +142,20 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
     /// <param name="walkerPosition">The player's live position.</param>
     /// <param name="radiusUnits">The ground material's hearing radius × 4096 — <c>0x463920</c>.</param>
     public void NotifyWalk(Vector3d step, Vector3d walkerPosition, double radiusUnits) =>
-        NotifyHumanNoise(AiEvent.Walk, step, walkerPosition, radiusUnits);
+        NotifyHumanNoise(AiEvent.Walk, step, walkerPosition, radiusUnits, OpenIGI.Game.Ai.Stealth.HeardEvent.Footstep);
 
     /// <summary>Delivers a noise the player makes to every guard it reaches — see <see cref="Igi1HumanAi.ReceiveHumanNoise"/>.</summary>
     /// <param name="type">The event: a walk, a door, a fence climb or a ladder step.</param>
     /// <param name="position">Where the noise is.</param>
     /// <param name="source">The player's live position.</param>
     /// <param name="radiusUnits">How far it carries.</param>
+    /// <param name="sound">Not retail: what made it, or <see langword="null"/> for no more than the event says.</param>
     public void NotifyHumanNoise(
         AiEvent type,
         Vector3d position,
         Vector3d source,
-        double radiusUnits = Igi1HumanAi.HumanNoiseRadiusInUnits)
+        double radiusUnits = Igi1HumanAi.HumanNoiseRadiusInUnits,
+        OpenIGI.Game.Ai.Stealth.HeardEvent? sound = null)
     {
         Igi1Noise noise = new((view, brain) =>
         {
@@ -156,7 +163,7 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
             {
                 return false;
             }
-            return brain.ReceiveHumanNoise(type, position, source, radiusUnits);
+            return brain.ReceiveHumanNoise(type, position, source, radiusUnits, sound);
         });
         Broadcast(noise, type, _context.PlayerTeam, HumanNoiseFilter, radiusUnits, position, _context.PlayerTask);
         ReportNoise(type.ToString().ToLowerInvariant(), noise.Heard, radiusUnits);
@@ -381,4 +388,7 @@ internal sealed class SoldierNoiseBroadcaster(SoldierContext context)
 
         public bool Hear(SoldierView view, Igi1HumanAi brain) => hear(view, brain);
     }
+    // The radius a noise carries to, as the shaper has it (unchanged without one); never below nothing.
+    private double Shaped(GuardNoiseKind kind, Vector3d at, double radius, bool fromPlayer) =>
+        Shaper is { } shaper ? Math.Max(0.0, shaper.Radius(new GuardNoise(kind, at, radius, fromPlayer))) : radius;
 }

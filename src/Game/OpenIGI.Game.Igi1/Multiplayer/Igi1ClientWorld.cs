@@ -94,6 +94,9 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
 
     // How many snapshots running this player has been on a ladder here and off it on the server, and how many it may be:
     // a second and a half, past a mount's round trip.
+    // How many snapshots in a row the server has had this player out of the move or drag it is in here.
+    private int _outOfMoveThere;
+
     private int _offLadderThere;
     private const int LadderPatience = 45;
 
@@ -126,6 +129,9 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
         if (game.World.Soldiers is { } soldiers)
         {
             soldiers.PuppetsOnly = true;
+
+            // The server's minds think for every guard; a modern mind set up here before the level knew it was a client's goes.
+            soldiers.Stealth?.Dispose();
         }
     }
 
@@ -216,6 +222,7 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
 
     // The newest snapshot whose wrecks were taken.
     private long _wrecksChecked = long.MinValue;
+    private long _stealthTaken = long.MinValue;
 
     /// <summary>Gets how many times a lift here was put where the server's stood: once per partner's call, not every tick.</summary>
     public int LiftsTaken { get; private set; }
@@ -309,6 +316,14 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
             {
                 own.PlayModeClip(-1, 0f);
             }
+        }
+
+        // In a move or a drag here and not there, as long: the server refused it or is done with it, so this player lets go too.
+        _outOfMoveThere = _game.World.Player is { HasCloseCombatBody: true } && !climbingThere ? _outOfMoveThere + 1 : 0;
+        if (_outOfMoveThere > LadderPatience && _game.World.Player is { } mover)
+        {
+            mover.LetGoOfCloseCombat();
+            _outOfMoveThere = 0;
         }
 
         _offLadderThere = _game.World.Player is { IsOnLadder: true } && !climbingThere ? _offLadderThere + 1 : 0;
@@ -644,6 +659,14 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
 
         // The server's cameras, which each lens here takes as it updates; and what the server has broken for good.
         _game.World.SecurityCameras?.Mirror(snapshot.Cameras);
+        // The server's modern AI, as its display and its guards' heads show it here.
+        if (snapshot.Tick > _stealthTaken && _game.World.Soldiers is { } shown
+            && (shown.RemoteStealth ??= snapshot.Stealth is null ? null : new OpenIGI.Game.Ai.Stealth.StealthReadout()) is { } remote)
+        {
+            _stealthTaken = snapshot.Tick;
+            remote.Read(snapshot.Stealth ?? []);
+        }
+
         if (snapshot.Tick > _wrecksChecked)
         {
             _wrecksChecked = snapshot.Tick;

@@ -150,7 +150,7 @@ public sealed partial class Igi1HumanAi
     {
         get
         {
-            Vector3d eye = ViewPositionProvider?.Invoke() ?? EyePosition();
+            Vector3d eye = ViewPosition();
             Vector3d trk = _combat?.TrackedAim ?? default;
             Vector3d tgt = TargetHuman is null ? default : TrueAimPoint();
             return string.Create(System.Globalization.CultureInfo.InvariantCulture,

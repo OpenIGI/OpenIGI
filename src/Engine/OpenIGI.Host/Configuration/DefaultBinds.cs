@@ -55,6 +55,7 @@ public static class DefaultBinds
         // a view flipped to while lining up a jump is not what the game starts as tomorrow.
         // P, for perspective: V is the underbarrel launcher's.
         ("p", "toggle g_thirdperson"),
+        ("period", "inspect"),
 
         // Co-op talk: the place under the crosshair marked for the others, a line typed to them, and four said at a press.
         // Each does nothing outside a co-op room.
@@ -84,6 +85,7 @@ public static class DefaultBinds
     public static IReadOnlyList<(string Statement, string Label)> Listed { get; } =
     [
         ("toggle g_thirdperson", "ThirdPersonView"),
+        ("inspect", "InspectWeapon"),
         ("coop_mark", "CoopMark"),
         ("coop_chat", "CoopChat"),
         ("coop_chat team", "CoopTeamChat"),

@@ -93,6 +93,12 @@ internal sealed class AudioOutput(
             Sounds.RegisterExternal(name, format, pcm);
         }
 
+        // And the remastered threat display's: noticed, seen, fought, given up, lost.
+        foreach ((string name, AudioFormat format, byte[] pcm) in DetectionSounds.All(logger))
+        {
+            Sounds.RegisterExternal(name, format, pcm);
+        }
+
         // And the bomb the bomb modes plant, built into the game: its plant, tick, warning and defuse.
         foreach ((string name, AudioFormat format, byte[] pcm) in BombSounds.All(logger))
         {

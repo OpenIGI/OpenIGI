@@ -2,6 +2,7 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game;
+using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Player;
@@ -18,6 +19,10 @@ namespace OpenIGI.Presentation.Igi1;
 /// <param name="logger">Where a view takeover that fails is reported.</param>
 internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger) : IMissionViewpoint
 {
+    // How far behind the player the camera sits while they drag a body, at the least, in metres: far enough back to see the
+    // dragger, the body and the floor it is dragged over.
+    private const double DragViewMetres = 3.4;
+
     private readonly OverShoulderView _thirdPerson = new();
     private HumanOrbitCamera _death = new();
     private HumanOrbitCamera _interaction = new();
@@ -56,7 +61,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
     public bool IsInteractionViewActive => _interaction.IsActive;
 
     /// <inheritdoc/>
-    public bool OrbitsBody => gameplay.World.Player is { IsOnLadder: true } or { IsInWorldInteraction: true, IsMountedStationaryGun: false };
+    public bool OrbitsBody => gameplay.World.Player is { IsOnLadder: true } or { IsInWorldInteraction: true, IsMountedStationaryGun: false } or { IsInCloseCombat: true };
 
     /// <inheritdoc/>
     public bool ShowsViewModel => _thirdPerson.ShowsViewModel && !_following && gameplay.World.ViewTakeover is not { HidesViewModel: true };
@@ -135,7 +140,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
     public bool HasPlayerHud => gameplay.World.Player is { View: not null, IsMountedStationaryGun: false };
 
     /// <inheritdoc/>
-    public bool HasFirstPersonHud => gameplay.World.Player is { IsOnLadder: false, IsInWorldInteraction: false }
+    public bool HasFirstPersonHud => gameplay.World.Player is { IsOnLadder: false, IsInWorldInteraction: false, IsInCloseCombat: false }
         && gameplay.World.ViewTakeover is not { HidesHud: true };
 
     /// <inheritdoc/>
@@ -154,7 +159,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
     /// <inheritdoc/>
     public Camera3D? WalkingEye(bool smooth, float tickBlend)
     {
-        if (gameplay.World.Player is not { IsOnLadder: false, IsInWorldInteraction: false } player)
+        if (gameplay.World.Player is not { IsOnLadder: false, IsInWorldInteraction: false, IsInCloseCombat: false } player)
         {
             return null;
         }
@@ -251,12 +256,12 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
         // A downed co-op player watching a teammate sees what the teammate sees.
         bool takenView = ((mission.IsPlayerDead || _following) && _teammate.IsActive)
             || (mission.IsPlayerDead && _death.IsActive)
-            || ((mission.Player is { IsOnLadder: true } or { IsInWorldInteraction: true }) && _interaction.IsActive);
+            || ((mission.Player is { IsOnLadder: true } or { IsInWorldInteraction: true } or { IsInCloseCombat: true }) && _interaction.IsActive);
         Camera3D eye = (mission.IsPlayerDead || _following) && _teammate.IsActive
             ? _teammate.Present(frame.Smooth ? frame.TickBlend : 1f, _following ? _followWalls : _deathWalls)
             : mission.IsPlayerDead && _death.IsActive
             ? _death.Camera
-            : (mission.Player is { IsOnLadder: true } or { IsInWorldInteraction: true })
+            : (mission.Player is { IsOnLadder: true } or { IsInWorldInteraction: true } or { IsInCloseCombat: true })
                 && _interaction.IsActive
                 ? _interaction.Camera
                 : frame.PlayerMode && frame.TitleEye is { } titleEye ? titleEye
@@ -272,7 +277,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
         if (frame.Smooth
             && frame.PlayerMode
             && !mission.IsPlayerDead
-            && mission.Player is { HasViewTickPair: true, IsOnLadder: false, IsInWorldInteraction: false })
+            && mission.Player is { HasViewTickPair: true, IsOnLadder: false, IsInWorldInteraction: false, IsInCloseCombat: false })
         {
             eye = mission.Player.SmoothedCamera(frame.TickBlend);
             _earLead = mission.Player.SmoothedEyeMetres(1f) - eye.Position;
@@ -309,14 +314,20 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
         bool thirdPersonEligible = frame.PlayerMode
             && !mission.IsPlayerDead
             && frame.ThirdPersonAllowed
-            && mission.Player is { IsOnLadder: false, IsInWorldInteraction: false };
+            && mission.Player is { IsOnLadder: false, IsInWorldInteraction: false, IsInCloseCombat: false };
 
         // Optics are a first-person act. Raising the binoculars or leaning into the Dragunov's scope replaces the picture with
         // what the eye sees, so the camera comes back to the eye first -- by the same move, not by a cut -- and goes out again on
         // the way down.
-        bool wantsThirdPerson = GameplayCVars.ThirdPerson.Value
-            && mission.Player is { IsBinocularsOpen: false, IsSniperScoped: false };
-        eye = _thirdPerson.Compose(thirdPersonEligible, wantsThirdPerson, eye, frame.NowMilliseconds, frame.Paused, frame.Walls);
+        // A body being dragged is watched from behind and further back than the setting, whatever it is: the drag is the whole of
+        // the body's own clip, and from the eye it is a back and a pair of arms filling the frame.
+        bool dragging = mission.Player is { IsDragging: true };
+        bool wantsThirdPerson = dragging
+            || (GameplayCVars.ThirdPerson.Value && mission.Player is { IsBinocularsOpen: false, IsSniperScoped: false });
+        double? distance = dragging ? Math.Max(GameplayCVars.ThirdPersonDistance.Value, DragViewMetres) : null;
+        // The paired orbit is already outside the body. Going through the eye here flashes a frame inside the player.
+        bool fromOrbit = dragging && mission.Player?.Drag.Grip == BodyGrip.Head;
+        eye = _thirdPerson.Compose(thirdPersonEligible, wantsThirdPerson, eye, frame.NowMilliseconds, frame.Paused, frame.Walls, distance, fromOrbit);
         AimRay = mission.Player is null ? null : _thirdPerson.AimRay;
         return eye;
     }

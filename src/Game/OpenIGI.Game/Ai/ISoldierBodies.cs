@@ -76,12 +76,37 @@ public interface ISoldierBodies : IDisposable
     {
     }
 
+    /// <summary>
+    /// Follows the guards' last known place once a tick: a copy of the player's body posed as the player is while the guards have
+    /// them, held still where they lose them. <b>Not retail.</b>
+    /// </summary>
+    /// <param name="player">The player's body this tick, or <see langword="null"/> to take the copy away.</param>
+    void FollowLastKnown(Multiplayer.ReplicatedHuman? player)
+    {
+    }
+
+    /// <summary>Hands the last known place's copy of the player to the picture's ghost pass, while the guards hunt for them.</summary>
+    /// <param name="camera">The eye the scene is being drawn through.</param>
+    /// <param name="seconds">The frame's time, in seconds, which its burn in and out runs on.</param>
+    void DrawLastKnown(in Camera3D camera, double seconds)
+    {
+    }
+
     /// <summary>Collects every nearby soldier's bones, and the capsules a ragdoll of it collides with, for the debug view.</summary>
     /// <param name="eye">Where the eye is, in metres.</param>
     /// <param name="range">How far out to look, in metres.</param>
     /// <param name="capsules">Whether to add the capsules as well as the bones.</param>
     /// <param name="into">Receives the marks.</param>
     void CollectBoneMarks(Vector3d eye, double range, bool capsules, List<BoneDebugMark> into)
+    {
+    }
+
+    /// <summary>Collects what the AI debug view draws of the guards near the eye (<c>ai_debug</c>). <b>Not retail.</b></summary>
+    /// <param name="eye">Where the eye is, in metres.</param>
+    /// <param name="range">How far out to look, in metres.</param>
+    /// <param name="level">How much to draw: 1 to 3.</param>
+    /// <param name="into">Receives the marks.</param>
+    void CollectAiMarks(Vector3d eye, double range, int level, List<AiDebugMark> into)
     {
     }
 
@@ -358,6 +383,21 @@ public interface ISoldierBodies : IDisposable
 
     /// <summary>Logs a summary of the soldiers' brains, as the game closes.</summary>
     void LogAiSummary();
+
+    /// <summary>
+    /// Sets whether it is night over the level as it is played: by the clock, which can take any level into the night, not by
+    /// how the level was made.
+    /// </summary>
+    bool Night
+    {
+        set { }
+    }
+
+    /// <summary>Gathers the torches the soldiers carry lit this frame.</summary>
+    /// <param name="into">The list they are added to.</param>
+    void Torches(List<HandTorch> into)
+    {
+    }
 
     /// <summary>Every soldier where it stands at this moment.</summary>
     /// <returns>The soldiers, dead and alive.</returns>

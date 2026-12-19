@@ -569,6 +569,7 @@ internal sealed class StatusScreenRenderer : IHudPresenter, OpenIGI.Presentation
 
         // The bomb modes' bomb: I.G.I. 2's own C4 picture, from the kit built into the game.
         OpenIGI.Game.Igi1.Multiplayer.Igi1BombWeapon.ScriptId => RetailUiResources.BuiltInPrefix + OpenIGI.Game.Multiplayer.Modes.BombKit.Icon + ".spr",
+        OpenIGI.Game.Igi1.Weapons.Igi1GarroteWeapon.ScriptId => GarroteIcon.Name,
         _ => "stationary.spr",
     };
 

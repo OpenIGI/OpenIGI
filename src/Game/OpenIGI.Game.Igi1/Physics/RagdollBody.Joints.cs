@@ -30,6 +30,26 @@ public sealed partial class RagdollBody
     // most accurately, and a hip that has come apart is far worse than a wrist that has -- so the joints
     // near the root get the final word. The bodies being in tree order means walking the list backwards
     // is already leaf-first.
+    /// <summary>How stiff every joint limit is while the body is held, in newton-metres a radian.</summary>
+    /// <remarks>
+    /// A body lying free meets its limits as stops (<see cref="LimitStiffness"/>). One being dragged meets them as springs, so
+    /// a limb that snags on the floor bends a little past where it should and comes back, rather than stopping dead
+    /// and kicking the rest of the body about.
+    /// </remarks>
+    public const double DraggedLimitStiffness = 800.0;
+
+    /// <summary>How much a held body's joint limits resist being pushed through, in newton-metre-seconds a radian.</summary>
+    public const double DraggedLimitDamping = 20.0;
+
+    // Each joint's limits, numbered for their pushes this substep: a hinge's bend; a ball's swing, its twist and a hip's fold.
+    private const int BendStop = 0;
+    private const int SwingStop = 1;
+    private const int TwistStop = 2;
+    private const int FoldStop = 3;
+    private const int StopsPerJoint = 4;
+
+    private readonly double[] _limitPush;
+
     private void SolveJoints()
     {
         for (int i = _links.Length - 1; i >= 0; i--)
@@ -120,7 +140,7 @@ public sealed partial class RagdollBody
             Vector3f along = Direction(link.Child, axis);
             float bend = SimMathF.Atan2(
                 Vector3f.Dot(Vector3f.Cross(rest, along), hinge), Vector3f.Dot(rest, along));
-            Bound(link, hinge, bend, link.BendLow - middle, link.BendHigh - middle);
+            Bound(i, BendStop, hinge, bend, link.BendLow - middle, link.BendHigh - middle);
             _bend[link.Child] = bend + middle;
             return;
         }
@@ -141,13 +161,13 @@ public sealed partial class RagdollBody
                     turn = RagdollSkeleton.Perpendicular(along);
                 }
 
-                ApplyAngular(link.Child, link.Parent, turn.Normalized(), (off - limit) * LimitStiffness);
+                Limit(i, SwingStop, turn.Normalized(), off - limit);
             }
         }
 
         if (link.Coupled >= 0)
         {
-            Hamstring(link, frame, axis);
+            Hamstring(i, frame, axis);
         }
 
         if (link.TwistLow < link.TwistHigh)
@@ -155,7 +175,7 @@ public sealed partial class RagdollBody
             Quaternion32 parent = RagdollPose.QuaternionOf(frame).Normalized();
             Quaternion32 relative = (parent.Conjugate() * _orientation[link.Child]).Normalized();
             (float twist, _) = RagdollLimits.Decompose(relative, axis);
-            Bound(link, Direction(link.Child, axis), twist, link.TwistLow, link.TwistHigh);
+            Bound(i, TwistStop, Direction(link.Child, axis), twist, link.TwistLow, link.TwistHigh);
         }
     }
 
@@ -201,8 +221,9 @@ public sealed partial class RagdollBody
     /// out by turning the other way.
     /// </para>
     /// </remarks>
-    private void Hamstring(RagdollJoint link, Matrix3f frame, Vector3f axis)
+    private void Hamstring(int i, Matrix3f frame, Vector3f axis)
     {
+        RagdollJoint link = _links[i];
         Vector3f along = RagdollSolver.Rotate(frame.Transposed(), Direction(link.Child, axis));
         float fold = SimMathF.Atan2(along.Y, -along.Z);
         float knee = Math.Clamp(_bend[link.Coupled] / (MathF.PI * 0.5f), 0f, 1f);
@@ -210,21 +231,60 @@ public sealed partial class RagdollBody
         if (fold > allowed)
         {
             Vector3f side = RagdollSolver.Rotate(frame, Vector3f.UnitX);
-            ApplyAngular(link.Child, link.Parent, side, -(fold - allowed) * LimitStiffness);
+            Limit(i, FoldStop, side, -(fold - allowed));
         }
     }
 
     // Turns the child about a world axis until an angle measured about it is back inside its range.
-    private void Bound(RagdollJoint link, Vector3f worldAxis, float angle, float low, float high)
+    private void Bound(int i, int stop, Vector3f worldAxis, float angle, float low, float high)
     {
         if (angle > high)
         {
-            ApplyAngular(link.Child, link.Parent, worldAxis, -(angle - high) * LimitStiffness);
+            Limit(i, stop, worldAxis, -(angle - high));
         }
         else if (angle < low)
         {
-            ApplyAngular(link.Child, link.Parent, worldAxis, (low - angle) * LimitStiffness);
+            Limit(i, stop, worldAxis, low - angle);
         }
+    }
+
+    // Turns a joint's child against its parent about a world axis by as much of a correction as one of its limits takes:
+    // nearly all of it, as a stop, for a body lying free; for a held one, as much as a damped spring gives in one pass, as
+    // an XPBD constraint (Macklin et al., XPBD, 2016) whose push is summed over the substep's passes.
+    private void Limit(int i, int stop, Vector3f axis, double correction)
+    {
+        RagdollJoint link = _links[i];
+        if (!IsPinned)
+        {
+            ApplyAngular(link.Child, link.Parent, axis, correction * LimitStiffness);
+            return;
+        }
+
+        // Worked along the way that brings the joint back, so the excess is positive.
+        Vector3f back = correction < 0.0 ? -axis : axis;
+        Vector3d n = new(back.X, back.Y, back.Z);
+        double weight = Vector3d.Dot(n, RagdollSolver.Rotate(_inverseInertia[link.Child], n))
+            + Vector3d.Dot(n, RagdollSolver.Rotate(_inverseInertia[link.Parent], n));
+        if (weight <= 0.0)
+        {
+            return;
+        }
+
+        // The spring in world units: a newton-metre a radian is a kilogram square metre a square second.
+        double stiffness = DraggedLimitStiffness * RagdollImpulse.UnitsPerMetre * RagdollImpulse.UnitsPerMetre;
+        double compliance = 1.0 / (stiffness * _substepSeconds * _substepSeconds);
+        double damping = DraggedLimitDamping / (DraggedLimitStiffness * _substepSeconds);
+
+        // How far the joint went on past its limit over this substep: the child turning the other way from its parent.
+        Vector3d turned = RagdollSolver.Recover(_priorOrientation[link.Child], _orientation[link.Child], 1.0)
+            - RagdollSolver.Recover(_priorOrientation[link.Parent], _orientation[link.Parent], 1.0);
+        double worsened = -Vector3d.Dot(turned, n);
+
+        ref double pushed = ref _limitPush[(i * StopsPerJoint) + stop];
+        double push = -(Math.Abs(correction) + (compliance * pushed) + (damping * worsened))
+            / (((1.0 + damping) * weight) + compliance);
+        pushed += push;
+        ApplyAngular(link.Child, link.Parent, back, -push * weight);
     }
 
     // Reads the pose the muscles pull towards: each joint's turn in the death clip, expressed the same
@@ -275,7 +335,7 @@ public sealed partial class RagdollBody
                 continue;
             }
 
-            double strength = MuscleStrength * left * left;
+            double strength = MuscleStrength * MuscleScale * left * left;
             Quaternion32 frame = (_orientation[link.Parent] * _jointOffset[i]).Normalized();
             Quaternion32 wanted = (frame * _driveTarget[i]).Normalized();
             Quaternion32 error = (wanted * _orientation[link.Child].Conjugate()).Normalized();

@@ -36,4 +36,7 @@ public enum WeaponCategory
 
     /// <summary>A mode's bomb, carried and held like any weapon: it does not fire, and is planted by holding fire or use at a site.</summary>
     Bomb = 8,
+
+    /// <summary>The garrote: a wire held in both hands that does not fire, and is used from behind a victim (<see cref="CloseCombat.CloseCombatMove.Garrote"/>).</summary>
+    Garrote = 9,
 }

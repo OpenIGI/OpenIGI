@@ -907,10 +907,22 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             var attenuation_0 : f32 = window_0 * window_0 / (distanceSquared_0 + 1.0f);
             var direction_3 : vec3<f32> = toLight_0 / vec3<f32>(sqrt(max(distanceSquared_0, 9.99999993922529029e-09f)));
             var facing_0 : vec3<f32> = p_0.lampDirection_0[i_3].xyz;
+            var facingSquared_0 : f32 = dot(facing_0, facing_0);
             var attenuation_1 : f32;
-            if((dot(facing_0, facing_0)) > 0.25f)
+            if(facingSquared_0 > 0.25f)
             {
-                attenuation_1 = attenuation_0 * max(dot(normalize(facing_0), (vec3<f32>(0) - direction_3)), 0.0f);
+                var facingLength_0 : f32 = sqrt(facingSquared_0);
+                var _S70 : f32 = max(dot(facing_0 / vec3<f32>(facingLength_0), (vec3<f32>(0) - direction_3)), 0.0f);
+                var outer_0 : f32 = facingLength_0 - 1.0f;
+                if(facingLength_0 >= 1.5f)
+                {
+                    attenuation_1 = smoothstep(outer_0, mix(outer_0, 1.0f, 0.40000000596046448f), _S70);
+                }
+                else
+                {
+                    attenuation_1 = _S70;
+                }
+                attenuation_1 = attenuation_0 * attenuation_1;
             }
             else
             {
@@ -955,11 +967,11 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         break;
                     }
-                    var _S70 : i32 = r_1 - i32(1);
-                    rankedLamp_0[r_1] = rankedLamp_0[_S70];
-                    rankedLight_0[r_1] = rankedLight_0[_S70];
-                    rankedLuminance_0[r_1] = rankedLuminance_0[_S70];
-                    r_1 = _S70;
+                    var _S71 : i32 = r_1 - i32(1);
+                    rankedLamp_0[r_1] = rankedLamp_0[_S71];
+                    rankedLight_0[r_1] = rankedLight_0[_S71];
+                    rankedLuminance_0[r_1] = rankedLuminance_0[_S71];
+                    r_1 = _S71;
                 }
                 rankedLamp_0[place_0] = i_3;
                 rankedLight_0[place_0] = lampLight_0;
@@ -1006,8 +1018,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     if((p_0.jitter_0.w) > 0.5f)
     {
         var historyUvw_0 : vec3<f32>;
-        var _S71 : bool = HistoryCoordinate_0((((vec4<f32>(ViewPositionAt_0((_S61 + vec2<f32>(0.5f)) / p_0.grid_0.xy, SliceViewDepth_0(_S62 + 0.5f)), 0.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz, &(historyUvw_0));
-        if(_S71)
+        var _S72 : bool = HistoryCoordinate_0((((vec4<f32>(ViewPositionAt_0((_S61 + vec2<f32>(0.5f)) / p_0.grid_0.xy, SliceViewDepth_0(_S62 + 0.5f)), 0.0f)) * (mat4x4<f32>(p_0.viewToWorld_0.data_0[i32(0)][i32(0)], p_0.viewToWorld_0.data_0[i32(1)][i32(0)], p_0.viewToWorld_0.data_0[i32(2)][i32(0)], p_0.viewToWorld_0.data_0[i32(3)][i32(0)], p_0.viewToWorld_0.data_0[i32(0)][i32(1)], p_0.viewToWorld_0.data_0[i32(1)][i32(1)], p_0.viewToWorld_0.data_0[i32(2)][i32(1)], p_0.viewToWorld_0.data_0[i32(3)][i32(1)], p_0.viewToWorld_0.data_0[i32(0)][i32(2)], p_0.viewToWorld_0.data_0[i32(1)][i32(2)], p_0.viewToWorld_0.data_0[i32(2)][i32(2)], p_0.viewToWorld_0.data_0[i32(3)][i32(2)], p_0.viewToWorld_0.data_0[i32(0)][i32(3)], p_0.viewToWorld_0.data_0[i32(1)][i32(3)], p_0.viewToWorld_0.data_0[i32(2)][i32(3)], p_0.viewToWorld_0.data_0[i32(3)][i32(3)])))).xyz, &(historyUvw_0));
+        if(_S72)
         {
             result_1 = mix(result_0, (textureSampleLevel((uHistory_0), (uHistorySampler_0), (historyUvw_0), (0.0f))), vec4<f32>(p_0.grid_0.w));
         }

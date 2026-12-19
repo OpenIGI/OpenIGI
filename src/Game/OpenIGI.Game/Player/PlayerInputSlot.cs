@@ -207,6 +207,10 @@ public enum PlayerInputSlot
     /// <summary><see cref="PlayerAction.ComputerLog"/>.</summary>
     /// <remarks>Not retail, as <see cref="Underbarrel"/>.</remarks>
     ComputerLog = 45,
+
+    /// <summary><see cref="PlayerAction.ThrowDistraction"/>.</summary>
+    /// <remarks>Not retail, as <see cref="Underbarrel"/>.</remarks>
+    ThrowDistraction = 46,
 }
 
 /// <summary>The join between an input slot and the action its bit binds.</summary>
@@ -266,6 +270,7 @@ public static class PlayerInputBindings
         (PlayerInputSlot.Mount, PlayerAction.Mount),
         (PlayerInputSlot.ComputerObjectives, PlayerAction.ComputerObjectives),
         (PlayerInputSlot.ComputerLog, PlayerAction.ComputerLog),
+        (PlayerInputSlot.ThrowDistraction, PlayerAction.ThrowDistraction),
     ];
 
     /// <summary>Gets the action name used by the persisted retail configuration.</summary>

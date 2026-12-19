@@ -86,6 +86,8 @@ public sealed partial class GameHost
     private void StandTitlePlayer(LoadedMission loaded, LevelTask levelRoot, WorldScene scene)
     {
         RestoreTitleInputBindings();
+        _inspection.Reset();
+        _inspectRequested = false;
         _titleFeatures = null;
         _titleHud?.Dispose();
         _titleHud = null;
@@ -548,7 +550,8 @@ public sealed partial class GameHost
     /// wall the eyes stand against cannot cut through the hands, and the geometry is flagged first-person so the lighting neither
     /// meters nor bounces off it.
     /// </remarks>
-    private void DrawTitleFirstPerson(in Camera3D eye)
+    /// <param name="inspection">The current inspection pose, if any.</param>
+    private void DrawTitleFirstPerson(in Camera3D eye, InspectionFrame? inspection)
     {
         if (_titleFeatures?.FirstPerson is null || _titleArms is not { } arms
             || !TitleShowsViewModel
@@ -560,6 +563,7 @@ public sealed partial class GameHost
 
         ViewModelDepth.Begin(_device);
         _device.SetFirstPersonGeometry(true);
+        arms.Inspection = inspection;
         arms.Draw(held, eye, ViewModelProjection.Create(held.ObjectFieldOfView, FarPlane, (float)_window.Width / Math.Max(1, _window.Height)));
         _device.SetFirstPersonGeometry(false);
     }

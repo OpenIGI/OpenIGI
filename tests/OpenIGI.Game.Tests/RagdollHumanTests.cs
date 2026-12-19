@@ -226,6 +226,80 @@ public sealed class RagdollHumanTests
     }
 
     // The test rig with a person's joints: hinged elbows and knees, everything else a ball.
+    /// <summary>
+    /// A body hung by one hand is held up by a grip that can lift it and slides down out of one that cannot, which pulls no
+    /// harder upwards than its limit.
+    /// </summary>
+    [Theory]
+    [InlineData(RagdollBody.LimbGripLift, -0.05, 0.05)]
+    [InlineData(300.0, 1.0, double.PositiveInfinity)]
+    public void AGripLiftsNoHarderThanItMay(double lift, double fewestMetres, double mostMetres)
+    {
+        RagdollSkeleton rig = HingedRig();
+        RagdollBody body = RagdollRig.Standing(rig, new Vector3d(0.0, 0.0, 30_000.0));
+        Vector3d hand = body.PositionOf(RagdollRig.LeftHand);
+
+        for (int tick = 0; tick < 45; tick++)
+        {
+            body.Pin(RagdollRig.LeftHand, hand, lift);
+            body.Step(RagdollWorld.Empty, substeps: 8);
+        }
+
+        double dropped = (hand.Z - body.PositionOf(RagdollRig.LeftHand).Z) / RagdollImpulse.UnitsPerMetre;
+        Assert.InRange(dropped, fewestMetres, mostMetres);
+    }
+
+    /// <summary>
+    /// An elbow bent past its stop is put back at once in a body lying free, and eased back on a spring in one being dragged,
+    /// so a limb that snags gives rather than kicks.
+    /// </summary>
+    [Fact]
+    public void AHeldBodysLimitsGiveAndComeBack()
+    {
+        RagdollSkeleton rig = HingedRig();
+        RagdollBody free = BentElbow(rig, -0.6f);
+        RagdollBody held = BentElbow(rig, -0.6f);
+        Vector3d pelvis = held.PositionOf(RagdollRig.Pelvis);
+        Assert.True(PastStop(rig, held, RagdollRig.LeftForearm) > 0.4, "The elbow was not seeded past its stop.");
+
+        for (int tick = 0; tick < 30; tick++)
+        {
+            held.Pin(RagdollRig.Pelvis, pelvis, RagdollBody.HeadGripLift);
+            free.Step(RagdollWorld.Empty, substeps: 8, 0.0);
+            held.Step(RagdollWorld.Empty, substeps: 8, 0.0);
+            if (tick == 0)
+            {
+                Assert.True(PastStop(rig, free, RagdollRig.LeftForearm) < 0.02, "A free body's elbow was not put back at once.");
+                Assert.True(PastStop(rig, held, RagdollRig.LeftForearm) > 0.08, "A held body's elbow was put back as hard as a free one's.");
+            }
+        }
+
+        Assert.True(PastStop(rig, held, RagdollRig.LeftForearm) < 0.02, "A held body's elbow did not come back inside its range.");
+    }
+
+    private static RagdollBody BentElbow(RagdollSkeleton rig, float angle)
+    {
+        RagdollJoint link = JointOf(rig, rig.BodyOf(RagdollRig.LeftForearm));
+        Quaternion32[] locals = new Quaternion32[rig.Skeleton.BoneCount];
+        Array.Fill(locals, Quaternion32.Identity);
+        locals[RagdollRig.LeftForearm] = Quaternion32.FromAxisAngle(link.BendAxis, angle);
+        return RagdollBody.Seed(rig, BonePose.Evaluate(rig.Skeleton, locals), new Vector3d(0.0, 0.0, 30_000.0), Matrix3f.Identity);
+    }
+
+    // How far a hinge is bent past either end of its range, in radians.
+    private static double PastStop(RagdollSkeleton rig, RagdollBody body, int bone)
+    {
+        RagdollJoint link = JointOf(rig, rig.BodyOf(bone));
+        int above = rig.Skeleton.Parents[bone];
+        Matrix3f parent = BonePose.ToMatrix(body.OrientationOf(above));
+        Matrix3f child = BonePose.ToMatrix(body.OrientationOf(bone));
+        Vector3f hinge = RagdollSolver.Rotate(parent, link.BendAxis);
+        Vector3f rest = RagdollSolver.Rotate(parent, link.TwistAxis);
+        Vector3f along = RagdollSolver.Rotate(child, link.TwistAxis);
+        float bend = MathF.Atan2(Vector3f.Dot(Vector3f.Cross(rest, along), hinge), Vector3f.Dot(rest, along));
+        return Math.Max(0.0, Math.Max(link.BendLow - bend, bend - link.BendHigh));
+    }
+
     private static RagdollSkeleton HingedRig()
     {
         static float Rad(float degrees) => degrees * MathF.PI / 180f;

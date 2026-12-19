@@ -85,6 +85,11 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         member.DrawnWhere = where;
         member.DrawnOrientation = orientation;
 
+        // A corpse is drawn about where it died, its pose carrying it from there; it is found by the culls where its root has gone.
+        member.BoundsWhere = member.Ragdoll is { } corpse
+            ? where + ((corpse.PositionOf(0) - corpse.Origin - corpse.RootAtSeed) / WorldScene.UnitsPerMetre)
+            : where;
+
         // The pose half. Smoothing draws 1-alpha of the previous tick's skin; the blend that described
         // LAST frame's pose is kept so the geometry pass can reconstruct last frame's vertex from the
         // same two streams. When the streams flipped since the last frame the old blend no longer names
@@ -93,6 +98,7 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         member.PreviousPoseBlend = member.PoseFlippedSinceFrame ? 1f : member.PoseBlend;
         member.PoseBlend = smooth ? 1f - alpha : 0f;
         member.PoseFlippedSinceFrame = false;
+        SoldierSkinning.ArcBetweenTicks(member, alpha, smooth);
 
         // A body's very first frame has no history anywhere on screen; say so rather than let the
         // resolve reproject into whatever stood there before.
@@ -152,6 +158,12 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         member.TickWhere = where;
         member.TickFacing = facing;
         member.TickOrientation = orientation;
+
+        // A gun let go of while alive -- a guard taken from behind -- lies on the floor as a pickup: his hand is drawn empty.
+        if (member.Weapon is not null && _sim.HasLetGoOfGun(member.Agent.View))
+        {
+            member.Weapon = null;
+        }
 
         if (member.Weapon is not null)
         {
@@ -216,6 +228,15 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         if (member.Ragdoll is { } corpse)
         {
             return (corpse.Origin / WorldScene.UnitsPerMetre, Matrix3f.Identity);
+        }
+
+        // Lend has already placed this pose in its shared scene. A second
+        // ground probe or the agent's old standing height separates the two
+        // bodies. BorrowPose keeps the pose's own vertical root separately.
+        if (soldier.IsPoseBorrowed)
+        {
+            Vector3d origin = soldier.Position + new Vector3d(0, 0, soldier.RootSample.Z);
+            return (origin / WorldScene.UnitsPerMetre, soldier.Orientation);
         }
 
         // A dormant cinematic actor may still have an AI row and therefore a brain object, but its
@@ -326,11 +347,14 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
             ? Vector3d.Lerp(member.PrevTickWhere, member.TickWhere, alpha)
             : member.TickWhere;
 
-        Matrix3f orientation = smooth && member.PrevTickFacing != member.TickFacing
-            ? Matrix3f.FromEngineEulerAngles(0f, 0f, Interpolation.LerpAngle(member.PrevTickFacing, member.TickFacing, alpha))
+        Matrix3f orientation = smooth
+            ? FrameTurn(member.TickOrientation, member.PrevTickFacing, member.TickFacing, alpha)
             : member.TickOrientation;
         return (where, orientation);
     }
+
+    internal static Matrix3f FrameTurn(Matrix3f current, float from, float to, float alpha) =>
+        from == to ? current : Matrix3f.FromEngineEulerAngles(0f, 0f, Interpolation.LerpAngle(from, to, alpha));
 
     /// <summary>The pose a body is skinned from this tick — its rig's, or its corpse's.</summary>
     /// <remarks>
@@ -342,9 +366,12 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         member.Ragdoll?.Pose() ?? member.Agent.View.UnrotatedPose();
 
     /// <summary>Steps every soldier's corpse one tick, dropping any whose solver has gone wrong.</summary>
+    /// <remarks>
+    /// With ragdoll deaths off the only corpses are the ones close quarters makes, which are bodies whatever the setting: one killed
+    /// or put out in someone's hands, and one taken hold of to drag, which is made a body the moment it is gripped.
+    /// </remarks>
     public void StepRagdolls()
     {
-        if (GameplayCVars.Ragdoll.Value)
         {
             RagdollWorld corpses = _sim.RagdollWorldForCorpses();
             int substeps = GameplayCVars.RagdollSubsteps.Value;
@@ -357,13 +384,22 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
                 {
                     if (member.Ragdoll is not { } corpse)
                     {
-                        continue;
+                        if (SeedDragged(member) is not { } gripped)
+                        {
+                            continue;
+                        }
+
+                        corpse = gripped;
                     }
 
                     // The death clip is still playing underneath, and the joints follow it when asked to.
                     // Evaluating its pose costs a palette build, so only while it is wanted.
-                    BonePose? clip = followClip && corpse.Age < muscle ? member.Agent.View.UnrotatedPose() : null;
+                    BonePose? clip = followClip && !corpse.IsLimp && !corpse.HoldsOwnPose && corpse.Age < muscle
+                        ? member.Agent.View.UnrotatedPose()
+                        : null;
+                    HoldDragged(member.Agent.View, corpse);
                     corpse.Step(corpses, substeps, fall, clip, muscle);
+                    ReportBodyPose(member.Agent.View, corpse);
 
                     // A corpse whose solver has gone wrong is dropped rather than drawn: the retail
                     // death clip has been running underneath the whole time, so what the player sees is
@@ -376,6 +412,64 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
                 }
             }
         }
+    }
+
+    // A dead body taken hold of to drag with no corpse of its own yet, as one that died its canned death has none: made a limp body
+    // from the pose it lies in, for the grip to pull.
+    private RagdollBody? SeedDragged(SoldierMember member)
+    {
+        SoldierView view = member.Agent.View;
+        if (!view.IsDead || _sim.DragOf(view) is null)
+        {
+            return null;
+        }
+
+        Vector3d at = view.Position;
+        Vector3d origin = new(at.X, at.Y, _sim.SnapToGround(at.X, at.Y, at.Z) + view.RootSample.Z);
+        RagdollBody? body = SeedRagdoll(
+            view, origin, view.Orientation, -1, Vector3d.Zero, WeaponCategory.Knife, Vector3d.Zero, _sim.FindModel(view), weapon: null, always: true);
+        body?.GoLimp();
+        member.Ragdoll = body;
+        return body;
+    }
+
+    // A body someone drags is pulled by the bone in their hands: a wrist, an ankle, or the head.
+    private void HoldDragged(SoldierView view, RagdollBody corpse)
+    {
+        if (corpse.BoneCount != HumanRagdollProfile.BoneCount)
+        {
+            return;
+        }
+
+        if (_sim.DragOf(view) is not { } drag)
+        {
+            if (corpse.IsPinned)
+            {
+                corpse.Unpin();
+            }
+
+            return;
+        }
+
+        // A body taken hold of has no muscle left: it hangs from the grip, which lifts a head held in both hands far harder
+        // than a wrist or an ankle.
+        corpse.GoLimp();
+        corpse.Pin(
+            drag.Bone,
+            drag.Anchor,
+            drag.Bone == HumanRagdollProfile.Head ? RagdollBody.HeadGripLift : RagdollBody.LimbGripLift);
+    }
+
+    // Where the body's head, hips, wrists and ankles lie, for a dragger to find and take it by.
+    private void ReportBodyPose(SoldierView view, RagdollBody corpse)
+    {
+        // A body at rest lies where it was last reported, as it was settling.
+        if (corpse.BoneCount != HumanRagdollProfile.BoneCount || (corpse.IsAtRest && !corpse.IsPinned))
+        {
+            return;
+        }
+
+        _sim.ReportBodyPose(view, BodyLimbs.From(corpse.PositionOf));
     }
 
     /// <summary>How many ticks a corpse's joints follow its death clip for — <c>g_ragdoll_muscle</c> in ticks.</summary>
@@ -397,7 +491,9 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
     /// <summary>
     /// Starts a simulated corpse from the pose a body was last drawn in, and pushes it with the round.
     /// </summary>
-    /// <returns>The body, or <see langword="null"/> when ragdolls are off or the rig cannot drive one.</returns>
+    /// <returns>
+    /// The body, or <see langword="null"/> when ragdolls are off and <paramref name="always"/> is not set, or the rig cannot drive one.
+    /// </returns>
     /// <remarks>
     /// The origin has to be the placement the body was being drawn at — position, ground snap and the
     /// clip's own root height — or the corpse jumps at the instant the physics takes over. That is the
@@ -413,9 +509,10 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         Vector3d carriedVelocity,
         MefModel? model,
         SoldierHeldWeapon? weapon,
-        Vector3d? struck = null)
+        Vector3d? struck = null,
+        bool always = false)
     {
-        if (!GameplayCVars.Ragdoll.Value || _sim.RagdollRigFor(view.Bones.Set, model) is not { } rig)
+        if ((!GameplayCVars.Ragdoll.Value && !always) || _sim.RagdollRigFor(view.Bones.Set, model) is not { } rig)
         {
             return null;
         }

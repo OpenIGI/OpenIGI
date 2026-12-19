@@ -10,6 +10,7 @@ using OpenIGI.Game.Igi2.World;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Igi2.World;
+using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
 namespace OpenIGI.Presentation.Igi2.ViewModel;
@@ -144,6 +145,9 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
     }
 
     /// <inheritdoc/>
+    public InspectionFrame? Inspection { get; set; }
+
+    /// <inheritdoc/>
     public void Draw(TitleFirstPersonView view, in Camera3D camera, in Matrix4f projection)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -159,6 +163,7 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         _device.SetMaterialOverride(SurfaceMaterial.Default);
 
         Vector3d origin = view.Origin;
+        Camera3D rigEye = Inspection?.Eye ?? camera;
         foreach (TitleViewModelPart wanted in view.Parts)
         {
             if (Resolve(wanted.Model, skinned: wanted.Pose is not null) is not { } part)
@@ -170,7 +175,16 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
             Matrix3f orientation;
             if (wanted.Pose is not null)
             {
-                if (part.Tick != view.Tick)
+                if (Inspection is { } inspection)
+                {
+                    BonePose pose = wanted.PreviousPose is { } prior ? BonePose.Blend(prior, wanted.Pose, view.PoseInterpolation) : wanted.Pose;
+                    pose = InspectionArms.Solve(pose, camera, rigEye, origin, view.Orientation, 5, 6, hands: inspection.Hands, anchorTorso: true);
+                    if (!Reskin(part, pose, wanted.Model, () => _parts[wanted.Model] = null))
+                    {
+                        continue;
+                    }
+                }
+                else if (part.Tick != view.Tick)
                 {
                     if (wanted.PreviousPose is { } previous && !SamePose(part.SkinnedPose, previous)
                         && !Reskin(part, previous, wanted.Model, () => _parts[wanted.Model] = null))
@@ -184,10 +198,11 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
                     }
                 }
 
-                part.Tick = view.Tick;
-                _device.SetPoseInterpolation(1f - view.PoseInterpolation, 1f - view.PoseInterpolation);
+                part.Tick = Inspection is null ? view.Tick : long.MinValue;
+                float previousShare = Inspection is null ? 1f - view.PoseInterpolation : 0f;
+                _device.SetPoseInterpolation(previousShare, previousShare);
                 orientation = view.Orientation;
-                modelView = camera.CreateModelView(WorldScene.ToMetres(origin), orientation);
+                modelView = rigEye.CreateModelView(WorldScene.ToMetres(origin), orientation);
             }
             else
             {
@@ -195,7 +210,7 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
                 Vector3f local = view.Orientation.Transposed().Transform(wanted.Position);
                 Vector3d at = new(origin.X + local.X, origin.Y + local.Y, origin.Z + local.Z);
                 orientation = view.Orientation * wanted.Orientation;
-                modelView = camera.CreateModelView(WorldScene.ToMetres(at), orientation);
+                modelView = rigEye.CreateModelView(WorldScene.ToMetres(at), orientation);
                 QueueFlashes(wanted.MuzzleFlashes, wanted.Model, at, orientation);
             }
 
@@ -344,7 +359,11 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         }
 
         part.Tick = wanted.Tick;
-        PoseBetween(part, wanted.Tick, between);
+        if (!ArcBetween(part, wanted.Tick, between))
+        {
+            PoseBetween(part, wanted.Tick, between);
+        }
+
         return part;
     }
 
@@ -489,6 +508,13 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         if (_outlineRanges.Count == 0)
         {
             return false;
+        }
+
+        if (part.ArcFrame == _worldFrame)
+        {
+            // The world draw skinned this frame's own pose onto the current stream; the last frame's is the previous one.
+            _device.SetPoseInterpolation(0f, 1f);
+            return true;
         }
 
         bool poseBetween = between < 1f && part.SkinTick == wanted.Tick && part.PreviousSkinTick == wanted.Tick - 1;
@@ -745,6 +771,8 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         part.SkinnedMorph = morph;
         if (part.Mesh.IsValid) { _device.UpdateAnimatedMesh(part.Mesh, part.Vertices); }
         else { part.Mesh = _device.CreateAnimatedMesh(part.Vertices, part.Geometry.Indices); }
+        part.ArcTicks = PoseArc.Next(part.ArcTicks, part.SkinnedPose, pose, moved: tick == part.SkinTick + 1);
+        part.PreviousSkinnedPose = part.SkinnedPose;
         part.SkinnedPose = pose;
         part.PreviousSkinTick = part.SkinTick;
         part.SkinTick = tick;
@@ -840,5 +868,13 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         public float LastPoseBlend { get; set; }
 
         public long LastDrawnSkinTick { get; set; } = long.MinValue;
+
+        // The pose of the skin before the last, and how the body's frames are drawn between the two: see ArcBetween.
+        public BonePose? PreviousSkinnedPose { get; set; }
+
+        public int ArcTicks { get; set; }
+
+        // The world frame whose own pose the mesh last took, or none.
+        public long ArcFrame { get; set; } = long.MinValue;
     }
 }

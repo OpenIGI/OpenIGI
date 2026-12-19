@@ -14,6 +14,7 @@ public sealed partial class GameHost
     // Reused each frame to hand the view-space lamp lights to the device without allocating, and without a
     // stackalloc inside the frame loop. Sized to the shader's cap; only the first N entries are ever sent.
     private readonly DeferredLocalLight[] _localLightScratch = new DeferredLocalLight[DeferredLocalLight.Maximum];
+    private readonly DeferredLocalLight[] _carriedTorchScratch = new DeferredLocalLight[8];
 
     // The same lamps in the storm's frame -- metres from the eye, world axes -- for the drops falling
     // through their light; how many of them this frame has.
@@ -22,6 +23,9 @@ public sealed partial class GameHost
 
     // Which lamps hold shadow maps and the surface cache's coarse lamp maps, and drawing them.
     private readonly LampShadowMaps _lampMaps;
+
+    // The torches the level's people carry lit, among the local lights.
+    private readonly CarriedTorchLights _carriedTorches = new();
 
     // The player's flashlight, and what its lens is kept out of.
     private readonly PlayerFlashlight _flashlight;
@@ -101,10 +105,12 @@ public sealed partial class GameHost
         float localLightScale = LocalLightCVars.LocalLightScale.Value;
         float localLightRange = LocalLightCVars.LocalLightRange.Value;
         _stormLampCount = 0;
-        if (captured
-            && localLightScale > 0f
-            && _gi.EffectiveLighting != LightingModel.Baked
-            && _gi.LightFixtures.Count > 0)
+        bool lamps = captured && localLightScale > 0f && _gi.EffectiveLighting != LightingModel.Baked;
+
+        // The torches people carry, written past where any lamp and blast could be: a level with no fixture of its own is
+        // still lit by them.
+        int torchCount = lamps ? _carriedTorches.Write(_soldiers, eye, _carriedTorchScratch) : 0;
+        if (lamps && (_gi.LightFixtures.Count > 0 || torchCount > 0))
         {
             Matrix3f worldToView = eye.Orientation.Transposed();
 
@@ -114,7 +120,9 @@ public sealed partial class GameHost
             // which is a fact about the whole level and says nothing about where the player is
             // standing. Nearest to the camera, measured against each fixture's own reach so that a
             // long tube is not passed over for a desk lamp a metre closer.
-            int localCount = _lamps.SelectNearest(eye.Position, localLightRange);
+            int localCount = _gi.LightFixtures.Count > 0
+                ? Math.Min(_lamps.SelectNearest(eye.Position, localLightRange), _localLightScratch.Length - torchCount)
+                : 0;
 
             for (int i = 0; i < localCount; i++)
             {
@@ -187,7 +195,9 @@ public sealed partial class GameHost
 
             // The bomb's blast lights the level with the lamps, after them so their shadow maps keep their slots; the fog's
             // froxels read every local light, so the air round the fireball glows with it.
-            int blastCount = _effects.Bomb.WriteLights(eye, _blastBlend, _localLightScratch.AsSpan(localCount));
+            int blastCount = _effects.Bomb.WriteLights(eye, _blastBlend, _localLightScratch.AsSpan(localCount, _localLightScratch.Length - localCount - torchCount));
+            _carriedTorchScratch.AsSpan(0, torchCount).CopyTo(_localLightScratch.AsSpan(localCount + blastCount));
+            blastCount += torchCount;
 
             // Both backends, through the seam: a windowless interior needs its lamps whichever
             // renderer is drawing it, and the ultra preset -- the one that discards the shipped

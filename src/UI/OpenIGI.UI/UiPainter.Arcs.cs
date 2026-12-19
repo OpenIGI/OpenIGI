@@ -96,6 +96,64 @@ public sealed partial class UiPainter
         }
     }
 
+    /// <summary>
+    /// Fills a band of a ring that tapers: thickest at its middle and thinning to nothing at both ends, its inner edge on the
+    /// ring and its outer falling away towards it -- a blade laid round a ring. Drawn as one strip with both edges feathered, so
+    /// a faint one shows no seam. Only a share of it from the middle out need be drawn, its ends faded.
+    /// </summary>
+    /// <param name="centre">The ring's centre, in pixels.</param>
+    /// <param name="inner">The ring's radius, which the band stands on, in pixels.</param>
+    /// <param name="thickness">How thick it is at its middle, in pixels.</param>
+    /// <param name="middle">Where its middle is, in radians clockwise from straight up.</param>
+    /// <param name="halfSpan">How far round it reaches each side of its middle, in radians.</param>
+    /// <param name="color">The fill colour.</param>
+    /// <param name="share">How much of it is drawn each side of the middle, nought to one.</param>
+    /// <param name="fade">How much of the drawn share, at each end, fades out to nothing, nought to one.</param>
+    /// <param name="blend">How the fill combines with what is behind it.</param>
+    public void FillTaperedArc(
+        UiVec2 centre, float inner, float thickness, float middle, float halfSpan, Bgra32 color, float share = 1f, float fade = 0f, UiBlend blend = UiBlend.AlphaBlend)
+    {
+        share = Math.Clamp(share, 0f, 1f);
+        if (share <= 0f || thickness <= 0f || halfSpan <= 0f)
+        {
+            return;
+        }
+
+        Bgra32 faded = Fade(color);
+        int steps = Math.Clamp((int)MathF.Ceiling(2f * share * halfSpan * (inner + thickness) / ArcStepPixels), 2, 512);
+        Span<UiVertex> quad = stackalloc UiVertex[4];
+        const float Feather = 1f;
+        for (int i = 0; i < steps; i++)
+        {
+            float u0 = share * (-1f + (2f * i / steps)), u1 = share * (-1f + (2f * (i + 1) / steps));
+            float a0 = middle + (u0 * halfSpan), a1 = middle + (u1 * halfSpan);
+            float t0 = thickness * (1f - (u0 * u0)), t1 = thickness * (1f - (u1 * u1));
+            Bgra32 c0 = faded.WithAlpha((byte)(faded.A * Ramp(u0))), c1 = faded.WithAlpha((byte)(faded.A * Ramp(u1)));
+            Bgra32 clear0 = c0.WithAlpha(0), clear1 = c1.WithAlpha(0);
+
+            quad[0] = Vertex(Around(centre, inner, a0), c0);
+            quad[1] = Vertex(Around(centre, inner + t0, a0), c0);
+            quad[2] = Vertex(Around(centre, inner + t1, a1), c1);
+            quad[3] = Vertex(Around(centre, inner, a1), c1);
+            EmitPolygon(quad, UiImage.None, blend);
+
+            quad[0] = Vertex(Around(centre, inner + t0, a0), c0);
+            quad[1] = Vertex(Around(centre, inner + t0 + Feather, a0), clear0);
+            quad[2] = Vertex(Around(centre, inner + t1 + Feather, a1), clear1);
+            quad[3] = Vertex(Around(centre, inner + t1, a1), c1);
+            EmitPolygon(quad, UiImage.None, blend);
+
+            quad[0] = Vertex(Around(centre, inner - Feather, a0), clear0);
+            quad[1] = Vertex(Around(centre, inner, a0), c0);
+            quad[2] = Vertex(Around(centre, inner, a1), c1);
+            quad[3] = Vertex(Around(centre, inner - Feather, a1), clear1);
+            EmitPolygon(quad, UiImage.None, blend);
+        }
+
+        // Whole in the middle, fading over the last of the share at each end.
+        float Ramp(float u) => fade <= 0f ? 1f : Math.Clamp((share - MathF.Abs(u)) / (fade * share), 0f, 1f);
+    }
+
     // A pixel's fade off one end of a band, outward along the ring's turn.
     private void FeatherEnd(UiVec2 centre, float inner, float outer, float angle, float outward, Bgra32 inside, Bgra32 outside, UiBlend blend)
     {

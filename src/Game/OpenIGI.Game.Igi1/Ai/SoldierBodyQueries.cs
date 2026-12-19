@@ -354,6 +354,33 @@ internal sealed class SoldierBodyQueries(SoldierContext context)
         solids.SetHumanBodies(bodies);
     }
 
+    // Where a soldier carries his torch, in metres: up from his feet, and out in front of him; and how far down it points.
+    private const double TorchHeightMetres = 1.3;
+    private const double TorchAheadMetres = 0.4;
+    private const float TorchDip = 0.07f;
+
+    /// <summary>Gathers the torches the living soldiers carry lit, each where his drawn body holds it and points it.</summary>
+    /// <param name="into">The list they are added to.</param>
+    /// <remarks><b>Not retail.</b> The beam points the way his body is drawn facing, which comes round after the way he faces.</remarks>
+    public void Torches(List<HandTorch> into)
+    {
+        foreach ((SoldierView view, Igi1HumanAi brain) in _context.Brains)
+        {
+            if (!view.TorchLit || view.IsDead)
+            {
+                continue;
+            }
+
+            double heading = brain.Facing + view.DrawnTurn;
+            double x = -Math.Sin(heading), y = Math.Cos(heading);
+            Vector3d feet = WorldScene.ToMetres(view.Position);
+            float level = MathF.Sqrt(1f - (TorchDip * TorchDip));
+            into.Add(new HandTorch(
+                new Vector3d(feet.X + (x * TorchAheadMetres), feet.Y + (y * TorchAheadMetres), feet.Z + TorchHeightMetres),
+                new Vector3f((float)x * level, (float)y * level, -TorchDip)));
+        }
+    }
+
     /// <summary>Every soldier where it stands at this moment, for an area counting as the level walk reaches it.</summary>
     public IEnumerable<HumanOccupant> LiveOccupants()
     {

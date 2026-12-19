@@ -154,6 +154,11 @@ public sealed partial class SoldierSimulation
     /// <inheritdoc cref="SoldierDamage.DropGun"/>
     public void DropGun(SoldierView view, Vector3d position, Vector3d away) => _damage.DropGun(view, position, away);
 
+    /// <summary>Gets whether a soldier has let go of his gun while alive (<see cref="DropGun"/>): it is a pickup now, not in his hand.</summary>
+    /// <param name="view">The soldier.</param>
+    /// <returns>Whether his hand is empty.</returns>
+    public bool HasLetGoOfGun(SoldierView view) => _damage.LetGoOfGun.Contains(view);
+
     /// <summary>Gets a soldier's brain, or <see langword="null"/> for one the simulation does not run: what a mod reads him by, and tells him with. <b>Not retail.</b></summary>
     /// <param name="view">The soldier.</param>
     /// <returns>His brain.</returns>
@@ -258,6 +263,22 @@ public sealed partial class SoldierSimulation
 
     /// <inheritdoc cref="SoldierContext.BodyRemoved"/>
     internal Action<SoldierAgent>? BodyRemoved { get => _context.BodyRemoved; set => _context.BodyRemoved = value; }
+
+    /// <inheritdoc cref="SoldierNoiseBroadcaster.Shaper"/>
+    public IGuardNoiseShaper? NoiseShaper
+    {
+        get => _noise.Shaper;
+        set => _noise.Shaper = value;
+    }
+
+    /// <summary>
+    /// Tells the soldiers of a noise made to draw them -- a thrown magazine landing -- as a human's noise at that spot, so a
+    /// guard who hears it goes to look there rather than at whoever made it. Not retail.
+    /// </summary>
+    /// <param name="at">Where it was, in world units.</param>
+    /// <param name="radiusUnits">How far it carries, in world units.</param>
+    public void NotifyDistraction(Vector3d at, double radiusUnits) =>
+        _noise.NotifyHumanNoise(AiEvent.GroundImpact, at, at, radiusUnits, OpenIGI.Game.Ai.Stealth.HeardEvent.ThrownObject);
 
     /// <inheritdoc cref="SoldierNoiseBroadcaster.Humans"/>
     internal List<IHumanAiEventTarget> Humans => _noise.Humans;
@@ -564,8 +585,9 @@ public sealed partial class SoldierSimulation
     public void NotifyGrenadeThrown(Vector3d origin) => _noise.NotifyGrenadeThrown(origin);
 
     /// <inheritdoc cref="SoldierNoiseBroadcaster.NotifyGrenadeLand"/>
+    /// <remarks>The modern mind's guards hear it out to the whole of the grenade's blast, from which they run; retail's, five metres.</remarks>
     public void NotifyGrenadeLand(Vector3d origin, double radiusUnits = Igi1HumanAi.GrenadeLandRadiusInUnits) =>
-        _noise.NotifyGrenadeLand(origin, radiusUnits);
+        _noise.NotifyGrenadeLand(origin, Stealth is { } stealth ? Math.Max(radiusUnits, stealth.Director.Tuning.GrenadeBlastRadius) : radiusUnits);
 
     /// <inheritdoc cref="SoldierNoiseBroadcaster.NotifyFlashbang"/>
     public void NotifyFlashbang(Vector3d origin, double radiusUnits = Igi1HumanAi.FlashbangEventRadiusInUnits) =>
@@ -617,6 +639,9 @@ public sealed partial class SoldierSimulation
     /// <inheritdoc cref="SoldierBodyQueries.LiveOccupants"/>
     public IEnumerable<HumanOccupant> LiveOccupants() => _bodies.LiveOccupants();
 
+    /// <inheritdoc cref="SoldierBodyQueries.Torches"/>
+    public void Torches(List<HandTorch> into) => _bodies.Torches(into);
+
     /// <inheritdoc cref="SoldierBodyQueries.Occupants"/>
     public IReadOnlyCollection<HumanOccupant> Occupants() => _bodies.Occupants();
 
@@ -662,7 +687,8 @@ public sealed partial class SoldierSimulation
     public Vector3d PlayerInteractionCameraFeet(Vector3d taskPosition) => _playerBody.InteractionCameraFeet(taskPosition);
 
     /// <inheritdoc cref="SoldierPlayerBody.HideClimbing"/>
-    public void HidePlayerBodyClimbing() => _playerBody.HideClimbing();
+    /// <param name="handBackSeconds">How long the body eases back into walking from its clip.</param>
+    public void HidePlayerBodyClimbing(float handBackSeconds = 0f) => _playerBody.HideClimbing(handBackSeconds);
 
     /// <inheritdoc cref="SoldierPlayerBody.TryHitPlayerBody"/>
     public bool TryHitPlayerBody(
@@ -768,6 +794,16 @@ public sealed partial class SoldierSimulation
 
     /// <inheritdoc cref="SoldierSightQueries.RefreshEyesAlongPlayerRound"/>
     internal void RefreshEyesAlongPlayerRound(Vector3d from, Vector3d to) => _sight.RefreshEyesAlongPlayerRound(from, to);
+
+    /// <summary>Tells a guard's behaviours a round he fired has hit a player. <b>Not retail.</b></summary>
+    /// <param name="shooter">The guard, or <see langword="null"/> for a round nobody of the level's fired.</param>
+    internal void NotifyGuardHit(SoldierView? shooter)
+    {
+        if (shooter is not null)
+        {
+            BrainOf(shooter)?.Behaviours?.RoundHit();
+        }
+    }
 
     /// <inheritdoc cref="SoldierNoiseBroadcaster.NotifyGunshotMiss"/>
     internal void NotifyGunshotMiss(Vector3d origin, Vector3d end, SoldierView? struck, Vector3d shooterPosition) =>

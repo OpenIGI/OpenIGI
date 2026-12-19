@@ -230,14 +230,15 @@ internal sealed class GhostPass : IDisposable
         block[14] = Math.Clamp(look.Glitch, 0f, 1f);
         block[15] = look.GlitchSeed % 4096f;
 
-        block[16] = GhostPalette.Tint.R;
-        block[17] = GhostPalette.Tint.G;
-        block[18] = GhostPalette.Tint.B;
-        block[19] = GhostPalette.Strength;
+        GhostColours colours = look.Palette;
+        block[16] = colours.Tint.R;
+        block[17] = colours.Tint.G;
+        block[18] = colours.Tint.B;
+        block[19] = colours.Strength;
 
-        block[20] = GhostPalette.Hot.R;
-        block[21] = GhostPalette.Hot.G;
-        block[22] = GhostPalette.Hot.B;
+        block[20] = colours.Hot.R;
+        block[21] = colours.Hot.G;
+        block[22] = colours.Hot.B;
         block[23] = 0f;
 
         block[24] = Math.Clamp(look.Presence, 0f, 1f);

@@ -309,74 +309,12 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
                 continue;
             }
 
-            // The flame's brightness (r_muzzle_flash) is baked into its vertex colours, so its mesh
-            // has to follow the setting: a change rebuilds it at the new strength.
-            if (part.Mesh.IsValid
-                && part.IsGunFlame
-                && MathF.Abs(part.FlameStrength - flameStrength) >= FlameStrengthStep)
+            if (!EnsureMesh(part, flameStrength))
             {
-                _device.DestroyMesh(part.Mesh);
-                part.Mesh = MeshHandle.None;
+                continue;
             }
 
-            if (!part.Mesh.IsValid)
-            {
-                try
-                {
-                    part.Mesh = _device.CreateMesh(
-                        part.IsGunFlame && flameStrength < 1f
-                            ? Dimmed(part.Geometry.Vertices, flameStrength)
-                            : part.Geometry.Vertices,
-                        part.Geometry.Indices);
-                    part.FlameStrength = flameStrength;
-                }
-                catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
-                {
-                    _logger.Warning(LogCategory, $"Gun part '{part.Name}' did not upload: {ex.Message}");
-                    continue;
-                }
-            }
-
-            // The bone this part's class asks for, when the caller had one to give. A part driven by a
-            // bone drops the offset the magic-object tree gave it -- that is what the retail handler's
-            // wholesale overwrite of position and 3x3 amounts to -- and only what hangs BELOW it keeps
-            // an offset. Without the bone the whole tree stays as authored, on the primary attachment.
-            BoneAttachment partAttachment = attachment;
-            Vector3f partPosition = part.PositionMetres;
-            Matrix3f partOrientation = part.Orientation;
-            BoneAttachment? slotAttachment = part.Slot switch
-            {
-                WeaponAttachSlot.Magazine => magazineAttachment,
-                WeaponAttachSlot.MovingPart => movingPartAttachment,
-                _ => null,
-            };
-
-            if (slotAttachment is { } anchored)
-            {
-                partAttachment = anchored;
-                partPosition = part.AnchoredPositionMetres;
-                partOrientation = part.AnchoredOrientation;
-            }
-
-            Vector3d attachmentMetres = new(
-                partAttachment.Position.X / WorldScene.UnitsPerMetre,
-                partAttachment.Position.Y / WorldScene.UnitsPerMetre,
-                partAttachment.Position.Z / WorldScene.UnitsPerMetre);
-            Vector3f offset = partAttachment.Rotation.Transposed().Transform(partPosition);
-            Vector3d position = new(
-                attachmentMetres.X + offset.X,
-                attachmentMetres.Y + offset.Y,
-                attachmentMetres.Z + offset.Z);
-            if (part.IsGunFlame)
-            {
-                partOrientation = _gunFlameRotation * partOrientation;
-                if (FlameScale != 1f)
-                {
-                    float s = FlameScale;
-                    partOrientation = Matrix3f.FromRows(partOrientation.Row1 * s, partOrientation.Row2 * s, partOrientation.Row3 * s);
-                }
-            }
-            Matrix3f modelOrientation = partAttachment.Rotation * partOrientation;
+            (Vector3d position, Matrix3f modelOrientation) = Placed(part, attachment, magazineAttachment, movingPartAttachment);
             Matrix4f modelView = camera.CreateModelView(position, modelOrientation);
 
             // The light in the part's own frame; the gun flame is drawn additive, unlit (0x49DF60's sorted additive path).
@@ -409,6 +347,126 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         _device.SetDepthState(DepthState.TestAndWrite);
         _device.SetMaterialOverride(SurfaceMaterial.Default);
         _device.SetVertexSun(Vector3f.Zero);
+    }
+
+    /// <inheritdoc/>
+    public bool DrawGhost(BoneAttachment attachment, in Camera3D camera, in GhostLook look, List<MeshDrawRange> ranges)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(ranges);
+        if (_parts.Count == 0)
+        {
+            return false;
+        }
+
+        float flameStrength = CombatEffectCVars.MuzzleFlash.Value;
+        foreach (Part part in _parts)
+        {
+            if (part.IsGunFlame || !EnsureMesh(part, flameStrength))
+            {
+                continue;
+            }
+
+            ranges.Clear();
+            foreach (MeshSubset subset in part.Geometry.Subsets)
+            {
+                if (subset.IndexCount > 0)
+                {
+                    ranges.Add(new MeshDrawRange(subset.IndexOffset, subset.IndexCount));
+                }
+            }
+
+            if (ranges.Count > 0)
+            {
+                (Vector3d position, Matrix3f orientation) = Placed(part, attachment, magazineAttachment: null, movingPartAttachment: null);
+                _device.DrawGhost(
+                    part.Mesh,
+                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ranges),
+                    camera.CreateModelView(position, orientation),
+                    look);
+            }
+        }
+
+        return true;
+    }
+
+    // A part's mesh on the device, made the first time it is drawn. The flame's brightness (r_muzzle_flash) is baked into its
+    // vertex colours, so its mesh has to follow the setting: a change rebuilds it at the new strength. False if it did not upload.
+    private bool EnsureMesh(Part part, float flameStrength)
+    {
+        if (part.Mesh.IsValid
+            && part.IsGunFlame
+            && MathF.Abs(part.FlameStrength - flameStrength) >= FlameStrengthStep)
+        {
+            _device.DestroyMesh(part.Mesh);
+            part.Mesh = MeshHandle.None;
+        }
+
+        if (part.Mesh.IsValid)
+        {
+            return true;
+        }
+
+        try
+        {
+            part.Mesh = _device.CreateMesh(
+                part.IsGunFlame && flameStrength < 1f
+                    ? Dimmed(part.Geometry.Vertices, flameStrength)
+                    : part.Geometry.Vertices,
+                part.Geometry.Indices);
+            part.FlameStrength = flameStrength;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
+        {
+            _logger.Warning(LogCategory, $"Gun part '{part.Name}' did not upload: {ex.Message}");
+            return false;
+        }
+    }
+
+    // Where a part stands in the world, in metres, and how it is turned: on the bone its class asks for, when the caller had one
+    // to give, else as the magic-object tree places it on the primary attachment. A part driven by a bone drops the offset the
+    // tree gave it -- that is what the retail handler's wholesale overwrite of position and 3x3 amounts to -- and only what
+    // hangs BELOW it keeps an offset.
+    private (Vector3d Position, Matrix3f Orientation) Placed(
+        Part part,
+        BoneAttachment attachment,
+        BoneAttachment? magazineAttachment,
+        BoneAttachment? movingPartAttachment)
+    {
+        BoneAttachment partAttachment = attachment;
+        Vector3f partPosition = part.PositionMetres;
+        Matrix3f partOrientation = part.Orientation;
+        BoneAttachment? slotAttachment = part.Slot switch
+        {
+            WeaponAttachSlot.Magazine => magazineAttachment,
+            WeaponAttachSlot.MovingPart => movingPartAttachment,
+            _ => null,
+        };
+
+        if (slotAttachment is { } anchored)
+        {
+            partAttachment = anchored;
+            partPosition = part.AnchoredPositionMetres;
+            partOrientation = part.AnchoredOrientation;
+        }
+
+        Vector3f offset = partAttachment.Rotation.Transposed().Transform(partPosition);
+        Vector3d position = new(
+            (partAttachment.Position.X / WorldScene.UnitsPerMetre) + offset.X,
+            (partAttachment.Position.Y / WorldScene.UnitsPerMetre) + offset.Y,
+            (partAttachment.Position.Z / WorldScene.UnitsPerMetre) + offset.Z);
+        if (part.IsGunFlame)
+        {
+            partOrientation = _gunFlameRotation * partOrientation;
+            if (FlameScale != 1f)
+            {
+                float s = FlameScale;
+                partOrientation = Matrix3f.FromRows(partOrientation.Row1 * s, partOrientation.Row2 * s, partOrientation.Row3 * s);
+            }
+        }
+
+        return (position, partAttachment.Rotation * partOrientation);
     }
 
     // Each subset's texture and material, by name once: a lookup by string per subset per draw was a measurable share of a

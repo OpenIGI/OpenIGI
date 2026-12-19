@@ -207,6 +207,9 @@ public sealed class Igi1NetworkPlayer(PlayerCamera player, HumanHealth health) :
 
     private SimulatedLadderBody? _ladderBody;
 
+    // Its body in a move from behind or a drag.
+    private readonly CloseCombatBodyClip _closeCombatBody = new();
+
     /// <summary>Gets where the partner is in its ladder or interaction clip, or <see langword="null"/> when it plays neither.</summary>
     public float? ClipTime => Player.ModeClipTimeShown ?? (Player.BodyClip is null ? null : _ladderBody?.ClipTime);
 
@@ -320,13 +323,20 @@ public sealed class Igi1NetworkPlayer(PlayerCamera player, HumanHealth health) :
         KeepChosenWeapon(Igi1Command.UnpackChosen(_channels));
         _ladderBody ??= Player.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
 
-        // At a computer, on a wire, over a wall: the interaction's clip on the partner's body, as the player's own plays.
-        if (Player.IsInWorldInteraction)
+        // At a computer, on a wire, over a wall: the interaction's clip on the partner's body, as the player's own plays. In a
+        // move from behind or dragging a body, the move's or the drag's.
+        if (Player.HasCloseCombatBody && _ladderBody is not null)
         {
+            _closeCombatBody.Tick(Player, _ladderBody);
+        }
+        else if (Player.IsInWorldInteraction)
+        {
+            _closeCombatBody.Reset();
             Interaction.Tick(Player, _ladderBody);
         }
         else
         {
+            _closeCombatBody.Reset();
             Interaction.Reset();
         }
 

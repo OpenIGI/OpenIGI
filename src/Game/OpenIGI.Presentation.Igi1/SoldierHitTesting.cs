@@ -61,7 +61,8 @@ internal sealed class SoldierHitTesting(
                 _logger.Warning(SoldierRenderer.LogCategory, $"A soldier collision mesh was not usable: {ex.Message}");
             }
 
-            if (!GameplayCVars.Ragdoll.Value || group.Body.Model is null || group.Soldiers.Count == 0)
+            // Built whatever the setting: a soldier taken at close quarters or dragged becomes a body even with ragdoll deaths off.
+            if (group.Body.Model is null || group.Soldiers.Count == 0)
             {
                 continue;
             }

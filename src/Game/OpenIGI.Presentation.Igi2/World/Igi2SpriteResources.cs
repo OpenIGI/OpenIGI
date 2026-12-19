@@ -70,18 +70,19 @@ public sealed class Igi2SpriteResources : IDisposable
     {
         if (_textures.TryGetValue(name, out TextureHandle cached)) { return cached; }
         TextureHandle texture = TextureHandle.None;
-        if (_paths.TryGetValue(name, out IresEntry? entry)
-            && (Formats.Textures.TgaImage.IsTga(entry.Data.Span) || Formats.Textures.JpegImage.IsJpeg(entry.Data.Span)))
+        // Sniffed rather than asked "Targa or JPEG?": an installed texture pack replaces these entries with its
+        // own picture container, which the sniffer reads first. Level zero only, because the upload is one level.
+        if (_paths.TryGetValue(name, out IresEntry? entry))
         {
             try
             {
-                Formats.Textures.TextureImage image = Formats.Textures.JpegImage.IsJpeg(entry.Data.Span)
-                    ? Formats.Textures.JpegImage.Read(entry.Data.Span)
-                    : Formats.Textures.TgaImage.Read(entry.Data.Span);
-                texture = _device.CreateTexture(
-                    new TextureDescription(image.Width, image.Height, 1, TextureFilter.Linear, TextureAddressMode.Clamp), image.Pixels);
+                if (Formats.Textures.ImageSniffer.TryDecode(entry.Data.Span, out Formats.Textures.TextureImage? image) && image is not null)
+                {
+                    texture = _device.CreateTexture(
+                        new TextureDescription(image.Width, image.Height, 1, TextureFilter.Linear, TextureAddressMode.Clamp), image.GetLevel(0));
+                }
             }
-            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or EngineFatalException)
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or EngineFatalException or Formats.Textures.TextureFormatException)
             {
                 _logger.Warning("igi2.hud", $"Could not load {name}: {ex.Message}");
             }

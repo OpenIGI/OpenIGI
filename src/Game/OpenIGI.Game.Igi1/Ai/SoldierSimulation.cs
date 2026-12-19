@@ -324,6 +324,26 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
 
         // The body turns to look along the view's pitch, recoil and all (0x489F70), while its machine leaves the look on.
         view.LookAlong(brain.Body.LooksAlongView ? brain.ViewPitch + brain.RecoilPitch : 0f);
+
+        // Not retail: the head and trunk turned as the guard's eye is (a behaviour's glance); none in the original's AI.
+        view.LookWith(brain.Behaviours is { HasSenses: true } behaviours ? behaviours.Look : default);
+
+        // Not retail: the body crouched behind cover or leaned round it as the guard fights from it (a behaviour's peek).
+        view.PeekFrom(brain.Behaviours is { HasSenses: true } peeking ? peeking.Peek : default);
+
+        // Not retail: the body starting at what took the guard aback (a behaviour's reaction).
+        view.ReactWith(brain.Behaviours is { HasSenses: true } starting ? starting.Reaction : default);
+
+        // Not retail: the body drawn turning and setting off as the guard's state of mind has him (a behaviour's manner).
+        view.TurnIn(brain.Behaviours is { HasSenses: true } turning ? turning.Turn : default);
+
+        // Not retail: the gestures a guard makes of his own accord, and his gun carried up at his shoulder (a behaviour's bearing).
+        view.GestureWith(brain.Behaviours is { HasSenses: true } gesturing ? gesturing.Gesture : default);
+        view.CarryGun(brain.Behaviours is { HasSenses: true, GunUp: true } ? ShoulderedClip(brain, view) : -1, IkTickSeconds);
+        view.TorchLit = brain.Behaviours is { HasSenses: true, TorchOn: true };
+
+        // Not retail: the feet put on the ground and held where they plant.
+        StepBodyIk(view, member is not { IsCutsceneActor: true } && !brain.Body.IsInAir, feet);
     }
 
     /// <summary>Gives every soldier an AI that patrols the level's nav graph and reacts to the player.</summary>
@@ -431,6 +451,11 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         ArgumentNullException.ThrowIfNull(enemy);
         TickCount++;
         Enemy = enemy;
+        if (TickCount % BodyCheckTicks == 0)
+        {
+            DiscoverBodies();
+        }
+
         Ticked.Clear();
         _rounds.LevelRunning = true;
         _rounds.BeginTick();
@@ -1193,8 +1218,8 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         if (brain.DetectionShoutRequestedThisTick
             && (LastDetectionShoutTick == -1 || TickCount - LastDetectionShoutTick > 90))
         {
-            int variant = checked((int)AiRandom.NextBounded(6) + 1);
-            ScriptSound?.Invoke($"detected_{variant:00}", brain.Position, () => brain.Position);
+            int variant = checked((int)AiRandom.NextBounded(GuardShout.Count) + 1);
+            ScriptSound?.Invoke(GuardShout.Name(variant), brain.Position, () => brain.Position);
             LastDetectionShoutTick = TickCount;
         }
 

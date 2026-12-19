@@ -26,6 +26,7 @@ public sealed class Igi1TitleViewModel : ITitleViewModelPresenter
     private readonly HeldWeaponRenderer _held;
     private readonly Igi1FirstPersonView _view;
     private readonly LoadedMission? _own;
+    private readonly Func<Igi1TitlePlayer?> _player;
     private LoadedMission? _mission;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1TitleViewModel"/> class.</summary>
@@ -54,7 +55,11 @@ public sealed class Igi1TitleViewModel : ITitleViewModelPresenter
         _held = new HeldWeaponRenderer(device, resources, magic, logger);
         _view = new Igi1FirstPersonView(device, () => player()?.Human.Rig, static () => null, logger);
         _own = own;
+        _player = player;
     }
+
+    /// <inheritdoc/>
+    public Rendering.InspectionFrame? Inspection { get; set; }
 
     /// <inheritdoc/>
     public ObjectShading Shading { get; set; } = ObjectShading.Default;
@@ -71,12 +76,17 @@ public sealed class Igi1TitleViewModel : ITitleViewModelPresenter
     public void Draw(TitleFirstPersonView view, in Camera3D camera, in Matrix4f projection)
     {
         ArgumentNullException.ThrowIfNull(view);
+
+        // Smoothed whenever the frame shows the look ahead of the tick, as the game's own missions draw their rig on every frame
+        // of Smooth Motion: a frame that fell on a tick (a blend of one) was drawn from the rig's own tick, without the look the
+        // camera shows, and the arms and the weapon snapped back to where the last tick left them while the mouse turned.
+        bool smooth = view.PoseInterpolation < 1f || _player()?.Human.Rig.IsLookShown == true;
         _view.Draw(
             camera,
             new FirstPersonFrame(
                 ShowViewModel: true,
                 view.ObjectFieldOfView,
-                Smooth: view.PoseInterpolation < 1f,
+                Smooth: smooth,
                 view.PoseInterpolation,
                 FarPlane: 0f,
                 Terrain: null,
@@ -84,7 +94,7 @@ public sealed class Igi1TitleViewModel : ITitleViewModelPresenter
                 _held,
                 _mission,
                 Shading.Sun,
-                Projection: projection));
+                Projection: projection) { Inspection = Inspection });
     }
 
     /// <inheritdoc/>

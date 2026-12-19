@@ -509,6 +509,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <param name="pitch">How far above level it looks, in radians.</param>
     public void StandAfresh(Vector3d feet, float yaw, float pitch)
     {
+        BreakOffCloseCombat();
         _ladder.Release();
         if (_interaction.Active is not null)
         {
@@ -948,6 +949,9 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// </remarks>
     public void StopWeaponsForDeath()
     {
+        // A player killed mid-move lets the victim go, and drops what they were dragging.
+        BreakOffCloseCombat();
+
         // A player killed on a stand lets go of it, or the gun stays occupied and firing.
         if (_interaction.Active?.Type == InteractionActivateType.StationaryGun)
         {
@@ -990,6 +994,9 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <param name="look">The heading and pitch, in radians, or <see langword="null"/> for the body's own.</param>
     public void ShowLook((float Yaw, float Pitch)? look) => _firstPerson.ShownLook = look;
 
+    /// <summary>Gets a value indicating whether the frames are drawn with a look shown ahead of the tick (<see cref="ShowLook"/>).</summary>
+    public bool IsLookShown => _firstPerson.ShownLook is not null;
+
     /// <summary>Gets the complete first-person camera at one shared between-tick presentation point.</summary>
     public Camera3D SmoothedCamera(float alpha) =>
         new(SmoothedEyeMetres(alpha), SmoothedLookRotation(alpha));
@@ -1006,6 +1013,38 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
 
     /// <inheritdoc cref="PlayerViewInterpolator.SmoothedSightZoom"/>
     public SightZoomFrame SmoothedSightZoom(float alpha) => _firstPerson.SmoothedSightZoom(alpha);
+
+    /// <summary>Gets the item in idle hands, available for inspection.</summary>
+    public InspectableWeapon? Inspectable
+    {
+        get
+        {
+            if (Weapons is not { State: HumanWeaponState.Ready, HideFirstPersonWeapon: false, InHand: { } item }
+                || View is not { IsPosed: true } || View.ViewModelTanX < HumanView.DefaultViewModelTanX
+                || IsBinocularsOpen || IsSniperScoped || IsInWorldInteraction || IsOnLadder || IsMountedStationaryGun
+                || HasCloseCombatBody || HandsOnBomb || Ads.Progress > 0f || Mount.IsMounted || FiredThisTick)
+            {
+                return null;
+            }
+
+            return new(item.Weapon.ScriptId, item.Weapon.Category);
+        }
+    }
+
+    /// <summary>Returns the interpolated local rig for the inspection arm solve.</summary>
+    /// <param name="alpha">Current tick share.</param>
+    /// <returns>The posed rig, when available.</returns>
+    public BonePose? InspectionPose(float alpha) => _firstPerson.Pair.InspectionPose(alpha) ?? _firstPerson.Rig?.Bones.Pose();
+
+    /// <summary>Locates both handles on the final inspected gloves, including wrist rotation and finger movement.</summary>
+    public static (Vector3f Left, Vector3f Right) InspectionPalms(BonePose pose) => PlayerViewInterpolator.Palms(pose);
+
+    /// <summary>Returns the two glove centres in the same model space as the interpolated arm mesh.</summary>
+    /// <param name="alpha">How far from the previous pose to the current one.</param>
+    /// <returns>Both positions before the view transform.</returns>
+    public (Vector3f Left, Vector3f Right) ViewPalms(float alpha) =>
+        _firstPerson.Pair.HasPair ? _firstPerson.Pair.SmoothedPalms(alpha)
+        : _firstPerson.Rig is { } view ? PlayerViewInterpolator.Palms(view.Bones.Pose()) : default;
 
     /// <inheritdoc cref="PlayerViewInterpolator.SmoothedRig"/>
     public (

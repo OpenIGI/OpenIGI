@@ -36,6 +36,7 @@ public sealed class PlayerCameraReloadOpticsTests
         }
 
         Assert.True(camera.IsSniperScoped);
+        Assert.Null(camera.Inspectable);
         Assert.True(camera.View!.TanX < HumanView.DefaultTanX);
 
         StartReload(camera, input);
@@ -57,6 +58,7 @@ public sealed class PlayerCameraReloadOpticsTests
         PlayerCamera camera = ArmedWith("WEAPON_ID_MP5SD");
         InputState input = new();
         TickUntilReady(camera, input);
+        Assert.NotNull(camera.Inspectable);
 
         Press(camera, input, KeyCode.Backspace);
         for (int tick = 0; tick < 30; tick++)
@@ -65,6 +67,7 @@ public sealed class PlayerCameraReloadOpticsTests
         }
 
         Assert.True(camera.View!.TanX < HumanView.DefaultTanX);
+        Assert.Null(camera.Inspectable);
 
         StartReload(camera, input);
 
@@ -102,13 +105,14 @@ public sealed class PlayerCameraReloadOpticsTests
         camera.Weapons.Ammunition.Add(AmmoId, 50);
 
         // The press raises the reload bit; the ready hub hands over to the reload on the tick it reads it.
-        Press(camera, input, KeyCode.Return);
+        Press(camera, input, KeyCode.R);
         for (int tick = 0; tick < 3 && camera.Weapons.State != HumanWeaponState.Reloading; tick++)
         {
             Press(camera, input, key: null);
         }
 
         Assert.Equal(HumanWeaponState.Reloading, camera.Weapons.State);
+        Assert.Null(camera.Inspectable);
     }
 
     private static PlayerCamera ArmedWith(string scriptId)
@@ -125,7 +129,7 @@ public sealed class PlayerCameraReloadOpticsTests
     private static void Press(PlayerCamera camera, InputState input, KeyCode? key)
     {
         input.BeginFrame();
-        foreach (KeyCode held in new[] { KeyCode.Backspace, KeyCode.PageUp, KeyCode.Return })
+        foreach (KeyCode held in new[] { KeyCode.Backspace, KeyCode.PageUp, KeyCode.R })
         {
             input.Keyboard.SetKey(held, down: held == key);
         }

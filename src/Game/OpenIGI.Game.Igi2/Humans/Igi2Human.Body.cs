@@ -3,6 +3,7 @@ using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Igi2.Animation;
 using OpenIGI.Game.Igi2.Collision;
 using OpenIGI.Game.Igi2.Weapons;
+using OpenIGI.Game.CloseCombat.Animation;
 
 namespace OpenIGI.Game.Igi2.Humans;
 
@@ -91,6 +92,12 @@ public abstract partial class Igi2Human : IIgi2BonedBody
     /// </remarks>
     public Igi2BodyPose? BodyPose()
     {
+        // A move from behind poses this body itself, solved against the other's each tick (CloseCombat).
+        if (PoseOverride is { } posed)
+        {
+            return new Igi2BodyPose(posed, null, 0);
+        }
+
         // Read as the frame is drawn -- a trace for the laser's dot or a marker, the body's own draw -- it takes nothing.
         if (OpenIGI.Game.World.SimulationPhase.IsPresenting)
         {
@@ -119,13 +126,38 @@ public abstract partial class Igi2Human : IIgi2BonedBody
 
                 RootTranslation = _bones.Root;
                 (Igi2AnimationClip? clip, int time) = animation.AttachSource;
-                _pose = new Igi2BodyPose(_bones.ToPose(rig.Parents), clip, time);
+                _pose = new Igi2BodyPose(Grounded(_overrideFade.Next(_bones.ToPose(rig.Parents)), rig, step: true), clip, time);
             }
 
             _isPoseStale = false;
         }
 
         return _pose;
+    }
+
+    /// <summary>Gets or sets a pose that stands in for the clips' while it is set: a body held in a move from behind, solved each tick.</summary>
+    /// <remarks>In the model's frame, as the clips' pose is: the root's translation in bone 0.</remarks>
+    public BonePose? PoseOverride { get; set; }
+
+    // The ease from the last pose stood in for the clips' back into theirs.
+    private readonly PoseFade _overrideFade = new();
+
+    /// <summary>Hands the body back to its clips from the pose that stood in for theirs, easing into them rather than cutting.</summary>
+    /// <param name="blendSeconds">How long the ease takes; nought is a cut.</param>
+    /// <remarks>The ease steps as the clips do, each time the simulation takes the pose afresh: once a tick for the player's body.</remarks>
+    public void ReleasePoseOverride(float blendSeconds)
+    {
+        if (PoseOverride is { } last && blendSeconds > 0f)
+        {
+            _overrideFade.Start(last, blendSeconds);
+        }
+        else
+        {
+            _overrideFade.Stop();
+        }
+
+        PoseOverride = null;
+        TouchPose();
     }
 
     /// <summary>
@@ -142,6 +174,11 @@ public abstract partial class Igi2Human : IIgi2BonedBody
     /// </remarks>
     public Igi2BodyPose? PresentedPose()
     {
+        if (PoseOverride is { } posed)
+        {
+            return new Igi2BodyPose(posed, null, 0);
+        }
+
         if (!_isPoseStale)
         {
             return _pose;
@@ -172,7 +209,7 @@ public abstract partial class Igi2Human : IIgi2BonedBody
 
             animation.Pose(_presentedBones, BoneCallbacks);
             (Igi2AnimationClip? clip, int time) = animation.AttachSource;
-            _presentedPose = new Igi2BodyPose(_presentedBones.ToPose(rig.Parents), clip, time);
+            _presentedPose = new Igi2BodyPose(Grounded(_overrideFade.Apply(_presentedBones.ToPose(rig.Parents)), rig, step: false), clip, time);
         }
 
         return _presentedPose;

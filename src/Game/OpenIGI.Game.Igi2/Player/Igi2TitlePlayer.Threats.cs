@@ -15,19 +15,22 @@ public sealed partial class Igi2TitlePlayer
     /// <summary>How far over a watching soldier's eyes he is marked, in world units: 0.45 m.</summary>
     public const double OverEyes = 1843.2;
 
-    private readonly List<(Vector3d Position, float Awareness)> _threats = [];
+    private readonly List<(int Id, Vector3d Position, float Awareness, PlayerAlertStatus Tier)> _threats = [];
 
     /// <summary>
     /// The soldiers noticing the player, each with a point a hand over their eyes, in their posture, and how close they are to
     /// having seen it: from their own sight's lists (<c>AIDetection_RunDetection</c>'s enemies), not anything they cannot know.
     /// </summary>
-    /// <returns>The soldiers, refilled each call.</returns>
+    /// <returns>
+    /// The soldiers, refilled each call, each told apart by an id that holds for as long as he lives, and how far onto the player
+    /// he is: suspicious while still making out the figure, detected once he has confirmed it.
+    /// </returns>
     /// <remarks>
     /// Only a soldier with the player in plain sight now counts: one making out a figure counts from half towards the whole
     /// the longer it looks, one that has confirmed it counts whole. One that has lost sight of the player, or never had it,
     /// gives the player nothing the player could not know.
     /// </remarks>
-    public IReadOnlyList<(Vector3d Position, float Awareness)> Threats()
+    public IReadOnlyList<(int Id, Vector3d Position, float Awareness, PlayerAlertStatus Tier)> Threats()
     {
         _threats.Clear();
         foreach (Igi2Human human in MapHumans)
@@ -58,7 +61,8 @@ public sealed partial class Igi2TitlePlayer
                     ? 0.5f + (0.4f * Math.Clamp((ai.World.LevelTick() - item.BecameVisibleTick) / 60f, 0f, 1f))
                     : 1f;
                 Vector3d eyes = Igi2Human.EyesAt(soldier.Position, soldier.Pose);
-                _threats.Add((new Vector3d(eyes.X, eyes.Y, eyes.Z + OverEyes), awareness));
+                PlayerAlertStatus tier = item.IsIdentifying ? PlayerAlertStatus.Suspicious : PlayerAlertStatus.Detected;
+                _threats.Add((System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(soldier), new Vector3d(eyes.X, eyes.Y, eyes.Z + OverEyes), awareness, tier));
                 break;
             }
         }

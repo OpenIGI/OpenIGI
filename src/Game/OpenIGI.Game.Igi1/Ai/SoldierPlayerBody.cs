@@ -38,6 +38,9 @@ internal sealed class SoldierPlayerBody
     /// <summary>Gets or sets whether the traversal clip's root height is kept out of the drawn body.</summary>
     public bool SuppressRootHeight { get; set; }
 
+    /// <summary>Gets how long the body eases from its last clip back into walking, as the follow next takes it; nought for a cut.</summary>
+    public float HandBackSeconds { get; private set; }
+
     /// <summary>Gets or sets the clip's root height as the traversal started.</summary>
     public double RootHeightAtStart { get; set; }
 
@@ -81,11 +84,13 @@ internal sealed class SoldierPlayerBody
         bool loops,
         bool backwards,
         bool paused,
-        bool suppressRootHeight)
+        bool suppressRootHeight,
+        float blendSeconds = 0f)
     {
         Climbing = true;
+        HandBackSeconds = 0f;
         SuppressRootHeight = suppressRootHeight;
-        view.StartLadderAnimation(animation, loops, backwards, paused);
+        view.StartLadderAnimation(animation, loops, backwards, paused, blendSeconds);
         RootHeightAtStart = view.RootSample.Z;
     }
 
@@ -108,9 +113,20 @@ internal sealed class SoldierPlayerBody
             taskPosition.Z + view.RootSample.Z - RootHeightAtStart);
     }
 
-    /// <summary>Stops showing the climbing body — the player has left the ladder.</summary>
-    public void HideClimbing()
+    /// <summary>Takes the hand-back's blend, once: the follow eases into walking by it on the tick it takes the body back.</summary>
+    /// <returns>The blend, in seconds.</returns>
+    public float TakeHandBack()
     {
+        float seconds = HandBackSeconds;
+        HandBackSeconds = 0f;
+        return seconds;
+    }
+
+    /// <summary>Stops showing the climbing body — the player has left the ladder.</summary>
+    /// <param name="handBackSeconds">How long the body eases back into walking from its clip, as the follow next takes it.</param>
+    public void HideClimbing(float handBackSeconds = 0f)
+    {
+        HandBackSeconds = Climbing ? handBackSeconds : 0f;
         Climbing = false;
         RootHeightAtStart = 0.0;
     }

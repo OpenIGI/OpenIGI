@@ -190,6 +190,7 @@ public sealed partial class Igi2ClientWorld : IReplicatedClientWorld
             if (_level.Soldiers is { } soldiers && (uint)index < (uint)soldiers.Bodies.Count)
             {
                 soldiers.Bodies[index].Puppet = Igi2ReplicatedWorld.PoseOf(human);
+                soldiers.Bodies[index].ShowCloseCombat(human.Action);
             }
 
             return;

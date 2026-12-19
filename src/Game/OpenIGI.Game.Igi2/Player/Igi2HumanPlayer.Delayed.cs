@@ -111,10 +111,13 @@ public sealed partial class Igi2HumanPlayer
         MaintainCollisionZOffset();
 
         // The action menu offers what the player would activate, unless activation is locked, and works out its order.
-        if (!IsActivateLocked && EvaluateTarget is { } offered)
+        // A fight or a finish on offer is listed only on the tick the idle state found it.
+        if (!IsActivateLocked && (EvaluateTarget ?? _frontListed) is { } offered)
         {
             ActionMenu.Register(offered, null);
         }
+
+        _frontListed = null;
 
         ActionMenu.Update();
 

@@ -90,6 +90,20 @@ public sealed class DefaultBindTests
         Assert.False(console.Binds.ContainsKey("p"));
     }
 
+    [Fact]
+    public void InspectionIsRebindableWithoutTakingThePerspectiveKey()
+    {
+        ConsoleSystem console = new(new CVarRegistry());
+        DefaultBinds.Apply(console);
+        Assert.Equal("period", DefaultBinds.KeyOf(console.Binds, "inspect"));
+        Assert.Contains(DefaultBinds.Listed, row => row.Statement == "inspect");
+        DefaultBinds.Rebind(console, "inspect", "comma");
+        DefaultBinds.Apply(console);
+        Assert.Equal("comma", DefaultBinds.KeyOf(console.Binds, "inspect"));
+        Assert.False(console.Binds.ContainsKey("period"));
+        Assert.Equal("p", DefaultBinds.KeyOf(console.Binds, "toggle g_thirdperson"));
+    }
+
     /// <summary>Every row the Controls page lists is a statement a default key runs.</summary>
     [Fact]
     public void EveryListedStatementHasADefaultKey()

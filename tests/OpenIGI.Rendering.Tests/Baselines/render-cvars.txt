@@ -35,6 +35,8 @@ r_cards	0	archive
 r_cards_density	8	archive
 r_cards_dump		-
 r_cards_probe	0	-
+r_carried_torch_angle	15	-
+r_carried_torch_intensity	14	-
 r_chromatic	0	archive
 r_colorblind	0	archive
 r_computer_tactical	1	archive
@@ -111,6 +113,8 @@ r_hud_fx_intensity	1	archive
 r_hud_overlay_preview		-
 r_hud_sway	1	archive
 r_hud_threat	1	archive
+r_hud_threat_marks	0	archive
+r_hud_threat_sounds	1	archive
 r_impact_effects	1	archive
 r_impact_particles	1	archive
 r_interaction_prompt	1	archive

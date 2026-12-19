@@ -18,6 +18,14 @@ public sealed partial class Igi2TitlePlayer
         if (cheats.AllWeapons && !Human.IsDead)
         {
             Weapons?.Inventory.EnableEveryWeapon();
+            // Use the ordinary holster/draw path so the arms and attachments follow the debug selection.
+            string wanted = Game.Player.Aim.AdsTuningCVars.Weapon.Value;
+            if (wanted.Length > 0 && Human.ChangeWeaponId < 0 && Human.ActionState == Igi2PlayerActionState.Idle
+                && Weapons is { } weapons && weapons.Inventory.FindWeapon(wanted) is { } item
+                && item != weapons.Inventory.Current && weapons.Inventory.IsSelectable(item))
+            {
+                Human.ChangeWeaponId = item.Number;
+            }
         }
     }
 }

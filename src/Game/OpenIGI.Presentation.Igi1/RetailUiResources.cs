@@ -146,7 +146,11 @@ internal sealed class RetailUiResources : IDisposable
 
         // A built-in sprite, read from the game's own kit.
         ReadOnlyMemory<byte>? data = entry?.Data;
-        if (entry is null && name.StartsWith(BuiltInPrefix, StringComparison.OrdinalIgnoreCase)
+        if (entry is null && string.Equals(name, GarroteIcon.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            data = GarroteIcon.Bytes;
+        }
+        else if (entry is null && name.StartsWith(BuiltInPrefix, StringComparison.OrdinalIgnoreCase)
             && OpenIGI.Game.Multiplayer.Modes.BombKit.Read(name[BuiltInPrefix.Length..]) is { } builtIn)
         {
             data = builtIn;

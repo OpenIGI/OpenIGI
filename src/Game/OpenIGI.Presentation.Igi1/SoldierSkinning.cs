@@ -3,6 +3,7 @@ using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
+using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 using Member = OpenIGI.Presentation.Igi1.SoldierMember;
 
@@ -11,6 +12,63 @@ namespace OpenIGI.Presentation.Igi1;
 /// <summary>Puts a body's pose on its own mesh: skinned into its scratch vertices, then uploaded over the mesh's current stream.</summary>
 internal static class SoldierSkinning
 {
+    /// <summary>Notes how far a body turned over the tick just skinned, which decides how its frames are drawn until the next.</summary>
+    /// <param name="member">The body, its <see cref="Member.SkinnedPose"/> and <see cref="Member.PreviousSkinnedPose"/> this tick's pair.</param>
+    /// <param name="moved">Whether the tick gave the body a new pose at all; a body that held still has no arc to draw.</param>
+    public static void NoteTick(Member member, bool moved) =>
+        member.ArcTicks = PoseArc.Next(member.ArcTicks, member.PreviousSkinnedPose, member.SkinnedPose, moved);
+
+    /// <summary>
+    /// Draws a fast-moving body this frame in the pose between its last two ticks, turned joint by joint and skinned for the
+    /// frame, in place of the streams' straight blend of the two.
+    /// </summary>
+    /// <param name="member">The body, its frame state resolved.</param>
+    /// <param name="alpha">How far the frame sits between the two ticks.</param>
+    /// <param name="smooth">Whether the frame is drawn between ticks at all.</param>
+    /// <remarks>
+    /// <para>
+    /// Between ticks the mesh is drawn as a straight blend of the two ticks' skinned vertices. A body moving fast enough to show
+    /// it (<see cref="PoseArc"/>) is instead posed between the two ticks by <see cref="BonePose.Blend"/> and skinned for the
+    /// frame, so the limb sweeps its arc.
+    /// </para>
+    /// <para>
+    /// The frame's pose takes the mesh's current stream and the last frame's moves to the previous one, so the picture is the
+    /// current stream whole, and the last frame's vertex is the previous stream whole, which keeps the motion vectors exact.
+    /// The pose is queued like a tick's, and skinned only if a pass draws the body.
+    /// </para>
+    /// </remarks>
+    public static void ArcBetweenTicks(Member member, float alpha, bool smooth)
+    {
+        if (!smooth || member.ArcTicks <= 0 || member.PreviousSkinnedPose is not { } from || member.SkinnedPose is not { } to
+            || from.BoneCount != to.BoneCount)
+        {
+            return;
+        }
+
+        // Only this frame's pose: whatever the tick queued is the far end of the same blend, and pushing it through the
+        // streams first would leave the previous stream a tick's pose rather than the last frame's.
+        member.DeferredPoses[0] = BonePose.Blend(from, to, alpha);
+        member.DeferredPoses[1] = null;
+        member.DeferredPoseCount = 1;
+        member.PoseBlend = 0f;
+        member.PreviousPoseBlend = 1f;
+    }
+
+    /// <summary>Drops whatever is still queued for a body's mesh: a body skinned on its own tick has outlived it.</summary>
+    /// <param name="member">The body.</param>
+    /// <remarks>
+    /// A body skinned straight onto its mesh each tick (the player's own, a partner's, a ghost's) queues only the frame's pose
+    /// between its last two ticks (<see cref="ArcBetweenTicks"/>), for the pass that draws it to put on. A frame nothing drew
+    /// leaves that pose waiting, older than every tick since; put on at the next draw, over the tick's own, it stood a body that
+    /// had been out of sight -- the copy at the guards' last known place -- in the pose of its last showing, while the gun in
+    /// its hand followed the hand as it is now.
+    /// </remarks>
+    public static void ForgetQueued(Member member)
+    {
+        Array.Clear(member.DeferredPoses);
+        member.DeferredPoseCount = 0;
+    }
+
     /// <summary>Skins a pose into a body's scratch vertices and uploads them to its mesh.</summary>
     /// <param name="device">The device the mesh lives on.</param>
     /// <param name="member">The body.</param>

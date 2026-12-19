@@ -74,8 +74,8 @@ public sealed class RetailNightMissionTests
         float darkestDay = DayMissions.Min(DomeLuminance);
         float brightestNight = NightMissions.Max(DomeLuminance);
 
-        Assert.True(brightestNight < Igi1PresentationProvider.NightSkyLuminance - 0.04f, $"brightest night {brightestNight}");
-        Assert.True(darkestDay > Igi1PresentationProvider.NightSkyLuminance + 0.04f, $"darkest day {darkestDay}");
+        Assert.True(brightestNight < SkyDomeColours.NightLuminance - 0.04f, $"brightest night {brightestNight}");
+        Assert.True(darkestDay > SkyDomeColours.NightLuminance + 0.04f, $"darkest day {darkestDay}");
     }
 
     /// <summary>The day a night level sweeps up to is the median of the days the other levels author.</summary>

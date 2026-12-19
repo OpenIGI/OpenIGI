@@ -174,7 +174,9 @@ internal static class ControlsSettingsTab
             row.MouseBindingChanged += _ => RefreshCommandRows();
             row.MouseWheelBindingChanged += _ => RefreshCommandRows();
             commandRows.Add((row, statement));
-            grouped.Add((command.Statement.StartsWith(MultiplayerCommandPrefix, StringComparison.Ordinal) ? Multiplayer : "Interface", row));
+            string group = command.Statement == "inspect" ? "Combat"
+                : command.Statement.StartsWith(MultiplayerCommandPrefix, StringComparison.Ordinal) ? Multiplayer : "Interface";
+            grouped.Add((group, row));
         }
 
         // The keys held in a setting by their bind name: rebinding one writes the name, which the game reads as it plays.
@@ -413,7 +415,7 @@ internal static class ControlsSettingsTab
             || action.Contains("Reload", StringComparison.OrdinalIgnoreCase)
             || action.Contains("Grenade", StringComparison.OrdinalIgnoreCase)
             || action.Contains("Knife", StringComparison.OrdinalIgnoreCase)
-            || action is "Underbarrel" or "Mount")
+            || action is "Underbarrel" or "Mount" or "ThrowDistraction")
         {
             return "Combat";
         }
@@ -447,6 +449,7 @@ internal static class ControlsSettingsTab
             "Mount" => "Mount weapon",
             "ComputerObjectives" => "Computer: objectives",
             "ComputerLog" => "Computer: log",
+            "ThrowDistraction" => "Throw magazine",
             "ThirdPersonView" => "Third-person view",
             "CoopMark" => "Mark for team",
             "CoopChat" => "Chat",

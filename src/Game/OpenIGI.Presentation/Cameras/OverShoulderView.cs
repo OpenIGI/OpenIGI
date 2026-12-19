@@ -54,8 +54,10 @@ public sealed class OverShoulderView
     /// <param name="nowMilliseconds">The loop's clock.</param>
     /// <param name="paused">Whether the game is paused, which holds the camera where it is.</param>
     /// <param name="walls">What the camera keeps out of, or <see langword="null"/>.</param>
+    /// <param name="distanceInMetres">How far back the camera sits in place of the setting, or <see langword="null"/> for the setting.</param>
+    /// <param name="cutToShoulder">Start fully out when another third-person view hands over the camera.</param>
     /// <returns>The eye to draw from: <paramref name="eye"/> itself while the camera is at it.</returns>
-    public Camera3D Compose(bool eligible, bool wanted, in Camera3D eye, int nowMilliseconds, bool paused, WorldWalls.Blocked? walls)
+    public Camera3D Compose(bool eligible, bool wanted, in Camera3D eye, int nowMilliseconds, bool paused, WorldWalls.Blocked? walls, double? distanceInMetres = null, bool cutToShoulder = false)
     {
         if (!eligible)
         {
@@ -66,10 +68,10 @@ public sealed class OverShoulderView
         float elapsed = Math.Clamp((nowMilliseconds - _lastMilliseconds) / 1000f, 0f, 0.1f);
         _lastMilliseconds = nowMilliseconds;
 
-        _camera.DistanceInMetres = GameplayCVars.ThirdPersonDistance.Value;
+        _camera.DistanceInMetres = distanceInMetres ?? GameplayCVars.ThirdPersonDistance.Value;
         _camera.ShoulderInMetres = GameplayCVars.ThirdPersonShoulder.Value;
         _camera.HeightInMetres = GameplayCVars.ThirdPersonHeight.Value;
-        _camera.BlendSeconds = GameplayCVars.ThirdPersonBlend.Value;
+        _camera.BlendSeconds = cutToShoulder && wanted ? 0.0 : GameplayCVars.ThirdPersonBlend.Value;
 
         // A paused view does not move. Advancing the blend behind the menu would have the camera quietly travel while the player
         // was reading, and arrive somewhere else.

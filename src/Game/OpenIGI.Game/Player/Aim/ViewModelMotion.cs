@@ -36,8 +36,8 @@ public readonly record struct ViewModelMotionFrame(
 /// overshoot a little and settle -- the snap and the recovery a fired weapon has.
 /// </para>
 /// <para>
-/// The weapon turns about where it is held: the grip at the hip, the rear sight on the sights, so a kick through the sights
-/// climbs the muzzle without throwing the sight picture off the eye.
+/// The weapon turns about where it is held: the grip at the hip, the rear sight on the sights. A shot's kick through the sights
+/// only pushes it back along the line of sight and rolls it about the line, so the sights stay where the rounds go.
 /// </para>
 /// </remarks>
 public sealed class ViewModelMotion
@@ -156,16 +156,19 @@ public sealed class ViewModelMotion
         return new RigOffset(turn, pivot - RigOffset.Multiply(turn, pivot) + shift);
     }
 
-    // A round's kick, thrown into the springs: back and up, the muzzle climbing, a little sideways and a roll at random.
+    // A round's kick, thrown into the springs: back and up, the muzzle climbing, a little sideways and a roll at random. Through
+    // the sights it is back along the line of sight and a roll about it, which leave the sights on the line: the round goes
+    // along it, and a muzzle thrown up stood the front sight over where the burst went. The climb there is the view's own.
     private void Kick(AdsProfile? profile, float aim, bool braced)
     {
         AdsKick kick = profile?.Kick ?? new AdsKick(0.010f, 0.004f, 1.6f, 0.5f, 1f);
         float scale = AimDownSights.Blend(1f, profile?.AimedKickScale ?? 1f, aim) * (braced ? BracedKick : 1f);
+        float offLine = scale * (1f - aim);
         float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
         _kick[1].Velocity -= kick.BackMetres * unitsPerMetre * 30f * scale;
-        _kick[2].Velocity += kick.UpMetres * unitsPerMetre * 30f * scale;
-        _kick[3].Velocity += kick.PitchDegrees * Degrees * 30f * scale;
-        _kick[4].Velocity += kick.YawDegrees * Degrees * 30f * scale * Signed();
+        _kick[2].Velocity += kick.UpMetres * unitsPerMetre * 30f * offLine;
+        _kick[3].Velocity += kick.PitchDegrees * Degrees * 30f * offLine;
+        _kick[4].Velocity += kick.YawDegrees * Degrees * 30f * offLine * Signed();
         _kick[5].Velocity += kick.RollDegrees * Degrees * 30f * scale * Signed();
     }
 

@@ -3,6 +3,7 @@ using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Igi2.Animation;
 using OpenIGI.Game.Igi2.Audio;
 using OpenIGI.Game.Igi2.Collision;
+using OpenIGI.Game.Physics;
 using OpenIGI.Game.Igi2.Flow;
 using OpenIGI.Game.Igi2.Humans;
 using OpenIGI.Game.Igi2.Systems;
@@ -31,7 +32,7 @@ namespace OpenIGI.Game.Igi2.Player;
 /// conveyors.
 /// </para>
 /// </remarks>
-public sealed partial class Igi2Gameplay : ITitleGameplay
+public sealed partial class Igi2Gameplay : ITitleGameplay, Hosting.ITitleCommands
 {
     /// <summary>What a terrain hit reports as struck.</summary>
     public const string TerrainOwner = "Terrain";
@@ -95,6 +96,7 @@ public sealed partial class Igi2Gameplay : ITitleGameplay
         Igi2PlayerWeapons? weapons = Arm(request.Services, request.World.LevelRoot, tuning, clips);
         Igi2Sounds sounds = LevelSounds(request);
         Igi2TitlePlayer player = Igi2TitlePlayer.Spawn(world, general, spawn.Position, spawn.Gamma, request.Difficulty, clips, rig, weapons, arms, sounds);
+        _lastPlayer = player;
         player.GameConfig = request.Services.TryGet(out Config.Igi2GameConfig? gameConfig) ? gameConfig : null;
         player.ModelAttachments = new Igi2ModelAttachments(models,
             request.Services.TryGet(out Igi2MagicObjTypes? attachmentTypes) ? attachmentTypes : null);
@@ -133,6 +135,9 @@ public sealed partial class Igi2Gameplay : ITitleGameplay
 
         if (request.Services.TryGet(out Igi2GameMaterials? materials))
         {
+            // A face-to-face fight is had only across a line the level's solid models leave clear, as a pickup is reached.
+            player.Human.FrontLineClear = (from, to) => world.LineOfSight(new WorldLineOfSight(from, to, materials), Pickups.Igi2GunPickup.SightGroups);
+
             if (weapons is not null)
             {
                 weapons.World = new Igi2LevelGunShotWorld(world, materials, LevelAi(request.Services));
@@ -262,6 +267,9 @@ public sealed partial class Igi2Gameplay : ITitleGameplay
 
             player.Figures = figures;
         }
+        // The soldiers are who a face-to-face fight can be had with.
+        player.Human.FrontTargets = () => player.Soldiers?.Bodies ?? [];
+
         if (player.Soldiers is { } soldiers && player.Explosions is { } blasts)
         {
             foreach (Soldiers.Igi2HumanSoldier soldier in soldiers.Bodies)
@@ -342,6 +350,7 @@ public sealed partial class Igi2Gameplay : ITitleGameplay
             Loaded = player.ResetLook,
             Reported = player.TellSaveReport,
             StatusMessages = player.StatusMessages,
+            OwnSections = [Soldiers.Igi2Soldiers.CloseCombatSection(() => player.Soldiers)],
             PlayedMods = request.Services.TryGet(out Engine.Titles.PlayedMods? played) ? played.Mods : [],
         };
         if (PlayerSpawn.FindGameplayTask(request.World.LevelRoot) is Igi2HumanPlayerTask task)

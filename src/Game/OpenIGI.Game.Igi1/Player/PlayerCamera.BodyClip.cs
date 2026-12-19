@@ -38,7 +38,11 @@ public sealed partial class PlayerCamera
             ? new PlayerBodyClip(InteractionAnimation, InteractionFeet, InteractionFacing, Ladder: false)
             : ModeAnimation >= 0
                 ? new PlayerBodyClip(ModeAnimation, Body.Position, -Body.Yaw, Ladder: false)
-                : null;
+                : CloseCombatAnimation >= 0
+                    ? new PlayerBodyClip(CloseCombatAnimation, Body.Position, -Body.Yaw, Ladder: false)
+                    : DragAnimation >= 0
+                        ? new PlayerBodyClip(DragAnimation, Body.Position, -Body.Yaw, Ladder: false)
+                        : null;
 
     /// <summary>Gets the whole-body clip a multiplayer mode plays on the player (the bomb's plant or defuse), or -1 for none.</summary>
     public int ModeAnimation { get; private set; } = -1;

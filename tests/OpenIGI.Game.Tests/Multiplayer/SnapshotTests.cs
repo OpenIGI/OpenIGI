@@ -348,6 +348,40 @@ public sealed class SnapshotTests
         Assert.Equal(400 * 4096, after.Position.X);
     }
 
+    /// <summary>
+    /// The modern AI's readout rides apart from the world's blobs: read back whole, kept from the baseline when unchanged, and a
+    /// change to it alone does not send the world again.
+    /// </summary>
+    [Fact]
+    public void The_stealth_readout_rides_apart_from_the_world_and_is_kept_from_the_baseline()
+    {
+        byte[] stealth = [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        byte[] wrecks = new byte[64];
+        Snapshot baseline = new(10, [Human(1, 0, 0)], Wrecks: wrecks, Stealth: stealth);
+        Assert.True(RoundTrip(baseline, null, out Snapshot? first));
+        Assert.Equal(stealth, first!.Stealth);
+
+        // Unchanged against the baseline: kept.
+        Assert.True(RoundTrip(baseline with { Tick = 11 }, baseline, out Snapshot? kept));
+        Assert.Equal(stealth, kept!.Stealth);
+
+        // Changed alone: the readout's bytes go, the world's wrecks are still the one bit.
+        byte[] changed = [.. stealth];
+        changed[1] = 1;
+        BitWriter same = new();
+        SnapshotCodec.Write(same, baseline with { Tick = 11 }, baseline);
+        BitWriter moved = new();
+        SnapshotCodec.Write(moved, baseline with { Tick = 11, Stealth = changed }, baseline);
+        Assert.True(moved.ByteCount - same.ByteCount <= changed.Length + 2, $"{moved.ByteCount - same.ByteCount} bytes more for a readout of {changed.Length}");
+        Assert.True(RoundTrip(baseline with { Tick = 11, Stealth = changed }, baseline, out Snapshot? read));
+        Assert.Equal(changed, read!.Stealth);
+        Assert.Equal(wrecks, read.Wrecks);
+
+        // Gone: none.
+        Assert.True(RoundTrip(baseline with { Tick = 12, Stealth = null }, baseline, out Snapshot? calm));
+        Assert.Null(calm!.Stealth);
+    }
+
     private static bool RoundTrip(Snapshot snapshot, Snapshot? baseline, out Snapshot? read)
     {
         BitWriter writer = new();

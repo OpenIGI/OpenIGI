@@ -11,7 +11,11 @@ namespace OpenIGI.Game.Igi1;
 public sealed class Igi1Runtime : IGameTitleRuntime
 {
     /// <summary>Initializes a new instance of the <see cref="Igi1Runtime"/> class, the bomb's clips added to the human sets.</summary>
-    public Igi1Runtime() => Multiplayer.Igi1BombAnimations.Register();
+    public Igi1Runtime()
+    {
+        Multiplayer.Igi1BombAnimations.Register();
+        Player.Igi1CloseCombatClips.Register();
+    }
 
     /// <inheritdoc/>
     public GameTitle Title => GameTitle.Igi1;

@@ -294,13 +294,16 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
             // too, for a client to make the replacement the server made.
             foreach (Player.SoldierView soldier in soldiers.SoldierViews.OrderBy(soldiers.RuntimeIdOf))
             {
+                // One a move holds goes out as its victim clip, stood at the attacker's feet and turned as it faces: its own pose
+                // is solved each tick here, which a client has no part in.
+                (int Clip, Vector3d Feet, float Facing)? held = soldiers.HeldByMoveShownAs(soldier);
                 humans.Add(new ReplicatedHuman(
                     SoldierEntityBase + soldiers.RuntimeIdOf(soldier),
-                    Int3.From(soldier.Position),
+                    Int3.From(held?.Feet ?? soldier.Position),
                     default,
-                    Quantize.AngleToBits(Ai.SoldierPuppet.FacingOf(soldier.Orientation)),
+                    Quantize.AngleToBits(held?.Facing ?? Ai.SoldierPuppet.FacingOf(soldier.Orientation)),
                     Quantize.AngleToBits(soldier.LookPitch),
-                    (ushort)Math.Clamp(soldier.CurrentAnimation + 1, 0, ushort.MaxValue),
+                    (ushort)Math.Clamp((held?.Clip ?? soldier.CurrentAnimation) + 1, 0, ushort.MaxValue),
                     (ushort)Math.Clamp(soldier.UpperBodyAnimation + 1, 0, ushort.MaxValue),
                     0,
                     soldiers.VitalityOf(soldier),
@@ -327,7 +330,8 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
             _game.World.SecurityCameras?.Replicate(),
             _game.Blasts.CaptureWrecks(),
             CaptureProjectiles(),
-            _game.World.Interactions?.CaptureState());
+            _game.World.Interactions?.CaptureState(),
+            Stealth: _game.World.Soldiers?.Stealth?.Readout.Write() is { Length: > 0 } stealth ? stealth : null);
         _impacts.Clear();
         return snapshot;
     }

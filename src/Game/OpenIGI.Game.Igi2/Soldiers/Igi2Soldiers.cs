@@ -11,7 +11,7 @@ using OpenIGI.Game.Player;
 namespace OpenIGI.Game.Igi2.Soldiers;
 
 /// <summary>A level's soldiers: a body for every <c>HumanSoldier</c> it places.</summary>
-public sealed class Igi2Soldiers
+public sealed partial class Igi2Soldiers
 {
     private readonly List<Igi2HumanSoldier> _bodies;
     private readonly List<Igi2HumanSoldier> _doubles;

@@ -85,6 +85,10 @@ public enum PlayerAction : long
     /// <remarks><b>Not retail</b> in Project I.G.I., as <see cref="ComputerObjectives"/>; I.G.I. 2's <c>ComputerLog</c>.</remarks>
     ComputerLog = 0x20_0000_0000,
 
+    /// <summary>Throw an empty magazine to draw a guard's ear to where it lands.</summary>
+    /// <remarks><b>Not retail</b>: the remaster's modern enemy AI (<c>g_ai_model modern</c>) alone listens for it.</remarks>
+    ThrowDistraction = 0x40_0000_0000,
+
     /// <summary>Fire the held weapon.</summary>
     Fire = 0x100,
 

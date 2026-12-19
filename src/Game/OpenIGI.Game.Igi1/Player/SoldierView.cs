@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Animation;
+using OpenIGI.Game.Animation;
 using OpenIGI.Game.Player;
 
 namespace OpenIGI.Game.Igi1.Player;
@@ -22,7 +23,7 @@ namespace OpenIGI.Game.Igi1.Player;
 /// the same convention as <see cref="HumanView"/>.
 /// </para>
 /// </remarks>
-public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
+public sealed partial class SoldierView : OpenIGI.Game.Saves.IExchangedState
 {
     private BoneObject _bones;
     private BonePose? _pose;
@@ -166,7 +167,14 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
     /// rack, recover, reload, roll and stance-transition clips as walk cycles made their completion event
     /// unreachable and left the body machine permanently in the wrong state.
     /// </remarks>
-    public bool PlayStateAnimation(int animation, bool loops)
+    public bool PlayStateAnimation(int animation, bool loops) => PlayStateAnimation(animation, loops, blendSeconds: 0f);
+
+    /// <summary>Plays a locomotion state's clip, cross-fading into it from whatever the body played.</summary>
+    /// <param name="animation">The clip.</param>
+    /// <param name="loops">Whether it repeats.</param>
+    /// <param name="blendSeconds">How long it eases in; nought is a cut.</param>
+    /// <returns><see langword="false"/> when the clip is not in the set or the body is dead.</returns>
+    public bool PlayStateAnimation(int animation, bool loops, float blendSeconds)
     {
         if (IsDead)
         {
@@ -186,7 +194,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         }
 
         CurrentAnimation = animation;
-        _bones.Play(0, animation, loops);
+        _bones.Play(0, animation, loops, blendSeconds: blendSeconds);
         _pose = null;
         _unrotatedPose = null;
         return true;
@@ -317,8 +325,81 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         _unrotatedPose = null;
     }
 
+    /// <summary>Gets how the body looks off the way it faces -- see <see cref="LookWith"/>.</summary>
+    public BodyLook Look { get; private set; }
+
+    /// <summary>Gets how far the head is turned from the body, radians about the body's up: the look's whole turn.</summary>
+    public float HeadTurn => Look.Turn;
+
+    /// <summary>Turns the look left or right of where the body faces, and tips the head, as a guard glancing about does.</summary>
+    /// <param name="look">
+    /// The look: its turn the way a guard's eye is turned (<c>IGuardSenses.EyeTurn</c>), how much of that the trunk carries, and
+    /// the head's nod; none for straight ahead.
+    /// </param>
+    /// <remarks>
+    /// <b>Not retail</b>: the original never turns a head apart from its body. Laid on the pose last of all: the nod about the
+    /// body's side, then the turn about its up -- with the body's IK on, spread down the trunk
+    /// (<see cref="Animation.Ik.LookChain"/>), the head taking the rest -- so the head drawn and the head a round meets agree;
+    /// the eye a guard sees by is turned by his senses instead, and both are taken back out of the eye bone wherever it is read
+    /// (<c>SoldierSightQueries.PosedEye</c>).
+    /// </remarks>
+    public void LookWith(in BodyLook look)
+    {
+        if (IsDead || look == Look)
+        {
+            return;
+        }
+
+        Look = look;
+        _pose = null;
+        _unrotatedPose = null;
+    }
+
     /// <summary>Gets the pitch the body looks along — see <see cref="LookAlong"/>.</summary>
     public float LookPitch { get; private set; }
+
+    /// <summary>Gets how the body peeks from cover — see <see cref="PeekFrom"/>.</summary>
+    public BodyPeek CoverPeek { get; private set; }
+
+    /// <summary>Crouches the body behind low cover or leans it round a wall's edge, as a guard fighting from cover does.</summary>
+    /// <param name="peek">How far out of his cover he is, and which way; none for none.</param>
+    /// <remarks>
+    /// <b>Not retail</b>: the original's guards never peek. Built in code on the rig (<see cref="PeekPose"/>) and laid on the pose
+    /// before the look, so the body drawn, the parts a round is tested against and the eye and gun a guard's brain reads all go
+    /// with it.
+    /// </remarks>
+    public void PeekFrom(BodyPeek peek)
+    {
+        if (IsDead || peek == CoverPeek)
+        {
+            return;
+        }
+
+        CoverPeek = peek;
+        _pose = null;
+        _unrotatedPose = null;
+    }
+
+    /// <summary>Gets how the body starts at what took it aback -- see <see cref="ReactWith"/>.</summary>
+    public BodyReaction Reaction { get; private set; }
+
+    /// <summary>Has the body start at something: drawn up, ducked or recoiled, as a guard taken aback is.</summary>
+    /// <param name="reaction">How far into which start he is; none for none.</param>
+    /// <remarks>
+    /// <b>Not retail</b>: the original's guards never start. Built in code on the rig (<see cref="ReactionPose"/>) and laid on the
+    /// pose before the look, over the peek; the head is moved by it and turned by none of it, so his eye faces where it faced.
+    /// </remarks>
+    public void ReactWith(BodyReaction reaction)
+    {
+        if (IsDead || reaction == Reaction)
+        {
+            return;
+        }
+
+        Reaction = reaction;
+        _pose = null;
+        _unrotatedPose = null;
+    }
 
     /// <summary>Gets the roll the torso leans out by, radians, positive to the right — see <see cref="LeanAlong"/>.</summary>
     public float LeanRoll { get; private set; }
@@ -354,34 +435,81 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
     // 0x489F70 on a built pose: the turn about the body's side, its column 0 (the rig's own +X when unrotated).
     private BonePose Looked(BonePose pose, Matrix3f? root)
     {
-        if (LookPitch == 0f && LeanRoll == 0f && AimRaise == 0f)
+        pose = Shouldered(pose, root);
+        bool starts = Reaction.Kind != ReactionKind.None && Reaction.Amount > 0f;
+        if (LookPitch == 0f && LeanRoll == 0f && AimRaise == 0f && Look.IsNone && CoverPeek.Kind == PeekKind.None && !starts && !IsGrounding && !IsTurning && !IsLeaning && Gesture.IsNone)
         {
             return pose;
         }
 
         Vector3f side = root is { } body ? new Vector3f(body.M11, body.M21, body.M31) : new Vector3f(1f, 0f, 0f);
         Vector3f ahead = root is { } facing ? new Vector3f(facing.M12, facing.M22, facing.M32) : new Vector3f(0f, 1f, 0f);
+        BodyFrame frame = new(side, ahead, Up(root), (float)WorldUnits.PerMetre);
+
+        // The body turned as it is drawn coming round after its facing, then the feet on the ground in its hips' frame, so the
+        // peek plants its legs where they stand; the trunk's pitch and lean about the upper body's own axes.
+        (pose, BodyFrame hips, BodyFrame upper) = TurnedAfterFacing(pose, frame);
+        pose = Leaned(Grounded(pose, hips), hips);
+        if (CoverPeek.Kind != PeekKind.None && Rig() is { } rig)
+        {
+            pose = PeekPose.Apply(pose, rig, CoverPeek, hips);
+        }
+
+        if (starts && Rig() is { } startled)
+        {
+            pose = ReactionPose.Apply(pose, startled, Reaction, hips);
+        }
+
+        side = upper.Right;
+        ahead = upper.Ahead;
+
         float chest = Math.Clamp(LookPitch, -HumanUpperBody.LookLimitRadians, HumanUpperBody.LookLimitRadians);
-        return pose
+        pose = pose
             .TurnSubtree(HumanUpperBody.Bone, side, chest)
             .TurnSubtree(HumanUpperBody.NeckBone, side, LookPitch - chest - (AimRaise * CheekDip))
             // A turn about the body's forward by a positive angle tips its top to the left, so a lean to the right turns by
             // the roll negated.
             .TurnSubtree(HumanUpperBody.Bone, ahead, -LeanRoll)
             .TurnSubtree(HumanUpperBody.NeckBone, ahead, -AimRaise * CheekRoll);
+
+        // Last of what turns the head, so the eye bone's turn is this look times the rest, and undone by its inverse alone: a
+        // listener's cock of the head under it, then the nod and the turn. A gesture's hand and hips come after, turning no eye.
+        return Gestured(Glanced(Cocked(pose, frame.Ahead), Up(root), frame.Right), hips, upper);
     }
+
+    /// <summary>
+    /// The way <see cref="LookWith"/>'s turn goes about the body's up, in <see cref="BonePose.TurnAbout"/>'s terms: a guard's eye
+    /// turned by <c>EyeTurn</c> and his head turned by the same agree.
+    /// </summary>
+    internal const float HeadTurnSign = -1f;
+
+    /// <summary>The body's side, in the frame its pose is built in: the rig's own with no root.</summary>
+    /// <param name="root">The body's matrix; <see langword="null"/> for the unrotated pose.</param>
+    /// <returns>The side: its right.</returns>
+    internal static Vector3f Side(Matrix3f? root) => root is { } body ? new Vector3f(body.M11, body.M21, body.M31) : new Vector3f(1f, 0f, 0f);
+
+    /// <summary>Gets the way the body faces, in the pose's frame: the root's second column, or the rig's own forward unrotated.</summary>
+    /// <param name="root">The body's matrix, or <see langword="null"/> for the pose unrotated.</param>
+    /// <returns>The axis.</returns>
+    internal static Vector3f Ahead(Matrix3f? root) => root is { } body ? new Vector3f(body.M12, body.M22, body.M32) : new Vector3f(0f, 1f, 0f);
+
+    /// <summary>Gets the body's up, in the pose's frame: the root's third column, or the rig's own up unrotated.</summary>
+    /// <param name="root">The body's matrix, or <see langword="null"/> for the pose unrotated.</param>
+    /// <returns>The axis.</returns>
+    internal static Vector3f Up(Matrix3f? root) => root is { } body ? new Vector3f(body.M13, body.M23, body.M33) : new Vector3f(0f, 0f, 1f);
 
     /// <summary>Starts one of the three authored ladder animations.</summary>
     /// <param name="animation">The state's animation id: 168, 169 or 170 in the player set.</param>
     /// <param name="loops">Whether the state loops its clip.</param>
     /// <param name="backwards">Whether it starts at the end and plays toward zero.</param>
     /// <param name="paused">Whether its time scale starts at zero.</param>
+    /// <param name="blendSeconds">How long it eases in from what the body played; nought, as every ladder clip is, is a cut.</param>
     /// <returns><see langword="true"/> when the clip resolved in this set.</returns>
     /// <remarks>
     /// State 37 starts animation 168 looped and pauses at authored event 8; state 38 plays animation
     /// 170 backwards once; state 39 plays it forwards once; state 40 loops animation 169 while falling.
     /// </remarks>
-    public bool StartLadderAnimation(int animation, bool loops, bool backwards = false, bool paused = false)
+    public bool StartLadderAnimation(int animation, bool loops, bool backwards = false, bool paused = false, float blendSeconds = 0f)
     {
         if (IsDead || !_bones.Set.TryGet(animation, out _))
         {
@@ -392,7 +520,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         ReleaseUpperBody();
 
         CurrentAnimation = animation;
-        BoneClip? clip = _bones.Play(0, animation, loops, backwards);
+        BoneClip? clip = _bones.Play(0, animation, loops, backwards, blendSeconds);
         if (clip is not null)
         {
             // A new retail clip node carries flag 0x8000, so its first tick also reports an event at the
@@ -412,6 +540,14 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
 
     /// <summary>Gets where the whole-body clip is, in its own time: a climbing player's place on the ladder clip.</summary>
     public float LadderClipTime => _bones.SourceOf(0)?.Time ?? 0f;
+
+    internal void SetInteractionProgress(float progress)
+    {
+        if (_bones.SourceOf(0) is { } clip)
+        {
+            HoldLadderClip(clip.Animation.Duration * progress);
+        }
+    }
 
     /// <summary>Holds the whole-body clip still at a time, as another player's window poses a climber from the server's.</summary>
     /// <param name="time">The clip's time.</param>
@@ -573,6 +709,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         // Before IsDead, which the release's own guards test: a fall is an authored full-body clip like
         // a climb, and a corpse must not go down still holding a rifle stance in its shoulders.
         ReleaseUpperBody();
+        LetGoOfBearing();
 
         IsDead = true;
 
@@ -599,6 +736,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         BoneAnimationSet set = _bones.Set;
         _bones = new BoneObject(set);
         _bones.Play(0, StandAnimation, loops: true);
+        LetGoOfBearing();
 
         IsDead = false;
         CurrentAnimation = StandAnimation;
@@ -707,21 +845,7 @@ public sealed class SoldierView : OpenIGI.Game.Saves.IExchangedState
         _borrowed = BonePose.FromBones(pose.Rotations, lowered, pose.Parents);
     }
 
-    // A pose in the soldier's own frame turned by its facing, as BonePose.Evaluate turns every bone under a root rotation: each
-    // bone's rotation on the left, each position by the palette's M . v.
-    private static BonePose Turned(BonePose pose, Matrix3f orientation)
-    {
-        int count = pose.BoneCount;
-        Matrix3f[] rotations = new Matrix3f[count];
-        Vector3f[] positions = new Vector3f[count];
-        Matrix3f inverse = orientation.Transposed();
-        for (int bone = 0; bone < count; bone++)
-        {
-            rotations[bone] = orientation * pose.Rotations[bone];
-            positions[bone] = inverse.Transform(pose.Positions[bone]);
-        }
-
-        return BonePose.FromBones(rotations, positions, pose.Parents);
-    }
+    // A pose in the soldier's own frame turned by its facing.
+    private static BonePose Turned(BonePose pose, Matrix3f orientation) => BonePose.Turn(pose, orientation);
 
 }

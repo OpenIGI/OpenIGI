@@ -32,7 +32,11 @@ public readonly record struct FirstPersonFrame(
     LoadedMission? LoadedForWeapon,
     FixedFunctionSun? Sun = null,
     float AspectRatio = 4f / 3f,
-    Matrix4f? Projection = null);
+    Matrix4f? Projection = null)
+{
+    /// <summary>Gets the optional inspection transform for the foreground rig alone.</summary>
+    public Rendering.InspectionFrame? Inspection { get; init; }
+}
 
 /// <summary>What the first-person view drew.</summary>
 /// <param name="DrewRig">Whether it drew the title's rig, in which case nothing else draws a first-person view.</param>
@@ -42,6 +46,9 @@ public readonly record struct FirstPersonResult(bool DrewRig, float? BinocularRa
 /// <summary>A title's first-person view, drawn over the world.</summary>
 public interface IMissionFirstPersonView
 {
+    /// <summary>Gets the item available for a cosmetic inspection while the hands are free.</summary>
+    Game.Player.InspectableWeapon? Inspectable => null;
+
     /// <summary>Draws the rig and what it holds, or the optics that replace them.</summary>
     /// <param name="eye">The eye the frame is drawn from, in metres.</param>
     /// <param name="frame">The frame.</param>

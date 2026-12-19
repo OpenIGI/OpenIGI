@@ -174,13 +174,7 @@ public static unsafe class GlslTranslator
             nuint count = 0;
             Check(api, Context, api.CompilerGetCombinedImageSamplers(Compiler, &pairs, &count), where, "list the joined samplers");
 
-            CombinedImageSampler[] copy = new CombinedImageSampler[(int)count];
-            for (int i = 0; i < copy.Length; i++)
-            {
-                copy[i] = pairs[i];
-            }
-
-            return copy;
+            return new ReadOnlySpan<CombinedImageSampler>(pairs, (int)count).ToArray();
         }
 
         /// <summary>Gets the resources of one kind this stage declares.</summary>
@@ -193,13 +187,7 @@ public static unsafe class GlslTranslator
             nuint count = 0;
             Check(api, Context, api.ResourcesGetResourceListForType(resources, type, &list, &count), where, "list the resources");
 
-            ReflectedResource[] copy = new ReflectedResource[(int)count];
-            for (int i = 0; i < copy.Length; i++)
-            {
-                copy[i] = list[i];
-            }
-
-            return copy;
+            return new ReadOnlySpan<ReflectedResource>(list, (int)count).ToArray();
         }
 
         /// <summary>Gets where SPIR-V placed a resource: its descriptor set and binding.</summary>

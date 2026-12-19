@@ -28,6 +28,12 @@ public readonly record struct HudFrame(int Width, int Height, int RequestedScale
     /// <summary>Gets a value indicating whether threats are marked at the screen's edges and tint the visor.</summary>
     public bool Threats { get; init; }
 
+    /// <summary>Gets a value indicating whether, with <see cref="Threats"/>, each soldier noticing the player is marked over his head.</summary>
+    public bool ThreatHeadMarks { get; init; }
+
+    /// <summary>Gets a value indicating whether the threat display's moments sound (<see cref="HudDetectionSounds"/>).</summary>
+    public bool ThreatSounds { get; init; }
+
     /// <summary>Gets a value indicating whether the objective is projected onto its place in the level.</summary>
     public bool WorldObjective { get; init; }
 
@@ -50,6 +56,8 @@ public readonly record struct HudFrame(int Width, int Height, int RequestedScale
             Density = HudCVars.HudDensity.Value,
             Sway = HudCVars.HudSway.Value,
             Threats = HudCVars.HudThreat.Value,
+            ThreatHeadMarks = HudCVars.HudThreatMarks.Value,
+            ThreatSounds = HudCVars.HudThreatSounds.Value,
             WorldObjective = HudCVars.WorldObjective.Value,
             Layout = HudLayoutOverrides.Current,
         };
@@ -163,6 +171,11 @@ public sealed class RemasteredHud : IDisposable
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(icons);
         _reactive.Update(model, frame.Seconds);
+        if (frame.Threats && frame.ThreatSounds)
+        {
+            HudDetectionSounds.Play(_reactive.Detection.Cues);
+        }
+
         if (_fonts is not { } fonts || frame.Width <= 0 || frame.Height <= 0 || model.Show == HudParts.None)
         {
             return;
@@ -211,8 +224,9 @@ public sealed class RemasteredHud : IDisposable
 
         if (frame.Threats)
         {
-            HudAlertBanner.Draw(context);
+            HudThreatMarks.Draw(context, model, frame.ThreatHeadMarks ? frame.Projector : null);
         }
+
         context.BeginElement(HudElement.Progress);
         HudReadouts.DrawProgress(context, model);
         context.EndElement();

@@ -83,7 +83,7 @@ internal static class ImageExport
             {
                 ExportArchive(bytes, relative, destination, manifest, written, failures, ref frames, ref repeats);
             }
-            else if (TexFile.IsLoopAsset(bytes))
+            else if (TexFile.IsLoopAsset(bytes) || IsRaster(relative, bytes))
             {
                 // A loose picture is addressed by its own path: the terrain atlases, the sky layers, the
                 // lens flares and the blob shadows, none of which is in an archive at all.
@@ -108,7 +108,8 @@ internal static class ImageExport
             .EnumerateFiles(source, "*", SearchOption.AllDirectories)
             .Where(path =>
                 path.EndsWith(".res", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase))
+                || path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase)
+                || HasRasterExtension(path))
             .Order(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -144,7 +145,8 @@ internal static class ImageExport
 
         foreach (IresEntry entry in archive.Entries)
         {
-            if (entry.Kind != IresEntryKind.Body || !TexFile.IsLoopAsset(entry.Data.Span))
+            if (entry.Kind != IresEntryKind.Body
+                || !(TexFile.IsLoopAsset(entry.Data.Span) || IsRaster(entry.Name, entry.Data.Span)))
             {
                 continue;
             }
@@ -206,6 +208,18 @@ internal static class ImageExport
         string? entry,
         string destination)
     {
+        if (IsRaster(overridePath, bytes))
+        {
+            // The full name, extension and all, rather than the stem: the sequel names .tex, .tga and .jpg
+            // interchangeably, so a level can hold k_grass.jpg beside a k_grass.tex that is another picture.
+            TextureImage raster = JpegImage.IsJpeg(bytes) ? JpegImage.Read(bytes) : TgaImage.Read(bytes);
+            PackFrame rasterFrame = WriteFrame(
+                destination, $"{overridePath}.png", raster.GetLevel(0), raster.Width, raster.Height);
+
+            return new PackAsset(
+                overridePath, PackShape.Texture, raster.Width, raster.Height, [rasterFrame], archive, entry);
+        }
+
         string stem = StripExtension(overridePath);
 
         if (TexFile.IsTexture(bytes))
@@ -333,6 +347,23 @@ internal static class ImageExport
 
         return new PackFrame(relative, width, height, advance, offsetX, offsetY);
     }
+
+    /// <summary>
+    /// Whether a file is a plain Targa or JPEG picture: I.G.I. 2's ground layers, skies, water, the loading
+    /// screens and the computer's overlays. Project I.G.I. ships none, so this adds nothing to its corpus.
+    /// </summary>
+    /// <remarks>
+    /// The extension gates the sniff, not the other way round. A Targa header is a shape rather than a magic
+    /// number, and inside an archive of sounds and lightmaps some entry would pass for one by accident.
+    /// </remarks>
+    private static bool IsRaster(string name, ReadOnlySpan<byte> bytes) =>
+        HasRasterExtension(name)
+        && (JpegImage.IsJpeg(bytes) || TgaImage.IsTga(bytes));
+
+    private static bool HasRasterExtension(string name) =>
+        name.EndsWith(".tga", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
 
     private static string StripExtension(string path)
     {

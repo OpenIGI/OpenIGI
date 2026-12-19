@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi2.Humans;
 using OpenIGI.Game.Igi2.Interaction;
+using OpenIGI.Game.Igi2.Soldiers;
 using OpenIGI.Game.Igi2.World;
 
 namespace OpenIGI.Game.Igi2.Player;
@@ -130,6 +131,11 @@ public sealed partial class Igi2HumanPlayer
     /// </remarks>
     private void TryActivateFromIdle()
     {
+        if (TryFrontFromIdle())
+        {
+            return;
+        }
+
         if (EvaluateTarget is not { } target || Channels[Igi2HumanChannel.Activate] == 0f || !ActionMenu.IsFirst(target, null))
         {
             return;
@@ -253,6 +259,11 @@ public sealed partial class Igi2HumanPlayer
                 break;
 
             case Igi2ActivateKind.SilentKill:
+                if (target is Igi2HumanSoldier taken)
+                {
+                    ChooseCloseCombat(taken);
+                }
+
                 Go(Igi2PlayerState.SilentKill);
                 break;
         }

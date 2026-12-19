@@ -1,4 +1,4 @@
-﻿using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Configuration;
 using System.Globalization;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
@@ -19,6 +19,7 @@ public sealed partial class GameHost
     /// </remarks>
     private void RegisterCameraCommands(ConsoleSystem console)
     {
+        console.Commands.Add("inspect", "Examine the weapon. Hold to repeat or press again to lower it.", _ => _inspectRequested = true);
         console.Commands.Add(
             "campos",
             "Prints where the camera is, spelled as the -campos, -yaw and -pitch a capture takes.",
