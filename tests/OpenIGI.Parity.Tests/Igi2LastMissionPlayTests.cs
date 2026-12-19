@@ -9,6 +9,7 @@ using OpenIGI.Engine.Configuration;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
+using OpenIGI.Game.Config;
 using OpenIGI.Game.Events;
 using OpenIGI.Game.Igi2.Interaction;
 using OpenIGI.Game.Igi2.Player;
