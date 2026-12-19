@@ -75,7 +75,7 @@ public sealed partial class GameHost
         RegisterInviteCommand(state.Console.System);
         RegisterPartyCommands(state.Console.System);
         _missionConsole = state.Console.System;
-        _hosted.Impacts.Register(state.Console.System, () => _inspectorEye, _logger);
+        UseMissionCommands(state.Console.System, _hosted);
         RegisterCameraCommands(state.Console.System);
         RegisterBlastCommands(state.Console.System);
         RegisterSaveCommands(state.Console.System);
