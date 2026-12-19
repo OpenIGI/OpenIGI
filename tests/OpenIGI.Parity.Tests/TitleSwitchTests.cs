@@ -10,6 +10,7 @@ using OpenIGI.Game.Hosting;
 using OpenIGI.Host;
 using OpenIGI.Host.Configuration;
 using OpenIGI.Host.Infrastructure;
+using OpenIGI.Host.Titles;
 using OpenIGI.Platform.Headless;
 using OpenIGI.Rendering.Headless;
 using OpenIGI.TestSupport;
@@ -31,6 +32,46 @@ namespace OpenIGI.Parity.Tests;
 public sealed class TitleSwitchTests
 {
     private const int Leg = 60;
+
+    [RequiresTitleDataFact("igi1", "igi2")]
+    public void A_title_with_no_data_root_is_rejected_without_releasing_the_active_session()
+    {
+        Core.Configuration.CVarRegistry.Default.ResetAll();
+        string root = GameDataSource.Igi1.RequireRoot();
+        IGameTitleRuntime runtime = TitleCatalog.For(GameTitle.Igi1);
+        foreach (string? blankRoot in new string?[] { null, string.Empty, "   " })
+        {
+            using RecordingGraphicsDevice device = new();
+            VirtualFileSystem fileSystem = new(NullLogger.Instance);
+            fileSystem.RegisterDevice(new LocalFileDevice(root));
+            FileSystemConfig.LoadOrDefault(Path.Combine(root, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(fileSystem);
+            MemorySink logger = new();
+            ITitleCatalog catalog = new BlankRootCatalog(TitleCatalog.Catalog, GameTitle.Igi2, blankRoot);
+            GameHost host = new(
+                new HeadlessPlatformHost(),
+                new HeadlessGameWindow(),
+                device,
+                NullAudioDeviceFactory.Instance,
+                InlineWorkScheduler.Instance,
+                AlwaysReadyLoadGate.Instance,
+                catalog,
+                runtime.Title,
+                fileSystem,
+                HostOptions.Parse(["-lockstep", "-nosave"]),
+                root,
+                logger);
+
+            IHostedMission currentSession = host.HostedForTesting;
+            host.RequestTitleSwitchForTesting(GameTitle.Igi2);
+
+            Assert.False(host.SwitchTitleIfDueForTesting());
+            Assert.Same(currentSession, host.HostedForTesting);
+            Assert.Contains(
+                logger.Snapshot(),
+                record => record.Level == LogLevel.Warning
+                    && record.Message.Contains(GameTitle.Igi2.DisplayName, StringComparison.Ordinal));
+        }
+    }
 
     [RequiresTitleDataFact("igi2")]
     public void A_switch_of_game_takes_up_that_games_own_mission_and_back()
@@ -87,5 +128,29 @@ public sealed class TitleSwitchTests
         {
             Assert.True(host.Step(), "the host stopped");
         }
+    }
+
+    private sealed class BlankRootCatalog(ITitleCatalog inner, GameTitle blankTitle, string? blankRoot) : ITitleCatalog
+    {
+        public IReadOnlyList<GameTitle> Titles => inner.Titles;
+
+        public bool TryResolve(
+            GameTitle title,
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TitleBinding? binding)
+        {
+            if (!inner.TryResolve(title, out binding))
+            {
+                return false;
+            }
+
+            if (title == blankTitle)
+            {
+                binding = binding with { DataRoot = blankRoot! };
+            }
+
+            return true;
+        }
+
+        public IHostedMission CreateHostedMission(IMissionHostServices services) => inner.CreateHostedMission(services);
     }
 }

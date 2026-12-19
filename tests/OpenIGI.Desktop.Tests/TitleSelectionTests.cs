@@ -22,6 +22,36 @@ namespace OpenIGI.Desktop.Tests;
 /// </remarks>
 public sealed class TitleSelectionTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_blank_different_title_root_is_rejected(string? bindingRoot)
+    {
+        string? resolved = Host.GameHost.ResolveTitleDataRootForTesting(
+            GameTitle.Igi2,
+            GameTitle.Igi1,
+            bindingRoot,
+            "/current/igi1");
+
+        Assert.Null(resolved);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_active_title_reload_reuses_the_current_game_path(string? bindingRoot)
+    {
+        string? resolved = Host.GameHost.ResolveTitleDataRootForTesting(
+            GameTitle.Igi1,
+            GameTitle.Igi1,
+            bindingRoot,
+            "/current/igi1");
+
+        Assert.Equal("/current/igi1", resolved);
+    }
+
     /// <summary>The parsed path is what the command line said, and nothing is filled in behind it.</summary>
     [Fact]
     public void The_parsed_game_path_is_only_what_the_command_line_said()
