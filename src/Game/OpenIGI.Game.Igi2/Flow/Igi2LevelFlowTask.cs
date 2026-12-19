@@ -22,32 +22,40 @@ public sealed partial class Igi2LevelFlowTask : OpenIGI.Game.Flow.LevelFlowTask
     /// <summary>Gets the hour of the day the camera shows, <c>LevelFlow_GetCameraTime</c>: the day's clock in hours, past the start time.</summary>
     public float CameraTime => (((Fpu)TimeOfDayTick / (Frequency * 3600.0)) + StartTime).F;
 
-    /// <summary>Gets the hour of the day a level starts at, from its tree.</summary>
+    /// <summary>Finds the level's flow, <c>LevelFlow_ptLevelFlow</c>, wherever the level's data hangs it.</summary>
     /// <param name="levelRoot">The level's root.</param>
-    /// <returns>The hour, or nought for a level with no flow.</returns>
-    public static float StartingCameraTime(GameTask levelRoot)
+    /// <returns>The flow, or <see langword="null"/> for a level with none.</returns>
+    /// <remarks>
+    /// Most levels hang it straight off the root, but location3/level4 (mission 34) hangs it under the level's dynamic tasks: a
+    /// lookup of the root's own children found none, so its clock never ran, no status message ever ended, and the mission
+    /// never completed.
+    /// </remarks>
+    public static Igi2LevelFlowTask? Find(GameTask levelRoot)
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
-        return Find(levelRoot)?.CameraTime ?? 0f;
-
-        static Igi2LevelFlowTask? Find(GameTask task)
+        foreach (GameTask child in levelRoot.Children)
         {
-            if (task is Igi2LevelFlowTask flow)
+            if (child is Igi2LevelFlowTask flow)
             {
                 return flow;
             }
-
-            foreach (GameTask child in task.Children)
-            {
-                if (Find(child) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            return null;
         }
+
+        foreach (GameTask child in levelRoot.Children)
+        {
+            if (Find(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
+
+    /// <summary>Gets the hour of the day a level starts at, from its tree.</summary>
+    /// <param name="levelRoot">The level's root.</param>
+    /// <returns>The hour, or nought for a level with no flow.</returns>
+    public static float StartingCameraTime(GameTask levelRoot) => Find(levelRoot)?.CameraTime ?? 0f;
 
     /// <summary>Sets the day's clock to an hour, <c>LevelFlow_SetTimeOfDay</c>.</summary>
     /// <param name="hours">The hour.</param>

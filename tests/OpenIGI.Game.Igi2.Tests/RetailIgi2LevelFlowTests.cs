@@ -25,6 +25,31 @@ public sealed class RetailIgi2LevelFlowTests
     private const int PlayerAndAi = 3076;
 
     /// <summary>
+    /// Mission 34 (location3/level4) hangs its flow under the level's dynamic tasks, not off the root: the level still finds it,
+    /// so its clock runs and a status message, which ends by that clock, ends. Looked up among the root's own children it was
+    /// found nowhere, every message stayed on the screen, and the mission never completed.
+    /// </summary>
+    [RequiresTitleDataFact("igi2")]
+    public void A_flow_under_the_dynamic_tasks_runs_the_clock_the_messages_end_by()
+    {
+        RetailIgi2Mission1 m = RetailIgi2Mission1.Load(location: "location3", levelName: "level4");
+        Assert.NotNull(m.Run.LevelFlow);
+        Assert.False(m.Level.Root.Children.OfType<Igi2LevelFlowTask>().Any());
+
+        // Objective 1's line, StatusMessage_801: its duration is two seconds and, said once, it ends and leaves the screen.
+        Igi2StatusMessageTask objective = m.Tree.OfType<Igi2StatusMessageTask>().Single(static s => s.Id == 801);
+        objective.SendScript = "1";
+        for (int tick = 0; tick < 400 && !objective.IsFinishedDisplay; tick++)
+        {
+            m.Step();
+        }
+
+        Assert.True(objective.IsFinishedDisplay);
+        Assert.Equal(-1, objective.Slot);
+        Assert.DoesNotContain(m.Screen.Slots, static slot => slot.IsUsed);
+    }
+
+    /// <summary>
     /// The compile rewrites a word at a time: whitespace goes, <c>this.</c> takes the owner's name, a word naming
     /// <c>.isExists</c> is one, <c>//</c> cuts the line, and quoted strings and numbers stay as they are.
     /// </summary>
