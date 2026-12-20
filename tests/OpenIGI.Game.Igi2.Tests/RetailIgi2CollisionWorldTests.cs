@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Formats;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi2.Collision;
 using OpenIGI.Game.Igi2.World;
@@ -10,13 +11,49 @@ using Xunit;
 
 namespace OpenIGI.Game.Igi2.Tests;
 
-/// <summary>Poses and the vertical query against mission 1's placed objects and ground.</summary>
+/// <summary>Poses and the vertical query against retail missions' placed objects and ground.</summary>
 public sealed class RetailIgi2CollisionWorldTests
 {
     private static readonly Lazy<Igi2Level> Mission1 = new(static () => Igi2Level.Find("location1", "level1"));
 
     private static readonly Lazy<Igi2CollisionWorld> World = new(static () =>
         Igi2CollisionWorld.Build(Mission1.Value.Scene, Mission1.Value.ModelFor, Mission1.Value.Terrain(), "terrain"));
+
+    /// <summary>The villa's road must follow its slope and leave the garage courtyard clear.</summary>
+    [RequiresTitleDataFact("igi2")]
+    public void Villa_segments_match_the_native_trace_on_both_collision_levels()
+    {
+        Igi2Level level = Igi2Level.Find("location2", "level3");
+        Igi2CollisionWorld native = Igi2CollisionWorld.Build(level.Scene, level.ModelFor, level.Terrain(), "terrain");
+        var placements = Igi2LevelScene.Build(level).Built.Scene.Placements;
+        foreach (int id in new[] { 3540, 3697 }) // Curved road and straight, sloping span.
+        {
+            WorldPlacement segment = Assert.Single(placements, p => p.LevelId == id);
+            ObjectCollisionIndex solids = ObjectCollisionIndex.Build([segment], AssetFormatProfile.Igi2.Collision, level.ModelFor);
+            if (id == 3540)
+            {
+                Vector3d above = new(-140 * 4096, 158 * 4096, 6 * 4096);
+                Vector3d below = above - new Vector3d(0, 0, 16 * 4096);
+                Assert.False(solids.TryCastForPlayer(above, below, out _));
+                Assert.False(solids.TryCast(above, below, out _));
+            }
+
+            var sweep = Assert.IsType<Igi2SplineSweep>(level.Scene.StaticPlacements.Single(p => p.LevelId == id).Geometry);
+            Vector3d sample = (sweep.Start + sweep.Midpoint) * 0.5;
+            Vector3d start = sample + new Vector3d(0, 0, 20 * 4096);
+            Vector3d end = sample - new Vector3d(0, 0, 20 * 4096);
+            for (int mesh = 0; mesh <= 1; mesh++)
+            {
+                WorldLineTrace trace = new(1) { Mesh = mesh, Includes = owner => owner is Igi2CollisionOwner o && o.LevelId == id };
+                trace.Starts[0] = start;
+                native.NextZ(trace, [end.Z - start.Z], Igi2CollisionWorld.SplineGroup);
+                Assert.True(trace.Intersections[0].IsHit);
+                bool struck = mesh == 0 ? solids.TryCast(start, end, out var hit) : solids.TryCastForPlayer(start, end, out hit);
+                Assert.True(struck);
+                Assert.InRange(Math.Abs(hit.Position.Z - trace.Intersections[0].Position.Z), 0, 1);
+            }
+        }
+    }
 
     /// <summary>The pose from three angles is Z(gamma)·Y(beta)·X(alpha), to the last bits single precision keeps.</summary>
     [Fact]

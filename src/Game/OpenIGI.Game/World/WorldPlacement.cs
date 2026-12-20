@@ -4,6 +4,22 @@ using OpenIGI.Formats.World;
 
 namespace OpenIGI.Game.World;
 
+/// <summary>The collision levels of a deformed placement, in world axes relative to their common origin.</summary>
+/// <param name="Origin">The collision origin in engine units, at the precision used by the title.</param>
+/// <param name="World">The deformed world mesh, or <see langword="null"/> for none.</param>
+/// <param name="Player">The deformed player mesh, or <see langword="null"/> for none.</param>
+public readonly record struct PlacementCollisionMeshes(Vector3d Origin, MefCollisionMesh? World, MefCollisionMesh? Player);
+
+/// <summary>Builds a deformed placement's collision from the model's meshes.</summary>
+public interface IPlacementCollisionGeometry
+{
+    /// <summary>Transforms both model levels together so they share the same extent along the span.</summary>
+    /// <param name="world">The model's level zero.</param>
+    /// <param name="player">The model's level one.</param>
+    /// <returns>The placement's meshes. A missing result leaves that level empty.</returns>
+    PlacementCollisionMeshes BuildCollision(MefCollisionMesh? world, MefCollisionMesh? player);
+}
+
 /// <summary>One object placed in the world: where it is, and which pack instance draws it.</summary>
 /// <remarks>
 /// Geometry and placement come from different files. A pack's <c>INST</c> record binds a model to its
@@ -99,6 +115,9 @@ public sealed record WorldPlacement(
     /// transform as usual.
     /// </remarks>
     public MeshGeometry? BentGeometry { get; init; }
+
+    /// <summary>Gets the placement's collision deformation when supplied by the title's scene builder.</summary>
+    public IPlacementCollisionGeometry? CollisionGeometry { get; init; }
 
     /// <summary>Gets whether this attachment is a retail <c>TASKTYPE_ROTOR</c> object.</summary>
     /// <remarks>

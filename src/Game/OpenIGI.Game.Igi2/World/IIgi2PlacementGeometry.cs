@@ -18,7 +18,7 @@ namespace OpenIGI.Game.Igi2.World;
 /// the drawable scene, which is the only stage holding a <see cref="MefModel"/>, asks it to make one.
 /// </para>
 /// </remarks>
-public interface IIgi2PlacementGeometry
+public interface IIgi2PlacementGeometry : IPlacementCollisionGeometry
 {
     /// <summary>Builds the deformed geometry for a placement of this model.</summary>
     /// <param name="model">The model the placement names.</param>

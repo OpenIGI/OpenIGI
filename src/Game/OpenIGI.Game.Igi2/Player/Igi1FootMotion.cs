@@ -41,12 +41,12 @@ public sealed class Igi1FootWorld(
     /// </remarks>
     public Action? CatchUp { get; set; }
 
-    /// <summary>Where the living humans other than one stand, their feet in world units.</summary>
+    /// <summary>Where the other active, living humans stand, their feet in world units.</summary>
     /// <param name="self">The human asking, who is not in its own way.</param>
     /// <returns>Their feet.</returns>
     public IEnumerable<Vector3d> OthersThan(Igi2Human self) => humans is null
         ? []
-        : humans().Where(h => !ReferenceEquals(h, self) && !h.IsDead).Select(static h => h.Position);
+        : humans().Where(h => !ReferenceEquals(h, self) && h.IsActive && !h.IsDead).Select(static h => h.Position);
 
     /// <summary>Notes that a body is stepping, the collision first brought to where the level stands now (<see cref="CatchUp"/>).</summary>
     public void Use()

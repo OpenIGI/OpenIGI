@@ -189,6 +189,7 @@ public static class Igi2DrawableScene
                 LightmapEntry = entry,
                 LevelLightmapEntries = levelEntries,
                 BentGeometry = bent,
+                CollisionGeometry = geometry,
                 LevelId = placementId,
 
                 // The queue this object is drawn in. Every I.G.I. 2 level authors it, and it is what

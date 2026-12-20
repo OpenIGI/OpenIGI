@@ -202,6 +202,20 @@ public sealed class Igi2Igi1MovementTests
         Assert.True(steps > 20, $"Only {steps} walk events in 40 ticks under {movement}, state {player.Locomotion.CurrentState}.");
     }
 
+    /// <summary>A guard in a dormant scene blocks movement only while the scene is active.</summary>
+    [Fact]
+    public void Inactive_humans_do_not_block_Project_IGIs_body()
+    {
+        (Igi2HumanPlayer player, _, _) = Igi2PlayerFakes.Player();
+        (Igi2HumanPlayer guard, _, _) = Igi2PlayerFakes.Player();
+        Igi1FootWorld world = new(Floor, null, null, () => [player, guard]);
+
+        guard.IsActive = false;
+        Assert.Empty(world.OthersThan(player));
+        guard.IsActive = true;
+        Assert.Equal(guard.Position, Assert.Single(world.OthersThan(player)));
+    }
+
     /// <summary>
     /// Running into a guard on Project I.G.I.'s body is heard as on I.G.I. 2's own: the bump, event 9 within three metres of the
     /// view (<c>Human_HumanCollision</c>), which the first game's body, keeping out of humans by its own rule, does not make.

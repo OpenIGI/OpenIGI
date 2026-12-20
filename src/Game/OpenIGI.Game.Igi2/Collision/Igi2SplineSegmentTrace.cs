@@ -229,11 +229,7 @@ public static class Igi2SplineSegmentTrace
         // The crossing back into the world: from the middle, stretched, and added to the position at 24 bits.
         IReadOnlyList<float> m = o.Orientation;
         Vector3f point = search.Point;
-        Fpu lx = (Fpu)point.X - o.Middle;
-        float ly = point.Y, lz = point.Z;
-        Fpu wx = ((Fpu)ly * m[1]) + (lx * m[0]) + ((Fpu)lz * m[2]);
-        float wy = (((Fpu)lz * m[5]) + ((Fpu)ly * m[4]) + (lx * m[3])).F;
-        float wz = (((Fpu)ly * m[7]) + (lx * m[6]) + ((Fpu)lz * m[8])).F;
+        (Fpu wx, float wy, float wz) = o.Stretch(point.X, point.Y, point.Z);
         Vector3d p = o.Position;
         Vector3d world = new((wx + p.X).Value, ((Fpu)wy + p.Y).Value, ((Fpu)wz + p.Z).Value);
 

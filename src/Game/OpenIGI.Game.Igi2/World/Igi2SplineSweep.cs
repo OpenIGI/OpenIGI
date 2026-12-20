@@ -2,6 +2,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats;
 using OpenIGI.Formats.World;
+using OpenIGI.Game.Igi2.Collision;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.World;
@@ -126,6 +127,10 @@ public sealed class Igi2SplineSweep : IIgi2PlacementGeometry
 
     /// <summary>Gets whether the model is stretched straight from end to end rather than bent.</summary>
     public bool IsLinear => _linear;
+
+    /// <inheritdoc/>
+    public PlacementCollisionMeshes BuildCollision(MefCollisionMesh? world, MefCollisionMesh? player) =>
+        Igi2SplineSegment.BuildPlacementMeshes(this, world, player);
 
     /// <summary>Gets the straight-line length of each area, in engine units.</summary>
     /// <remarks>

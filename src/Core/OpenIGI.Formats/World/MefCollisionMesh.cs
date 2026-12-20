@@ -146,6 +146,40 @@ public sealed class MefCollisionMesh
             _faces, [.. vertices], [.. VertexBones], [.. spheres], _materialIsPortal, _materialGlobal, _materialPortal);
     }
 
+    /// <summary>Reassembles a deformed collision level from the line handler's packed coordinates.</summary>
+    /// <param name="vertices">The transformed XYZ triples.</param>
+    /// <param name="spheres">The transformed XYZ centres and radii, in tree order.</param>
+    /// <param name="reverseWinding">Whether a reflection reversed the face normals.</param>
+    /// <returns>The moved mesh with its original material indices and sphere links.</returns>
+    public MefCollisionMesh WithPackedVertices(ReadOnlySpan<float> vertices, ReadOnlySpan<float> spheres, bool reverseWinding = false)
+    {
+        if (vertices.Length != Vertices.Count * 3 || spheres.Length != Spheres.Count * 4)
+        {
+            throw new ArgumentException("A moved collision mesh keeps its vertex and sphere counts.");
+        }
+
+        Vector3f[] points = new Vector3f[Vertices.Count];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] = new Vector3f(vertices[3 * i], vertices[(3 * i) + 1], vertices[(3 * i) + 2]);
+        }
+
+        MefCollisionSphere[] tree = new MefCollisionSphere[Spheres.Count];
+        for (int i = 0; i < tree.Length; i++)
+        {
+            tree[i] = Spheres[i] with
+            {
+                Centre = new Vector3f(spheres[4 * i], spheres[(4 * i) + 1], spheres[(4 * i) + 2]),
+                Radius = spheres[(4 * i) + 3],
+            };
+        }
+
+        MefCollisionFace[] faces = reverseWinding
+            ? Array.ConvertAll(_faces, static face => face with { I1 = face.I2, I2 = face.I1 })
+            : _faces;
+        return new MefCollisionMesh(faces, points, [.. VertexBones], tree, _materialIsPortal, _materialGlobal, _materialPortal);
+    }
+
     /// <summary>Resolves a face's per-mesh material to its global game-material row.</summary>
     /// <param name="material">The face's material index — <see cref="MefCollisionFace.Material"/>.</param>
     /// <returns>

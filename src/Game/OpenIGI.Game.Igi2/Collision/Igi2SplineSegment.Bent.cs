@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi2.World;
 using OpenIGI.Game.World;
 
@@ -76,7 +77,7 @@ public sealed partial class Igi2SplineSegment
         {
             if (meshes[level] is { } mesh)
             {
-                bent[level] = Bend(mesh, bender);
+                bent[level] = new Igi2CollisionMesh(mesh, TransformMesh(mesh.Arrays, bender.Transform));
             }
         }
 
@@ -114,14 +115,55 @@ public sealed partial class Igi2SplineSegment
         };
     }
 
-    // The mesh bent: each vertex and each sphere's centre, then each sphere's radius regrown over the faces beneath it.
-    private static Igi2CollisionMesh Bend(Igi2CollisionMesh mesh, Bender bender)
+    // The shared index needs both levels in world axes about the placement midpoint. The native bent
+    // handler already uses those coordinates. The straight handler normally stretches each hit instead,
+    // so bake its transform into the vertices once. The shared index computes its own bounds.
+    internal static PlacementCollisionMeshes BuildPlacementMeshes(
+        Igi2SplineSweep sweep, MefCollisionMesh? world, MefCollisionMesh? player)
     {
-        RetailRayMesh source = mesh.Arrays;
+        if (world is not { Faces.Length: > 0 })
+        {
+            return default;
+        }
+
+        Igi2CollisionMesh?[] meshes = [new(world), player is { Faces.Length: > 0 } ? new(player) : null];
+        Igi2SplineSegment? segment = sweep.IsLinear
+            ? Straight(sweep, sweep.Start, sweep.Stop, sweep.IsFlipped, meshes, modelRadius: 0f)
+            : Bent(sweep, sweep, meshes);
+        if (segment is null)
+        {
+            return default;
+        }
+
+        // The native midpoint is summed at 24 bits. Using the drawable's double-precision midpoint
+        // can move a narrow face across a ray on levels far from the world origin.
+        return new PlacementCollisionMeshes(segment.Position, Bake(world, 0), Bake(player, 1));
+
+        MefCollisionMesh? Bake(MefCollisionMesh? source, int level)
+        {
+            if (source is null || segment.Mesh(level) is not { } mesh)
+            {
+                return null;
+            }
+
+            RetailRayMesh moved = segment.IsBent ? mesh.Arrays : TransformMesh(mesh.Arrays, StretchVertex);
+            return source.WithPackedVertices(moved.Vertices, moved.Spheres, segment.IsFlipped);
+        }
+
+        Vector3f StretchVertex(float x, float y, float z)
+        {
+            (Fpu dx, float dy, float dz) = segment.Stretch(x, y, z);
+            return new Vector3f(dx.F, dy, dz);
+        }
+    }
+
+    // Transform each vertex and sphere centre, then regrow each radius over the faces beneath it.
+    private static RetailRayMesh TransformMesh(RetailRayMesh source, Func<float, float, float, Vector3f> transform)
+    {
         float[] vertices = new float[source.Vertices.Length];
         for (int i = 0; i < vertices.Length; i += 3)
         {
-            Vector3f p = bender.Transform(source.Vertices[i], source.Vertices[i + 1], source.Vertices[i + 2]);
+            Vector3f p = transform(source.Vertices[i], source.Vertices[i + 1], source.Vertices[i + 2]);
             vertices[i] = p.X;
             vertices[i + 1] = p.Y;
             vertices[i + 2] = p.Z;
@@ -130,7 +172,7 @@ public sealed partial class Igi2SplineSegment
         float[] spheres = new float[source.Spheres.Length];
         for (int i = 0; i < spheres.Length; i += 4)
         {
-            Vector3f c = bender.Transform(source.Spheres[i], source.Spheres[i + 1], source.Spheres[i + 2]);
+            Vector3f c = transform(source.Spheres[i], source.Spheres[i + 1], source.Spheres[i + 2]);
             spheres[i] = c.X;
             spheres[i + 1] = c.Y;
             spheres[i + 2] = c.Z;
@@ -144,7 +186,7 @@ public sealed partial class Igi2SplineSegment
             GrowSphere(arrays, 0, stack);
         }
 
-        return new Igi2CollisionMesh(mesh, arrays);
+        return arrays;
     }
 
     // SplineObjSegment_CreateSphere: the sphere's radius from nothing; its children first, then each vertex of each of its faces

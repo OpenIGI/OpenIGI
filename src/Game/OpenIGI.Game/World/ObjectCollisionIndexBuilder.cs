@@ -76,13 +76,7 @@ internal static class ObjectCollisionIndexBuilder
 
             if (!cache.TryGetValue(placement.Model, out var meshes))
             {
-                meshes = (
-                    MefCollisionMesh.TryRead(placement.Model.Container, meshIndex: 0, out MefCollisionMesh? readDefaultMesh, collision)
-                        ? readDefaultMesh
-                        : null,
-                    MefCollisionMesh.TryRead(placement.Model.Container, meshIndex: 1, out MefCollisionMesh? readPlayerMesh, collision)
-                        ? readPlayerMesh
-                        : null);
+                meshes = ReadMeshes(placement.Model, collision);
                 cache[placement.Model] = meshes;
             }
 
@@ -96,14 +90,11 @@ internal static class ObjectCollisionIndexBuilder
                 ? describedModel
                 : $"{describedModel} [{placement.TaskName}]";
 
-            // A spline segment -- a piece of road, rail or bridge -- is not its model where it stands: the original
-            // bends the model's collision along the curve between two waypoints and lays it about their midpoint
-            // (0x4E4530, 0x49A050). The placement only carries the first waypoint and the drawn mesh, so the
-            // collision is built here, bent on each level, exactly as the car's rays meet it. Laying the unbent
-            // model at the first waypoint put the road beside itself: the player walked on the snow under it,
-            // and its footsteps said so.
+            // A road, rail or bridge follows its waypoints. Project I.G.I. supplies the waypoint task
+            // (0x4E4530, 0x49A050), I.G.I. 2 supplies the sweep. The original model at either placement
+            // would leave a solid surface beside the one that is drawn.
             if (TryBendSegment(placement, models, collision, out MefCollisionMesh? bentDefault, out Vector3d bentDefaultOrigin,
-                    out MefCollisionMesh? bentPlayer, out Vector3d bentPlayerOrigin))
+                    out MefCollisionMesh? bentPlayer, out Vector3d bentPlayerOrigin, meshes))
             {
                 if (bentDefault is { Faces.Length: > 0 })
                 {
@@ -154,13 +145,7 @@ internal static class ObjectCollisionIndexBuilder
             {
                 if (!cache.TryGetValue(wreck.Model, out var wreckMeshes))
                 {
-                    wreckMeshes = (
-                        MefCollisionMesh.TryRead(wreck.Model.Container, meshIndex: 0, out MefCollisionMesh? readWreckDefault, collision)
-                            ? readWreckDefault
-                            : null,
-                        MefCollisionMesh.TryRead(wreck.Model.Container, meshIndex: 1, out MefCollisionMesh? readWreckPlayer, collision)
-                            ? readWreckPlayer
-                            : null);
+                    wreckMeshes = ReadMeshes(wreck.Model, collision);
                     cache[wreck.Model] = wreckMeshes;
                 }
 
@@ -184,8 +169,11 @@ internal static class ObjectCollisionIndexBuilder
         return ([.. entries], [.. playerEntries], [.. shaftVolumes]);
     }
 
-    // A spline segment placement's two collision levels, bent between its waypoints, each with the origin its bent
-    // vertices are measured from. False for anything else, and for a rigid segment (path B, not transcribed).
+    private static (MefCollisionMesh? Default, MefCollisionMesh? Player) ReadMeshes(MefModel model, CollisionLayout? collision) =>
+        (MefCollisionMesh.TryRead(model.Container, 0, out MefCollisionMesh? world, collision) ? world : null,
+         MefCollisionMesh.TryRead(model.Container, 1, out MefCollisionMesh? player, collision) ? player : null);
+
+    // Return true even for an empty deformation: falling through would register the untransformed model.
     internal static bool TryBendSegment(
         WorldPlacement placement,
         Func<string, MefModel?>? models,
@@ -193,8 +181,17 @@ internal static class ObjectCollisionIndexBuilder
         out MefCollisionMesh? level0,
         out Vector3d origin0,
         out MefCollisionMesh? level1,
-        out Vector3d origin1)
+        out Vector3d origin1,
+        (MefCollisionMesh? Default, MefCollisionMesh? Player)? cached = null)
     {
+        if (placement.CollisionGeometry is { } geometry)
+        {
+            var sourceMeshes = cached ?? ReadMeshes(placement.Model, collision);
+            (origin0, level0, level1) = geometry.BuildCollision(sourceMeshes.Default, sourceMeshes.Player);
+            origin1 = origin0;
+            return true;
+        }
+
         level0 = level1 = null;
         origin0 = origin1 = default;
         if (placement.BentGeometry is null
@@ -243,32 +240,16 @@ internal static class ObjectCollisionIndexBuilder
                 continue;
             }
 
-            Vector3f[] vertices = new Vector3f[source.Vertices.Count];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                vertices[i] = new Vector3f(segment.Vertices[3 * i], segment.Vertices[(3 * i) + 1], segment.Vertices[(3 * i) + 2]);
-            }
-
-            MefCollisionSphere[] spheres = new MefCollisionSphere[source.Spheres.Count];
-            for (int i = 0; i < spheres.Length; i++)
-            {
-                MefCollisionSphere authored = source.Spheres[i];
-                spheres[i] = authored with
-                {
-                    Centre = new Vector3f(segment.Spheres[4 * i], segment.Spheres[(4 * i) + 1], segment.Spheres[(4 * i) + 2]),
-                    Radius = segment.Spheres[(4 * i) + 3],
-                };
-            }
-
+            MefCollisionMesh moved = source.WithPackedVertices(segment.Vertices, segment.Spheres);
             Vector3d origin = new(segment.Position[0], segment.Position[1], segment.Position[2]);
             if (level == 0)
             {
-                level0 = source.WithVertices(vertices, spheres);
+                level0 = moved;
                 origin0 = origin;
             }
             else
             {
-                level1 = source.WithVertices(vertices, spheres);
+                level1 = moved;
                 origin1 = origin;
             }
 

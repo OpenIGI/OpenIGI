@@ -66,6 +66,18 @@ public sealed partial class Igi2SplineSegment : IWorldCollider
     /// <summary>Gets the middle of the model's X extent, which the stretch is measured from.</summary>
     public float Middle { get; }
 
+    // Both the native trace and the shared collision mesh stretch points from the model's middle.
+    // Keep X in the FPU until the caller adds the world origin or stores the local vertex.
+    internal (Fpu X, float Y, float Z) Stretch(float x, float y, float z)
+    {
+        IReadOnlyList<float> m = Orientation;
+        Fpu dx = (Fpu)x - Middle;
+        return (
+            ((Fpu)y * m[1]) + (dx * m[0]) + ((Fpu)z * m[2]),
+            (((Fpu)z * m[5]) + ((Fpu)y * m[4]) + (dx * m[3])).F,
+            (((Fpu)y * m[7]) + (dx * m[6]) + ((Fpu)z * m[8])).F);
+    }
+
     /// <summary>Gets the radius the bounds tests use, <c>+0x14C</c>.</summary>
     public float Radius { get; }
 

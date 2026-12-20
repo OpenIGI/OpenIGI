@@ -14,4 +14,8 @@ public sealed record Igi2WireGeometry(float ScaleY) : IIgi2PlacementGeometry
 {
     /// <inheritdoc/>
     public MeshGeometry? Build(MefModel model) => WireTransform.Stretch(model, ScaleY);
+
+    /// <inheritdoc/>
+    // The sequel's collision world registers no solid for a wire.
+    public PlacementCollisionMeshes BuildCollision(MefCollisionMesh? world, MefCollisionMesh? player) => default;
 }
