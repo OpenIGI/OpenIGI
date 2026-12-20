@@ -158,6 +158,12 @@ internal static class Igi2FlowSystems
     // The player's run handler (HumanPlayer_RunHandler), carried out by the title's player at the task's place in the tree.
     private sealed class PlayerRun(Igi2TitlePlayer player) : OpenIGI.Game.Level.ITaskRun<OpenIGI.Game.Player.HumanTask>
     {
-        public void Run(OpenIGI.Game.Player.HumanTask task, OpenIGI.Game.Level.LevelRun level) => player.RunPlayer();
+        public void Run(OpenIGI.Game.Player.HumanTask task, OpenIGI.Game.Level.LevelRun level)
+        {
+            // HumanPlayerInput can have siblings. In Zaleb's Stronghold a sequence beside it seats
+            // Jones on the helicopter gun and later unlocks the activate key.
+            level.RunChildren(task);
+            player.RunPlayer();
+        }
     }
 }

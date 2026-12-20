@@ -147,9 +147,13 @@ public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
             model.Show |= HudParts.Crosshair;
         }
 
+        if (title.DisplayInventory is { } displayed)
+        {
+            BuildWeapon(title, displayed, model);
+        }
+
         if (title.Inventory is { } inventory)
         {
-            BuildWeapon(title, inventory, model);
             if (playing && InventoryShown(title))
             {
                 model.Show |= HudParts.Inventory;

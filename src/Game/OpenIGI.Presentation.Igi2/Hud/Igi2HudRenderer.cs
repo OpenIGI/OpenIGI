@@ -92,19 +92,20 @@ public sealed partial class Igi2HudRenderer : ITitleHudPresenter
     }
 
     /// <summary>
-    /// Whether the player aims with a sight now: not in a cutscene, alive, at no timed action, in the first-person camera with a
-    /// weapon in hand and no scope or zoom on -- as the original draws its sight.
+    /// Whether a sight shows in first person. HumanPlayer_StatusDisplayHandler delegates the gun camera's sight to the mount.
     /// </summary>
     /// <param name="title">The player.</param>
     /// <returns>Whether a sight shows.</returns>
     internal static bool SightShown(Igi2TitlePlayer title) =>
-        !(title.IsCutscenePlaying || title.Human.IsDead || title.Human.IsProgressBar
-            || title.Human.IsThirdPerson || title.Human.View.IsOverride || title.Human.CameraMode != 1
-            || title.Weapons is not { Inventory.Current: not null } weapons || weapons.IsZoomFireModeActive);
+        !(title.IsCutscenePlaying || title.IsComputerShown || title.Human.IsDead || title.Human.IsProgressBar
+            || title.Human.IsThirdPerson || title.Human.CameraMode != 1)
+        && title.DisplayInventory?.Current is not null
+        && (title.MountedGun is not null ? title.Human.View.IsOverride
+            : !title.Human.View.IsOverride && title.Weapons?.IsZoomFireModeActive != true);
 
     private static void DrawSight(SpriteBatch batch, Igi2TitlePlayer title, int screenWidth, int screenHeight)
     {
-        if (!SightShown(title) || title.Weapons is not { Inventory.Current: { } held })
+        if (!SightShown(title) || title.DisplayInventory?.Current is not { } held)
         {
             return;
         }
@@ -114,8 +115,6 @@ public sealed partial class Igi2HudRenderer : ITitleHudPresenter
         (float r, float g, float b) = profile?.CrossHairColour ?? (1f, 0.25f, 0f);
         bool thick = profile?.ThickCrossHair == true;
         Span<Igi2SightLine> lines = stackalloc Igi2SightLine[Igi2WeaponSight.MaximumLines];
-        // humanplayer.c HumanPlayer_GetWeaponPrecisionHandler supplies both settled precision terms.
-        float precision = ((Fpu)title.Human.ActualWeaponPrecision + title.Human.ActualModifiedPrecision).F;
         // The sight is sized from the screen's height, which retail's lens fixes at three quarters of its tangent; Hor+
         // keeps that on a wide screen, and on a narrow one opens the height up, which this hands the sight as the
         // 4:3 lens with the same vertical reach.
@@ -125,7 +124,7 @@ public sealed partial class Igi2HudRenderer : ITitleHudPresenter
             sightLens = WidescreenLens.VerticalTangent(sightLens, (float)screenWidth / screenHeight) * WidescreenLens.AuthoredAspect;
         }
 
-        int count = Igi2WeaponSight.Write(lines, held.WeaponType.SightDisplayType, precision,
+        int count = Igi2WeaponSight.Write(lines, held.WeaponType.SightDisplayType, title.SightPrecisionDegrees,
             sightLens, screenWidth, screenHeight, thick);
         for (int i = 0; i < count; i++)
         {

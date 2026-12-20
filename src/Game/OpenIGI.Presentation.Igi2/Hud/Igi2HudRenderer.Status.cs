@@ -127,7 +127,7 @@ public sealed partial class Igi2HudRenderer
                 Sprite(batch, stance, visibilityX + 11f, height - 21f - posture.Asset.Frames[0].Height, Blue);
             }
         }
-        if (title.Inventory?.Current is { } held)
+        if (title.DisplayInventory is { Current: { } held } inventory)
         {
             // weapontype.c WeaponType_DrawIconHandler; WeaponType_GetFireTypeScreenPosition; gun.c Gun_StatusDisplayHandler.
             string mode = held.ActiveFireMode switch { 1 => held.WeaponType.FiremodeName1, 2 => held.WeaponType.FiremodeName2, _ => held.WeaponType.FiremodeName };
@@ -153,7 +153,7 @@ public sealed partial class Igi2HudRenderer
             // ten pixels in from the line's right end, the first ending there and the second starting there.
             for (int slot = 0; slot < Igi2WeaponTypeTask.FireTypeSlots; slot++)
             {
-                if (_rounds[slot].Update(held.WeaponType.Readout(slot), title.Inventory.FireTypeRounds(held, slot)) is not { } text)
+                if (_rounds[slot].Update(held.WeaponType.Readout(slot), inventory.FireTypeRounds(held, slot)) is not { } text)
                 {
                     continue;
                 }

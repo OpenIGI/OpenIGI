@@ -8,6 +8,7 @@ using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
+using OpenIGI.Presentation.Igi2.Hud;
 using OpenIGI.TestSupport;
 using Xunit;
 
@@ -104,6 +105,10 @@ public sealed class RetailIgi2StationaryGunTests
         Assert.True(gun.IsActivated);
         Assert.True(player.Human.View.IsOverride);
         Assert.Same(gun, player.Human.AttachParent);
+        Assert.True(Igi2HudRenderer.SightShown(player));
+        Assert.Same(gun.Firing!.Inventory, player.DisplayInventory);
+        Assert.Equal(CrosshairShape.MachineGun, player.AimFeedback().Shape);
+        Assert.Null(player.FirstPerson);
 
         // The gunner rides the gun (Human_Attach): as the holder turns, the body turns and is carried round with it.
         for (int tick = 0; tick < 30; tick++)
@@ -132,6 +137,8 @@ public sealed class RetailIgi2StationaryGunTests
         }
 
         Assert.True(gun.Firing!.Inventory.TotalBulletsFired > 0);
+        Assert.Equal(gun.Firing.Inventory.TotalBulletsFired, player.AimFeedback().Shots);
+        Assert.Equal(gun.Precision, player.SightPrecisionDegrees);
 
         player.Tick(RetailIgi2Mission1.Idle);
         gun.Run(run);
@@ -142,6 +149,9 @@ public sealed class RetailIgi2StationaryGunTests
         Assert.Null(gun.Operator);
         Assert.Null(player.Human.AttachParent);
         Assert.False(player.Human.View.IsOverride);
+        Assert.Same(player.Inventory, player.DisplayInventory);
+        Assert.True(Igi2HudRenderer.SightShown(player));
+        Assert.Equal(Igi2TitlePlayer.ShapeOf(player.Inventory!.Current!.WeaponType), player.AimFeedback().Shape);
     }
 
     /// <summary>

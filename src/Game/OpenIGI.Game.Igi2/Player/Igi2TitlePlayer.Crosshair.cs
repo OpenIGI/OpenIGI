@@ -21,8 +21,13 @@ public sealed partial class Igi2TitlePlayer
     public ShotTally? PlayerShots => Human.Shots;
 
     /// <inheritdoc/>
-    public string PlayerWeapon => Weapons?.Inventory.Current?.WeaponType.WeaponId ?? string.Empty;
+    public string PlayerWeapon => DisplayInventory?.Current?.WeaponType.WeaponId ?? string.Empty;
+
+    /// <summary>Both sights use the firing weapon's precision, as StationaryGun_GetWeaponPrecisionHandler does for a mount.</summary>
+    public float SightPrecisionDegrees => MountedGun?.Precision ?? ((Fpu)Human.ActualWeaponPrecision + Human.ActualModifiedPrecision).F;
+
     private long _shotsFired;
+    private Igi2Inventory? _observedInventory;
     private int _bulletsSeen = -1;
 
     /// <summary>The crosshair a weapon is aimed with, from the sight its type declares (<c>SIGHTDISPLAYTYPE_*</c>).</summary>
@@ -60,23 +65,26 @@ public sealed partial class Igi2TitlePlayer
     /// </remarks>
     public PlayerAimFeedback AimFeedback()
     {
-        if (Human.Weapon.Inventory is not { Current: { } held } inventory)
+        if (DisplayInventory is not { Current: { } held } inventory)
         {
+            _observedInventory = null;
             _bulletsSeen = -1;
             return PlayerAimFeedback.Of(CrosshairShape.None, 0f, false, _shotsFired, Human.Shots);
         }
 
         int bullets = inventory.TotalBulletsFired;
-        if (_bulletsSeen >= 0 && bullets > _bulletsSeen)
+        if (inventory == _observedInventory && _bulletsSeen >= 0 && bullets > _bulletsSeen)
         {
             _shotsFired += bullets - _bulletsSeen;
         }
 
+        _observedInventory = inventory;
         _bulletsSeen = bullets;
         CrosshairShape shape = ShapeOf(held.WeaponType);
         bool spreads = shape is not (CrosshairShape.None or CrosshairShape.Melee or CrosshairShape.Grenade);
-        float spread = spreads ? (Human.ActualWeaponPrecision + Human.ActualModifiedPrecision) * DegreesToRadians : 0f;
-        float rest = spreads ? MathF.Abs(Human.IdealWeaponPrecision) * DegreesToRadians : 0f;
+        float spread = spreads ? SightPrecisionDegrees * DegreesToRadians : 0f;
+        float settled = MountedGun is null ? Human.IdealWeaponPrecision : held.WeaponType.StandingPrecisionDegrees;
+        float rest = spreads ? MathF.Abs(settled) * DegreesToRadians : 0f;
         return PlayerAimFeedback.Of(shape, spread, shape != CrosshairShape.None && EnemyUnderAim(), _shotsFired, Human.Shots) with
         {
             RestSpreadRadians = rest,
@@ -90,8 +98,8 @@ public sealed partial class Igi2TitlePlayer
     /// <returns>Whether an enemy is there.</returns>
     public bool EnemyUnderAim()
     {
-        Vector3d eye = Human.View.Position;
-        Matrix3f view = Human.View.Orientation;
+        Vector3d eye = Human.View.IsOverride ? Human.View.OverridePosition : Human.View.Position;
+        Matrix3f view = Human.View.IsOverride ? Human.View.OverrideOrientation : Human.View.Orientation;
         Vector3f forward = new(view.M12, view.M22, view.M32);
         Vector3d end = new(eye.X + (forward.X * AimReachUnits), eye.Y + (forward.Y * AimReachUnits), eye.Z + (forward.Z * AimReachUnits));
 

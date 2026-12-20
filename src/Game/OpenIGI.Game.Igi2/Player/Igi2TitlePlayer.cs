@@ -215,6 +215,12 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
     /// <summary>Gets what the player carries, or <see langword="null"/> when the session has no weapons.</summary>
     public Igi2Inventory? Inventory => Weapons?.Inventory;
 
+    /// <summary>The mounted gun the player is working, including while its camera is being positioned.</summary>
+    public Igi2StationaryGunTask? MountedGun => Human.ActivatingTarget as Igi2StationaryGunTask;
+
+    /// <summary>The weapon and rounds shown by the HUD. StationaryGun_StatusDisplayHandler uses the gun's own weapon.</summary>
+    public Igi2Inventory? DisplayInventory => MountedGun is { } gun ? gun.Firing?.Inventory : Inventory;
+
     /// <summary>Gets or sets the grenades the player has thrown that are still in flight, or <see langword="null"/> for none.</summary>
     public Weapons.Igi2Grenades? Grenades { get; set; }
 
@@ -406,7 +412,7 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
                 return Level?.CutsceneView is null && !IsComputerShown ? (acting as ITitleFirstPerson)?.FirstPerson : null;
             }
 
-            if (Level?.CutsceneView is not null || Human.CameraMode != 1 || Human.IsThirdPerson || IsComputerShown)
+            if (Level?.CutsceneView is not null || Human.CameraMode != 1 || Human.IsThirdPerson || IsComputerShown || MountedGun is not null)
             {
                 return null;
             }
@@ -802,7 +808,6 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
             // The player's first child, HumanPlayerInput, reads the controls into the frame it sends up as the player's update.
             if (Input is { } input)
             {
-                input.Run(level);
                 input.Apply(_frame);
                 Computer?.IsEnabled = input.IsComputerEnabled;
             }
