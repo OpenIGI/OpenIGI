@@ -128,6 +128,16 @@ public sealed partial class GameHost
             return null;
         }
 
+        // Some levels (notably GOD) have a cluster of unused models at the world origin,
+        // tens of kilometres below the level. It can outnumber the one-percent trim and
+        // shrink the entire playable area into a corner of the map. Keep origin-based
+        // levels intact by checking where the majority of placements actually are.
+        double middleZ = Percentile(at.Select(static p => p.Z), 0.5);
+        if (Math.Abs(middleZ) > 10000 * WorldUnits.PerMetre)
+        {
+            at = [.. at.Where(static p => p.Length > 100 * WorldUnits.PerMetre)];
+        }
+
         double margin = MapShotMarginMetres * WorldUnits.PerMetre;
         return (
             Percentile(at.Select(static p => p.X), 0.01) - margin,

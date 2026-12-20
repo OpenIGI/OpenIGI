@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MP Layout Editor</title>
+<style>
+  :root { --bg:#0f1114; --panel:#16191d; --line:#2a2f36; --text:#e6e4de; --muted:#9a9890; --accent:#e8a33b; --a:#56acff; --b:#f0564a; --any:#c9c7c0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, Segoe UI, sans-serif; overflow:hidden; }
+  #app { display:grid; grid-template-columns:150px minmax(0,1fr) 320px; grid-template-rows:auto 1fr 26px; height:100%; }
+  header { grid-column:1/4; display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 8px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header .sep { width:1px; height:24px; background:var(--line); margin:0 6px; }
+  button, select, input { font:inherit; color:var(--text); background:#1f2328; border:1px solid var(--line); border-radius:4px; }
+  button { padding:5px 9px; cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:#4a515a; }
+  button.on { border-color:var(--accent); background:#3a2c14; color:#ffd89a; }
+  button kbd { font:11px ui-monospace, monospace; color:var(--muted); margin-left:4px; }
+  input, select { padding:4px 6px; }
+  input[type=number] { width:90px; }
+  #missions { overflow:auto; background:var(--panel); border-right:1px solid var(--line); }
+  #missions div { padding:7px 10px; cursor:pointer; border-bottom:1px solid #1d2126; display:flex; justify-content:space-between; }
+  #missions div:hover { background:#1c2025; }
+  #missions div.cur { background:#2b2213; color:#ffd89a; }
+  #missions .dot { width:8px; height:8px; border-radius:50%; background:#3b4048; margin-top:5px; }
+  #missions .dot.saved { background:#4cc26a; } #missions .dot.draft { background:var(--accent); }
+  #view { position:relative; overflow:hidden; background:#07080a; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  #gl { pointer-events:none; }
+  aside { overflow:auto; background:var(--panel); border-left:1px solid var(--line); padding:10px; }
+  aside h3 { margin:14px 0 6px; font-size:11px; letter-spacing:.12em; color:var(--muted); text-transform:uppercase; }
+  aside h3:first-child { margin-top:0; }
+  .row { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  .row label { min-width:70px; color:var(--muted); }
+  .modes label { display:inline-flex; gap:3px; margin-right:8px; align-items:center; }
+  .check { padding:2px 0; } .ok { color:#4cc26a; } .bad { color:#f0564a; } .warn { color:var(--accent); }
+  .items div { padding:3px 6px; cursor:pointer; border-radius:3px; display:flex; gap:6px; }
+  .items div:hover { background:#1f2328; } .items div.sel { background:#3a2c14; }
+  .sw { width:10px; height:10px; border-radius:50%; margin-top:4px; flex:none; }
+  footer { grid-column:1/4; display:flex; gap:18px; align-items:center; padding:0 10px; background:var(--panel); border-top:1px solid var(--line); color:var(--muted); font:12px ui-monospace, monospace; }
+  #toast { position:absolute; right:12px; bottom:12px; background:#1f2328; border:1px solid var(--line); padding:8px 12px; border-radius:6px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .hint { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="tools"></header>
+  <div id="missions"></div>
+  <div id="view"><canvas id="gl"></canvas><canvas id="c"></canvas><div id="toast"></div></div>
+  <aside id="side"></aside>
+  <footer><span id="pos">–</span><span id="zoom"></span><span class="hint">Wheel zoom · right/middle drag or Space+drag to pan · Q/E or drag the arrow tip to turn a spawn · drag a buy zone to move its spawns with it (Alt: zone alone) · Del delete · Ctrl+Z undo · Ctrl+S save</span></footer>
+</div>
+<script>
+const UPM = 4096;                       // world units a metre
+const MODES = ['tdm', 'ffa', 'sd', 'elim', 'coop', 'objective'];
+const KIND_COLOUR = { BombSite:'#ff9d2e', BuyZone:'#7bd88f', Capture:'#c58bff', Flag:'#ffe04a', Hostage:'#4ae0e0', Rescue:'#9fe4ff' };
+const TEAM_COLOUR = { 0:'#56acff', 1:'#f0564a', '-1':'#c9c7c0' };
+const TEAM_NAME = { 0:'Team 0 (S&D attackers)', 1:'Team 1 (S&D defenders)', '-1':'Anyone' };
+// Deathmatch spawns: shared by ffa and tdm, which then ignore the team spawns (those stay for elim / S&D).
+const DM_MODES = ['ffa', 'tdm'], DM_COLOUR = '#5fd37a';
+function spawnColour(s) { return s.dm ? DM_COLOUR : TEAM_COLOUR[s.team]; }
+function spawnName(s) { return s.dm ? 'DM/TDM' : s.team < 0 ? 'any' : 'T' + s.team; }
+const TOOLS = [
+  { id:'select', label:'Select', key:'V' },
+  { id:'spawn0', label:'Spawn T0', key:'1', team:0 },
+  { id:'spawn1', label:'Spawn T1', key:'2', team:1 },
+  { id:'spawnAny', label:'Spawn any', key:'3', team:-1 },
+  { id:'spawnDm', label:'Spawn DM/TDM', key:'4', team:-1, dm:true },
+  { sep:true },
+  { id:'BombSite', label:'Bomb site', key:'B', radius:4 },
+  { id:'BuyZone', label:'Buy zone', key:'Z', radius:15 },
+  { id:'Capture', label:'Capture', key:'C', radius:8 },
+  { id:'Flag', label:'Flag', key:'F', radius:3 },
+  { id:'Hostage', label:'Hostage', key:'H', radius:2 },
+  { id:'Rescue', label:'Rescue', key:'R', radius:6 },
+  { sep:true },
+  { id:'bounds', label:'Bounds box', key:'O' },
+  { id:'measure', label:'Measure', key:'M' },
+];
+
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+let maps = [], saved = {}, mission = null, meta = null, img = null, heights = null, ground = null, plan = null;
+// Floors: where the plan is cut, in metres over the ground under each triangle. Roofs = no cut.
+const FLOORS = [{ name:'Roofs', file:'roofs', cut:Infinity }, { name:'Ground', file:'ground', cut:1.6 }, { name:'Floor 1', file:'floor1', cut:4.8 }, { name:'Floor 2', file:'floor2', cut:8.0 }, { name:'Floor 3', file:'floor3', cut:11.2 }, { name:'Floor 4', file:'floor4', cut:14.4 }];
+let floor = 0, showPlan = true, raf = 0, scene = null;
+let L = null, sel = null, tool = 'select', pointTeam = -1, dirty = false;
+let view = { s: 1, x: 0, y: 0 }, mouse = { x: 0, y: 0 }, drag = null, space = false, measure = null;
+let undo = [], redo = [];
+const hidden = new Set();
+
+// ---- coordinates ----
+const toImg = (wx, wy) => [(wx - meta.minX) / meta.unitsPerPixel, (meta.maxY - wy) / meta.unitsPerPixel];
+const fromImg = (ix, iy) => [meta.minX + ix * meta.unitsPerPixel, meta.maxY - iy * meta.unitsPerPixel];
+const toScreen = (wx, wy) => { const [ix, iy] = toImg(wx, wy); return [ix * view.s + view.x, iy * view.s + view.y]; };
+const fromScreen = (sx, sy) => fromImg((sx - view.x) / view.s, (sy - view.y) / view.s);
+const pxPerUnit = () => view.s / meta.unitsPerPixel;
+function grid(arr, wx, wy) {
+  if (!arr) return NaN;
+  const [ix, iy] = toImg(wx, wy), c = Math.floor(ix), r = Math.floor(iy);
+  if (c < 0 || r < 0 || c >= meta.width || r >= meta.height) return NaN;
+  return arr[r * meta.width + c];
+}
+// The bare ground under a point: the terrain's own triangles once the textured level is in, else the export's grid (which
+// on a large level is metres coarse).
+function groundAt(wx, wy) {
+  const t = terrainAt(wx, wy); if (t !== null) return t;
+  const g = grid(ground, wx, wy); return isNaN(g) ? grid(heights, wx, wy) : g;
+}
+let terrain = null;
+function terrainAt(wx, wy) {
+  if (!terrain) return null;
+  const x = (wx - meta.minX) / UPM, y = (wy - meta.minY) / UPM, c = Math.floor(x / terrain.cell), r = Math.floor(y / terrain.cell);
+  if (c < 0 || r < 0 || c >= terrain.cols || r >= terrain.rows) return null;
+  const k = r * terrain.cols + c, v = terrain.v;
+  for (let i = terrain.start[k]; i < terrain.start[k + 1]; i++) {
+    const o = terrain.list[i] * 21, ax = v[o], ay = v[o + 1], bx = v[o + 7], by = v[o + 8], cx = v[o + 14], cy = v[o + 15];
+    const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-9) continue;
+    const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d, l3 = 1 - l1 - l2;
+    if (l1 >= -1e-5 && l2 >= -1e-5 && l3 >= -1e-5) return (l1 * v[o + 2] + l2 * v[o + 9] + l3 * v[o + 16]) * UPM;
+  }
+  return null;
+}
+// Indexes the terrain's first passes (which cover the ground once) by 8 m cell, for exact heights under the cursor.
+function indexTerrain(floats, groups, stride) {
+  const cell = 8, cols = Math.ceil((meta.maxX - meta.minX) / UPM / cell) + 1, rows = Math.ceil((meta.maxY - meta.minY) / UPM / cell) + 1;
+  const tris = []; for (const g of groups) if (g.kind === 0) for (let t = g.first / 3; t < (g.first + g.count) / 3; t++) tris.push(t);
+  const span = t => { const o = t * 3 * stride; const xs = [floats[o], floats[o + stride], floats[o + 2 * stride]], ys = [floats[o + 1], floats[o + stride + 1], floats[o + 2 * stride + 1]];
+    return [Math.max(0, Math.floor(Math.min(...xs) / cell)), Math.min(cols - 1, Math.floor(Math.max(...xs) / cell)), Math.max(0, Math.floor(Math.min(...ys) / cell)), Math.min(rows - 1, Math.floor(Math.max(...ys) / cell))]; };
+  const count = new Uint32Array(cols * rows + 1);
+  for (const t of tris) { const [c0, c1, r0, r1] = span(t); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) count[r * cols + c + 1]++; }
+  for (let i = 1; i < count.length; i++) count[i] += count[i - 1];
+  const start = count.slice(), fill = count.slice(), list = new Uint32Array(count[count.length - 1]);
+  for (const t of tris) { const [c0, c1, r0, r1] = span(t); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) list[fill[r * cols + c]++] = t; }
+  return { cell, cols, rows, start, list, v:floats };
+}
+// The highest floor under a point that the current cut keeps; the bare ground where there is none.
+function surface(wx, wy) {
+  const g = groundAt(wx, wy);
+  if (!plan) return isNaN(g) ? grid(heights, wx, wy) : g;
+  const cut = FLOORS[floor].cut, cell = plan.cells.get(cellKey(wx, wy));
+  let best = g;
+  if (cell) for (const t of cell) {
+    if (plan.kind[t] === 2) continue;
+    const z = triZ(t, wx, wy); if (z === null) continue;
+    if ((z - plan.g[t]) / UPM <= cut + 0.3 && (isNaN(best) || z > best)) best = z;
+  }
+  return best;
+}
+const CELL = 4 * UPM;
+const cellKey = (x, y) => Math.floor(x / CELL) * 100003 + Math.floor(y / CELL);
+// The height of triangle t over a point inside it (barycentric), or null when the point is outside.
+function triZ(t, x, y) {
+  const v = plan.v, o = t * 9;
+  const ax = v[o], ay = v[o + 1], bx = v[o + 3], by = v[o + 4], cx = v[o + 6], cy = v[o + 7];
+  const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-6) return null;
+  const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d, l3 = 1 - l1 - l2;
+  if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) return null;
+  return l1 * v[o + 2] + l2 * v[o + 5] + l3 * v[o + 8];
+}
+// Reads the built triangles: each one's kind (0 floor, 1 slope, 2 wall), the ground under it, its heights over that ground,
+// drawn lowest first; and a grid of which lie over which 4 m cell, for finding the floor under a point.
+function readPlan(buffer) {
+  const count = new DataView(buffer).getInt32(0, true), v = new Float32Array(buffer, 4, count * 9);
+  const kind = new Uint8Array(count), g = new Float32Array(count), lo = new Float32Array(count), hi = new Float32Array(count), box = new Float32Array(count * 4);
+  const cells = new Map();
+  for (let t = 0; t < count; t++) {
+    const o = t * 9;
+    const ux = v[o + 3] - v[o], uy = v[o + 4] - v[o + 1], uz = v[o + 5] - v[o + 2], wx = v[o + 6] - v[o], wy = v[o + 7] - v[o + 1], wz = v[o + 8] - v[o + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, len = Math.hypot(nx, ny, nz) || 1, up = Math.abs(nz) / len;
+    kind[t] = up > 0.7 ? 0 : up > 0.3 ? 1 : 2;
+    const minX = Math.min(v[o], v[o + 3], v[o + 6]), maxX = Math.max(v[o], v[o + 3], v[o + 6]), minY = Math.min(v[o + 1], v[o + 4], v[o + 7]), maxY = Math.max(v[o + 1], v[o + 4], v[o + 7]);
+    box.set([minX, maxX, minY, maxY], t * 4);
+    let gz = groundAt((minX + maxX) / 2, (minY + maxY) / 2);
+    const minZ = Math.min(v[o + 2], v[o + 5], v[o + 8]), maxZ = Math.max(v[o + 2], v[o + 5], v[o + 8]);
+    if (isNaN(gz) || gz > minZ + 2 * UPM) gz = Math.min(isNaN(gz) ? minZ : gz, minZ);
+    g[t] = gz; lo[t] = (minZ - gz) / UPM; hi[t] = (maxZ - gz) / UPM;
+    if (kind[t] !== 2 && (maxX - minX) < 400 * UPM && (maxY - minY) < 400 * UPM)
+      for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++)
+        for (let cy = Math.floor(minY / CELL); cy <= Math.floor(maxY / CELL); cy++) {
+          const k = cx * 100003 + cy; let list = cells.get(k); if (!list) cells.set(k, list = []); list.push(t);
+        }
+  }
+  const order = Uint32Array.from({ length:count }, (_, i) => i).sort((a, b) => hi[a] - hi[b]);
+  return { count, v, kind, g, lo, hi, box, cells, order };
+}
+const m = u => (u / UPM);
+const fmt = (u, d = 1) => m(u).toFixed(d);
+
+// ---- layout ----
+function blank(n) {
+  return { format:1, title:'igi1', map:String(n), name:'', modes:[], bounds:[], outOfBoundsSeconds:5, spawns:[], points:[], loadout:[], keepsSoldiers:false, keepsScripts:false };
+}
+function normal(l, n) {
+  const b = blank(n);
+  for (const k of Object.keys(b)) if (l[k] !== undefined) b[k] = l[k];
+  b.spawns = (b.spawns || []).map(s => ({ position:[...s.position], yaw:s.yaw ?? 0, team:s.team ?? -1, dm:(s.modes || []).some(x => DM_MODES.includes(x)) }));
+  b.points = (b.points || []).map(p => ({ id:p.id ?? '', kind:p.kind, position:[...p.position], radius:p.radius, team:p.team ?? -1 }));
+  b.bounds = (b.bounds || []).map(x => ({ min:[...x.min], max:[...x.max] }));
+  return b;
+}
+function snapshot() { undo.push(JSON.stringify(L)); if (undo.length > 200) undo.shift(); redo = []; }
+function changed() { dirty = true; try { localStorage.setItem('mpdraft:' + mission, JSON.stringify(L)); } catch {} renderSide(); renderMissions(); draw(); }
+function nextId(kind) {
+  const used = new Set(L.points.filter(p => p.kind === kind).map(p => p.id));
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (!used.has(c)) return c;
+  return kind + L.points.length;
+}
+
+// ---- load ----
+async function loadMaps() {
+  const r = await (await fetch('/maps')).json();
+  maps = r.maps; saved = r.saved; renderMissions();
+  if (maps.length) open(Number(new URLSearchParams(location.hash.slice(1)).get('m')) || maps[0]);
+}
+async function open(n) {
+  if (dirty && mission !== null && !confirm(`Mission ${mission} has unsaved changes (kept as a draft in this browser). Switch anyway?`)) return;
+  mission = n; location.hash = 'm=' + n; dirty = false; sel = null; undo = []; redo = [];
+  meta = await (await fetch(`m${n}.json`)).json();
+  img = new Image(); img.src = `m${n}.png?${Date.now()}`; await img.decode();
+  const floats = async name => { try { const r = await fetch(name); if (!r.ok) return null; const a = new Float32Array(await r.arrayBuffer()); return a.length === meta.width * meta.height ? a : null; } catch { return null; } };
+  heights = await floats(`m${n}.heights`); ground = await floats(`m${n}.ground`);
+  // readPlan calls groundAt. Never index the new walls against the previous mission's terrain.
+  scene = null; terrain = null;
+  plan = null; try { const r = await fetch(`m${n}.plan`); if (r.ok) plan = readPlan(await r.arrayBuffer()); } catch (e) { console.error(e); }
+  loadScene(n).then(sc => { if (mission === n) { scene = sc; draw(); } }).catch(e => console.error('mesh', e));
+  const res = await fetch(`/layout/${n}`);
+  L = normal(res.ok ? await res.json() : blank(n), n);
+  const draft = localStorage.getItem('mpdraft:' + n);
+  if (draft && draft !== JSON.stringify(L) && confirm(`Mission ${n} has an unsaved draft in this browser. Restore it?`)) { L = normal(JSON.parse(draft), n); dirty = true; }
+  else localStorage.removeItem('mpdraft:' + n);
+  fit(); renderMissions(); renderSide(); draw();
+}
+function fit() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  view.s = Math.min(w / meta.width, h / meta.height) * 0.95;
+  view.x = (w - meta.width * view.s) / 2; view.y = (h - meta.height * view.s) / 2;
+}
+async function save() {
+  const problems = checks().filter(c => c.level === 'bad' && c.blocking);
+  if (problems.length && !confirm(problems.map(p => p.text).join('\n') + '\n\nSave anyway?')) return;
+  const body = JSON.stringify(clean(L));
+  const r = await fetch(`/layout/${mission}`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body });
+  if (!r.ok) { toast('Save failed: ' + (await r.text())); return; }
+  dirty = false; saved[mission] = true; localStorage.removeItem('mpdraft:' + mission);
+  toast(`Saved mission ${mission} → repo Assets + game build`); renderMissions();
+}
+// Back to the layout last saved (or an empty one), dropping the draft; undoable.
+async function revert() {
+  if (dirty && !confirm(`Throw away the unsaved changes on mission ${mission}?`)) return;
+  const res = await fetch(`/layout/${mission}`);
+  snapshot(); L = normal(res.ok ? await res.json() : blank(mission), mission); sel = null;
+  try { localStorage.removeItem('mpdraft:' + mission); } catch {}
+  dirty = false; renderSide(); renderMissions(); draw(); toast(res.ok ? 'Reverted to the saved layout' : 'No saved layout: cleared');
+}
+// Every spawn, point and bounds box removed; the name, modes and settings kept; undoable, and nothing saved until Ctrl+S.
+function clearAll() {
+  if (!confirm(`Remove every spawn, point and bounds box on mission ${mission}? (Ctrl+Z undoes it; nothing is saved until you save.)`)) return;
+  snapshot(); L.spawns = []; L.points = []; L.bounds = []; sel = null; changed(); toast('Cleared');
+}
+function clean(l) {
+  const r = v => Math.round(v);
+  return { ...l,
+    spawns: l.spawns.map(s => s.dm ? { position:s.position.map(r), yaw:Math.round(s.yaw * 10) / 10, team:-1, modes:[...DM_MODES] }
+      : { position:s.position.map(r), yaw:Math.round(s.yaw * 10) / 10, team:s.team }),
+    points: l.points.map(p => ({ id:p.id, kind:p.kind, position:p.position.map(r), radius:r(p.radius), team:p.team })),
+    bounds: l.bounds.map(b => ({ min:b.min.map(r), max:b.max.map(r) })) };
+}
+
+// ---- hit testing ----
+function itemsAt(sx, sy) {
+  const out = [];
+  L.spawns.forEach((s, i) => { if (hidden.has('spawn')) return; const [x, y] = toScreen(s.position[0], s.position[1]); if (Math.hypot(sx - x, sy - y) < 10) out.push({ type:'spawn', i }); });
+  L.points.forEach((p, i) => { if (hidden.has(p.kind)) return; const [x, y] = toScreen(p.position[0], p.position[1]); const rr = Math.max(8, p.radius * pxPerUnit()); if (Math.hypot(sx - x, sy - y) < rr) out.push({ type:'point', i }); });
+  L.bounds.forEach((b, i) => { if (hidden.has('bounds')) return; const [x0, y1] = toScreen(b.min[0], b.min[1]), [x1, y0] = toScreen(b.max[0], b.max[1]);
+    const near = (Math.abs(sx - x0) < 6 || Math.abs(sx - x1) < 6) && sy > y0 - 6 && sy < y1 + 6 || (Math.abs(sy - y0) < 6 || Math.abs(sy - y1) < 6) && sx > x0 - 6 && sx < x1 + 6;
+    if (near) out.push({ type:'bound', i }); });
+  return out;
+}
+function handleAt(sx, sy) {
+  if (!sel) return null;
+  if (sel.type === 'spawn') { const [tx, ty] = arrowTip(L.spawns[sel.i]); if (Math.hypot(sx - tx, sy - ty) < 9) return 'yaw'; }
+  if (sel.type === 'point') { const p = L.points[sel.i]; const [x, y] = toScreen(p.position[0], p.position[1]); const rr = p.radius * pxPerUnit(); if (Math.abs(Math.hypot(sx - x, sy - y) - rr) < 6 && rr > 10) return 'radius'; }
+  if (sel.type === 'bound') { const b = L.bounds[sel.i]; const [x0, y1] = toScreen(b.min[0], b.min[1]), [x1, y0] = toScreen(b.max[0], b.max[1]);
+    for (const [hx, hy, name] of [[x0, y0, 'nw'], [x1, y0, 'ne'], [x0, y1, 'sw'], [x1, y1, 'se']]) if (Math.hypot(sx - hx, sy - hy) < 9) return name; }
+  return null;
+}
+function arrowTip(s) { const [x, y] = toScreen(s.position[0], s.position[1]); const a = s.yaw * Math.PI / 180; return [x + Math.sin(a) * 26, y - Math.cos(a) * 26]; }
+function itemPos(it) { return it.type === 'spawn' ? L.spawns[it.i].position : it.type === 'point' ? L.points[it.i].position : null; }
+
+// ---- mouse ----
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  const sx = e.offsetX, sy = e.offsetY;
+  if (e.button === 1 || e.button === 2 || space) { drag = { kind:'pan', sx, sy, vx:view.x, vy:view.y }; return; }
+  if (e.button !== 0 || !meta) return;
+  const [wx, wy] = fromScreen(sx, sy);
+  if (tool === 'measure') { measure = { a:[wx, wy], b:[wx, wy] }; drag = { kind:'measure' }; draw(); return; }
+  const handle = handleAt(sx, sy);
+  if (handle) { snapshot(); drag = { kind:handle }; return; }
+  const hit = itemsAt(sx, sy);
+  if (hit.length && (tool === 'select' || !e.shiftKey)) {
+    const pick = hit.find(h => sel && h.type === sel.type && h.i === sel.i) ? hit[(hit.findIndex(h => h.type === sel.type && h.i === sel.i) + 1) % hit.length] : hit[0];
+    sel = pick; snapshot();
+    if (sel.type === 'bound') { const b = L.bounds[sel.i]; drag = { kind:'moveBound', wx, wy, min:[...b.min], max:[...b.max] }; }
+    else { const p = itemPos(sel); drag = { kind:'move', dx:p[0] - wx, dy:p[1] - wy, lift:p[2] - surface(p[0], p[1]), group:carried(sel, e.altKey) }; }
+    renderSide(); draw(); return;
+  }
+  if (tool === 'bounds') { snapshot(); const z0 = meta.groundLow - 100 * UPM, z1 = meta.groundHigh + 200 * UPM;
+    L.bounds.push({ min:[wx, wy, z0], max:[wx, wy, z1] }); sel = { type:'bound', i:L.bounds.length - 1 }; drag = { kind:'se' }; changed(); return; }
+  const t = TOOLS.find(t => t.id === tool);
+  if (t && t.team !== undefined) { snapshot(); const z = surface(wx, wy); L.spawns.push({ position:[wx, wy, (isNaN(z) ? meta.groundHigh : z) + UPM], yaw:defaultYaw(wx, wy, t.team), team:t.team, dm:!!t.dm });
+    sel = { type:'spawn', i:L.spawns.length - 1 }; drag = { kind:'move', dx:0, dy:0, lift:UPM }; changed(); return; }
+  if (t && t.radius) { snapshot(); const z = surface(wx, wy);
+    const team = t.id === 'BuyZone' || t.id === 'Flag' ? pointTeam : -1;
+    L.points.push({ id:nextId(t.id), kind:t.id, position:[wx, wy, isNaN(z) ? meta.groundHigh : z], radius:t.radius * UPM, team });
+    sel = { type:'point', i:L.points.length - 1 }; drag = { kind:'move', dx:0, dy:0, lift:0 }; changed(); return; }
+  sel = null; renderSide(); draw();
+});
+// The spawns a buy zone carries when it is dragged: those inside it of its team (any team's for a zone open to both);
+// none when Alt is held, which moves the zone alone.
+function carried(item, alone) {
+  if (alone || item.type !== 'point') return null;
+  const zone = L.points[item.i]; if (zone.kind !== 'BuyZone') return null;
+  return L.spawns.filter(sp => !sp.dm && (zone.team < 0 || sp.team === zone.team || sp.team < 0)
+      && Math.hypot(sp.position[0] - zone.position[0], sp.position[1] - zone.position[1]) <= zone.radius)
+    .map(sp => ({ spawn:sp, ox:sp.position[0] - zone.position[0], oy:sp.position[1] - zone.position[1], lift:sp.position[2] - surface(sp.position[0], sp.position[1]) }));
+}
+// A new spawn faces the middle of the bomb sites (or the map) by default.
+function defaultYaw(wx, wy, team) {
+  const sites = L.points.filter(p => p.kind === 'BombSite');
+  let tx, ty;
+  if (sites.length) { tx = sites.reduce((a, p) => a + p.position[0], 0) / sites.length; ty = sites.reduce((a, p) => a + p.position[1], 0) / sites.length; }
+  else { tx = (meta.minX + meta.maxX) / 2; ty = (meta.minY + meta.maxY) / 2; }
+  return ((Math.atan2(tx - wx, ty - wy) * 180 / Math.PI) + 360) % 360;
+}
+window.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top; mouse = { x:sx, y:sy };
+  if (meta) { const [wx, wy] = fromScreen(sx, sy), z = surface(wx, wy);
+    document.getElementById('pos').textContent = `x ${fmt(wx)} m  y ${fmt(wy)} m  floor ${isNaN(z) ? '—' : fmt(z) + ' m'} (${isNaN(z - groundAt(wx, wy)) ? '—' : '+' + fmt(z - groundAt(wx, wy)) + ' m'})   ${FLOORS[floor].name}`; }
+  if (!drag) { canvas.style.cursor = space ? 'grab' : handleAt(sx, sy) ? 'pointer' : 'crosshair'; return; }
+  const [wx, wy] = fromScreen(sx, sy);
+  if (drag.kind === 'pan') { view.x = drag.vx + sx - drag.sx; view.y = drag.vy + sy - drag.sy; draw(); return; }
+  if (drag.kind === 'measure') { measure.b = [wx, wy]; draw(); return; }
+  if (drag.kind === 'move') { const p = itemPos(sel); p[0] = wx + drag.dx; p[1] = wy + drag.dy; const z = surface(p[0], p[1]); if (!isNaN(z)) p[2] = z + drag.lift;
+    // The spawns standing in a buy zone ride with it, keeping their places in the group and their height over the floor.
+    for (const c of drag.group ?? []) { const q = c.spawn.position; q[0] = p[0] + c.ox; q[1] = p[1] + c.oy; const g = surface(q[0], q[1]); if (!isNaN(g)) q[2] = g + c.lift; }
+    changed(); return; }
+  if (drag.kind === 'yaw') { const s = L.spawns[sel.i]; const [x, y] = toScreen(s.position[0], s.position[1]);
+    let a = Math.atan2(sx - x, -(sy - y)) * 180 / Math.PI; if (e.shiftKey) a = Math.round(a / 15) * 15; s.yaw = (a + 360) % 360; changed(); return; }
+  if (drag.kind === 'radius') { const p = L.points[sel.i]; p.radius = Math.max(UPM, Math.hypot(wx - p.position[0], wy - p.position[1])); changed(); return; }
+  if (drag.kind === 'moveBound') { const b = L.bounds[sel.i], dx = wx - drag.wx, dy = wy - drag.wy;
+    b.min[0] = drag.min[0] + dx; b.max[0] = drag.max[0] + dx; b.min[1] = drag.min[1] + dy; b.max[1] = drag.max[1] + dy; changed(); return; }
+  if (['nw', 'ne', 'sw', 'se'].includes(drag.kind)) { const b = L.bounds[sel.i];
+    if (drag.kind.includes('w')) b.min[0] = wx; else b.max[0] = wx;
+    if (drag.kind.includes('n')) b.max[1] = wy; else b.min[1] = wy;
+    changed(); }
+});
+window.addEventListener('mouseup', () => {
+  if (drag && ['nw', 'ne', 'sw', 'se'].includes(drag.kind) && sel?.type === 'bound') { const b = L.bounds[sel.i];
+    for (const k of [0, 1]) if (b.min[k] > b.max[k]) [b.min[k], b.max[k]] = [b.max[k], b.min[k]];
+    // A click with no drag leaves a box with no area, which would put the whole map out of bounds: dropped.
+    if (b.max[0] - b.min[0] < 2 * UPM || b.max[1] - b.min[1] < 2 * UPM) { L.bounds.splice(sel.i, 1); sel = null; toast('Drag to draw a bounds box'); }
+    changed(); }
+  drag = null;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.shiftKey && sel?.type === 'spawn') { snapshot(); const s = L.spawns[sel.i]; s.yaw = (s.yaw + (e.deltaY > 0 ? 15 : -15) + 360) % 360; changed(); return; }
+  const k = Math.exp(-e.deltaY * 0.0015), sx = e.offsetX, sy = e.offsetY;
+  view.x = sx - (sx - view.x) * k; view.y = sy - (sy - view.y) * k; view.s *= k; draw();
+}, { passive:false });
+
+// ---- keys ----
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') { if (e.key === 'Enter') e.target.blur(); return; }
+  if (e.code === 'Space') { space = true; e.preventDefault(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (undo.length) { redo.push(JSON.stringify(L)); L = JSON.parse(undo.pop()); sel = null; changed(); } return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); if (redo.length) { undo.push(JSON.stringify(L)); L = JSON.parse(redo.pop()); sel = null; changed(); } return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'd' && sel) { e.preventDefault(); duplicate(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { remove(); return; }
+  if (e.key === 'Escape') { sel = null; measure = null; setTool('select'); return; }
+  if (e.key === 'f' && e.shiftKey) { fit(); draw(); return; }
+  if (e.key.toLowerCase() === 't' && !e.ctrlKey) { toggleLayer(); return; }
+  if (e.key === ']' || e.key === 'PageUp') { e.preventDefault(); setFloor(floor + 1); return; }
+  if (e.key === '[' || e.key === 'PageDown') { e.preventDefault(); setFloor(floor - 1); return; }
+  if (e.key === '`' || e.key === 'Home') { setFloor(0); return; }
+  if ((e.key === 'q' || e.key === 'e') && sel?.type === 'spawn') { snapshot(); const s = L.spawns[sel.i]; s.yaw = (s.yaw + (e.key === 'e' ? 15 : -15) + 360) % 360; changed(); return; }
+  if (e.ctrlKey || e.altKey) return;
+  const t = TOOLS.find(t => t.key && t.key.toLowerCase() === e.key.toLowerCase());
+  if (t) setTool(t.id);
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
+function remove() { snapshot(); if (sel.type === 'spawn') L.spawns.splice(sel.i, 1); else if (sel.type === 'point') L.points.splice(sel.i, 1); else L.bounds.splice(sel.i, 1); sel = null; changed(); }
+function duplicate() { snapshot(); const off = 3 * UPM;
+  if (sel.type === 'spawn') { const s = structuredClone(L.spawns[sel.i]); s.position[0] += off; L.spawns.push(s); sel = { type:'spawn', i:L.spawns.length - 1 }; }
+  else if (sel.type === 'point') { const p = structuredClone(L.points[sel.i]); p.position[0] += off; p.id = nextId(p.kind); L.points.push(p); sel = { type:'point', i:L.points.length - 1 }; }
+  changed(); }
+function toggleLayer() { showPlan = !showPlan; renderTools(); draw(); }
+function setFloor(i) { floor = Math.max(0, Math.min(FLOORS.length - 1, i)); renderTools(); renderSide(); draw(); }
+function setTool(id) { tool = id; measure = id === 'measure' ? measure : null; renderTools(); draw(); }
+
+// ---- drawing ----
+function resize() { const r = canvas.getBoundingClientRect(); canvas.width = glCanvas.width = r.width * devicePixelRatio; canvas.height = glCanvas.height = r.height * devicePixelRatio; ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); draw(); }
+
+// ---- the textured level, drawn from straight above with WebGL ----
+const glCanvas = document.getElementById('gl');
+const gl = glCanvas.getContext('webgl2', { antialias:true, alpha:false });
+const aniso = gl && (gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic'));
+let program = null;
+function compile() {
+  const vs = `#version 300 es
+  in vec3 p; in vec2 uv; in float s; in float g;
+  uniform vec4 map; uniform vec2 depth;
+  out vec2 vuv; out float vs; out float rel;
+  void main() { vuv = uv; vs = s; rel = p.z - g;
+    gl_Position = vec4(p.x * map.x + map.z, p.y * map.y + map.w, 1.0 - 2.0 * clamp((p.z - depth.x) * depth.y, 0.0, 1.0), 1.0); }`;
+  const fs = `#version 300 es
+  precision highp float;
+  in vec2 vuv; in float vs; in float rel;
+  uniform sampler2D tex; uniform int kind; uniform float cut; uniform bool textured;
+  out vec4 colour;
+  void main() {
+    if (kind >= 2 && rel > cut) discard;
+    vec4 c = textured ? texture(tex, vuv) : vec4(0.66, 0.64, 0.59, 1.0);
+    if (kind == 3 && c.a < 0.5) discard;
+    colour = vec4(c.rgb * vs, 1.0);
+  }`;
+  const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(sh); return sh; };
+  const pr = gl.createProgram(); gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw gl.getProgramInfoLog(pr);
+  return pr;
+}
+async function loadScene(n) {
+  if (!gl) return null;
+  const r = await fetch(`m${n}.mesh/mesh.json`); if (!r.ok) return null;
+  const manifest = await r.json(), floats = new Float32Array(await (await fetch(`m${n}.mesh/mesh.bin`)).arrayBuffer());
+  program ??= compile();
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, floats, gl.STATIC_DRAW);
+  const stride = manifest.stride * 4, attr = (name, size, offset) => { const at = gl.getAttribLocation(program, name); if (at < 0) return; gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride, offset * 4); };
+  attr('p', 3, 0); attr('uv', 2, 3); attr('s', 1, 5); attr('g', 1, 6);
+  gl.bindVertexArray(null);
+  let zmin = Infinity, zmax = -Infinity;
+  for (let i = 2; i < floats.length; i += manifest.stride) { const z = floats[i]; if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
+  const textures = manifest.textures.map(t => {
+    const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([168, 163, 150, 255]));
+    const im = new Image(); im.onload = () => {
+      gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const wrap = t.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      draw(); };
+    im.src = `m${n}.mesh/${t.file}`;
+    return tx;
+  });
+  if (manifest.stride === 7 && mission === n) terrain = indexTerrain(floats, manifest.groups, manifest.stride);
+  return { vao, buffer, textures, groups:manifest.groups, zmin, zmax:Math.max(zmax, zmin + 1) };
+}
+function clearScene() { if (!gl) return; gl.viewport(0, 0, glCanvas.width, glCanvas.height); gl.clearColor(0.03, 0.03, 0.04, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+function drawScene() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, k = UPM / meta.unitsPerPixel * view.s, Hm = (meta.maxY - meta.minY) / UPM;
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height); gl.clearColor(0.03, 0.03, 0.04, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(program); gl.bindVertexArray(scene.vao);
+  gl.uniform4f(gl.getUniformLocation(program, 'map'), 2 * k / W, 2 * k / H, 2 * view.x / W - 1, 1 - 2 * (Hm * k + view.y) / H);
+  gl.uniform2f(gl.getUniformLocation(program, 'depth'), scene.zmin - 1, 1 / (scene.zmax - scene.zmin + 2));
+  const cut = FLOORS[floor].cut; gl.uniform1f(gl.getUniformLocation(program, 'cut'), cut === Infinity ? 1e9 : cut);
+  const kindAt = gl.getUniformLocation(program, 'kind'), texturedAt = gl.getUniformLocation(program, 'textured');
+  gl.enable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(gl.getUniformLocation(program, 'tex'), 0);
+  for (const group of scene.groups) {
+    const added = group.kind === 1;
+    gl.depthFunc(gl.LEQUAL); gl.depthMask(!added);
+    if (added) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
+    gl.uniform1i(kindAt, group.kind); gl.uniform1i(texturedAt, group.texture >= 0 ? 1 : 0);
+    if (group.texture >= 0) gl.bindTexture(gl.TEXTURE_2D, scene.textures[group.texture]);
+    gl.drawArrays(gl.TRIANGLES, group.first, group.count);
+  }
+  gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(null);
+}
+window.addEventListener('resize', resize);
+function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
+// The plan cut at the chosen floor: floors and slopes filled lowest first, each height band its own shade, so an upper floor
+// covers what is under it; walls under the cut as thin lines (fences, railings, low walls), walls the cut passes through thick.
+const BAND = 0.5;
+function bandColour(h) {
+  const t = Math.max(0, Math.min(1, h / 18));
+  return `rgb(${Math.round(150 + t * 95)},${Math.round(142 + t * 92)},${Math.round(128 + t * 80)})`;
+}
+function drawPlan() {
+  if (!showPlan || !plan) return;
+  const picture = !!scene;
+  if (picture && FLOORS[floor].cut === Infinity) return;
+  const cut = FLOORS[floor].cut, v = plan.v, k = pxPerUnit();
+  const [vx0, vy1] = fromScreen(0, 0), [vx1, vy0] = fromScreen(canvas.clientWidth, canvas.clientHeight);
+  const tri = (path, t) => { const o = t * 9;
+    path.moveTo((v[o] - meta.minX) / meta.unitsPerPixel * view.s + view.x, (meta.maxY - v[o + 1]) / meta.unitsPerPixel * view.s + view.y);
+    path.lineTo((v[o + 3] - meta.minX) / meta.unitsPerPixel * view.s + view.x, (meta.maxY - v[o + 4]) / meta.unitsPerPixel * view.s + view.y);
+    path.lineTo((v[o + 6] - meta.minX) / meta.unitsPerPixel * view.s + view.x, (meta.maxY - v[o + 7]) / meta.unitsPerPixel * view.s + view.y);
+    path.closePath(); };
+  let band = null, fill = null, walls = null;
+  const cutWalls = new Path2D();
+  const flush = () => {
+    if (fill && !picture) { ctx.fillStyle = bandColour(band * BAND); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.6; ctx.fill(fill); ctx.stroke(fill); }
+    if (walls) { ctx.strokeStyle = picture ? 'rgba(20,18,15,0.75)' : 'rgba(40,36,30,0.9)'; ctx.lineWidth = Math.max(1, Math.min(2, k * UPM * 0.15)); ctx.stroke(walls); }
+    fill = walls = null;
+  };
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < plan.count; i++) {
+    const t = plan.order[i], b = t * 4;
+    if (plan.lo[t] > cut) continue;
+    if (plan.box[b + 1] < vx0 || plan.box[b] > vx1 || plan.box[b + 3] < vy0 || plan.box[b + 2] > vy1) continue;
+    const kind = plan.kind[t], top = plan.hi[t];
+    if (kind === 2 && top > cut) { tri(cutWalls, t); continue; }
+    const nb = Math.floor(Math.min(top, cut) / BAND);
+    if (nb !== band) { flush(); band = nb; }
+    if (kind === 2) { (walls ??= new Path2D()); tri(walls, t); }
+    else { (fill ??= new Path2D()); tri(fill, t); }
+  }
+  flush();
+  ctx.strokeStyle = '#0b0a09'; ctx.lineWidth = Math.max(2, Math.min(5, k * UPM * 0.35)); ctx.stroke(cutWalls);
+}
+function paint() {
+  const w = canvas.clientWidth, h = canvas.clientHeight; ctx.clearRect(0, 0, w, h);
+  if (!meta || !img) return;
+  if (scene) drawScene(); else { clearScene(); ctx.imageSmoothingEnabled = view.s < 2; ctx.drawImage(img, view.x, view.y, meta.width * view.s, meta.height * view.s); }
+  drawPlan();
+  document.getElementById('zoom').textContent = `${(meta.unitsPerPixel / UPM / view.s).toFixed(2)} m/px`;
+  ctx.font = '12px system-ui'; ctx.textBaseline = 'middle';
+  // the level's own start
+  if (meta.playerStart) { const [x, y] = toScreen(meta.playerStart[0], meta.playerStart[1]); ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke(); label('level start', x + 10, y, '#ffffffaa'); }
+  if (!hidden.has('bounds')) L.bounds.forEach((b, i) => { const [x0, y1] = toScreen(b.min[0], b.min[1]), [x1, y0] = toScreen(b.max[0], b.max[1]); const on = sel?.type === 'bound' && sel.i === i;
+    ctx.setLineDash([8, 5]); ctx.strokeStyle = on ? '#ffd89a' : '#e8a33bcc'; ctx.lineWidth = on ? 2.5 : 1.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
+    if (on) for (const [hx, hy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) { ctx.fillStyle = '#ffd89a'; ctx.fillRect(hx - 5, hy - 5, 10, 10); }
+    label(`bounds ${i + 1}`, x0 + 4, y0 + 10, '#e8a33b'); });
+  L.points.forEach((p, i) => { if (hidden.has(p.kind)) return; const [x, y] = toScreen(p.position[0], p.position[1]); const rr = p.radius * pxPerUnit(), on = sel?.type === 'point' && sel.i === i, c = KIND_COLOUR[p.kind];
+    ctx.fillStyle = c + '33'; ctx.strokeStyle = on ? '#fff' : c; ctx.lineWidth = on ? 2.5 : 1.5; ctx.beginPath(); ctx.arc(x, y, Math.max(rr, 4), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (p.team >= 0) { ctx.strokeStyle = TEAM_COLOUR[p.team]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, Math.max(rr, 4) + 3, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    label(`${short(p.kind)} ${p.id}${p.team >= 0 ? ' · T' + p.team : ''}`, x + Math.max(rr, 4) + 5, y, c);
+    if (on && rr > 10) { ctx.fillStyle = '#fff'; ctx.fillRect(x + rr - 4, y - 4, 8, 8); } });
+  if (!hidden.has('spawn')) L.spawns.forEach((s, i) => { const [x, y] = toScreen(s.position[0], s.position[1]), on = sel?.type === 'spawn' && sel.i === i, c = spawnColour(s);
+    ctx.globalAlpha = onFloor(s.position, 1) || on ? 1 : 0.35;
+    const [tx, ty] = arrowTip(s); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+    const a = s.yaw * Math.PI / 180; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - Math.sin(a - 0.45) * 8, ty + Math.cos(a - 0.45) * 8); ctx.lineTo(tx - Math.sin(a + 0.45) * 8, ty + Math.cos(a + 0.45) * 8); ctx.fill();
+    ctx.beginPath(); if (s.dm) ctx.rect(x - 6, y - 6, 12, 12); else ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = on ? 3 : 1.5; ctx.strokeStyle = on ? '#fff' : '#000'; ctx.stroke();
+    if (on) { ctx.beginPath(); ctx.arc(tx, ty, 6, 0, Math.PI * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } ctx.globalAlpha = 1; });
+  if (measure) { const [ax, ay] = toScreen(...measure.a), [bx, by] = toScreen(...measure.b); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+    const d = Math.hypot(measure.b[0] - measure.a[0], measure.b[1] - measure.a[1]); label(`${fmt(d)} m  (~${(m(d) / 5.5).toFixed(0)} s run)`, bx + 10, by, '#fff'); }
+}
+// Whether a point stands on the floor being viewed: under its cut and over the one below.
+function onFloor(pos, lift) {
+  const cut = FLOORS[floor].cut; if (cut === Infinity) return true;
+  const rel = (pos[2] - lift * UPM - groundAt(pos[0], pos[1])) / UPM;
+  return isNaN(rel) || (rel <= cut + 0.5 && rel >= cut - 3.7);
+}
+function short(kind) { return { BombSite:'Site', BuyZone:'Buy', Capture:'Cap', Flag:'Flag', Hostage:'Hostage', Rescue:'Rescue' }[kind] || kind; }
+function label(t, x, y, c) { ctx.lineWidth = 3; ctx.strokeStyle = '#000c'; ctx.strokeText(t, x, y); ctx.fillStyle = c; ctx.fillText(t, x, y); }
+
+// ---- checks and balance ----
+function checks() {
+  const out = [], base = L.spawns.filter(s => !s.dm), dm = L.spawns.filter(s => s.dm).length;
+  const t0 = base.filter(s => s.team === 0).length, t1 = base.filter(s => s.team === 1).length, any = base.filter(s => s.team < 0).length;
+  const sites = L.points.filter(p => p.kind === 'BombSite').length, caps = L.points.filter(p => p.kind === 'Capture').length;
+  if (!L.spawns.length) out.push({ level:'bad', blocking:true, text:'No spawns: the game refuses a layout without any.' });
+  const want = L.modes.length ? L.modes : MODES;
+  for (const mode of want) {
+    if (mode === 'elim' || mode === 'sd') {
+      const ok = t0 >= 8 && t1 >= 8, good = t0 >= 10 && t1 >= 10;
+      out.push({ level: good ? 'ok' : ok ? 'ok' : 'warn', text:`${mode}: base spawns T0 ${t0}, T1 ${t1} ${good ? '' : ok ? '(8+ covers 8v8; 10-12 for bigger servers)' : '(need 8+ each: the whole team spawns at once)'}` });
+    }
+    if (mode === 'tdm' && dm) out.push({ level: dm >= 16 ? 'ok' : 'warn', text:`tdm: ${dm} DM/TDM spawns, shared by both teams ${dm >= 16 ? '' : '(aim for 16-24, spread over the map)'}` });
+    if (mode === 'tdm' && !dm) {
+      const ok = (t0 + any) >= 8 && (t1 + any) >= 8;
+      out.push({ level: ok ? 'ok' : 'warn', text:`tdm: spawns T0 ${t0}, T1 ${t1}${any ? `, any ${any}` : ''} ${ok ? '' : '(aim for 8-12 each, in 2-3 clusters)'}` });
+    }
+    if (mode === 'ffa') { const n = dm || any || base.length;
+      out.push({ level: n >= 16 ? 'ok' : 'warn', text:`ffa: ${n} ${dm ? 'DM/TDM ' : ''}spawns ${n >= 16 ? '' : '(aim for 16-24, spread over the map)'}` }); }
+    if (mode === 'sd') out.push({ level: sites >= 2 ? 'ok' : sites ? 'warn' : 'bad', text:`sd: ${sites} bomb site(s) ${sites >= 2 ? '' : '(usually 2: A and B)'}` });
+    if (mode === 'sd' && !L.points.some(p => p.kind === 'BuyZone')) out.push({ level:'warn', text:'sd: no buy zones — players buy within 15 m of where they began the round' });
+  }
+  if (caps && !want.some(x => x === 'dom')) out.push({ level:'warn', text:`${caps} capture point(s) — no mode uses them yet` });
+  if (!L.bounds.length) out.push({ level:'warn', text:'No bounds: the whole level is in play' });
+  return out;
+}
+function centroid(list) { return list.length ? [list.reduce((a, s) => a + s.position[0], 0) / list.length, list.reduce((a, s) => a + s.position[1], 0) / list.length] : null; }
+function nearest(from, list) { return list.length ? Math.min(...list.map(s => Math.hypot(s.position[0] - from[0], s.position[1] - from[1]))) : NaN; }
+function balanceHtml() {
+  const sites = L.points.filter(p => p.kind === 'BombSite'), t0 = L.spawns.filter(s => !s.dm && s.team === 0), t1 = L.spawns.filter(s => !s.dm && s.team === 1);
+  if (!sites.length || (!t0.length && !t1.length)) return '<div class="hint">Place team spawns and bomb sites to compare distances.</div>';
+  const c0 = centroid(t0), c1 = centroid(t1);
+  let h = '<table style="width:100%;border-collapse:collapse"><tr class="hint"><td>Site</td><td>T0 → (m)</td><td>T1 → (m)</td><td>Δ</td></tr>';
+  for (const s of sites) {
+    const d0 = c0 ? m(Math.hypot(s.position[0] - c0[0], s.position[1] - c0[1])) : NaN, d1 = c1 ? m(Math.hypot(s.position[0] - c1[0], s.position[1] - c1[1])) : NaN;
+    const ratio = d1 / d0;
+    h += `<tr><td>${s.id}</td><td>${d0.toFixed(0)}</td><td>${d1.toFixed(0)}</td><td class="${ratio < 0.85 ? 'ok' : ratio < 1 ? 'warn' : 'bad'}">${isFinite(ratio) ? ratio.toFixed(2) : '–'}</td></tr>`;
+  }
+  return h + '</table><div class="hint">From each team\'s spawn centre, straight line. In S&D defenders (T1) should reach each site first: Δ = T1/T0 below ~0.85 is green.</div>';
+}
+
+// ---- side panel ----
+function renderSide() {
+  const side = document.getElementById('side');
+  if (!L) { side.innerHTML = ''; return; }
+  let h = `<h3>Mission ${mission}</h3>
+    <div class="row"><label>Name</label><input id="f-name" value="${esc(L.name)}" placeholder="as the server list shows it" style="flex:1"></div>
+    <div class="row modes">${MODES.map(x => `<label><input type="checkbox" data-mode="${x}" ${L.modes.includes(x) ? 'checked' : ''}>${x}</label>`).join('')}</div>
+    <div class="hint">No modes ticked = any mode its points allow.</div>
+    <div class="row"><label>Out of bounds</label><input id="f-oob" type="number" step="1" value="${L.outOfBoundsSeconds}"> s</div>
+    <div class="row"><label><input id="f-soldiers" type="checkbox" ${L.keepsSoldiers ? 'checked' : ''}> keep soldiers</label><label><input id="f-scripts" type="checkbox" ${L.keepsScripts ? 'checked' : ''}> keep scripts</label></div>
+    <div class="row"><button id="b-save" class="${dirty ? 'on' : ''}">Save${dirty ? ' *' : ''} <kbd>Ctrl+S</kbd></button><button id="b-copy">Copy JSON</button><button id="b-fit">Fit <kbd>Shift+F</kbd></button></div>
+    <div class="row"><button id="b-revert" title="Throw away unsaved changes and load the saved layout again">Revert to saved</button><button id="b-clear" title="Remove every spawn, point and bounds box on this mission">Clear all</button></div>`;
+  if (sel) h += selectedHtml();
+  h += `<h3>Checks</h3>${checks().map(c => `<div class="check ${c.level}">${c.level === 'ok' ? '✔' : c.level === 'bad' ? '✖' : '!'} ${c.text}</div>`).join('')}`;
+  h += `<h3>Balance</h3>${balanceHtml()}`;
+  h += `<h3>Show</h3><div class="row modes">${['spawn', 'bounds', ...Object.keys(KIND_COLOUR)].map(k => `<label><input type="checkbox" data-show="${k}" ${hidden.has(k) ? '' : 'checked'}>${k}</label>`).join('')}</div>`;
+  h += `<h3>Items</h3><div class="items">`;
+  L.spawns.forEach((s, i) => h += `<div data-pick="spawn:${i}" class="${sel?.type === 'spawn' && sel.i === i ? 'sel' : ''}"><span class="sw" style="background:${spawnColour(s)}"></span>Spawn ${i + 1} · ${spawnName(s)} · ${s.yaw.toFixed(0)}°</div>`);
+  L.points.forEach((p, i) => h += `<div data-pick="point:${i}" class="${sel?.type === 'point' && sel.i === i ? 'sel' : ''}"><span class="sw" style="background:${KIND_COLOUR[p.kind]}"></span>${p.kind} ${esc(p.id)} · r ${fmt(p.radius, 0)} m${p.team >= 0 ? ' · T' + p.team : ''}</div>`);
+  L.bounds.forEach((b, i) => h += `<div data-pick="bound:${i}" class="${sel?.type === 'bound' && sel.i === i ? 'sel' : ''}"><span class="sw" style="background:#e8a33b"></span>Bounds ${i + 1} · ${fmt(b.max[0] - b.min[0], 0)}×${fmt(b.max[1] - b.min[1], 0)} m</div>`);
+  side.innerHTML = h + '</div>';
+  bindSide();
+}
+function selectedHtml() {
+  if (sel.type === 'spawn') { const s = L.spawns[sel.i], g = surface(s.position[0], s.position[1]);
+    return `<h3>Spawn ${sel.i + 1}</h3>
+      <div class="row"><label>Used by</label><select id="s-use"><option value="team" ${s.dm ? '' : 'selected'}>Team / round modes</option><option value="dm" ${s.dm ? 'selected' : ''}>Deathmatch + TDM</option></select></div>
+      ${s.dm ? '<div class="hint">FFA and TDM spawn only at DM/TDM spawns when the map has any; elim and S&D keep the team spawns.</div>'
+        : `<div class="row"><label>Team</label><select id="s-team">${[0, 1, -1].map(t => `<option value="${t}" ${s.team === t ? 'selected' : ''}>${TEAM_NAME[t]}</option>`).join('')}</select></div>`}
+      <div class="row"><label>Facing</label><input id="s-yaw" type="number" step="15" value="${s.yaw.toFixed(1)}">° <span class="hint">0 = north (up)</span></div>
+      ${zRow(s.position, g)}
+      <div class="row"><button id="b-dup">Duplicate <kbd>Ctrl+D</kbd></button><button id="b-del">Delete <kbd>Del</kbd></button></div>`; }
+  if (sel.type === 'point') { const p = L.points[sel.i], g = surface(p.position[0], p.position[1]);
+    return `<h3>${p.kind} ${esc(p.id)}</h3>
+      <div class="row"><label>Kind</label><select id="p-kind">${Object.keys(KIND_COLOUR).map(k => `<option ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div class="row"><label>Name</label><input id="p-id" value="${esc(p.id)}" style="width:60px"> <span class="hint">as the HUD shows it</span></div>
+      <div class="row"><label>Radius</label><input id="p-radius" type="number" step="0.5" value="${fmt(p.radius)}"> m</div>
+      <div class="row"><label>Team</label><select id="p-team">${[-1, 0, 1].map(t => `<option value="${t}" ${p.team === t ? 'selected' : ''}>${TEAM_NAME[t]}</option>`).join('')}</select></div>
+      ${zRow(p.position, g)}
+      <div class="row"><button id="b-dup">Duplicate <kbd>Ctrl+D</kbd></button><button id="b-del">Delete <kbd>Del</kbd></button></div>`; }
+  const b = L.bounds[sel.i];
+  return `<h3>Bounds ${sel.i + 1}</h3>
+    <div class="row"><label>Floor</label><input id="b-zmin" type="number" step="5" value="${fmt(b.min[2], 0)}"> m</div>
+    <div class="row"><label>Ceiling</label><input id="b-zmax" type="number" step="5" value="${fmt(b.max[2], 0)}"> m</div>
+    <div class="hint">Outside every box is out of bounds. Several boxes join into one play area.</div>
+    <div class="row"><button id="b-del">Delete <kbd>Del</kbd></button></div>`;
+}
+function zRow(pos, ground) {
+  return `<div class="row"><label>Height</label><input id="z" type="number" step="0.5" value="${fmt(pos[2])}"> m <span class="hint">ground ${isNaN(ground) ? '—' : fmt(ground)} m</span></div>
+    <div class="row"><button id="z-ground">On this floor</button><button id="z-down">−3 m</button></div>
+    <div class="hint">Placing and dragging snap to the floor being viewed (${FLOORS[floor].name}); switch floors with [ and ]. A spawn sits 1 m over it and the game drops the player to the floor below.</div>`;
+}
+function bindSide() {
+  const $ = id => document.getElementById(id), on = (id, ev, f) => { const el = $(id); if (el) el.addEventListener(ev, f); };
+  on('f-name', 'change', e => { snapshot(); L.name = e.target.value; changed(); });
+  on('f-oob', 'change', e => { snapshot(); L.outOfBoundsSeconds = Number(e.target.value); changed(); });
+  on('f-soldiers', 'change', e => { snapshot(); L.keepsSoldiers = e.target.checked; changed(); });
+  on('f-scripts', 'change', e => { snapshot(); L.keepsScripts = e.target.checked; changed(); });
+  document.querySelectorAll('[data-mode]').forEach(el => el.addEventListener('change', () => { snapshot(); L.modes = MODES.filter(x => document.querySelector(`[data-mode="${x}"]`).checked); changed(); }));
+  document.querySelectorAll('[data-show]').forEach(el => el.addEventListener('change', () => { el.checked ? hidden.delete(el.dataset.show) : hidden.add(el.dataset.show); draw(); }));
+  document.querySelectorAll('[data-pick]').forEach(el => el.addEventListener('click', () => { const [type, i] = el.dataset.pick.split(':'); sel = { type, i:Number(i) }; centre(); renderSide(); draw(); }));
+  on('b-save', 'click', save); on('b-fit', 'click', () => { fit(); draw(); });
+  on('b-copy', 'click', () => { navigator.clipboard.writeText(JSON.stringify(clean(L), null, 2)); toast('Copied'); });
+  on('b-del', 'click', remove); on('b-dup', 'click', duplicate);
+  on('b-revert', 'click', revert); on('b-clear', 'click', clearAll);
+  on('s-team', 'change', e => { snapshot(); L.spawns[sel.i].team = Number(e.target.value); changed(); });
+  on('s-use', 'change', e => { snapshot(); const s = L.spawns[sel.i]; s.dm = e.target.value === 'dm'; if (s.dm) s.team = -1; changed(); });
+  on('s-yaw', 'change', e => { snapshot(); L.spawns[sel.i].yaw = ((Number(e.target.value) % 360) + 360) % 360; changed(); });
+  on('p-kind', 'change', e => { snapshot(); L.points[sel.i].kind = e.target.value; changed(); });
+  on('p-id', 'change', e => { snapshot(); L.points[sel.i].id = e.target.value; changed(); });
+  on('p-radius', 'change', e => { snapshot(); L.points[sel.i].radius = Math.max(0.5, Number(e.target.value)) * UPM; changed(); });
+  on('p-team', 'change', e => { snapshot(); L.points[sel.i].team = Number(e.target.value); changed(); });
+  const pos = sel && sel.type !== 'bound' ? itemPos(sel) : null;
+  on('z', 'change', e => { snapshot(); pos[2] = Number(e.target.value) * UPM; changed(); });
+  on('z-ground', 'click', () => { const g = surface(pos[0], pos[1]); if (!isNaN(g)) { snapshot(); pos[2] = g + (sel.type === 'spawn' ? UPM : 0); changed(); } });
+  on('z-down', 'click', () => { snapshot(); pos[2] -= 3 * UPM; changed(); });
+  on('b-zmin', 'change', e => { snapshot(); L.bounds[sel.i].min[2] = Number(e.target.value) * UPM; changed(); });
+  on('b-zmax', 'change', e => { snapshot(); L.bounds[sel.i].max[2] = Number(e.target.value) * UPM; changed(); });
+}
+function centre() { const p = sel.type === 'bound' ? [(L.bounds[sel.i].min[0] + L.bounds[sel.i].max[0]) / 2, (L.bounds[sel.i].min[1] + L.bounds[sel.i].max[1]) / 2] : itemPos(sel);
+  const [sx, sy] = toScreen(p[0], p[1]); view.x += canvas.clientWidth / 2 - sx; view.y += canvas.clientHeight / 2 - sy; }
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+function renderTools() {
+  const el = document.getElementById('tools');
+  el.innerHTML = TOOLS.map(t => t.sep ? '<span class="sep"></span>' : `<button data-tool="${t.id}" class="${tool === t.id ? 'on' : ''}">${t.label}<kbd>${t.key}</kbd></button>`).join('')
+    + `<span class="sep"></span>${FLOORS.map((f, i) => `<button data-floor="${i}" class="${floor === i ? 'on' : ''}">${f.name}</button>`).join('')}<kbd style="margin:0 4px">[ ]</kbd>`
+    + `<button id="layer" class="${showPlan ? '' : 'on'}">${showPlan ? 'Hide' : 'Show'} plan<kbd>T</kbd></button>`
+    + `<span class="sep"></span><span class="hint">New buy zone / flag team</span><select id="pt-team">${[-1, 0, 1].map(t => `<option value="${t}" ${pointTeam === t ? 'selected' : ''}>${t < 0 ? 'any' : 'T' + t}</option>`).join('')}</select>`;
+  el.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  document.getElementById('layer').addEventListener('click', toggleLayer);
+  el.querySelectorAll('[data-floor]').forEach(b => b.addEventListener('click', () => setFloor(Number(b.dataset.floor))));
+  document.getElementById('pt-team').addEventListener('change', e => { pointTeam = Number(e.target.value); });
+}
+function renderMissions() {
+  document.getElementById('missions').innerHTML = maps.map(n => {
+    const draft = n === mission ? dirty : !!localStorage.getItem('mpdraft:' + n);
+    return `<div data-m="${n}" class="${n === mission ? 'cur' : ''}"><span>Mission ${n}</span><span class="dot ${draft ? 'draft' : saved[n] ? 'saved' : ''}" title="${draft ? 'unsaved draft' : saved[n] ? 'saved' : 'no layout'}"></span></div>`;
+  }).join('');
+  document.querySelectorAll('[data-m]').forEach(el => el.addEventListener('click', () => open(Number(el.dataset.m))));
+}
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2500); }
+window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+renderTools(); resize(); loadMaps();
+</script>
+</body>
+</html>

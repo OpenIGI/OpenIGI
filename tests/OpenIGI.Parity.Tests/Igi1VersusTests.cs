@@ -4,6 +4,7 @@ using OpenIGI.Core.Titles;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Igi1.Multiplayer;
 using OpenIGI.Game.Multiplayer;
+using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Game.Multiplayer.Modes;
 using OpenIGI.TestSupport;
@@ -14,6 +15,156 @@ namespace OpenIGI.Parity.Tests;
 /// <summary>I.G.I. levels played player against player: an arena of the level, two teams, kills and the dead put back.</summary>
 public sealed class Igi1VersusTests
 {
+    [RequiresGameDataTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    public void Arena_starts_have_ground_clearance_and_room_to_buy(int mission)
+    {
+        using Igi1CoopPair pair = new(MatchModes.Elimination, mission);
+        Assert.True(pair.RunUntil(() => pair.Joined && pair.Host!.World.NetworkPlayers.Count == 1, 3000) >= 0);
+        var world = pair.Host!.World;
+        WorldRayCast cast = world.Solids!.Caster();
+
+        // Load the unfiltered layout too. The round leaves out the shared deathmatch starts.
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "multiplayer", "igi1", $"{mission}.json");
+        MpLayout layout = Assert.IsType<MpLayout>(MpLayout.Parse(File.ReadAllText(path), out _));
+        Assert.Single(layout.Bounds);
+        Assert.NotEmpty(layout.Spawns);
+        foreach (string mode in new[] { MatchModes.TeamDeathmatch, MatchModes.FreeForAll, MatchModes.SearchAndDestroy, MatchModes.Elimination })
+        {
+            Assert.True(layout.Plays(mode));
+            MpSpawn[] starts = layout.ForMode(mode).Spawns;
+            if (mode == MatchModes.TeamDeathmatch || mode == MatchModes.FreeForAll)
+            {
+                Assert.True(starts.Length >= 16);
+                Assert.All(starts, spawn => Assert.Equal(-1, spawn.Team));
+            }
+            else
+            {
+                Assert.Equal(24, starts.Length);
+                Assert.All(starts, spawn => Assert.True(spawn.Team >= 0));
+            }
+        }
+
+        MpPoint[] sites = [.. layout.Points.Where(p => p.Kind == MpPointKind.BombSite)];
+        Assert.Equal(["A", "B"], sites.Select(p => p.Id).Order());
+        foreach (MpPoint site in sites)
+        {
+            PlayerBody planter = new() { Walls = cast, Position = site.At };
+            Assert.True(planter.PlaceOnGround(world.Ground));
+            Assert.True(site.Contains(planter.Position));
+            Assert.True(layout.InBounds(planter.Position));
+        }
+
+        List<Vector3d> good = [];
+        List<Vector3d> bad = [];
+        foreach (int team in new[] { TeamRoster.Good, TeamRoster.Bad })
+        {
+            MpPoint buy = Assert.Single(layout.Points, p => p.Kind == MpPointKind.BuyZone && p.Team == team);
+            Assert.True(layout.InBounds(buy.At));
+            // Sample the whole circle at waist and head level. A wall through a buy zone can
+            // leave a player on the wrong side of a gate even when each spawn has room to stand.
+            for (int i = 0; i < 72; i++)
+            {
+                double angle = i * Math.PI / 36;
+                Vector3d edge = buy.At + new Vector3d(Math.Sin(angle), Math.Cos(angle), 0) * buy.Radius;
+                Assert.True(layout.InBounds(edge));
+                foreach (double height in new[] { 0.55, 1.45 })
+                {
+                    Vector3d up = new(0, 0, WorldUnits.FromMetres(height));
+                    Assert.False(cast(buy.At + up, edge + up, out WorldRayHit obstacle),
+                        $"Mission {mission} team {team} buy zone crosses an obstacle at {obstacle.Position}");
+                }
+            }
+        }
+
+        foreach (MpSpawn spawn in layout.Spawns)
+        {
+            Vector3d start = new(spawn.Position[0], spawn.Position[1], spawn.Position[2]);
+            PlayerBody body = new() { Walls = cast, Position = start };
+            Assert.True(body.PlaceOnGround(world.Ground), $"No ground at {start}");
+            Assert.True(layout.InBounds(body.Position), $"Out of bounds at {body.Position}");
+            Assert.InRange(Math.Abs(start.Z - body.Position.Z), 0, WorldUnits.FromMetres(2));
+            if (spawn.Team >= 0)
+            {
+                MpPoint zone = Assert.Single(layout.Points, p => p.Kind == MpPointKind.BuyZone && p.Team == spawn.Team);
+                Assert.True(zone.Contains(body.Position), $"Cannot buy at {body.Position}");
+                (spawn.Team == TeamRoster.Good ? good : bad).Add(body.Eye);
+            }
+
+            // Test standing clearance at the actual landing height, including starts on model floors.
+            Vector3d low = body.Position + new Vector3d(0, 0, HumanWallProbe.MiddleProbeStandingInUnits);
+            Vector3d high = body.Position + new Vector3d(0, 0, HumanWallProbe.HighProbeStandingInUnits);
+            double yaw = spawn.Yaw * Math.PI / 180;
+            Vector3d step = new Vector3d(Math.Sin(yaw), Math.Cos(yaw), 0) * WorldUnits.FromMetres(2);
+            Assert.True(layout.InBounds(body.Position + step));
+            Assert.False(cast(low, low + step, out _) || cast(body.Eye, body.Eye + step, out _),
+                $"Spawn faces an obstacle at {body.Position}");
+            Assert.False(cast(low, high, out _), $"No headroom at {body.Position}");
+            for (int j = 0; j < 8; j++)
+            {
+                double angle = Math.PI * j / 4;
+                Vector3d side = new Vector3d(Math.Cos(angle), Math.Sin(angle), 0) * WorldUnits.FromMetres(0.35);
+                Assert.False(cast(body.Eye, body.Eye + side, out _) || cast(low, low + side, out _),
+                    $"Too close to a wall at {body.Position}");
+            }
+        }
+
+        Assert.Equal(12, good.Count);
+        Assert.Equal(12, bad.Count);
+        WorldRayCast sight = world.EffectWalls!;
+        foreach (Vector3d from in good)
+        {
+            foreach (Vector3d to in bad)
+            {
+                Assert.True(sight(from, to, out _), $"Exposed at round start from {from} to {to}");
+            }
+        }
+    }
+
+    [RequiresGameDataTheory]
+    [InlineData(MatchModes.Elimination)]
+    [InlineData(MatchModes.SearchAndDestroy)]
+    public void On_GOD_every_Conspiracy_start_is_inside_the_compound_and_in_buy_range(string mode)
+    {
+        using Igi1CoopPair pair = new(mode, mission: 4);
+        Assert.True(pair.RunUntil(() => pair.Joined && pair.Host!.World.NetworkPlayers.Count == 1, 3000) >= 0);
+        MpLayout layout = Assert.IsType<MpLayout>(pair.Session.Session!.Layout);
+        MpPoint buy = Assert.Single(layout.Points, p => p.Kind == MpPointKind.BuyZone && p.Team == TeamRoster.Bad);
+        var world = pair.Host!.World;
+        WorldRayCast cast = world.Solids!.Caster();
+
+        // The ground outside the locked gate also accepts a player. Check the way into the lane
+        // between the west perimeter wall and the low wall around the warehouse.
+        Vector3d lane = new(112712192, -56149325, 175286960);
+        Vector3d waist = new(0, 0, WorldUnits.PerMetre * 0.6);
+        Vector3d across = new(buy.Radius, 0, 0);
+        Assert.False(cast(buy.At + waist, buy.At + waist - across, out _), "Buy zone crosses the perimeter");
+        Assert.False(cast(buy.At + waist, buy.At + waist + across, out _), "Buy zone crosses the warehouse wall");
+        MpSpawn[] starts = [.. layout.SpawnsFor(TeamRoster.Bad)];
+        Assert.Equal(12, starts.Length);
+        foreach (MpSpawn spawn in starts)
+        {
+            PlayerBody body = new() { Walls = cast, Position = new(spawn.Position[0], spawn.Position[1], spawn.Position[2]) };
+            Assert.True(body.PlaceOnGround(world.Ground));
+            Assert.True(buy.Contains(body.Position), $"Outside buy zone at {body.Position}");
+            Assert.False(cast(body.Position + waist, lane + waist, out WorldRayHit hit),
+                $"Wall at {hit.Position} between {body.Position} and the inside lane");
+        }
+    }
+
     [RequiresGameDataFact]
     public void A_team_deathmatch_makes_the_level_an_arena_on_both_games_and_puts_the_players_on_two_teams()
     {
