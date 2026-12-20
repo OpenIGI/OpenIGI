@@ -18,14 +18,27 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayerComputer
     /// <remarks>The computer's map is there while the level has the computer enabled, as its own screens offer the map then.</remarks>
     public bool ComputerMapAvailable => Computer is { IsEnabled: true };
 
-    /// <summary>
-    /// Where an objective is on the map: the task it links to, where its camera target stands -- where the objectives screen's
-    /// button sends the map (<c>ComputerObjectives_ButtonItemActivateCB</c>).
-    /// </summary>
-    /// <param name="objective">The objective.</param>
-    /// <returns>The place, or <see langword="null"/> for an objective that links to nothing placed.</returns>
-    private Vector3d? ObjectivePlace(OpenIGI.Game.Flow.ComputerObjective objective) =>
-        objective.LinksToPlace ? TaskPlace(objective.LinkToPosition) : null;
+    // Prison Escape links objective six to the door Priboi runs through. After the hack and the
+    // gates, the player needs to be on the roof (EditVariable_150). Once the sidekick takes over,
+    // follow him for covering fire. Keep the original link for the classic computer and scripts.
+    private int RemasteredMapTarget(int id)
+    {
+        const int prisonDoor = 193, gatehouseRoof = 1204, priboi = 431;
+        if (id != prisonDoor || !Quirks.GuidePrisonEscape(MissionId)
+            || Computer?.GetObjective(5) is not { TextResource: "C2M2OBJ6", LinkToPosition: prisonDoor }
+            || Computer.GetObjective(3) is not { IsComplete: true }
+            || Computer.GetObjective(4) is not { IsComplete: true })
+        {
+            return id;
+        }
+
+        if (TaskById?.Invoke(priboi) is Ai.Igi2HumanSoldierTask { Body: { IsActive: true, IsDead: false } })
+        {
+            return priboi;
+        }
+
+        return TaskById?.Invoke(gatehouseRoof) is Flow.Igi2AreaActivateTask ? gatehouseRoof : id;
+    }
 
     // Where a task stands as the computer's map sees it: its camera target.
     private Vector3d? TaskPlace(int id) => (_mapWorld ??= new Igi2ComputerMapWorld(this)).Task(id)?.CameraTargetPosition;
@@ -80,7 +93,7 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayerComputer
                 IReadOnlyList<int> ids = hilight.TaskIds;
                 foreach (int id in ids)
                 {
-                    if (_mapWorld.Task(id)?.CameraTargetPosition is { } position)
+                    if (_mapWorld.Task(RemasteredMapTarget(id))?.CameraTargetPosition is { } position)
                     {
                         _computerPlaces.Add(new ComputerMapHighlight(position, hilight.TitleText, sprite) { Title = title });
                     }
@@ -141,8 +154,9 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayerComputer
 
                     MissionObjectiveState state = objective.IsFailed ? MissionObjectiveState.Failed
                         : objective.IsComplete ? MissionObjectiveState.Complete : MissionObjectiveState.Incomplete;
-                    Vector3d? place = player.ObjectivePlace(objective);
-                    _objectives.Add(new MissionObjective(objective.TextResource, objective.LinkToPosition, place, state)
+                    int targetId = player.RemasteredMapTarget(objective.LinkToPosition);
+                    Vector3d? place = objective.LinksToPlace ? player.TaskPlace(targetId) : null;
+                    _objectives.Add(new MissionObjective(objective.TextResource, targetId, place, state)
                     {
                         Text = player.Strings?.Get(objective.TextResource) ?? objective.TextResource,
                         Slot = i,

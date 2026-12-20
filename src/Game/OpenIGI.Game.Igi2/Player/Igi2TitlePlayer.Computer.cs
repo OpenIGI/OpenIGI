@@ -37,10 +37,10 @@ public sealed partial class Igi2TitlePlayer
     /// <summary>Gets or sets the level's tasks by id, which the objectives' map buttons look at.</summary>
     internal Func<int, GameTask?>? TaskById { get; set; }
 
-    /// <summary>Gets or sets the mission's number, which the quirks pick the broken casing by.</summary>
+    /// <summary>Gets or sets the mission's number for the computer's mission-specific behaviour.</summary>
     public int MissionId { get; set; }
 
-    /// <summary>Gets or sets the title's special cases, which say which missions have the broken casing.</summary>
+    /// <summary>Gets or sets the title's mission-specific behaviour.</summary>
     public Igi2Quirks Quirks { get; set; } = new();
 
     // The game screen's ComputerMenu task, after the player: it opens as the player's computer state opens the computer, runs,
@@ -257,6 +257,11 @@ public sealed partial class Igi2TitlePlayer
                 MarkRigid(rigid.CameraTargetPosition, rigid.CameraTargetOrientation, rigid.Models?.Invoke(rigid.Model), hilight, sprite, zoom);
                 break;
 
+            // Door_Open derives Door from RigidDynCubeObj, so it inherits the rigid object's map handler.
+            case Interaction.Igi2DoorTask door:
+                MarkRigid(door.CurrentPosition, door.CurrentOrientation, door.Models?.Invoke(door.Model), hilight, sprite, zoom);
+                break;
+
             // A building is a sector object, a sector, a rigid object: its highlight is drawn as a rigid object's.
             case World.Igi2BuildingTask building:
                 MarkRigid(building.Position, World.Igi2Pose.FromAngles(building.Position, building.Orientation).Orientation,
@@ -438,6 +443,8 @@ public sealed partial class Igi2TitlePlayer
             IIgi2CameraTarget target => target,
             Igi2HumanPlayerTask => new Target(() => player.StandIn?.Position ?? player.Human.Position),
             Ai.Igi2HumanSoldierTask { Body: { } soldier } => new Target(() => soldier.Position),
+            // A door authors "Position start". The map follows the moving leaf.
+            Interaction.Igi2DoorTask door => new Target(() => door.CurrentPosition),
             GameTask task when task.TryGetScriptValue("Position", out object? value) && value is Vector3d position
                 => new Target(() => position),
             _ => null,
