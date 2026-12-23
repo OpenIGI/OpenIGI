@@ -73,7 +73,8 @@ fn computeMain(@builtin(local_invocation_id) localId_0 : vec3<u32>)
     var sinTheta_0 : f32 = sqrt(max(0.0f, 1.0f - cosTheta_0 * cosTheta_0));
     var _S1 : f32 = sinTheta_0 * cos(phi_0);
     var _S2 : f32 = sinTheta_0 * sin(phi_0);
-    var _S3 : vec3<f32> = SampleSkyView_0(uSkyView_0, uSkyViewSampler_0, vec3<f32>(_S1, _S2, cosTheta_0), p_0.misc_0.x) * vec3<f32>(0.19634954631328583f) * vec3<f32>(p_0.misc_0.y);
+    var radiance_0 : vec3<f32> = SampleSkyView_0(uSkyView_0, uSkyViewSampler_0, vec3<f32>(_S1, _S2, cosTheta_0), p_0.misc_0.x) * vec3<f32>(0.19634954631328583f) * vec3<f32>(p_0.misc_0.y);
+    var radiance_1 : vec3<f32> = mix(radiance_0, vec3<f32>(dot(radiance_0, vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.07220000028610229f))) * vec3<f32>(0.81000000238418579f, 1.00999999046325684f, 1.35000002384185791f), vec3<f32>((saturate(p_0.sunColour_0.w) * 0.93999999761581421f))) + vec3<f32>(0.9100000262260437f, 1.0f, 1.15999996662139893f) * vec3<f32>((p_0.sunDir_0.w * smoothstep(0.0f, 0.34999999403953552f, saturate(cosTheta_0)) * 0.19634954631328583f * p_0.misc_0.y));
     var basis_0 : array<f32, i32(9)>;
     basis_0[i32(0)] = 0.28209498524665833f;
     basis_0[i32(1)] = -0.48860299587249756f * _S2;
@@ -94,7 +95,7 @@ fn computeMain(@builtin(local_invocation_id) localId_0 : vec3<u32>)
         {
             break;
         }
-        sCoefficients_0[index_0][i_0] = _S3 * vec3<f32>(basis_0[i_0]);
+        sCoefficients_0[index_0][i_0] = radiance_1 * vec3<f32>(basis_0[i_0]);
         i_0 = i_0 + i32(1);
     }
     workgroupBarrier();

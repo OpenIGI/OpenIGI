@@ -8,6 +8,44 @@ namespace OpenIGI.Rendering;
 [CVarContainer]
 public static class MaterialCVars
 {
+    /// <summary>Live comparison for verified HD ground pages. The original PBR switch takes precedence.</summary>
+    public static readonly NumericCVar<int> GroundMode = CVar.Int(
+        "r_ground", 1, 0, 2, CVarOptions.None,
+        "Ground PBR. 0 original HD, 1 HD blended with scans, 2 scans only. Not saved.");
+
+    /// <summary>Short label shared by the inspector and live comparison notice.</summary>
+    public static string GroundLabel => GroundMode.Value switch
+    {
+        1 => "HD + scans",
+        2 => "Scans only",
+        _ => "Original HD",
+    };
+
+    /// <summary>Inspect additional model slots outside the placed-world set.</summary>
+    public static readonly NumericCVar<int> ModelInspection = CVar.Int(
+        "r_model_inspection", 0, 0, 3, CVarOptions.Developer,
+        "1 inspects extra model pack slots. 2 logs a labelled HD view for Blender. 3 logs placement poses and crosshair hits.");
+
+    /// <summary>Isolate one original model slot on the current inspection page.</summary>
+    public static readonly NumericCVar<int> ModelCell = CVar.Int(
+        "r_model_cell", 0, 0, 18, CVarOptions.Developer,
+        "1..18 shows a pack slot at the initial inspection camera origin. Move with camgoto. 0 returns to the grid.");
+
+    /// <summary>Inspect the resolved HD world surfaces, eighteen at a time.</summary>
+    public static readonly NumericCVar<int> WorldInspection = CVar.Int(
+        "r_world_inspection", 0, 0, 1024, CVarOptions.Developer,
+        "Page of HD world surfaces to inspect from above, yaw zero. 0 disables inspection.");
+
+    /// <summary>Show the current level's terrain tiles on inspection patches under the camera.</summary>
+    public static readonly NumericCVar<int> TerrainInspection = CVar.Int(
+        "r_terrain_inspection", 0, 0, 2, CVarOptions.Developer,
+        "IGI 1 terrain inspection. Look straight down with yaw zero. 1 uses HD fallback, 2 uses live bindings.");
+
+    /// <summary>Show texture keys and resolved material settings on world surfaces.</summary>
+    public static readonly NumericCVar<int> MaterialLabels = CVar.Int(
+        "r_material_labels", 0, 0, 2, CVarOptions.Developer,
+        "Surface labels. 1 shows visible materials, 2 isolates the surface under the crosshair.");
+
     /// <summary>How strongly the derived surface-detail maps are applied, or 0 to ignore them.</summary>
     /// <remarks>
     /// <para>
@@ -121,25 +159,22 @@ public static class MaterialCVars
         CVarOptions.None,
         "Whether the overrides folder is used; off shows the game's own assets. Not saved.");
 
-    /// <summary>Whether the derived surface maps are applied, for comparing against flat shading.</summary>
+    /// <summary>Whether authored and derived surface maps are applied during live comparisons.</summary>
     /// <remarks>
     /// <para>
-    /// The F9 half of the same pair, and not archived for the same reason. <see cref="MaterialDetail"/> is
-    /// the authored strength and is a quality level the presets own; this multiplies it by one or zero so
-    /// the normal, the roughness and the metal can be taken out of the frame and put back without
-    /// disturbing what the player chose or what the preset set.
+    /// The live switch selects calibrated authored materials and gates generated detail.
+    /// <see cref="MaterialDetail"/> controls only the generated strength. Ultra uses
+    /// the authored maps even with generated relief at zero.
     /// </para>
     /// <para>
-    /// Toggling <c>r_material_detail</c> directly would do the same thing visually and would write the
-    /// player's setting to zero on the way past, which is exactly the fault this arrangement exists to
-    /// avoid.
+    /// Both sets of textures remain resident for live comparisons.
     /// </para>
     /// </remarks>
     public static readonly BoolCVar MaterialDetailEnabled = CVar.Bool(
         "r_pbr",
         true,
         CVarOptions.None,
-        "Whether derived normal/roughness/metal maps are applied. Not saved.");
+        "Toggle authored PBR surfaces and derived detail while keeping HD overrides. Not saved.");
 
     /// <summary>Whether cut-outs use a temporally-resolved hashed alpha test rather than a hard one.</summary>
     /// <remarks>

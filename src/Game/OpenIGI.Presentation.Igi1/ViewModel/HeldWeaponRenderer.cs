@@ -497,7 +497,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
                 textures[s] = cache.Get(texture);
                 if (!part.IsGunFlame)
                 {
-                    materials[s] = _materials.For(texture);
+                    materials[s] = cache.ForUpload(textures[s], _materials.For(texture));
                 }
             }
         }
@@ -693,5 +693,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     }
 
     // The textures the models name, loaded on first use.
-    private TexTextureCache Textures => _textureCache ??= new(_device, _resources, _logger, LogCategory);
+    internal MaterialDetailPack? DetailMaps { get; init; }
+
+    private TexTextureCache Textures =>
+        (_textureCache ??= new(_device, _resources, _logger, LogCategory) { DetailMaps = DetailMaps }).Current();
 }

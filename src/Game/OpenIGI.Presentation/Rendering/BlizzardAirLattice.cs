@@ -42,7 +42,8 @@ internal sealed class BlizzardAirLattice
     /// <param name="turbulence">The eddies' speed.</param>
     /// <param name="eddyScale">One over an eddy's size.</param>
     /// <param name="eddyTime">How far the eddy field has evolved.</param>
-    internal void Fill(in BlizzardSimulation.Box box, (float X, float Y, float Z) wind, float turbulence, float eddyScale, float eddyTime)
+    /// <param name="travel">Integrated displacement of the eddies in world metres.</param>
+    internal void Fill(in BlizzardSimulation.Box box, (float X, float Y, float Z) wind, float turbulence, float eddyScale, float eddyTime, Vector3d travel)
     {
         _originX = box.CentreX - box.HalfWidth;
         _originY = box.CentreY - box.HalfWidth;
@@ -59,7 +60,7 @@ internal sealed class BlizzardAirLattice
                 for (int x = 0; x < _nx; x++)
                 {
                     Vector3d at = new(_originX + (x * _stepX), _originY + (y * _stepY), _originZ + (z * _stepZ));
-                    _air[i++] = BlizzardSimulation.AirAt(wind, at, turbulence, eddyScale, eddyTime);
+                    _air[i++] = BlizzardSimulation.AirAt(wind, at, turbulence, eddyScale, eddyTime, travel);
                 }
             }
         }

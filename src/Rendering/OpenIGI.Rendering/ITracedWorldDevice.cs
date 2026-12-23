@@ -143,4 +143,7 @@ public interface ITracedWorldDevice
     /// dropped.
     /// </remarks>
     bool AcceptsShadowCasters => false;
+
+    /// <summary>Returns the current reflection texture layer for a terrain tile, or -1 if unavailable.</summary>
+    int TracedAlbedoLayer(TextureHandle texture) => -1;
 }

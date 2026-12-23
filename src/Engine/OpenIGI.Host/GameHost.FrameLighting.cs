@@ -15,9 +15,16 @@ public sealed partial class GameHost
     // not, which is what keeps Project I.G.I. out of this entirely.
     private SceneAtmosphere? _atmosphere;
 
-    // The running mission's look and the game it belongs to, as the fog resolved them this frame.
+    // The running mission's lighting and fog profile.
+    private FogPresets _fogPresets = FogPresets.Empty;
     private MissionLook _missionLook;
     private string _fogTitle = FogPresets.DefaultTitle;
+
+    // A command-line override can label Vanilla as Custom. Keep the original forward
+    // path's fog and suppress a second fog pass only for enclosed deferred scenes.
+    private bool UseRetailFog => FogCVars.RetailFog.Value && !ComputerMapClear
+        && (!_timeOfDay.Sunless || !FrameCVars.OffscreenScene.Value || !LightingCVars.Deferred.Value
+            || GraphicsPresetRegistry.Default.IsVanillaLook);
 
     /// <summary>Gets the air the world wears when the retail fog is on, preferring the level's own.</summary>
     /// <param name="fromGlobalLight">The fog this band of Project I.G.I.'s <c>GlobalLight</c> publishes.</param>
@@ -111,6 +118,30 @@ public sealed partial class GameHost
     /// <summary>How far into night the sweep has to be for the soldiers to count it night: half way.</summary>
     private const float SoldiersNightfall = 0.5f;
 
+    private void ResetMissionLighting(int missionId, float requestedHour)
+    {
+        ResolveMissionLook(missionId);
+        _timeOfDay.ResetForLevel(_deferredLighting, requestedHour, _missionLook);
+    }
+
+    // Resolve the active mission before the sun, so direct light, sky and fog
+    // use the same weather even on the first frame after a restart.
+    private int ResolveMissionLook(int missionId)
+    {
+        _fogTitle = _titleRuntime.Title.Id;
+        int mission = LookMission(_fogPresets, missionId, _fogTitle);
+        _missionLook = GraphicsPresetRegistry.Default.IsVanillaLook
+            ? MissionLook.Empty
+            : _fogPresets.LookFor(mission, _fogTitle);
+        ExposureCVars.MissionExposureStops.Value = _missionLook.ExposureStops ?? 0f;
+        ExposureCVars.MissionNightExposureStops.Value = _missionLook.NightExposureStops ?? 0f;
+        ExposureCVars.MissionNightAdaptation.Value = _missionLook.NightAdaptation ?? 1f;
+        SkyCVars.MissionMoonlight.Value = _missionLook.Moonlight ?? 1f;
+        SkyCVars.MissionNightSky.Value = _missionLook.NightSky ?? 1f;
+        SkyCVars.MissionNightGlow.Value = _missionLook.NightGlow ?? 1f;
+        return mission;
+    }
+
     /// <summary>Settles the sun the frame lights with, publishes what the night is doing, and drags the sun gizmo.</summary>
     private void ResolveFrameSun(ref FrameView view)
     {
@@ -134,7 +165,10 @@ public sealed partial class GameHost
         // from here, so it travels as the one hidden variable rather than as another argument
         // threaded through every pass between. The fixed-sun path leaves it at nought, which is what
         // a comparison capture wants: a pinned sun and an unmodified exposure.
-        ExposureCVars.Nightfall.Value = _timeOfDay.DayNight.Nightfall;
+        // A fully underground level has no changing daylight. Keep its exposure independent
+        // of the outdoor clock without changing the hour used by AI and mission logic.
+        float exposureNight = _timeOfDay.Sunless ? 0f : _timeOfDay.DayNight.Nightfall;
+        ExposureCVars.Nightfall.Value = exposureNight;
 
         // And for the soldiers, who light torches by it: night once the sweep is more night than day. A pinned sun stops the
         // clock, and leaves them the night or day their level was made as.
@@ -168,7 +202,7 @@ public sealed partial class GameHost
         ExposureCVars.AuthoredNightfall.Value =
             _deferredLighting is null || LightingCVars.Lighting.Value != LightingModel.Dynamic
                 ? 0f
-                : _timeOfDay.DayNight.Nightfall;
+                : exposureNight;
 
         // And how much a full night of it is worth, which is the title's to say: see
         // DeferredLighting.NightExposureDrop.
@@ -255,11 +289,10 @@ public sealed partial class GameHost
     }
 
     /// <summary>Resolves the medium the frame's fog is marched through.</summary>
-    /// <param name="state">What the frame loop keeps from one frame to the next.</param>
     /// <param name="fogWanted">Whether the froxel fog is drawn at all.</param>
-    /// <param name="fogMissionId">The mission whose tuned fog the medium is.</param>
+    /// <param name="fogMission">The mission whose tuned fog the medium is.</param>
     /// <returns>The medium, or <see cref="VolumetricFogSettings.Off"/>.</returns>
-    private VolumetricFogSettings ResolveFogMedium(FrameLoopState state, out bool fogWanted, out int fogMissionId)
+    private VolumetricFogSettings ResolveFogMedium(out bool fogWanted, int fogMission)
     {
         Debug.Assert(_scene is not null, "Resolved only while a level is up; see RenderWorld.");
 
@@ -298,29 +331,11 @@ public sealed partial class GameHost
         // out there.
         //
         // The remastered computer's map is read in clear air (ComputerMapClear).
-        bool wantsFog = FogCVars.FogQuality.Value > 0
+        // A fully enclosed level has no outdoor medium, even when weather is forced.
+        bool wantsFog = !_timeOfDay.Sunless && FogCVars.FogQuality.Value > 0
             && FrameCVars.OffscreenScene.Value
             && LightingCVars.Deferred.Value
             && !ComputerMapClear;
-
-        // The mission actually on screen, as the colour grade reads it. This read -mission's id, so a
-        // mission entered from the campaign -- where that is nought -- was drawn in the generic
-        // default haze instead of its own tuned fog, and looked different from the same mission
-        // started any other way, a renderer switch included.
-        string fogTitle = _titleRuntime.Title.Id;
-        int fogMission = LookMission(state.FogPresets, _session.Mission?.Id ?? _menuBackdrop.MissionId ?? _options.StartMission, fogTitle);
-
-        // The mission's look beyond its air -- its painted sky and its brightness -- from the same entry.
-        // Vanilla draws the original's picture and takes none of it.
-        _missionLook = GraphicsPresetRegistry.Default.IsVanillaLook
-            ? MissionLook.Empty
-            : state.FogPresets.LookFor(fogMission, fogTitle);
-        ExposureCVars.MissionExposureStops.Value = _missionLook.ExposureStops ?? 0f;
-        ExposureCVars.MissionNightExposureStops.Value = _missionLook.NightExposureStops ?? 0f;
-        ExposureCVars.MissionNightAdaptation.Value = _missionLook.NightAdaptation ?? 1f;
-        SkyCVars.MissionMoonlight.Value = _missionLook.Moonlight ?? 1f;
-        SkyCVars.MissionNightSky.Value = _missionLook.NightSky ?? 1f;
-        SkyCVars.MissionNightGlow.Value = _missionLook.NightGlow ?? 1f;
 
         VolumetricFogSettings medium = VolumetricFogSettings.Off;
         if (wantsFog)
@@ -328,12 +343,12 @@ public sealed partial class GameHost
             // The sky plane's height is an offset above the ground, not a world Z: a level's
             // coordinates carry a kilometres-large absolute offset, so it has to be anchored to
             // the scene's own ground before the march can compare a sample against it.
-            medium = state.FogPresets.Resolve(
+            medium = _fogPresets.Resolve(
                 fogMission,
                 authoredDensity,
                 (float)(_scene.GroundHeight + (_sky is { HasSky: true } ? _sky.PlaneHeight : 0f)),
                 FogCVars.FogQuality.Value,
-                fogTitle);
+                _fogTitle);
 
             // A console override beats the authored preset, so a value can be dialled in live and
             // then written back into the file.
@@ -351,10 +366,9 @@ public sealed partial class GameHost
             {
                 medium = medium with { Albedo = tint.FogColour };
 
-                // A title's own sky is its hour's, and so is its haze: moved off that hour, the colour goes with the dome
-                // (OwnSkyShare) and the air scatters as air. Mission 1's dark blue night fog over a noon sun was a haze too
-                // dark to see, and the far hills stood as crisp as the near ones.
-                if (_sky is { IsGameOwnSky: true } && OwnSkyShare() is var hourShare && hourShare < 1f)
+                // Fade the mission's fog tint outside the hour it was authored for.
+                float hourShare = AuthoredFogShare();
+                if (hourShare < 1f)
                 {
                     Vector3f air = VolumetricFogSettings.Off.ScatteringAlbedo;
                     medium = medium with { Albedo = air + ((tint.FogColour - air) * hourShare) };
@@ -407,7 +421,8 @@ public sealed partial class GameHost
             // console overrides, because it is weather on top of the level's air, not a replacement for it.
             if (ActiveBlizzard is { } blizzard)
             {
-                medium = BlizzardAtmosphere.Thicken(medium, blizzard.Settings, blizzard.Wind);
+                // Rotating the fog lattice with each gust pivots it around the world origin.
+                medium = BlizzardAtmosphere.Thicken(medium, blizzard.Settings, blizzard.Settings.MeanWind());
             }
         }
 
@@ -415,9 +430,7 @@ public sealed partial class GameHost
         _frameHazePerMetre = wantsFog ? medium.Density : 0f;
 
         _dumpFog = medium;
-        _fogTitle = fogTitle;
         fogWanted = wantsFog;
-        fogMissionId = fogMission;
         return medium;
     }
 
@@ -458,10 +471,8 @@ public sealed partial class GameHost
         // The derived detail is a deferred-path feature: it changes the normal and the roughness
         // written into the G-buffer, and without one there is nothing to write them into.
         //
-        // r_pbr (F9) multiplies the authored strength by one or zero rather than replacing it, so
-        // the maps can be taken out of the frame and put back without disturbing what the preset
-        // chose. Read here, every frame, because that is what makes it instant: nothing is
-        // unloaded and nothing is rebuilt -- the shader simply stops scaling its slope by it.
+        // r_pbr switches authored surfaces at draw selection. Suppress derived
+        // detail here too, without writing the preset's strength.
         _device.SetMaterialDetail(
             FrameCVars.OffscreenScene.Value
             && LightingCVars.Deferred.Value
@@ -477,7 +488,7 @@ public sealed partial class GameHost
                 ? new ReflectionSettings(
                     ReflectionCVars.Reflections.Value,
                     ReflectionCVars.ReflectionIntensity.Value,
-                    ReflectionCVars.ReflectionMaxRoughness.Value)
+                    ReflectionCVars.ReflectionMaxRoughness.Value) { Skyless = _timeOfDay.Sunless }
                 : ReflectionSettings.Off);
 
         // How wet the ground is. Driven by the storm rather than by a number of its own: it is
@@ -543,6 +554,6 @@ public sealed partial class GameHost
         _device.SetVolumetricFog(
             medium,
             new Vector3f((float)eye.Position.X, (float)eye.Position.Y, (float)eye.Position.Z),
-            wantsFog ? state.FogPresets.VolumesFor(fogMission, _fogTitle) : ReadOnlySpan<LocalFogVolume>.Empty);
+            wantsFog ? _fogPresets.VolumesFor(fogMission, _fogTitle) : ReadOnlySpan<LocalFogVolume>.Empty);
     }
 }

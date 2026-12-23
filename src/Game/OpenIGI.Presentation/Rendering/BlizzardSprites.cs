@@ -36,6 +36,21 @@ internal static class BlizzardSprites
             Columns,
             Shape);
 
+    /// <summary>Four wind-sheared plumes of ground snow with feathered boundaries.</summary>
+    internal static (Bgra32[] Pixels, int Width, int Height) BuildSpindrift() =>
+        PrecipitationSpriteSheets.LoadSheet(string.Empty, null, 128, Columns, Columns, Spindrift);
+
+    private static float Spindrift(float u, float v, int column, int row)
+    {
+        double x = u + (column * 13.7);
+        double y = v + (row * 9.3);
+        double lift = SnowNoise.At(x * 2.8, y * 1.7) - 0.5;
+        double streaks = SnowNoise.Layered(x * 2.4, (y * 7.0) + lift);
+        double edge = Math.Max(0.0, 1.0 - (u * u) - (v * v));
+        double height = v - 0.32 - (lift * 0.4);
+        return (float)(edge * Math.Exp(-3.2 * height * height) * Math.Clamp((streaks - 0.24) * 1.65, 0.0, 1.0));
+    }
+
     /// <summary>The texture rectangle of a cell.</summary>
     /// <param name="cell">The cell, 0 to <see cref="FlakeCells"/> less one.</param>
     /// <returns>Its left, top, right and bottom, in the sheet's 0-to-1 coordinates.</returns>

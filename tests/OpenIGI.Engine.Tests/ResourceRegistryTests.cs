@@ -319,9 +319,13 @@ public sealed class ResourceRegistryTests : IDisposable
         Assert.True(registry.IsOverridden(Name));
         string? top = registry.OverrideStamp(Name);
         Assert.NotNull(top);
+        int generation = registry.OverrideGeneration;
+        Assert.Equal(0, registry.ReapplyOverrides());
+        Assert.Equal(generation + 1, registry.OverrideGeneration);
 
         overrides.SetEnabled("top", false, out _);
         Assert.Equal(1, registry.ReapplyOverrides());
+        Assert.Equal(generation + 2, registry.OverrideGeneration);
         Assert.Equal([Name], registry.LastReapplied);
         Assert.Equal(new byte[] { 8 }, registry.Load(Name).ToArray());
         Assert.NotEqual(top, registry.OverrideStamp(Name));

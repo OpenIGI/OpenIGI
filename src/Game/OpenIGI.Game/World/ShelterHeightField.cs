@@ -551,6 +551,41 @@ public sealed class ShelterHeightField
     private static bool IsCharacter(WorldPlacement placement) =>
         placement.Owner.Type.Name is "HumanPlayer" or "HumanSoldier" or "HumanSoldierFemale";
 
+    /// <summary>Whether this placement can be baked into the mission's permanent weather maps.</summary>
+    // Both roof maps outlive the intro. A scripted vehicle can disappear even when its
+    // container is active at load time. Keep its attachments out too. Permanent vehicles
+    // and static wrecks still shelter the ground beneath them.
+    public static bool IsStaticShelter(WorldPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        if (placement.IsSuppressed || placement.IsHiddenUntilDestroyed || placement.IsRotor
+            || !ConditionalContainerGate.IsTaskActive(placement.Owner))
+        {
+            return false;
+        }
+
+        bool vehicle = false;
+        for (var task = placement.Owner; task is not null; task = task.Parent)
+        {
+            if (vehicle && task is ConditionalContainerTask)
+            {
+                return false;
+            }
+
+            if (task.HasType)
+            {
+                if (task.Type.Name is "HumanPlayer" or "HumanSoldier" or "HumanSoldierFemale" or "CutScene")
+                {
+                    return false;
+                }
+
+                vehicle |= task.Type.Name is "Car" or "Train" or "Heli" or "Plane";
+            }
+        }
+
+        return true;
+    }
+
     // The placement's collision vertices in world metres. The rotation is the transposed stored basis --
     // the column-vector product the collision index builds its own triangles with -- and the engine-unit
     // offset is divided to metres before the placement's own metre position is added.

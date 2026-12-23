@@ -9,7 +9,7 @@ namespace OpenIGI.Presentation.Rendering;
 /// <param name="Ground">The surfaces the snow lies on.</param>
 /// <param name="Prints">The tracks pressed into it, or <see langword="null"/> for a tile too coarse to show them.</param>
 /// <param name="DepthMetres">How deep the snow lies on level ground, in metres.</param>
-/// <param name="WindX">The direction the wind blows from, X: the dunes lie across it.</param>
+/// <param name="WindX">The direction the wind blows towards, X: the dunes lie across it.</param>
 /// <param name="WindY">Its Y.</param>
 /// <param name="Anchor">The world point the vertices are held relative to, in metres.</param>
 /// <param name="Whole">
@@ -104,7 +104,9 @@ public static class SnowLayerTile
     {
         // Rounded over a drop-off by up to this far, and read that far past the tile's edge so the next tile agrees.
         double round = Math.Min(source.DepthMetres * RoundShare, LongestRoundMetres);
-        int margin = 1 + (int)Math.Ceiling(round / cellMetres);
+        // Include the neighbours used by normals and the extra sample needed to detect a rise.
+        double reach = source.Ground.Terrain is null ? BankWidth(round) : Math.Max(RoofInsetMetres, BankWidth(round));
+        int margin = 3 + (int)Math.Ceiling(reach / cellMetres);
         int border = Corners + (2 * margin);
         int area = border * border;
         double[] rented = ArrayPool<double>.Shared.Rent(area * 4);
@@ -193,8 +195,7 @@ public static class SnowLayerTile
                 }
 
                 ground[at] = g;
-                thick[at] = source.DepthMetres * Dunes(x, y, source.WindX, source.WindY);
-                top[at] = g + thick[at];
+                thick[at] = 0.0;
                 any = true;
             }
         }
@@ -204,12 +205,18 @@ public static class SnowLayerTile
             return 0;
         }
 
-        // How far each corner is from a drop-off: an edge whose neighbour is lower by more than a slope, or nothing.
-        DropDistances(ground, edge, border, tear);
+        // Use the top buffer for distance to a wall until each vertex receives its final height.
+        EdgeDistances(ground, edge, top, border, tear);
+        double width = BankWidth(round);
+        int roofRadius = (int)Math.Ceiling(RoofInsetMetres / cellMetres);
+        double wind = Math.Min(1.0, Math.Sqrt((source.WindX * source.WindX) + (source.WindY * source.WindY)));
 
-        for (int j = 1; j < border - 1; j++)
+        // Only the distance transform needs the full margin. Carried vertices need
+        // their neighbour's normal, so two extra rows of final heights suffice.
+        int start = margin - 2;
+        for (int j = start; j < border - start; j++)
         {
-            for (int i = 1; i < border - 1; i++)
+            for (int i = start; i < border - start; i++)
             {
                 int at = (j * border) + i;
                 if (double.IsNaN(ground[at]))
@@ -220,7 +227,28 @@ public static class SnowLayerTile
 
                 // Off a slope too steep to hold it the snow slides away.
                 double rise = Slope(ground, border, i, j, cellMetres);
-                double depth = thick[at] * Math.Clamp((0.9 - rise) / 0.45, 0.0, 1.0);
+                double x = westX + ((i - margin) * cellMetres);
+                double y = southY + ((j - margin) * cellMetres);
+                double depth = source.DepthMetres * Dunes(x, y, source.WindX, source.WindY)
+                    * Math.Clamp((0.9 - rise) / 0.45, 0.0, 1.0);
+
+                // The collision roof is a conservative silhouette. On thin, tilted parts (a wreck's
+                // tail, a railing) it can be visibly above the art. Keep their coating on the actual
+                // triangles. Only broad, gently sloping roofs can carry a separate raised surface.
+                if (source.Ground.Terrain is { } terrain && ground[at] > terrain.SurfaceOver(x, y) + 0.2)
+                {
+                    depth *= RoofSupport(ground, at, border, roofRadius, cellMetres);
+                }
+
+                // A drift builds on the lower side only. Vary its crest along the wall so that
+                // the contact line doesn't trace the straight edges of the collision mesh.
+                double distance = top[at] * cellMetres;
+                if (distance < width)
+                {
+                    double t = 1.0 - (distance / width);
+                    double crest = SnowNoise.At(x / 0.91, y / 0.91);
+                    depth *= 1.0 + ((0.15 + (0.50 * wind)) * (0.45 + crest) * t * t * (3.0 - (2.0 * t)));
+                }
 
                 // Over a drop-off the snow does not stand to the edge as a cut slab: it thins away to nothing at the lip,
                 // where the shaded cover on the surface under it carries on, so no side of it is ever seen.
@@ -237,8 +265,6 @@ public static class SnowLayerTile
                 // ShadedDeepestMetres itself; the surface takes only what lies deeper.
                 if (source.Prints is { } prints && depth > ThinnestMetres)
                 {
-                    double x = westX + ((i - margin) * cellMetres);
-                    double y = southY + ((j - margin) * cellMetres);
                     double print = SmoothPrint(prints, x, y, ground[at], cellMetres);
                     pressed |= print != 0.0;
                     top[at] += SurfaceShare(print, depth, WholeShare(source.Whole, x, y));
@@ -397,7 +423,7 @@ public static class SnowLayerTile
     /// <summary>How much deeper than its mean the snow lies at a point: the low dunes the wind has laid across itself.</summary>
     /// <param name="x">The point's world X, in metres.</param>
     /// <param name="y">Its world Y.</param>
-    /// <param name="windX">The direction the wind blows from, X.</param>
+    /// <param name="windX">The direction the wind blows towards, X.</param>
     /// <param name="windY">Its Y.</param>
     /// <returns>A factor about one.</returns>
     /// <remarks>
@@ -464,66 +490,93 @@ public static class SnowLayerTile
     // How far apart in height two corners a cell apart may stand and still be one slope: about fifty degrees.
     private static double Tear(double cellMetres) => (cellMetres * 1.2) + 0.05;
 
-    // Each corner's distance, in cells, to the nearest corner at a drop-off -- one beside a corner lower by more than a
-    // slope, or beside nothing at all: two sweeps of a chamfer, straight steps one and diagonal ones the root of two.
-    private static void DropDistances(ReadOnlySpan<double> ground, Span<double> edge, int border, double tear)
+    private const double RoofInsetMetres = 0.75;
+
+    // Sample across the footprint, since a single cell at the crest of a curved object can be
+    // level even when both sides fall away sharply. A missing neighbour cannot support a cap.
+    private static double RoofSupport(ReadOnlySpan<double> ground, int at, int border, int radius, double cell)
+    {
+        int row = radius * border;
+        double drop = 0.0;
+        foreach (int offset in (ReadOnlySpan<int>)[radius, -radius, row, -row, row + radius, row - radius, -row + radius, -row - radius])
+        {
+            double change = Math.Abs(ground[at + offset] - ground[at]);
+            if (!(change < 0.32 * radius * cell))
+            {
+                return 0.0;
+            }
+            drop = Math.Max(drop, change);
+        }
+
+        double t = Math.Clamp((0.32 - (drop / (radius * cell))) / 0.18, 0.0, 1.0);
+        return t * t * (3.0 - (2.0 * t));
+    }
+
+    private static double BankWidth(double round) => round * 2.25;
+
+    // A height discontinuity has two sides. Propagating the upper lip's distance across
+    // the discontinuity carved a moat in the snow at the foot of every wall.
+    private static void EdgeDistances(ReadOnlySpan<double> ground, Span<double> lip, Span<double> bank, int border, double tear)
     {
         const double Far = 1e9;
-        for (int j = 0; j < border; j++)
+        bool edges = false;
+        lip.Fill(Far);
+        bank.Fill(Far);
+        for (int j = 1; j < border - 1; j++)
         {
-            for (int i = 0; i < border; i++)
+            for (int i = 1; i < border - 1; i++)
             {
                 int at = (j * border) + i;
                 double here = ground[at];
-                bool drop = false;
-                if (!double.IsNaN(here))
+                if (double.IsNaN(here))
                 {
-                    drop = Lower(ground, border, i + 1, j, here, tear) || Lower(ground, border, i - 1, j, here, tear)
-                        || Lower(ground, border, i, j + 1, here, tear) || Lower(ground, border, i, j - 1, here, tear);
+                    continue;
                 }
 
-                edge[at] = drop ? 0.0 : Far;
+                foreach (int next in (ReadOnlySpan<int>)[at - 1, at + 1, at - border, at + border])
+                {
+                    double step = ground[next] - here;
+                    if (double.IsNaN(step) || step < -tear)
+                    {
+                        lip[at] = 0.0;
+                        edges = true;
+                    }
+                    else if (step > tear)
+                    {
+                        bank[at] = 0.0;
+                        edges = true;
+                    }
+                }
             }
         }
 
-        const double Diagonal = 1.41421356;
-        for (int j = 0; j < border; j++)
+        if (!edges)
         {
-            for (int i = 0; i < border; i++)
-            {
-                int at = (j * border) + i;
-                edge[at] = Math.Min(
-                    Math.Min(edge[at], Math.Min(From(edge, border, i - 1, j, 1.0), From(edge, border, i, j - 1, 1.0))),
-                    Math.Min(From(edge, border, i - 1, j - 1, Diagonal), From(edge, border, i + 1, j - 1, Diagonal)));
-            }
+            return;
         }
 
-        for (int j = border - 1; j >= 0; j--)
+        // Two chamfer passes along connected ground. The margin contains the complete
+        // footprint of both profiles, including at the seam of adjacent tiles.
+        for (int direction = 1; direction >= -1; direction -= 2)
         {
-            for (int i = border - 1; i >= 0; i--)
+            int row = direction * border;
+            for (int j = 1; j < border - 1; j++)
             {
-                int at = (j * border) + i;
-                edge[at] = Math.Min(
-                    Math.Min(edge[at], Math.Min(From(edge, border, i + 1, j, 1.0), From(edge, border, i, j + 1, 1.0))),
-                    Math.Min(From(edge, border, i + 1, j + 1, Diagonal), From(edge, border, i - 1, j + 1, Diagonal)));
+                for (int i = 1; i < border - 1; i++)
+                {
+                    int index = (j * border) + i;
+                    int at = direction > 0 ? index : ground.Length - 1 - index;
+                    foreach (int next in (ReadOnlySpan<int>)[at - direction, at - row, at - row - 1, at - row + 1])
+                    {
+                        if (Math.Abs(ground[next] - ground[at]) <= tear)
+                        {
+                            double cost = next == at - direction || next == at - row ? 1.0 : 1.41421356;
+                            lip[at] = Math.Min(lip[at], lip[next] + cost);
+                            bank[at] = Math.Min(bank[at], bank[next] + cost);
+                        }
+                    }
+                }
             }
-        }
-
-        // A neighbour's distance plus the step from it; nothing past the grid.
-        static double From(ReadOnlySpan<double> edge, int border, int i, int j, double step) =>
-            i < 0 || j < 0 || i >= border || j >= border ? Far : edge[(j * border) + i] + step;
-
-        // Past the grid's own edge it is not known whether there is a drop-off; the margin is wide enough that a
-        // corner of the tile itself never needs to know.
-        static bool Lower(ReadOnlySpan<double> ground, int border, int i, int j, double here, double tear)
-        {
-            if (i < 0 || j < 0 || i >= border || j >= border)
-            {
-                return false;
-            }
-
-            double there = ground[(j * border) + i];
-            return double.IsNaN(there) || here - there > tear;
         }
     }
 

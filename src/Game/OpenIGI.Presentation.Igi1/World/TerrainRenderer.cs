@@ -76,6 +76,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private bool _casterReplayable;
     private int _casterSmoothing;
     private Vector3d _casterCamera;
+    private (float X, float Y) _groundOrigin;
     private float _casterOffset;
     private float _casterSlope;
 
@@ -106,7 +107,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private int _previousOccludedChunks;
     private bool _disposed;
 
-    // The smooth ground the nearer chunks are refined onto, or null while r_terrain_smooth is off, and
+    // The smooth ground the chunks are refined onto, or null while r_terrain_smooth is off, and
     // the settings it was made with. The generation goes into the cache key of every refined chunk, so a
     // changed setting is a cache miss for those chunks and the old ones age out like any other.
     private TerrainSmoothing? _smooth;
@@ -137,6 +138,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// The host's work scheduler, which the shadow caster fills its vertices on in parallel; <see langword="null"/>
     /// fills them on the calling thread.
     /// </param>
+    /// <param name="materials">Optional profiles for the decoded ground tiles.</param>
+    /// <param name="overrides">Content layers for the HD material archives.</param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The terrain is not drawable.</exception>
     public TerrainRenderer(
@@ -145,7 +148,9 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         IOpenIgiLogger? logger = null,
         MaterialDetailPack? detailMaps = null,
         IReadOnlyList<Bgra32[]>? derivedDetail = null,
-        Core.Threading.IWorkScheduler? work = null)
+        Core.Threading.IWorkScheduler? work = null,
+        MaterialLibrary? materials = null,
+        Engine.Resources.ResourceOverrides? overrides = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(surface);
@@ -163,7 +168,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _logger = logger ?? NullLogger.Instance;
         DetailMaps = detailMaps;
         _batcher = new TerrainBatcher(device, _cache, _geometryPool);
-        _tiles = new TerrainTileTextures(device, _logger, detailMaps, surface.Terrain.Tiles, derivedDetail);
+        _tiles = new TerrainTileTextures(device, _logger, detailMaps, surface.Terrain.Tiles, derivedDetail, materials,
+            surface.Terrain.TileOverride, overrides);
 
         // On the GPU now; the level's terrain data need not hold the pictures as well.
         surface.Terrain.Tiles?.ReleasePixels();
@@ -243,10 +249,10 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         set => _cacheLimit = Math.Max(TerrainTraversal.MaximumChunks, value);
     }
 
-    /// <summary>Gets or sets how the finest ground is smoothed: the level, the relax and the limit in metres.</summary>
+    /// <summary>Gets or sets how the ground is smoothed: the level, the relax and the limit in metres.</summary>
     /// <remarks>
     /// The level is <c>r_terrain_smooth</c>'s: zero leaves the ground as stored, one cuts each edge in
-    /// two and two in four. Setting a different value starts a fresh smooth surface, and the finest
+    /// two and two in four. Setting a different value starts a fresh smooth surface, and the
     /// chunks rebuild onto it as they are next drawn. See <see cref="TerrainSmoothing"/>.
     /// </remarks>
     public (int Level, float Relax, float Limit) Smoothing
@@ -374,7 +380,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             frame.AspectRatio,
             frame.ViewDistance,
             frame.Batching,
-            frame.OcclusionCulling);
+            frame.OcclusionCulling,
+            frame.Labels);
     }
 
     /// <summary>Descends the octree from a camera and draws what it selects.</summary>
@@ -385,6 +392,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// <param name="viewDistance">Overrides the derived level-of-detail distance; zero keeps the derived one.</param>
     /// <param name="batching">Whether compatible material draws may use spatial multi-draw pages.</param>
     /// <param name="occlusionCulling">Whether prior asynchronous visibility results may reject batch pages.</param>
+    /// <param name="labels">Optional material inspection grid.</param>
     /// <exception cref="ObjectDisposedException">The renderer has been disposed.</exception>
     public void Draw(
         in Camera3D camera,
@@ -393,7 +401,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         float aspectRatio,
         int viewDistance = 0,
         bool batching = true,
-        bool occlusionCulling = true)
+        bool occlusionCulling = true,
+        MaterialLabelGrid? labels = null)
     {
         // A mountain area rebuilt away from the main thread goes in place before the ground is walked.
         _editable?.Poll();
@@ -402,6 +411,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
 
         // The traversal works in engine units, which is the octree's own space; the camera arrives in
         // metres because that is what everything downstream of WorldScene uses.
+        _groundOrigin = ((float)(camera.Position.X % 256), (float)(camera.Position.Y % 256));
         Camera3D engineCamera = new(WorldScene.ToUnits(camera.Position), camera.Orientation);
 
         TerrainView view = TerrainView.FromPerspective(
@@ -420,11 +430,18 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             // the cache. Left at 4096 a wide frustum at the ultra distance drops thousands of chunks a
             // frame, and every dropped chunk is a piece of ground that is not there. Vanilla's cache is
             // retail's 4096, so vanilla keeps retail's bound exactly.
-            CacheLimit);
+            CacheLimit,
+            balanceDiscards: _smooth is not null);
 
         _frame++;
         _buildsThisFrame = 0;
         _device.SetProjection(projection);
+
+        if (MaterialCVars.TerrainInspection.Value != 0 && !OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook)
+        {
+            DrawInspection(camera, labels, MaterialCVars.TerrainInspection.Value == 2);
+            return;
+        }
 
         // Terrain culls back faces: the .cmd triples are uniformly wound (measured — see
         // TerrainChunkMesh.ReadTriangles) and mirrored chunks are emitted swapped, so the whole ground
@@ -450,6 +467,42 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         // metres back to the engine units the window is expressed in, per chunk below.
         float fadeOffset = (long)((view.ViewDistance + 64) * 0.375);
         float fadeSlope = 2.6666667f / (view.ViewDistance - 64);
+        bool capture = labels is not null && MaterialCVars.ModelInspection.Value == 2 && MaterialCVars.WorldInspection.Value == 0
+            && !OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook;
+        bool logGround = capture && !_exportedLandscape;
+        _exportedLandscape = capture;
+        if (labels is not null)
+        {
+            int patch = 0;
+            foreach (TerrainChunk chunk in _chunks)
+            {
+                var centre = new Vector3d(chunk.Position.X / WorldScene.UnitsPerMetre,
+                    chunk.Position.Y / WorldScene.UnitsPerMetre, chunk.Position.Z / WorldScene.UnitsPerMetre);
+                var relative = (centre - camera.Position).ToVector3f();
+                float scale = (float)(0.375 * WorldScene.UnitsPerMetre / (1 << (25 - chunk.LodExponent)));
+                if ((!logGround && relative.Length > 120f + (2f / scale)) || !TryGetEntry(chunk, out TerrainChunkEntry? entry))
+                {
+                    continue;
+                }
+
+                var geometry = entry.Geometry;
+                var modelView = camera.CreateModelView(centre);
+                patch++;
+                foreach (TerrainChunkLayer layer in geometry.Layers)
+                {
+                    if (logGround && _tiles.IsAuthored(layer.TileIndex))
+                    {
+                        LogGround(patch, layer.TileIndex, geometry.Vertices,
+                            geometry.Indices.AsSpan(layer.IndexOffset, layer.IndexCount), modelView,
+                            layer.IsDetail, relative, scale, fadeOffset, fadeSlope);
+                    }
+
+                    labels.AddTerrain(geometry.Vertices, geometry.Indices.AsSpan(layer.IndexOffset, layer.IndexCount),
+                        modelView, layer.TileIndex, layer.MaterialId, layer.IsDetail, relative, scale, fadeOffset, fadeSlope,
+                        _tiles.LabelFor(layer.TileIndex));
+                }
+            }
+        }
 
         if (!batching)
         {
@@ -466,6 +519,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             // that draws unbatched -- left every later cut-out untested: the forest after the ground in
             // the same frame, and the world's fences and grilles from the next frame on, each drawing
             // its holes as the black the texture keeps in them.
+            _device.SetMaterialOverride(SurfaceMaterial.Default);
             _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
             _batcher.Trim(_frame, CacheLimit);
             return;
@@ -581,6 +635,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             }
         }
         _device.ClearDetailFade();
+        _device.SetMaterialOverride(SurfaceMaterial.Default);
         _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
 
         // Only where something will trace it or the cascades will draw it: the caster is a walk of the
@@ -723,7 +778,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             bool isBase = pass == ArenaBase;
             _device.SetDetailFade(1f, fadeOffset, fadeSlope, (bucket & ArenaDetailBit) != 0);
             _device.SetDepthState(isBase ? DepthState.TestAndWrite : DepthState.TestOnly);
-            _device.DrawTerrainBucket(bucket, _tiles[index], isBase ? BlendMode.Opaque : BlendMode.Additive);
+            _device.DrawTerrainBucket(bucket, BindTile(index), isBase ? BlendMode.Opaque : BlendMode.Additive);
         }
 
         foreach (TerrainChunk chunk in _arenaRefused)
@@ -840,8 +895,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
                 layer.IndexOffset,
                 layer.IndexCount,
                 modelView,
-                _tiles[layer.TileIndex],
-                TextureHandle.None,
+                BindTile(layer.TileIndex),
+                _tiles.Landscape(layer.TileIndex),
                 // The original's ONE, ONE: every pass after the first adds its weighted share of
                 // the ground (see TerrainChunkMesh), and the shares sum to one.
                 layer.IsBase ? BlendMode.Opaque : BlendMode.Additive);
@@ -966,8 +1021,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             page.Mesh,
             page.VisibleRanges,
             modelView,
-            _tiles[page.Key.TileIndex],
-            TextureHandle.None,
+            BindTile(page.Key.TileIndex),
+            _tiles.Landscape(page.Key.TileIndex),
             // The original's ONE, ONE: every pass after the first adds its weighted share of the ground
             // (see TerrainChunkMesh), and the shares sum to one.
             page.Key.IsBase ? BlendMode.Opaque : BlendMode.Additive);
@@ -991,6 +1046,10 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         }
 
         _caster.Dispose();
+        if (_inspectionMesh.IsValid)
+        {
+            _device.DestroyMesh(_inspectionMesh);
+        }
         _batcher.DestroyPages();
         foreach (TerrainChunkEntry entry in _cache.Values)
         {
@@ -1024,8 +1083,22 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _chunks.Clear();
     }
 
+    private TextureHandle BindTile(int index)
+    {
+        _device.SetMaterialOverride(_tiles.IsAuthored(index)
+            ? SurfaceMaterial.Default with
+            {
+                AuthoredDetail = true,
+                GroundOrigin = _tiles.UsesGround(index) ? _groundOrigin : null,
+                GroundRepeats = _tiles.ScanRepeats(index),
+            }
+            : SurfaceMaterial.Default);
+        return _tiles[index];
+    }
+
     /// <summary>Re-uploads the ground from a freshly-read atlas.</summary>
     /// <param name="tiles">The atlas to draw the ground from, or <see langword="null"/> for none.</param>
+    /// <param name="tileOverride">Relative path of the resolved HD atlas if overridden.</param>
     /// <remarks>
     /// <para>
     /// The terrain's half of taking the overrides folder in and out of the frame. The geometry is
@@ -1041,7 +1114,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// every frame.
     /// </para>
     /// </remarks>
-    public void ReloadTiles(TexAtlasFile? tiles) => _tiles.Reload(tiles);
+    public void ReloadTiles(TexAtlasFile? tiles, string? tileOverride = null) => _tiles.Reload(tiles, tileOverride);
 
     /// <summary>The record for a chunk the descent emitted, building and uploading it if it is new.</summary>
     /// <remarks>
@@ -1119,7 +1192,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             view with { Panoramic = true },
             _casterChunks,
             _surface.Discards,
-            CacheLimit);
+            CacheLimit,
+            balanceDiscards: _smooth is not null);
 
         // A refined chunk out of sight casts with its original triangles; see TerrainShadowCaster.Add.
         _drawnFine.Clear();
@@ -1134,7 +1208,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             }
         }
 
-        if (!ReplayCaster(camera.Position, fadeOffset, fadeSlope))
+        if (_caster.UpdateLayers(_tiles) || !ReplayCaster(camera.Position, fadeOffset, fadeSlope))
         {
             _caster.Begin(camera.Position, fadeOffset, fadeSlope);
             EnsureCasterCapacity(_casterChunks.Count);

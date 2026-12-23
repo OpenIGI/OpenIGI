@@ -19,10 +19,9 @@ public static class BlizzardAtmosphere
 {
     /// <summary>How far one can see at the height of a full blizzard, in metres.</summary>
     /// <remarks>
-    /// Seventy: the far side of a yard. A meteorological blizzard is under four hundred metres; a bad
-    /// one is tens. Any less and the game is unplayable, which is not the same as dramatic.
+    /// Keep a guard across a courtyard legible while the far side of the compound fades out.
     /// </remarks>
-    public const float WhiteoutVisibilityMetres = 70f;
+    public const float WhiteoutVisibilityMetres = 125f;
 
     /// <summary>The extinction that leaves a dark object at the edge of visibility at the contrast threshold.</summary>
     /// <remarks>Koschmieder's relation: three over the visual range.</remarks>

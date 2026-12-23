@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ground studies · IGI 1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5e9e9;background:#101416;font:15px/1.48 "Segoe UI",sans-serif}a{color:#a7dcca;text-underline-offset:4px}button,input,select{font:inherit;color:inherit;background:#1a2226;border:1px solid #364348;border-radius:6px;padding:8px 11px;cursor:pointer}button:hover,select:hover{border-color:#9badaf}input{cursor:text}button.active{background:#a7dcca;color:#112620;border-color:#a7dcca;font-weight:600}header{display:flex;align-items:center;justify-content:space-between;padding:18px 3vw;border-bottom:1px solid #30393c;gap:14px;flex-wrap:wrap}header a{font-size:14px}nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{gap:20px}h1,h2,h3,p{margin:0}h1{font-size:22px;letter-spacing:-.4px}h2{font-size:clamp(24px,2.4vw,36px);line-height:1.13;letter-spacing:-.6px}h3{font-size:17px}small,.quiet{color:#a9b5b7}small{font-size:13px}.eyebrow,.tag{font:600 12px/1.45 Consolas,monospace;text-transform:uppercase;letter-spacing:1.3px;color:#a7dcca}.tag{color:#eac48b}main{display:grid;grid-template-columns:310px minmax(0,1fr);max-width:1640px;margin:auto}aside{border-right:1px solid #30393c;padding:22px 15px;height:calc(100vh - 87px);display:flex;flex-direction:column;gap:10px;position:sticky;top:0}aside select,aside input{width:100%;min-width:0}#list{overflow:auto;scrollbar-color:#506065 #161d20;scrollbar-width:thin}#list button{display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:none;border-color:transparent;padding:8px 6px;margin-bottom:3px}#list button:hover{background:#222d31}#list .selected{background:#202f2f;border-color:#61988d}#list img,.choice img{width:48px;height:48px;object-fit:cover;border-radius:4px}strong,small{display:block}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}article{padding:26px 3vw 35px;min-width:0}.spread{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.sub{color:#a9b5b7;font-size:14px;margin-top:8px}#modes{display:flex;gap:5px;flex-wrap:wrap}#modes button{font-size:14px;padding:6px 12px}.toolbar{margin:18px 0 12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pair>div{min-width:0}.cap{margin:0 0 7px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;align-items:baseline}.cap strong{font-weight:550}.map{aspect-ratio:1.15;background-size:cover;background-position:center;background-color:#1d2528;border-radius:7px;display:block;cursor:zoom-in;position:relative;overflow:hidden}.map.repeat{background-size:50% 50%;background-position:left top;aspect-ratio:1}.map.zoom{background-size:200% auto;cursor:zoom-out;aspect-ratio:1}.map span{position:absolute;bottom:10px;left:10px;color:#fff;background:#101518da;padding:3px 8px;font-size:12px;border-radius:4px}.map:not(.repeat):not(.zoom){aspect-ratio:1;background-size:contain;background-repeat:no-repeat}.map.empty{display:grid;place-items:center;cursor:default;color:#97a2a3}.spec{padding-top:15px;margin-top:18px;border-top:1px solid #30393c}.choice{display:flex;align-items:center;gap:9px;padding:6px 11px 6px 6px;text-align:left}.choice[aria-pressed=true]{border-color:#a7dcca;background:#203532}.choice img{width:39px;height:39px}#note{max-width:880px;margin:9px 0 13px;font-size:16px;line-height:1.55}.mono{font:13px/1.65 Consolas,monospace;color:#bccacb;word-break:break-word}details{margin-top:16px;border-top:1px solid #30393c;padding-top:14px}summary{cursor:pointer;color:#bccacb}details p{max-width:840px;margin-top:9px;color:#b1bec0}#downloads a{font-size:14px}#downloads{margin-top:8px}.pill{padding:2px 6px;border:1px solid #46565a;border-radius:5px;font:13px/1.4 Consolas,monospace}footer{margin-top:20px;color:#92a2a6;font-size:13px}.gone{display:none!important}@media(min-width:1450px){.pair{max-width:1080px}}@media(max-width:980px){main{grid-template-columns:252px minmax(0,1fr)}aside{padding:15px 9px}.grid2{grid-template-columns:1fr}#list button{font-size:13px}article{padding:20px 2vw}.pair{gap:8px}}@media(max-width:740px){main{display:block}aside{height:auto;position:static;border:0;padding:14px 4vw 0}.grid2{grid-template-columns:1fr 1fr}#list{display:flex;gap:8px}#list button{min-width:190px}article{padding:16px 4vw}nav{gap:10px}.cap{display:block}.cap strong{font-size:13px}.map span{display:none}header{padding:12px 4vw}.choice{font-size:13px}.line{gap:6px}}
+.matrix{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;align-content:stretch;grid-template-rows:repeat(8,1fr);overflow:hidden;border-radius:6px}
+.matrix button{background-size:100% 100%;border:0;border-radius:0;padding:0;min-width:0;font:12px Consolas,monospace;text-shadow:0 1px 3px black;color:white}
+.matrix button:hover,.matrix button:focus{box-shadow:inset 0 0 0 3px #a7dcca;outline:none}
+.matrix button span{background:#121619b8;padding:1px 4px;border-radius:3px}
+</style></head>
+<body>
+<header><div><div class="eyebrow">IGI 1 &nbsp; / &nbsp; Material library</div><h1>Ground studies</h1></div>
+<nav><a href="matches.csv">All matches</a><a href="material-routes.csv">Material IDs</a><a href="maps.csv">Map files</a><a href="https://polyhaven.com/en/license" target="_blank" rel="noopener">Poly Haven · CC0 ↗</a></nav></header>
+<main><aside>
+<div class="grid2"><select id="scope" aria-label="Collection"><option value="active">Live terrain</option><option value="Terrain">All terrain</option><option value="World">World surfaces</option><option value="Inactive">Inactive terrain</option><option value="Unbound">Unbound</option><option value="Excluded">Excluded</option><option value="all">Everything</option></select>
+<select id="mission" aria-label="Mission"><option value="">All missions</option></select></div>
+<input type="search" id="search" placeholder="Find a tile, surface or scan" aria-label="Find a tile, surface or scan">
+<small id="count" aria-live="polite"></small><div id="list"></div></aside>
+<article><div id="blank" class="gone"><h2>No matches</h2><p class="sub">Clear the search or switch to all terrain to include inactive slots.</p><button id="reset">Reset filters</button></div>
+<section id="study"><div class="spread"><div><div class="eyebrow" id="family"></div><h2 id="name"></h2></div>
+<div class="line"><button id="prev" aria-label="Previous study">←</button><button id="next" aria-label="Next study">→</button></div></div>
+<div id="route" class="sub"></div>
+<div class="toolbar spread"><div id="modes"></div><div class="line"><button id="repeat" title="Repeat each whole image twice along each axis">2 × 2</button><button id="zoom">Zoom</button></div></div>
+<div class="pair"><div><div class="cap"><strong id="hdname"></strong><small id="hdsize"></small></div><div id="hd" class="map" role="img"></div></div>
+<div><div class="cap"><strong id="scan"></strong><small id="extent"></small></div><div id="ph" class="map" role="img"></div></div></div>
+<div class="spec"><div class="spread"><div id="choices" class="line"></div><span class="tag" id="fit"></span></div>
+<p id="note"></p>
+<div id="source"></div><div id="downloads" class="line"></div>
+</div>
+<details id="grid"><summary>Neighbouring tiles · 8 × 8 terrain grid</summary>
+<p id="gridnote"></p>
+<div class="pair"><div><h3>HD arrangement</h3><div class="matrix" id="gridhd"></div></div><div><h3>Primary samples</h3><div class="matrix" id="gridph"></div></div></div>
+<p>These are the tile IDs in the mission script after wrapping. Select any cell to study it. The raw scans here show potential repetition and boundary mismatches before blending. Bake adjacent quadrants as one continuous surface, then split them back into tiles. For randomly mixed tiles, share an edge band across the group.</p>
+</details>
+<details><summary>Mission keys and source fingerprint</summary><p class="mono" id="keys"></p><p class="mono" id="digest"></p></details>
+<details><summary>How to read these matches</summary>
+<p>Each study groups identical HD artwork. The mission selector shows the corresponding local tile ID. Select either scan to inspect its original maps. The left panel always shows the original HD colour. The right panel shows unblended Poly Haven samples. The repeat view tests a single scan, independent of neighbouring tiles.</p>
+<p><b>Direct</b> means the surface type is close. <b>Blend</b> calls for a mask and two sources. <b>Detail</b> keeps HD features, such as road paint or brick joints, and borrows selected channels. <b>Approximation</b> marks ice without a direct match. <b>Skip</b> means leave the resource alone.</p>
+<p>Local samples are 1K JPGs. The 2K links point to the source PNGs. Colour is sRGB. Normals are OpenGL, with the green channel flipped only by the game packer. Roughness, AO and displacement are linear data. Match physical scale before combining scans and use shared edges for neighbouring tiles.</p>
+<p>In missions 7, 8, 11 and 12 the engine wraps out-of-range tile references 12, 13 and 14 to 0, 1 and 2. Mission 14 has unused terrain and two orange placeholders. World surfaces include banks and shared construction materials. A pack reference alone does not establish a visible ground placement.</p></details>
+</section>
+<footer>228 terrain slots · 14 missions · 38 Poly Haven materials<br>Source review only. The game and HD overrides remain unchanged.</footer>
+</article></main>
+<script>
+const {groups,assets,matrices}=/*DATA*/;
+const $=id=>document.getElementById(id), modes={Diffuse:'Colour',nor_gl:'Normal',Rough:'Roughness',AO:'AO',Displacement:'Height'};
+let group,shown=[],source,mode='Diffuse',view='single';
+const link=(text,url)=>{const a=document.createElement('a');a.textContent=text;a.href=url;a.target='_blank';a.rel='noopener';return a};
+const label=(el,s)=>$(el).textContent=s;
+const local=(id,m='Diffuse')=>'maps/'+id+'/'+m+'.jpg';
+for(let n=1;n<=14;n++)$('mission').add(new Option('Mission '+n,n));
+for(const [m,title] of Object.entries(modes)){
+ const b=document.createElement('button');b.textContent=title;b.dataset.mode=m;b.onclick=()=>{mode=m;paint()};$('modes').append(b);
+}
+const current=g=>g.entries.filter(r=>!$('mission').value||r.missions.includes(+$('mission').value));
+const selected=g=>current(g).find(r=>r.key.toLowerCase()===$('search').value.toLowerCase().trim())||current(g)[0];
+function filter(preferred){
+ const s=$('scope').value, q=$('search').value.trim().toLowerCase();
+ shown=groups.filter(g=>{const es=current(g);return es.length&&(s==='all'||s===g.kind||s===es[0].state||(s==='active'&&g.kind==='Terrain'&&es[0].state==='Active'))&&
+ [g.name,g.Family,g.Primary,g.Secondary,assets[g.Primary]?.name,assets[g.Secondary]?.name,...es.map(e=>e.key)].join(' ').toLowerCase().includes(q)});
+ label('count',shown.length+' studies · '+shown.reduce((a,g)=>a+current(g).length,0)+' entries');
+ $('list').replaceChildren();$('study').classList.toggle('gone',!shown.length);$('blank').classList.toggle('gone',!!shown.length);
+ for(const g of shown){
+  const b=document.createElement('button'),img=document.createElement('img'),t=document.createElement('div'),n=document.createElement('strong'),meta=document.createElement('small');
+  img.src=selected(g).image;img.alt='';img.loading='lazy';n.textContent=g.name;meta.textContent=selected(g).key+' · '+g.Fit;t.append(n,meta);b.append(img,t);b.onclick=()=>pick(g);$('list').append(b)
+ }
+ if(shown.length)pick(shown.find(g=>g.Study===preferred)||shown[0]);
+}
+function pick(g){
+ group=g;source=g.Primary;
+ [...$('list').children].forEach((b,i)=>b.classList.toggle('selected',shown[i]===g));
+ const r=selected(g),es=current(g), active=$('list').querySelector('.selected');
+ if(active&&innerWidth>740){const y=active.getBoundingClientRect(), l=$('list').getBoundingClientRect();if(y.top<l.top||y.bottom>l.bottom)$('list').scrollTop+=y.top-l.top-50}
+ label('name',g.name);label('family',g.Family+'   /   '+r.state);label('fit',g.Fit);label('note',g.Notes);
+ const ms=es.flatMap(e=>e.missions);
+ const routing=g.kind==='World'?'World texture':('Tile '+r.key.split('.')[1]+(r.mats.length?' · Material '+r.mats.join(', ')+' · Grid '+r.grids.join(', '):' · Unused'));
+ label('route',routing+'  ·  '+(ms.length?(ms.length===1?'Mission ':'Missions ')+ms.join(', '):'Common archive'));
+ label('hdname','HD override  /  '+r.key);label('hdsize',g.size);label('keys',es.map(e=>e.key+(e.raw.length?' [raw '+e.raw.join(', ')+']':'')).join('   ·   '));label('digest','PNG SHA-256   '+g.hash);
+ $('grid').classList.toggle('gone',!r.grids.length);
+ if($('grid').open)grid();
+ try{history.replaceState(null,'','#'+r.key)}catch{}
+ paint()
+}
+function grid(){
+ if(!group)return;
+ const r=selected(group);if(!r.grids.length)return;
+ const m=r.missions[0],grid=r.grids[0];
+ const slots=new Map(groups.filter(g=>g.kind==='Terrain').flatMap(g=>g.entries.filter(e=>e.missions.includes(m)).map(e=>[e.key,{e,g}])));
+ label('gridnote','Mission '+m+' · Grid '+grid+(r.state==='Inactive'||m===14?' · Inactive landscape':'')+' · Row-major order');
+ for(const panel of ['gridhd','gridph']){
+  const el=$(panel);el.replaceChildren();
+  for(const raw of matrices[m][grid]){
+   const index=raw%slots.size,{e,g}=slots.get('M'+m+'.'+index),b=document.createElement('button'),n=document.createElement('span');
+   const path=panel==='gridhd'?e.image:g.Primary?local(g.Primary):'';
+   if(path)b.style.backgroundImage='url("'+path+'")';
+   b.title=e.key+' · '+g.name+' · raw '+raw;n.textContent=index;b.append(n);
+   b.onclick=()=>{$('search').value='';$('scope').value='Terrain';$('mission').value=m;filter(g.Study)};
+   el.append(b)
+  }
+ }
+}
+$('grid').ontoggle=()=>{if($('grid').open)grid()};
+function paint(){
+ const g=group, r=selected(g), a=assets[source];
+ $('choices').replaceChildren();$('downloads').replaceChildren();$('source').replaceChildren();
+ for(const [id,title] of [[g.Primary,'Primary'],[g.Secondary,'Companion']]){
+  if(!id)continue;
+  const b=document.createElement('button'),img=document.createElement('img'),t=document.createElement('div'),k=document.createElement('small');
+  b.className='choice';b.setAttribute('aria-pressed',String(id===source));img.src=local(id);img.alt='';k.textContent=title;t.append(k,assets[id].name);b.append(img,t);
+  b.onclick=()=>{source=id;paint()};$('choices').append(b)
+ }
+ $('modes').classList.toggle('gone',!a);
+ for(const b of $('modes').children)b.classList.toggle('active',b.dataset.mode===mode);
+ for(const id of ['repeat','zoom'])$(id).classList.toggle('active',view===id);
+ for(const [id,url,text] of [['hd',r.image,'HD · Colour'],['ph',a?local(source,mode):'',modes[mode]]]){
+  const el=$(id);el.className='map '+view;el.style.backgroundPosition='';el.style.backgroundImage=url?'url("'+url+'")':'none';el.setAttribute('aria-label',text);el.replaceChildren();
+  if(!url){el.classList.add('empty');el.textContent='Excluded from replacement';continue}
+  const caption=document.createElement('span');caption.textContent=text;el.append(caption)
+ }
+ label('scan',a?a.name:'No scan assigned');label('extent',a?a.metres.join(' × ')+' m':'');
+ if(a){
+  $('source').append(link('Poly Haven ↗',a.url),'  ·  '+a.authors.join(', ')+'  ·  CC0');
+  $('downloads').append(link('HD image',r.image),link('Local 1K '+modes[mode].toLowerCase(),local(source,mode)),link('2K PNG ↗',a.maps[mode].png2k));
+ }
+}
+function toggle(k){view=view===k?'single':k;paint()}
+$('repeat').onclick=()=>toggle('repeat');$('zoom').onclick=()=>toggle('zoom');
+for(const el of [$('hd'),$('ph')]){
+ el.onclick=()=>toggle('zoom');
+ el.onmousemove=e=>{if(view!=='zoom')return;const p=el.getBoundingClientRect();for(const z of [$('hd'),$('ph')])z.style.backgroundPosition=(e.clientX-p.x)/p.width*100+'% '+(e.clientY-p.y)/p.height*100+'%'}
+}
+function move(delta){if(shown.length)pick(shown[(shown.indexOf(group)+delta+shown.length)%shown.length])}
+$('next').onclick=()=>move(1);$('prev').onclick=()=>move(-1);
+document.onkeydown=e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)};
+$('mission').onchange=()=>{if($('mission').value==='14'&&$('scope').value==='active')$('scope').value='Terrain';filter(group?.Study)};
+$('scope').onchange=()=>filter();$('search').oninput=()=>filter();
+$('reset').onclick=()=>{$('search').value='';$('scope').value='all';$('mission').value='';filter()};
+const first=groups.find(g=>g.entries.some(e=>e.key===location.hash.slice(1)));
+if(first){$('scope').value=first.kind;if(first.kind==='Terrain')$('mission').value=location.hash.slice(2).split('.')[0]}
+filter(first?.Study||'M1.7')
+</script></body></html>

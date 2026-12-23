@@ -208,6 +208,7 @@ public static class ReflectionParameters
         data[TraceOffset + 16] = Math.Clamp(frame.TracedMaxRoughness, 0f, 1f);
         data[TraceOffset + 17] = frame.RigLensX;
         data[TraceOffset + 18] = frame.RigLensY;
+        data[TraceOffset + 19] = settings.Skyless ? 1f : 0f;
 
         // Nought levels is what the marched resolve reads as no field to walk.
         DistanceFieldBinding field = frame.Field;

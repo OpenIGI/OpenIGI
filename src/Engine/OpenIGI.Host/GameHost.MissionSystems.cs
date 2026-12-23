@@ -214,12 +214,7 @@ public sealed partial class GameHost
         // second time, and shelters under the same roofs.
         _storm.SetShelter(_shelterField);
         _blizzard.SetShelter(_shelterField);
-        ApplyWeatherSettings();
-
-        // A snowing level begins under the snow that fell before the player arrived, deep enough to walk prints
-        // into, and goes on deepening while it snows.
-        _snowCover.Begin(OpenIGI.Rendering.WeatherCVars.SnowCoverStart.Value / 100f);
-        _snowCoverClock = -1;
+        // MissionPicture resolves precipitation once both loading paths know whether the level has outdoors.
     }
 
     // The layout of an arena's map: a mod's or the game's own content first, then the layouts shipped beside the game;

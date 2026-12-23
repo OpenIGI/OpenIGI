@@ -18,7 +18,7 @@ namespace OpenIGI.Presentation.Rendering;
 /// <para>
 /// <b>Two fixed populations in boxes that travel with the eye.</b> The close flakes fill a short column
 /// round the eye densely; the far flakes fill a much wider box sparsely. A flake carried out of one side of
-/// its box comes back in at the other, and one that reaches the ground comes back in at the top. So the
+/// its box comes back in at the other, and one that lands returns to the open air above. So the
 /// density is the same in a calm and in a gale -- a column flakes were born into and died out of emptied in
 /// a gale, because the wind carried them out faster than any spawn rate refilled it -- and every flake keeps
 /// its slot for life, which is what lets the renderer give each one its own motion vector.
@@ -50,7 +50,7 @@ internal sealed class BlizzardSimulation
 
     // How far above the ground a sheet of blown snow is centred, as a share of its size: its lower edge then
     // sits in the ground, where its texture has faded to nothing, so it never shows a hard line along the floor.
-    private const float DriftLift = 0.32f;
+    private const float DriftLift = 0.13f;
 
     private readonly Random _random = new(0x5B11A2D);
     private readonly PrecipitationWind _wind = new();
@@ -69,8 +69,12 @@ internal sealed class BlizzardSimulation
     private int _farActive;
     private int _driftsActive;
     private float _seconds;
+    private Vector3d _travel;
     private bool _placed;
     private (float X, float Y, float Z) _windNow;
+
+    internal ShelterHeightField? NearGround { get; set; }
+    internal float CoverDepth { get; set; }
 
     private ShelterHeightField _shelter = ShelterHeightField.Empty;
 
@@ -116,13 +120,17 @@ internal sealed class BlizzardSimulation
         Halt();
         _wind.Reset();
         _surface.Clear();
+        NearGround = null;
+        CoverDepth = 0f;
+        _windNow = default;
         _seconds = 0f;
+        _travel = default;
         _placed = false;
     }
 
     /// <summary>Reports whether a roof stands between a point and the sky.</summary>
     internal bool IsSheltered(double x, double y, double z, float searchMetres) =>
-        _shelter.IsSheltered(x, y, z, ShelterHeightField.SurfaceHeadroomMetres, searchMetres);
+        _shelter.IsSheltered(x, y, z, 0.05, searchMetres);
 
     /// <summary>Advances the blizzard by one simulation tick.</summary>
     /// <param name="eye">Where the eye is now, in world metres; the boxes follow it.</param>
@@ -137,6 +145,9 @@ internal sealed class BlizzardSimulation
 
         (_, float gale, _, _) = BlizzardSettings.Curve(s.Intensity);
         _windNow = _wind.Step(_random, Step, s.WindNow());
+        // Integrate displacement. Multiplying the latest gust by the age of the mission
+        // made the eddies jump farther with each change in wind as the level went on.
+        _travel += new Vector3d(_windNow.X * Step, _windNow.Y * Step, 0.0);
 
         if (groundCast is { } trace)
         {
@@ -181,13 +192,13 @@ internal sealed class BlizzardSimulation
         float shelter = MathF.Max(0f, s.ShelterHeightMetres);
         if (_nearActive > 0)
         {
-            _nearAir.Fill(near, air.Wind, air.Turbulence, air.EddyScale, air.EddyTime);
+            _nearAir.Fill(near, air.Wind, air.Turbulence, air.EddyScale, air.EddyTime, _travel);
             StepFlakes(_near, _nearActive, Step, near, ground, air, _nearAir, shelter);
         }
 
         if (_farActive > 0)
         {
-            _farAir.Fill(far, air.Wind, air.Turbulence, air.EddyScale, air.EddyTime);
+            _farAir.Fill(far, air.Wind, air.Turbulence, air.EddyScale, air.EddyTime, _travel);
             StepFlakes(_far, _farActive, Step, far, ground, air, _farAir, shelter);
         }
 
@@ -200,6 +211,7 @@ internal sealed class BlizzardSimulation
     /// <param name="turbulence">The eddies' speed.</param>
     /// <param name="eddyScale">One over an eddy's size.</param>
     /// <param name="eddyTime">How far the eddy field has evolved.</param>
+    /// <param name="travel">Horizontal displacement of the air since the snowfall began.</param>
     /// <returns>The air velocity in metres per second.</returns>
     /// <remarks>
     /// The eddies are read in a frame that travels with the gale, so a swirl is carried downwind as a
@@ -211,19 +223,17 @@ internal sealed class BlizzardSimulation
         Vector3d at,
         float turbulence,
         float eddyScale,
-        float eddyTime)
+        float eddyTime,
+        Vector3d travel = default)
     {
         if (!(turbulence > 0f))
         {
             return new Vector3f(wind.X, wind.Y, wind.Z);
         }
 
-        // Taken modulo a large period before the narrowing to float: the levels sit tens of kilometres
-        // from the origin, where a float of the absolute coordinate has no fraction left to interpolate.
-        const double Period = 4096.0;
-        float x = (float)(((at.X - (wind.X * eddyTime / eddyScale)) * eddyScale) % Period);
-        float y = (float)(((at.Y - (wind.Y * eddyTime / eddyScale)) * eddyScale) % Period);
-        float z = (float)((at.Z * eddyScale) % Period);
+        float x = (float)((at.X - travel.X) * eddyScale);
+        float y = (float)((at.Y - travel.Y) * eddyScale);
+        float z = (float)(at.Z * eddyScale);
 
         (float cx, float cy, float cz) = PrecipitationNoise.Curl(x, y, z + eddyTime);
         return new Vector3f(
@@ -259,13 +269,25 @@ internal sealed class BlizzardSimulation
     /// <summary>The height of what snow settles on at a point, or the flat plane if nothing is known.</summary>
     internal double SurfaceUnder(double x, double y, double fallback)
     {
-        double sampled = _surface.At(x, y);
-        return double.IsFinite(sampled) ? sampled : fallback;
+        double sampled = NearGround?.SurfaceOver(x, y) ?? double.NegativeInfinity;
+        if (!double.IsFinite(sampled))
+        {
+            sampled = _surface.At(x, y);
+        }
+
+        return (double.IsFinite(sampled) ? sampled : fallback) + CoverDepth;
     }
 
     // Where a coordinate lands once wrapped into [centre - half, centre + half).
     private static double Wrap(double value, double centre, double half)
     {
+        // Keep in-bounds coordinates bit-identical. StepFlakes uses equality to tell
+        // a real wrap from a normal step when resetting temporal history.
+        if (value >= centre - half && value < centre + half)
+        {
+            return value;
+        }
+
         double span = 2.0 * half;
         double offset = value - centre + half;
         return centre - half + (offset - (span * Math.Floor(offset / span)));
@@ -312,13 +334,22 @@ internal sealed class BlizzardSimulation
                 Wrap(moved.Y, box.CentreY, box.HalfWidth),
                 Wrap(moved.Z, box.Bottom + (box.Height * 0.5), box.Height * 0.5));
 
-            // Reaching the ground is leaving through the floor of the box, which the wrap above has not seen;
-            // the flake comes back in at the top over the same spot.
-            double surface = SurfaceUnder(wrapped.X, wrapped.Y, ground);
-            if (double.IsFinite(surface) && wrapped.Z < surface)
+            // A wall crossing hides the flake until it exits the obstruction. Recycling
+            // every hidden particle just above the roof creates a bright horizontal band.
+            double fine = NearGround?.SurfaceOver(wrapped.X, wrapped.Y) ?? double.NegativeInfinity;
+            double surface = double.IsFinite(fine) ? fine + CoverDepth : SurfaceUnder(wrapped.X, wrapped.Y, ground);
+            double ceiling = box.Bottom + box.Height;
+            // The local map includes both roofs and terrain. Prefer it to the coarse
+            // roof mask, whose larger cells can hide flakes outside an open doorway.
+            bool blocked = surface >= ceiling || (double.IsFinite(fine)
+                ? fine > wrapped.Z + 0.05
+                : shelter > 0f && IsSheltered(wrapped.X, wrapped.Y, wrapped.Z, shelter));
+            if (!blocked && wrapped.Z < surface)
             {
-                double above = box.Bottom + box.Height - (_random.NextDouble() * 0.3);
-                wrapped = new Vector3d(wrapped.X, wrapped.Y, Math.Max(above, surface + 0.05));
+                // Spread the new arrivals through the open column. No accumulation on a
+                // single plane and no interpolation through the ground on the next frame.
+                double above = ceiling - (_random.NextDouble() * (ceiling - surface));
+                wrapped = new Vector3d(wrapped.X, wrapped.Y, above);
             }
 
             flake.Position = wrapped;
@@ -329,13 +360,12 @@ internal sealed class BlizzardSimulation
                 flake.Collapsed = CollapsedFrames;
             }
 
-            bool hidden = shelter > 0f && IsSheltered(wrapped.X, wrapped.Y, wrapped.Z, shelter);
-            if (flake.Hidden && !hidden)
+            if (flake.Hidden && !blocked)
             {
                 flake.Collapsed = CollapsedFrames;
             }
 
-            flake.Hidden = hidden;
+            flake.Hidden = blocked;
         }
     }
 
@@ -360,7 +390,7 @@ internal sealed class BlizzardSimulation
         flake.Drag = MathF.Max(0.5f, s.DragPerSecond) * spread * (clump ? 0.6f : 1f);
 
         // Born already moving with the air, or the first half-second of every flake is a lurch.
-        Vector3f wind = AirAt(air.Wind, flake.Position, air.Turbulence, air.EddyScale, air.EddyTime);
+        Vector3f wind = AirAt(air.Wind, flake.Position, air.Turbulence, air.EddyScale, air.EddyTime, _travel);
         flake.Velocity = new Vector3f(wind.X, wind.Y, wind.Z - (flake.Terminal * air.FallScale));
 
         flake.Seed = (float)_random.NextDouble();
@@ -401,6 +431,15 @@ internal sealed class BlizzardSimulation
             double y = drift.Position.Y + (_windNow.Y * drift.Carry * step);
             double surface = SurfaceUnder(x, y, ground);
             double z = double.IsFinite(surface) ? surface + (drift.Size * DriftLift) : drift.Position.Z;
+
+            // A sheet of spindrift breaks up at an obstacle instead of climbing a wall
+            // or floating off a roof. Start its replacement with zero opacity.
+            if (Math.Abs(z - drift.Position.Z) > 0.85
+                || IsSheltered(x, y, z, s.ShelterHeightMetres))
+            {
+                PlaceDrift(ref drift, eye, s, ground, reach, upwind: true);
+                continue;
+            }
 
             // Riding the ground, but eased onto it, so a kerb is a slope under the sheet and not a step.
             z = drift.Position.Z + ((z - drift.Position.Z) * (1.0 - Math.Exp(-step * 3.0)));

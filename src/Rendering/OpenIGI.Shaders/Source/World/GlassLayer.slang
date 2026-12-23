@@ -25,6 +25,7 @@ GlassVaryings vertexMain(GlassVertexInput input)
 float4 fragmentMain(GlassVaryings input) : SV_Target
 {
     float alpha = uDiffuse.Sample(uDiffuseSampler, input.diffuseUv).a * input.color.a;
+    float3 normalW = GlassSurface(input);
 
     // The same cuts the transmission draw makes, so the two agree about what a pane is.
     if (alpha >= GlassFrameAlpha || alpha < GlassHoleAlpha)
@@ -49,5 +50,5 @@ float4 fragmentMain(GlassVaryings input) : SV_Target
     // pass's job: a pane is a single sheet with no thickness and a player walks around it, so which
     // way it should face depends on where the camera is -- and that pass has already rebuilt the
     // surface position to answer exactly that.
-    return float4(normalize(input.worldNormal), max(input.viewDepth, 1e-4));
+    return float4(normalW, max(input.viewDepth, 1e-4));
 }

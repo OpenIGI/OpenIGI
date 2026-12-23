@@ -82,6 +82,36 @@ internal sealed class TerrainShadowCaster : IDisposable
     private float _offset;
     private float _slope;
     private long _hash;
+    private int[] _layers = [];
+    private long _layerVersion;
+
+    // Snapshot on the render thread before dispatching the parallel mesh fill.
+    // The PBR and ground switches can change the selected tiles at a fixed camera.
+    internal bool UpdateLayers(TerrainTileTextures tiles)
+    {
+        bool changed = _layers.Length != tiles.Count;
+        if (changed)
+        {
+            _layers = new int[tiles.Count];
+        }
+
+        for (int i = 0; i < _layers.Length; i++)
+        {
+            // Reflections have one albedo layer per corner. Use the same
+            // landscape as the main view, omitting the fine scan grain.
+            TextureHandle landscape = tiles.Landscape(i);
+            int layer = _device.TracedAlbedoLayer(landscape.IsValid ? landscape : tiles[i]);
+            changed |= layer != _layers[i];
+            _layers[i] = layer;
+        }
+
+        if (changed)
+        {
+            _layerVersion++;
+        }
+
+        return changed;
+    }
 
     /// <summary>Initialises a new instance of the <see cref="TerrainShadowCaster"/> class.</summary>
     /// <param name="device">The device the meshes live on.</param>
@@ -114,7 +144,7 @@ internal sealed class TerrainShadowCaster : IDisposable
         _camera = cameraMetres;
         _offset = fadeOffset;
         _slope = fadeSlope;
-        _hash = 17;
+        _hash = 17 + _layerVersion;
 
         // Positions are stored relative to a point near the camera so they fit a float; the mesh is
         // placed by the same offset. A kilometre grid keeps the origin still while the camera walks.
@@ -318,7 +348,7 @@ internal sealed class TerrainShadowCaster : IDisposable
             _indices = new ushort[Math.Max(_indexCount, _indices.Length * 2)];
         }
 
-        FillContext context = new(_pending.ToArray(), _vertices, _indices, _camera, _origin, _offset, _slope);
+        FillContext context = new(_pending.ToArray(), _vertices, _indices, _camera, _origin, _offset, _slope, _layers);
         int count = _pending.Count;
         if (count < ParallelThreshold || _work is not { IsConcurrent: true } work)
         {
@@ -398,7 +428,8 @@ internal sealed class TerrainShadowCaster : IDisposable
         Vector3d camera,
         Vector3d origin,
         float offset,
-        float slope)
+        float slope,
+        int[] layers)
     {
         public void FillRange(int from, int to)
         {
@@ -421,6 +452,7 @@ internal sealed class TerrainShadowCaster : IDisposable
 
             Span<Vertex3D> into = vertices.AsSpan(item.VertexAt, item.VertexCount);
             ReadOnlySpan<Vertex3D> source = geometry.Vertices.AsSpan(0, item.VertexCount);
+            int stride = geometry.VerticesPerPass;
             for (int i = 0; i < source.Length; i++)
             {
                 ref readonly Vertex3D v = ref source[i];
@@ -436,17 +468,45 @@ internal sealed class TerrainShadowCaster : IDisposable
                 double reach = Math.Max(Math.Abs(targetX), Math.Max(Math.Abs(targetY), Math.Abs(targetZ)));
                 double morph = Math.Clamp(((reach * scale) - offset) * slope, 0.0, 1.0);
 
+                // TerrainPassWeight in Common/TerrainWeight.slang. Retain the
+                // dominant projected tile at each corner of the single caster
+                // triangle. The raster pass draws all projections additively.
+                int selected = i;
+                int layer = -1;
+                float fade = (float)morph;
+                float best = 0f;
+                for (int pass = 0; pass < geometry.Layers.Length; pass++)
+                {
+                    TerrainChunkLayer part = geometry.Layers[pass];
+                    if ((uint)part.TileIndex >= (uint)layers.Length || layers[part.TileIndex] < 0)
+                    {
+                        continue;
+                    }
+
+                    int at = (pass * stride) + i;
+                    float weight = PassWeight(geometry.Vertices[at].Colour, fade) * (part.IsDetail ? 1f - fade : fade);
+                    if (weight > best)
+                    {
+                        selected = at;
+                        layer = layers[part.TileIndex];
+                        best = weight;
+                    }
+                }
+
+                ref readonly Vertex3D tile = ref geometry.Vertices[selected];
                 into[i] = new Vertex3D(
                     new Vector3f(
                         (float)(worldX + (v.Normal.X * morph) - origin.X),
                         (float)(worldY + (v.Normal.Y * morph) - origin.Y),
                         (float)(worldZ + (v.Normal.Z * morph) - origin.Z)),
                     v.Normal,
-                    v.DiffuseU,
-                    v.DiffuseV,
+                    tile.DiffuseU + (tile.LightmapU * fade),
+                    tile.DiffuseV + (tile.LightmapV * fade),
                     v.LightmapU,
                     v.LightmapV,
-                    v.Colour,
+                    // Opaque alpha and an 'L' tag distinguish textured terrain from
+                    // ordinary snow casters. See Common/TracedMaterial.slang.
+                    Bgra32.FromPacked(0xFF4C0000u | (uint)(layer + 1)),
                     v.SurfaceNormal);
             }
 
@@ -460,6 +520,11 @@ internal sealed class TerrainShadowCaster : IDisposable
             }
         }
     }
+
+    internal static float PassWeight(Bgra32 colour, float fade) =>
+        colour.R == 255 && colour.G == 255 && colour.B == 255
+            ? colour.A switch { 255 => 1f, 170 => 1f - fade, 85 => fade, _ => 0f }
+            : (colour.R + ((colour.G - colour.B) * fade)) / 255f;
 
     private sealed class Slot
     {

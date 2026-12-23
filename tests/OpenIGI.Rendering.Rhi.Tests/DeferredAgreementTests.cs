@@ -139,7 +139,10 @@ public sealed class DeferredAgreementTests(ITestOutputHelper output)
         using (IRhiCommandEncoder encoder = device.CreateCommandEncoder("shading"))
         {
             using (IRhiRenderPassEncoder pass = encoder.BeginRenderPass(new RhiRenderPassDescriptor(
-                [Cleared(targets.View(SceneTargetId.Lit), RhiClearColor.Transparent)],
+                [
+                    Cleared(targets.View(SceneTargetId.Lit), RhiClearColor.Transparent),
+                    Cleared(targets.View(SceneTargetId.MeterDelta), RhiClearColor.Transparent),
+                ],
                 Label: "shading")))
             {
                 pass.SetViewport(0, 0, Size, Size, 0f, 1f);

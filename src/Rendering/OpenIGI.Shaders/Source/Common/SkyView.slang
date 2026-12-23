@@ -100,7 +100,7 @@ float3 SampleSkyView(
 
 // The sky as the FRAME shows it, which below the horizon is not the question lighting asks. See
 // SkyViewHeldAboveHorizon.
-float3 SampleSkyBackground(
+float4 SkyBackgroundWithDeck(
     Texture2D<float4> skyView,
     SamplerState skyViewSampler,
     float3 worldDir,
@@ -110,7 +110,17 @@ float3 SampleSkyBackground(
     uint height;
     skyView.GetDimensions(width, height);
     float2 uv = SkyViewHeldAboveHorizon(SkyViewUv(worldDir, viewHeight), float(height));
-    return SampleSkyViewUv(skyView, skyViewSampler, uv);
+    return skyView.SampleLevel(
+        skyViewSampler, SkyViewInset(uv, float2(float(width), float(height))), 0.0);
+}
+
+float3 SampleSkyBackground(
+    Texture2D<float4> skyView,
+    SamplerState skyViewSampler,
+    float3 worldDir,
+    float viewHeight)
+{
+    return SkyBackgroundWithDeck(skyView, skyViewSampler, worldDir, viewHeight).rgb;
 }
 
 

@@ -245,6 +245,8 @@ public sealed class DayNightCycle
         // A fresh level opens exactly on its hour: whatever the last one had banked towards its next tick
         // is not this one's, and carrying it over would move the sun off the authored hour immediately.
         _automaticSeconds = 0f;
+        _sweepLeft = 0f;
+        _sweepRate = 0f;
 
         // And with the cycle's own night, until the level says otherwise. A night belonging to the last
         // level is worse than no night at all: it is a mission lit by another mission's moon.
@@ -520,7 +522,16 @@ public sealed class DayNightCycle
         peakElevation = Math.Clamp(peakElevation, 0.15f, 1.5533f);
 
         float phase = ((_timeHours - 6f) / 12f) * MathF.PI;
-        float elevation = peakElevation * MathF.Sin(phase);
+        float height = MathF.Sin(phase);
+        // A low moon authored at midnight says nothing about the height of the noon sun.
+        // Keep the entire night arc and ease towards at least 35 degrees by day. The
+        // correction vanishes with zero slope at both horizons.
+        if (referenceSine < 0f && height > 0f)
+        {
+            peakElevation += MathF.Max(0f, (35f * MathF.PI / 180f) - peakElevation) * Smoothstep(0f, 0.35f, height);
+        }
+
+        float elevation = peakElevation * height;
         float azimuth = referenceAzimuth + (((_timeHours - referenceHour) / HoursPerDay) * Tau);
 
         float cosElevation = MathF.Cos(elevation);

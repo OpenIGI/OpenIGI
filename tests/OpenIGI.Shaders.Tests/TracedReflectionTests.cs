@@ -132,7 +132,7 @@ public sealed class TracedReflectionTests
 
         // The traced half takes no slack: the cards at exactly the skin, the right bias for an exact hit.
         Assert.Contains(
-            "SampleCardsWithin(hitRelative + p.cacheOrigin.xyz, hitNormal, kCardSkin, cardRadiance)",
+            "SampleCardsAndAlbedoWithin(hitRelative + p.cacheOrigin.xyz, hitNormal, kCardSkin, cardRadiance, cardAlbedo)",
             glazing,
             StringComparison.Ordinal);
 

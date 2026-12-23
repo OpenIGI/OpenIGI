@@ -284,7 +284,7 @@ public static class FrameCVars
         "r_debug_view",
         DebugView.None,
         CVarOptions.Developer,
-        "Show a render buffer instead of the scene: none, albedo, normal, depth, material, motion, bakedlight, wetness, roughness, metallic, materialao.");
+        "Show a render buffer instead of the scene: none, albedo, normal, depth, material, motion, bakedlight, wetness, roughness, metallic, materialao, terraindaylight.");
 
     /// <summary>The registry the renderer's own settings describe themselves to.</summary>
     private static GraphicsPresetRegistry Presets => GraphicsPresetRegistry.Default;

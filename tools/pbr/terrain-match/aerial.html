@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrain joins · IGI 1</title>
+<style>
+*{box-sizing:border-box}body{max-width:1392px;margin:0 auto;padding:24px clamp(14px,3vw,48px);background:#121615;color:#e5e9e3;font:15px/1.5 system-ui,sans-serif}
+header,nav,section,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between;color:#aab8af}
+header,small,figcaption{font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px}
+h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.045em;font-weight:600;margin:16px 0 12px}
+a{color:#d8eac7;text-underline-offset:3px}nav{margin:12px 0 17px}small{color:#bdcbbf;margin-right:8px}
+button,select{cursor:pointer;background:#242b28;color:#e6ebe7;font:inherit;border:1px solid #3a4741;border-radius:6px;padding:7px 12px}
+button[aria-pressed=true]{color:#111b13;background:#cbe1ac;border-color:transparent;font-weight:600}
+button:hover,select:hover{border-color:#cbe1ac}
+section{justify-content:space-between}figure{position:relative;margin:15px 0;background:#292d2a;aspect-ratio:16/9;overflow:hidden;border-radius:8px;--x:50%}
+figure img,figure input{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:contain}
+#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+figure input{cursor:ew-resize;opacity:0;touch-action:pan-y}figure:focus-within{outline:2px solid #cbe1ac}
+#line{position:absolute;top:0;bottom:0;left:var(--x);width:2px;background:#fff;pointer-events:none}
+#line:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);background:#fff;color:#152019;border-radius:50%;text-align:center;line-height:34px;width:34px;font-size:21px}
+figcaption{display:flex;justify-content:space-between;position:absolute;bottom:10px;left:12px;right:12px;pointer-events:none}
+figcaption span{background:#121615db;border-radius:4px;padding:5px 10px}
+p{color:#b6c3ba;margin:9px 0}footer{margin-top:20px;padding-top:14px;border-top:1px solid #3a4741;font-size:14px}
+</style>
+<header><span>IGI 1 &nbsp; / &nbsp; Terrain review</span><span>High &nbsp;·&nbsp; 1280 × 720 &nbsp;·&nbsp; Clear weather</span></header>
+<h1>Terrain joins</h1>
+<nav aria-label="Mission"><small>Mission</small></nav>
+<section>
+<div><button id="blend">HD + scans</button> <button id="scan">Scans only</button></div>
+<select aria-label="Camera and pass"><option value="75-lit">High overhead · Lit</option><option value="75-albedo">High overhead · Base color</option><option value="17-lit">Low overhead · Lit</option><option value="9-lit">Oblique · Lit</option></select>
+</section>
+<figure>
+<img id="current" alt="Revised terrain"><img id="old" alt="Terrain before the seam fix">
+<div id="line"></div><figcaption><span>Before</span><span>After</span></figcaption>
+<input type="range" min="0" max="100" value="50" aria-label="Show more of the previous terrain">
+</figure>
+<section><span id="label"></span><span><a id="left">Open before</a> &nbsp; · &nbsp; <a id="right">Open after</a></span></section>
+<p>Drag the divider to compare matching frames. The base color view removes lighting so you can check the grass around the train in Mission 1 and the container yard in Mission 2.</p>
+<footer><span>Mission 14 uses mesh floors. The terrain atlas is inactive.</span><a id="record">Camera records</a><a href="verification.json">Verification</a><a href="../ground-live/index.html">Earlier first-person study</a><a href="../terrain-match/index.html">Material sources</a></footer>
+<script>
+const $=s=>document.querySelector(s), slider=$('input'), select=$('select');
+let mode=1;
+for(let i=1;i<=13;i++){
+ const b=document.createElement('button');
+ b.textContent=String(i).padStart(2,'0');
+ b.onclick=()=>location.hash='M'+i;
+ $('nav').append(b);
+}
+function render(){
+ const m=/^#M([1-9]|1[0-3])$/.test(location.hash)?Number(location.hash.slice(2)):1;
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===m-1));
+ $('#blend').setAttribute('aria-pressed',mode===1);
+ $('#scan').setAttribute('aria-pressed',mode===2);
+ const key='M'+m+'-'+mode+'-'+select.value;
+ $('#old').src=$('#left').href=key+'-0.webp';
+ $('#current').src=$('#right').href=key+'-1.webp';
+ $('#label').textContent='Mission '+m+'  /  '+select.selectedOptions[0].textContent;
+ $('#record').href='M'+m+'.json';
+}
+slider.oninput=()=>$('figure').style.setProperty('--x',slider.value+'%');
+$('#blend').onclick=()=>{mode=1;render()};
+$('#scan').onclick=()=>{mode=2;render()};
+select.onchange=render;
+window.onhashchange=render;
+render();
+</script></html>

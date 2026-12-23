@@ -334,6 +334,23 @@ public static class ForwardPushBlock
         SkyFill * Luminance(state.Lighting.SunColour)
         * Math.Clamp(state.SkyShare, 0f, 1f) * (1f - Math.Clamp(state.SunShare, 0f, 1f));
 
+    /// <summary>The forward rig cannot sample the baked lightmaps that light a fully enclosed level.</summary>
+    public static Vector3f EnvironmentKey(in SceneLighting lighting, Vector3f sky, float skyShare, float exposure) =>
+        // The level specifies a diffuse multiplier. The key expects irradiance,
+        // as in SkyKey. Its strength stays fixed when the eye adapts.
+        lighting.Skyless ? lighting.SkyColour * MathF.PI : SkyKey(sky, skyShare, exposure, lighting.SunColour);
+
+    /// <summary>Diffuse skylight for a first-person rig when direct light is too weak to supply its fill.</summary>
+    public static Vector3f SkyKey(Vector3f irradiance, float skyShare, float exposure, Vector3f sunColour)
+    {
+        // The rig cancels exposure, but the sky is in scene units. Carry the eye's adaptation
+        // into this term only. Fade it out as the daylight key takes over.
+        float dim = Math.Clamp(1f - Luminance(sunColour), 0f, 1f);
+        // The packed sky already includes the Lambertian 1/pi. The key input expects irradiance.
+        float scale = Math.Min(MathF.PI * exposure, 0.35f / Math.Max(Luminance(irradiance), 1e-5f));
+        return irradiance * (scale * dim * Math.Clamp(skyShare, 0f, 1f));
+    }
+
     private static Vector3f Normalized(Vector3f v)
     {
         float length = MathF.Sqrt(Vector3f.Dot(v, v));

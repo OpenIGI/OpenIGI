@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
+using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Diagnostics;
 
 namespace OpenIGI.Rendering;
@@ -32,6 +35,8 @@ public sealed class MaterialLibrary
     private const string LogCategory = "Material";
 
     private readonly Dictionary<string, SurfaceMaterial> _byName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TerrainMaterial> _terrain = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _labels = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Suffix, SurfaceMaterial Material)> _bySuffix = [];
     // The memo of what every texture name resolved to. CONCURRENT because this is read from more than
     // one thread: the world renderer asks for a material per sub-mesh while a mission worker is building
@@ -121,6 +126,25 @@ public sealed class MaterialLibrary
                     else
                     {
                         library._byName[entry.Name] = ReadMaterial(entry.Value, library._default);
+                        if (entry.Value.ValueKind == JsonValueKind.Object &&
+                            entry.Value.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String)
+                        {
+                            library._labels[entry.Name] = label.GetString()!;
+                        }
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("terrain", out JsonElement terrain) && terrain.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty entry in terrain.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind == JsonValueKind.Object &&
+                        entry.Value.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String)
+                    {
+                        byte knee = entry.Value.TryGetProperty("highlightKnee", out var value) &&
+                            value.ValueKind == JsonValueKind.Number && value.TryGetByte(out byte channel) ? channel : (byte)0;
+                        library._terrain[entry.Name] = new TerrainMaterial(label.GetString(), knee);
                     }
                 }
             }
@@ -158,30 +182,43 @@ public sealed class MaterialLibrary
         return _resolved.GetOrAdd(textureName, static (name, self) => self.Resolve(name), this);
     }
 
-    private SurfaceMaterial Resolve(string textureName)
+    /// <summary>Show the authored material label or matching rule in the developer overlay.</summary>
+    public string LabelFor(string? textureName)
     {
-        // An explicit name beats a suffix rule: the suffix says what a whole family is usually made
-        // of, and the name is someone having looked at this one.
-        if (_byName.TryGetValue(textureName, out SurfaceMaterial named))
+        if (string.IsNullOrEmpty(textureName))
         {
-            return named;
+            return "default";
         }
 
-        return Beneath(textureName);
+        if (_byName.ContainsKey(textureName))
+        {
+            return _labels.GetValueOrDefault(textureName, "override");
+        }
+
+        return SuffixFor(textureName) is { } match ? "*" + match.Suffix : "default";
     }
 
-    /// <summary>The material a texture takes from the suffix rules alone, or the default.</summary>
-    private SurfaceMaterial Beneath(string textureName)
+    /// <summary>Identify the actual replacement image once on upload. Tile numbers vary between atlases.</summary>
+    /// <param name="pixels">The decoded top mip, without the rest of the chain.</param>
+    /// <returns>The profile for these exact pixels, or an unmodified fallback.</returns>
+    public TerrainMaterial TerrainFor(ReadOnlySpan<Bgra32> pixels) =>
+        _terrain.Count == 0 ? default : _terrain.GetValueOrDefault(
+            Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(pixels))));
+
+    private SurfaceMaterial Resolve(string textureName) =>
+        _byName.TryGetValue(textureName, out SurfaceMaterial named) ? named : SuffixFor(textureName)?.Material ?? _default;
+
+    private (string Suffix, SurfaceMaterial Material)? SuffixFor(string textureName)
     {
         foreach ((string suffix, SurfaceMaterial material) in _bySuffix)
         {
             if (textureName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
-                return material;
+                return (suffix, material);
             }
         }
 
-        return _default;
+        return null;
     }
 
     private static SurfaceMaterial ReadMaterial(JsonElement element, in SurfaceMaterial fallback)
@@ -207,6 +244,7 @@ public sealed class MaterialLibrary
         {
             // Never inherited either, for the same reason: it says what one pane's texture is.
             GlassStains = Flag(element, "glassStains") ?? false,
+            PorousAlbedoScale = Number(element, "porousAlbedoScale") is float scale ? Math.Clamp(scale, 0.05f, 1f) : null,
         };
     }
 

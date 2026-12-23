@@ -28,6 +28,7 @@ public sealed partial class GameHost
         FrameView view = default;
         ResolveFrameLens(console, ref view);
         ResolveMapScene(ref view);
+        int fogMission = ResolveMissionLook(_session.Mission?.Id ?? _menuBackdrop.MissionId ?? _options.StartMission);
         ResolvePostProcess(ref view);
         ResolveProjection(state, ref view);
         ComposeFrameEye(state, console, ref view);
@@ -52,7 +53,7 @@ public sealed partial class GameHost
         ResolveFrameSun(ref view);
         FitSunShadows(state, ref view);
 
-        VolumetricFogSettings medium = ResolveFogMedium(state, out bool wantsFog, out int fogMission);
+        VolumetricFogSettings medium = ResolveFogMedium(out bool wantsFog, fogMission);
 
         _gi.PrepareSceneLighting(state, view.Eye, view.Light);
 
@@ -271,7 +272,9 @@ public sealed partial class GameHost
                 // fill: the fog was calibrated against this value and boosting it whites the frame
                 // out. Kept independent of r_ambient_scale so the haze does not collapse when the
                 // flat ambient is dialled to zero to watch the GI carry the surfaces.
-                light.Ambient,
+                // In a sealed level the first-person model uses the level's object fill
+                // instead of outdoor sky irradiance varying with the time of day.
+                _timeOfDay.Sunless ? _globalLight.ObjectAmbient : light.Ambient,
 
                 // How brightly the sky lights the world, for a backend that models the sky as a
                 // real light source rather than folding it into the flat ambient. Same dial that
@@ -282,9 +285,8 @@ public sealed partial class GameHost
                 // from scaledSun so direct-light calibration does not move the sky with it.
                 atmosphereSun,
 
-                // What the night sky holds beyond the air: the glow that lights a moonless night,
-                // the cloud cover, the stars and the moon's disc. Nothing by day.
-                _timeOfDay.FrameNightSky(),
+                // Cloud cover and drift all day, plus airglow, stars and moon at night.
+                _timeOfDay.FrameNightSky(_missionLook.DuskGlow ?? 0f, _missionLook.TwilightScale ?? 1f),
                 atmosphereSunDirection,
                 atmosphereMoon,
                 nightSky,
@@ -292,10 +294,13 @@ public sealed partial class GameHost
                 // A level with no outdoors keeps a share of its artists' baked light under the computed one.
                 // And a night mission a share of them under its moon, by how far into night the sky is.
                 _timeOfDay.Sunless
-                    ? GlobalIlluminationCVars.SunlessLightmapShare.Value
+                    ? Math.Clamp(GlobalIlluminationCVars.SunlessLightmapShare.Value * (_missionLook.SunlessBakeScale ?? 1f), 0f, 1f)
                     : (GlobalIlluminationCVars.NightLightmapShare.Value >= 0f
                         ? GlobalIlluminationCVars.NightLightmapShare.Value
-                        : _missionLook.NightBake ?? 0f) * _timeOfDay.DayNight.Nightfall);
+                        : _missionLook.NightBake ?? 0f) * _timeOfDay.DayNight.Nightfall)
+            {
+                Skyless = _timeOfDay.Sunless,
+            };
             _device.SetLighting(_dumpLighting);
             _device.BeginPass(ScenePass.Geometry);
 

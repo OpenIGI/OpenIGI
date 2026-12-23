@@ -166,7 +166,7 @@ struct Params
     // the lighting atlas's size in texels, and two spare.
     float4 cacheAtlas;
 
-    // The trace's roughness ceiling, the first-person lens's own x and y scales, one spare.
+    // Roughness ceiling, first-person lens scales, and whether this level has no sky.
     float4 trace2;
 
     // The level's distance field, for the half that MARCHES because it cannot trace. Declared in both
@@ -222,6 +222,16 @@ struct Params
 static const float kUnknownAlbedo = 0.3;
 static const float3 kLuminance = float3(0.2126, 0.7152, 0.0722);
 #endif
+
+// A miss through a gap in an indoor level cannot see the atmosphere. This matters while
+// meshes are joining the traced scene and where the coarse distance field loses a wall.
+float3 MissSky(float3 rayW)
+{
+    if (p.trace2.w > 0.5)
+        return float3(0.0, 0.0, 0.0);
+
+    return SampleSkyView(uSkyView, uSkyViewSampler, rayW, p.misc.w);
+}
 
 // The scene's view depth at a UV, read at the one texel under it rather than blended across the four round
 // it: at a silhouette a blend of foreground and background is a depth no surface has. Nought where the
@@ -439,10 +449,11 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     // Lying snow, exactly as the shading laid it: a glossy roof the shading has buried is rough snow now,
     // and a mirror marched onto it would be a reflection of nothing the picture shows.
-    if (p.wet2.w > 0.0 && !UnderShelter(relative))
+    if (p.wet2.w > 0.0 && !UnderShelter(relative + float3(SnowRoofBias(groundNormal) / max(p.shelter0.z, 1e-4), 0.0)))
     {
         SnowParams snow;
         snow.camera = p.wet1.zw;
+        snow.cameraZ = p.wet2.y;
         snow.amount = p.wet2.w;
         snow.depth = 0.0;
         snow.lean = p.shelter2.zw;
@@ -837,7 +848,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
             // this term in its pixel -- adding it again is the double count that once made wet ground a
             // stop and a half too bright. A glossy or a metal surface gets no such term from the shading,
             // which is why one facing an empty street came out black rather than showing the sky over it.
-            reflection = SampleSkyView(uSkyView, uSkyViewSampler, rayW, p.misc.w) * reflectance
+            reflection = MissSky(rayW) * reflectance
                 * FallbackOcclusion(nDotV, roughness, uv);
         }
     }
@@ -884,7 +895,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
             // through it and runs out of field on the far side. Answering that with the sky paints
             // daylight -- or, at night, a deep blue -- across the ceiling of every interior in the game.
             // The roof raster is already here for the water; it answers this too.
-            float3 sky = SampleSkyView(uSkyView, uSkyViewSampler, rayW, p.misc.w);
+            float3 sky = MissSky(rayW);
             float grey = dot(sky, kLuminance) * kUnknownAlbedo;
             radiance = (lostCeiling ? float3(grey, grey, grey) : sky) * FallbackOcclusion(nDotV, roughness, uv);
         }
@@ -943,7 +954,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
                 // The march's hits are not spatially coherent along a grazed surface -- one ray registers
                 // and the next does not, in fine bands -- and while the two answers differed those bands
                 // were the picture.
-                float3 sky = SampleSkyView(uSkyView, uSkyViewSampler, rayW, p.misc.w);
+                float3 sky = MissSky(rayW);
                 float grey = dot(sky, kLuminance) * kUnknownAlbedo;
                 radiance = (lostCeiling ? float3(grey, grey, grey) : sky) * FallbackOcclusion(nDotV, roughness, uv);
             }

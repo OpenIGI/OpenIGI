@@ -1,3 +1,4 @@
+using OpenIGI.Core.Numerics;
 using OpenIGI.Rendering.Pipeline.Deferred;
 using OpenIGI.Rendering.Pipeline.Targets;
 using OpenIGI.Rendering.Rhi;
@@ -16,6 +17,7 @@ public sealed partial class GraphicsDevice
     // How much of the sun reaches the first-person rig: see SetViewModelSunlight.
     private float _viewModelSunlight = 1f;
     private float _viewModelSkylight = 1f;
+    private Vector3f _viewModelSkyColour;
     private TracedFlashlightShadow? _flashlightShadow;
 
     // Whether this frame made the flashlight a shadow mask, and so whether the shading reads it.
@@ -34,6 +36,10 @@ public sealed partial class GraphicsDevice
         ThrowIfDisposed();
         _viewModelSunlight = Math.Clamp(sunShare, 0f, 1f);
         _viewModelSkylight = Math.Clamp(skyShare, 0f, 1f);
+        Span<float> harmonics = stackalloc float[Sky.SkyAtmosphere.IrradianceFloats];
+        _viewModelSkyColour = _capturing && _viewModelSkylight > 0f && TryGetSkyIrradiance(harmonics)
+            ? Rendering.Sky.SkyParameters.AverageIrradiance(harmonics)
+            : default;
     }
 
     /// <summary>Whether this frame's flashlight shadow is traced against the world rather than marched.</summary>

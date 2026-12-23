@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IGI 1 · HD material review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:1550px;background:#111719;color:#e5e9e9;font:15px/1.5 system-ui}
+h1,h2,p{margin:0 0 12px}h1{font-size:23px}h2{font-size:20px}nav,section,.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:15px}
+select,a,button{color:#92dbcf}select,button{background:#1b252a;font:inherit;border:1px solid #415157;border-radius:4px;padding:8px;max-width:100%}button{cursor:pointer}button[aria-pressed=true]{background:#98dcca;color:#101719}a:hover{color:white}
+figure{margin:0}img{display:block;width:100%;object-fit:contain;background:#090e10}figcaption,small{font-size:13px;color:#b9c9cc}figcaption{margin-bottom:5px}
+#frames,#maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 22px}
+#maps{grid-template-columns:repeat(6,minmax(0,1fr))}#maps img{height:170px}code{overflow-wrap:anywhere;color:#b6c4cf}
+header{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}strong{color:#f3c98d}#notes{max-width:90ch}
+@media(max-width:850px){body{padding:12px}#maps{grid-template-columns:repeat(3,1fr)}#frames{grid-template-columns:1fr}}
+</style>
+<header><h1>IGI 1 · HD material review</h1><a href="scenes.html">14 mission views</a><a href="campaign.html">All bindings</a><a href="office.html">Office · Game vs Cycles</a><a href="terrain.html">Terrain · Game vs Cycles</a><a href="progress.csv">Backlog</a><a href="bindings.csv">Measurements</a><a href="special-passes.csv">Special passes</a><a href="focus.html">Close-ups</a><a href="conditions.html">Weather</a><a href="cells.html">Isolated meshes</a></header>
+<nav><select id="mission" aria-label="Mission"></select><select id="pick" aria-label="Material"></select><strong id="stage"></strong></nav>
+<h2 id="title"></h2><p id="notes"></p>
+<div class="bar" id="modes"></div>
+<div id="frames"></div>
+<section id="links"></section>
+<div id="maps"></div>
+<p id="settings"></p><p><code id="origin"></code></p>
+<small>Source and base use sRGB. Normal, mask and ORM are linear. ORM stores ambient occlusion, roughness and metallic in that order. Measurements include transparent texels. Mission 1 uses matched office and close-up cameras. Earlier comparisons may share mission views. Follow the inspector link for off-camera surfaces. Mission 8 moves between passes.</small>
+<script>
+const data=/*BINDINGS*/[];
+const el=id=>document.getElementById(id);
+const modes={'Lit':['Before','After'],'Inspector':['BeforeGrid','AfterGrid'],'Roughness':['RoughBefore','RoughAfter'],'Albedo':['AlbedoBefore','AlbedoAfter']};
+let mode='Lit';
+function option(id,v,t){el(id).add(new Option(t,v))}
+function link(path,text){const a=document.createElement('a');a.href='../../'+path;a.textContent=text;return a}
+function picture(key,title,row){
+ const fig=document.createElement('figure'),cap=document.createElement('figcaption'),img=new Image(),a=link(row[key],'');
+ cap.textContent=title;img.src=a.href;img.alt=title+' · '+row.Key;a.append(img);fig.append(cap,a);return fig;
+}
+function show(){
+ const row=data[el('pick').value];if(!row)return;
+ el('title').textContent=row.Name+' · '+row.Key+' · '+row.Size;
+ el('stage').textContent=row.Stage;
+ el('notes').textContent=row.Notes;
+ el('links').replaceChildren(link(row.Target,'Inspector evidence'),link(row.Blend,'Blender source'),link(row.Preview,'Studio preview'));
+ if(row.StudyId){
+  const i=(row.StudyId-1)%18;
+  el('links').append(link(row.Preview.replace('-PBR.png','-HD.png'),'Cycles HD'),link(row.Preview,'Cycles PBR'));
+  el('notes').textContent+=' Cycles study '+row.StudyId+' is in row '+(1+Math.floor(i/6))+', column '+(1+i%6)+'.';
+ }
+ if(row.Key==='600_30_1_argb8888')el('links').append(link('artifacts/pbr-review-pane2.png','Glass pass comparison'),link('artifacts/pbr-review-angle-weather.png','Oblique glass checks'));
+ if(row.Key==='M4.15')el('links').append(link('artifacts/pbr-review-oblique-gravel.png','Ground-level checks'));
+ if(row.Mission===1 && row.Blend.includes('office'))el('links').append(link('tools/pbr/office.html','Compare game and path tracing'));
+ if(row.Key.startsWith('M'))el('links').append(link('tools/pbr/terrain.html','Compare terrain and path tracing'));
+ for(const path of (row.AuditIDs||'').split(' ').filter(Boolean))el('links').append(link('artifacts/material-audit/'+path,path.replace('.f000095.png','')));
+ el('frames').replaceChildren(...modes[mode].map((k,i)=>picture(k,i?'After':'Before',row)));
+ el('maps').replaceChildren(...['Source','Base','Normal','ORM','Mask','Target'].map(k=>picture(k,k==='Target'?'Inspector':k,row)));
+ el('settings').textContent='Roughness '+row.RoughMin+' – '+row.RoughMax+' (mean '+row.RoughMean+')   ·   Metallic '+row.MetalMin+' – '+row.MetalMax+'   ·   Minimum AO '+row.AOMin+'   ·   '+row.Model+' / slot '+row.Slot+(row.EmissionBounds?'   ·   Emission UV bounds '+row.EmissionBounds:'');
+ el('origin').textContent=row.Archive+' / '+row.Entry+' · SHA-256 '+row.Fingerprint;
+ for(const b of el('modes').children)b.setAttribute('aria-pressed',String(b.textContent===mode));
+}
+function changeMission(){
+ el('pick').replaceChildren();
+ data.forEach((r,i)=>{if(r.Mission===Number(el('mission').value))option('pick',i,r.Key+' · '+r.Name)});
+ const parquet=data.findIndex(r=>r.Mission===1&&r.Key==='409_11_1');
+ if(Number(el('mission').value)===1&&parquet>=0)el('pick').value=parquet;
+ show();
+}
+for(const m of new Set(data.map(r=>r.Mission)))option('mission',m,'Mission '+m);
+for(const label of Object.keys(modes)){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{mode=label;show()};el('modes').append(b)}
+el('mission').onchange=changeMission;el('pick').onchange=show;changeMission();
+</script></html>

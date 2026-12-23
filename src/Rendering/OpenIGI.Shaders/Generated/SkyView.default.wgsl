@@ -342,26 +342,19 @@ fn DeckLight_0( colour_0 : vec3<f32>,  elevation_0 : f32) -> f32
     return dot(colour_0, vec3<f32>(0.3333333432674408f, 0.3333333432674408f, 0.3333333432674408f)) * max(elevation_0, 0.10000000149011612f * smoothstep(-0.15000000596046448f, 0.10000000149011612f, elevation_0));
 }
 
-fn NightSkyLuminance_0( worldDir_1 : vec3<f32>,  aboveHorizon_0 : bool,  clearLuminance_0 : vec3<f32>,  transmittance_1 : vec3<f32>) -> vec3<f32>
+fn CloudTint_0( sunHeight_0 : f32,  dusk_0 : f32,  up_1 : f32) -> vec3<f32>
+{
+    return mix(mix(mix(vec3<f32>(0.63999998569488525f, 0.77999997138977051f, 1.0f), vec3<f32>(0.87999999523162842f, 0.93000000715255737f, 1.0f), vec3<f32>(smoothstep(-0.15000000596046448f, 0.15000000596046448f, sunHeight_0))), vec3<f32>(1.12000000476837158f, 0.77999997138977051f, 0.62000000476837158f), vec3<f32>((smoothstep(-0.11999999731779099f, 0.03999999910593033f, sunHeight_0) * (1.0f - smoothstep(0.03999999910593033f, 0.34999999403953552f, sunHeight_0)) * 0.80000001192092896f))), mix(vec3<f32>(0.81000000238418579f, 0.28999999165534973f, 0.18000000715255737f), vec3<f32>(0.34000000357627869f, 0.34999999403953552f, 0.41999998688697815f), vec3<f32>(smoothstep(0.0f, 0.36000001430511475f, up_1))), vec3<f32>(dusk_0));
+}
+
+fn SkyWithClouds_0( worldDir_1 : vec3<f32>,  aboveHorizon_0 : bool,  clearLuminance_0 : vec3<f32>,  transmittance_1 : vec3<f32>) -> vec4<f32>
 {
     var airglow_0 : f32 = p_0.misc_0.z;
     var cover_0 : f32 = saturate(p_0.misc_0.w);
-    var _S22 : bool;
-    if(airglow_0 <= 0.0f)
-    {
-        _S22 = cover_0 <= 0.0f;
-    }
-    else
-    {
-        _S22 = false;
-    }
-    if(_S22)
-    {
-        return vec3<f32>(0.0f, 0.0f, 0.0f);
-    }
-    var _S23 : f32 = max(worldDir_1.z, 0.0f);
-    var glow_0 : vec3<f32> = vec3<f32>(airglow_0) * vec3<f32>(0.72000002861022949f, 0.8399999737739563f, 1.0f) * vec3<f32>(rsqrt_0(max(1.0f - 0.97228771448135376f * (1.0f - _S23 * _S23), 0.00100000004749745f))) * transmittance_1;
-    var overcast_0 : vec3<f32> = vec3<f32>((((DeckLight_0(p_0.sunColour_0.xyz, p_0.sunDir_0.z) + DeckLight_0(p_0.moonColour_0.xyz, p_0.moonDir_0.z)) * 0.25f + airglow_0 * 1.5f) * (1.0f + 0.15000000596046448f * (1.0f - _S23)))) * vec3<f32>(0.80000001192092896f, 0.85000002384185791f, 0.94999998807907104f) / vec3<f32>(3.14159274101257324f);
+    var _S22 : f32 = max(worldDir_1.z, 0.0f);
+    var glow_0 : vec3<f32> = vec3<f32>(airglow_0) * vec3<f32>(0.72000002861022949f, 0.8399999737739563f, 1.0f) * vec3<f32>(rsqrt_0(max(1.0f - 0.97228771448135376f * (1.0f - _S22 * _S22), 0.00100000004749745f))) * transmittance_1;
+    var deckLit_0 : f32 = (DeckLight_0(p_0.sunColour_0.xyz, p_0.sunDir_0.z) + DeckLight_0(p_0.moonColour_0.xyz, p_0.moonDir_0.z)) * 0.25f + airglow_0 * 1.5f;
+    var horizonLift_0 : f32 = 1.0f + 0.15000000596046448f * (1.0f - _S22);
     var ground_1 : f32;
     if(aboveHorizon_0)
     {
@@ -371,7 +364,30 @@ fn NightSkyLuminance_0( worldDir_1 : vec3<f32>,  aboveHorizon_0 : bool,  clearLu
     {
         ground_1 = 0.25f;
     }
-    return mix(glow_0 * vec3<f32>(ground_1), overcast_0 * vec3<f32>(ground_1) - clearLuminance_0, vec3<f32>(cover_0));
+    var deck_0 : f32 = deckLit_0 * horizonLift_0 * ground_1 / 3.14159274101257324f;
+    var clearSky_0 : vec3<f32> = clearLuminance_0 + glow_0 * vec3<f32>(ground_1);
+    var dusk_1 : f32 = saturate(p_0.sunColour_0.w);
+    var deck_1 : f32;
+    var clearSky_1 : vec3<f32>;
+    if(dusk_1 > 0.0f)
+    {
+        var forward_0 : f32 = saturate(dot(worldDir_1.xy, normalize(p_0.sunDir_0.xy)));
+        var broad_0 : f32 = forward_0 * forward_0;
+        var _S23 : f32 = - _S22;
+        var belt_0 : f32 = exp(_S23 * 10.0f);
+        var energy_0 : f32 = ground_1 * dot(p_0.sunColour_0.xyz, vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.07220000028610229f));
+        var deck_2 : f32 = deck_0 + dusk_1 * energy_0 * (0.00209999992512167f + 0.0019000000320375f * broad_0 + 0.01099999994039536f * belt_0 * (0.30000001192092896f + broad_0));
+        clearSky_1 = mix(clearSky_0, clearSky_0 * vec3<f32>(0.2199999988079071f) + (vec3<f32>(0.00109999999403954f, 0.00155000004451722f, 0.00224999990314245f) * vec3<f32>((1.0f - 0.64999997615814209f * _S22)) + vec3<f32>(0.0094999996945262f, 0.0019000000320375f, 0.00109999999403954f) * vec3<f32>(exp(_S23 * 5.19999980926513672f)) * vec3<f32>((0.31999999284744263f + 1.5f * broad_0)) + vec3<f32>(0.04899999871850014f, 0.01049999985843897f, 0.0019000000320375f) * vec3<f32>(belt_0) * vec3<f32>((0.09000000357627869f + 0.9100000262260437f * broad_0)) + vec3<f32>(0.10000000149011612f, 0.04199999943375587f, 0.00899999961256981f) * vec3<f32>(exp(_S23 * 20.0f)) * vec3<f32>(pow(forward_0, 34.0f))) * vec3<f32>(energy_0), vec3<f32>(dusk_1));
+        deck_1 = deck_2;
+    }
+    else
+    {
+        clearSky_1 = clearSky_0;
+        deck_1 = deck_0;
+    }
+    var twilight_0 : f32 = p_0.sunDir_0.w * smoothstep(0.0f, 0.5f, _S22);
+    var deck_3 : f32 = deck_1 + 0.14000000059604645f * twilight_0;
+    return vec4<f32>(mix(clearSky_1 + vec3<f32>(0.18000000715255737f, 0.23999999463558197f, 0.36000001430511475f) * vec3<f32>(twilight_0), vec3<f32>(deck_3) * CloudTint_0(p_0.sunDir_0.z, dusk_1, _S22), vec3<f32>(cover_0)), deck_3);
 }
 
 @compute
@@ -430,7 +446,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     {
         luminance_3 = sun_0.luminance_0;
     }
-    textureStore((uSkyView_0), (vec2<u32>(_S24)), (vec4<f32>(luminance_3 + NightSkyLuminance_0(worldDir_2, viewZenithAngle_0 < zenithHorizonAngle_0, luminance_3, sun_0.transmittance_0), (sun_0.transmittance_0.x + sun_0.transmittance_0.y + sun_0.transmittance_0.z) / 3.0f)));
+    textureStore((uSkyView_0), (vec2<u32>(_S24)), (SkyWithClouds_0(worldDir_2, viewZenithAngle_0 < zenithHorizonAngle_0, luminance_3, sun_0.transmittance_0)));
     return;
 }
 

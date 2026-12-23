@@ -75,6 +75,16 @@ public sealed class AutoExposure : IDisposable
     /// <summary>Gets the exposure scale the metering last settled on; one before any histogram arrives.</summary>
     public float Adapted => _adapted;
 
+    /// <summary>Forget the previous world, including histograms still in flight.</summary>
+    public void Reset()
+    {
+        // Leave any active GPU maps owned by their slots. Record waits for
+        // each map before reusing its buffer, and Adapt ignores unwritten slots.
+        Array.Clear(_written);
+        _adaptation.Reset();
+        _adapted = 1f;
+    }
+
     /// <summary>Gets whether a device can meter at all.</summary>
     /// <param name="device">The device.</param>
     /// <returns><see langword="true"/> where the histogram module has the device's form.</returns>
@@ -145,6 +155,7 @@ public sealed class AutoExposure : IDisposable
     /// <param name="frameInFlight">The slot this frame writes.</param>
     /// <param name="lit">The picture to meter: the lit scene, or a reconstruction of it.</param>
     /// <param name="marker">The lit scene, whose alpha says which pixels are the world.</param>
+    /// <param name="meterDelta">Compressed luminance removed from the terrain, at the marker resolution.</param>
     /// <param name="width">The metered picture's width.</param>
     /// <param name="height">Its height.</param>
     /// <param name="timestamps">Where the stage's timing goes, if it is timed.</param>
@@ -153,6 +164,7 @@ public sealed class AutoExposure : IDisposable
         int frameInFlight,
         IRhiTextureView lit,
         IRhiTextureView marker,
+        IRhiTextureView meterDelta,
         int width,
         int height,
         RhiTimestampWrites? timestamps)
@@ -184,6 +196,7 @@ public sealed class AutoExposure : IDisposable
         {
             _histogram.Bind("uScene", lit, _sampler);
             _histogram.Bind("uMarker", marker);
+            _histogram.Bind("uMeterDelta", meterDelta);
             _histogram.Bind("uBins", _bins);
             _histogram.Bind("p", _parameters.Write<float>(frameInFlight, parameters));
             _histogram.Dispatch(pass, width, height);

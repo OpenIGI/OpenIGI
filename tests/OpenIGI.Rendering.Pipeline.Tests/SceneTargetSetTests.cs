@@ -98,6 +98,7 @@ public sealed class SceneTargetSetTests
     [Theory]
     [InlineData(SceneTargetId.BaseColour, 1280, 720)]
     [InlineData(SceneTargetId.Depth, 1280, 720)]
+    [InlineData(SceneTargetId.MeterDelta, 1280, 720)]
     [InlineData(SceneTargetId.Occlusion, 640, 360)]
     [InlineData(SceneTargetId.ResolveHistoryColour, 2560, 1440)]
     public void A_target_takes_its_size_from_the_frame(SceneTargetId id, int width, int height)

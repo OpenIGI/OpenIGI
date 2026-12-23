@@ -1,3 +1,4 @@
+using OpenIGI.Rendering;
 using Xunit;
 
 namespace OpenIGI.Shaders.Tests;
@@ -35,13 +36,10 @@ public sealed class GroundBakeLightingTests
     }
 
     /// <summary>And the flag rides the sky vector's spare slot rather than growing the push block.</summary>
-    /// <remarks>
-    /// The lighting push is four float4s against Vulkan's guaranteed 128 bytes, so there is room to grow
-    /// -- but the range is declared from the module's own reflection now, and a fifth vector would be a
-    /// change on both sides rather than a spare slot already paid for.
-    /// </remarks>
-    [Fact]
-    public void The_whole_bake_flag_is_declared_in_the_push_block()
+    [Theory]
+    [InlineData("software")]
+    [InlineData("rayquery")]
+    public void The_whole_bake_flag_is_declared_in_the_push_block(string variant)
     {
         string source = ShaderRepository.ReadSource(Shading);
 
@@ -50,12 +48,13 @@ public sealed class GroundBakeLightingTests
             source,
             StringComparison.Ordinal);
 
-        // Six vectors -- the four the lighting reads and the night sky's moon and stars -- and the reflection
-        // says so: the push range the pipeline declares comes from here.
+        // Match the actual host layout, including the cloud vector, on
+        // both shader paths and stay within the Vulkan push constant budget.
         ShaderReflection reflection = ShaderCatalog.GetReflection(
-            ShaderModuleId.Shading, new ShaderVariant("software"));
+            ShaderModuleId.Shading, new ShaderVariant(variant));
 
         Assert.NotNull(reflection.PushBlock);
-        Assert.Equal(96, reflection.PushBlock.Size);
+        Assert.Equal(DeferredLightingParameters.LightFloats * sizeof(float), reflection.PushBlock.Size);
+        Assert.True(reflection.PushBlock.Size <= 128);
     }
 }

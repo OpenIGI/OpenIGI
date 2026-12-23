@@ -21,38 +21,8 @@ public sealed partial class GameHost
     private IMissionWorldView? _worldView;
     private IMissionViewpoint? _viewpoint;
 
-    // How much of a painted sky's cloud layers the forward pass blends this frame; nought when the sky draws its own.
-    private float _paintedLayers;
-
-    /// <summary>How much of the level's painted sky this frame keeps over the atmosphere, nought to one.</summary>
-    /// <remarks>
-    /// The mission's look (or <c>r_painted_sky</c>), faded out as the clock moves off the hour the level's sun
-    /// is bound at: whole within an hour of it, gone three hours away. A night level is bound at midnight,
-    /// so its painted night gives way to the cycle's dawn rather than hanging over a noon sun.
-    /// </remarks>
-    private float PaintedSkyShare()
-    {
-        float share = SkyCVars.PaintedSky.Value >= 0f
-            ? SkyCVars.PaintedSky.Value
-            : _missionLook.PaintedSky ?? 0f;
-        if (share <= 0f || _timeOfDay.Sunless)
-        {
-            return 0f;
-        }
-
-        return share * PaintedHourShare();
-    }
-
-    /// <summary>How much of a title's own sky this frame keeps over the atmosphere, nought to one.</summary>
-    /// <remarks>
-    /// All of it at the hour it was painted for, which is every mission left on its own clock. It used to be all of it at
-    /// every hour, so a night level moved to noon (r_time_of_day, the cycle) kept its starry night dome over a noon sun, and
-    /// the haze and the sky light were the night's. The same fade as a mission's painted look; a level with no outdoors keeps it.
-    /// </remarks>
-    private float OwnSkyShare() => _timeOfDay.Sunless ? 1f : PaintedHourShare();
-
-    // Whole within an hour of the hour the level's sun is bound at, gone three hours away, eased between.
-    private float PaintedHourShare()
+    // Fade the level's authored fog tint when the clock leaves its original hour.
+    private float AuthoredFogShare()
     {
         float painted = (_timeOfDay.BoundSun ?? _timeOfDay.Sun)?.TimeOfDay is > 0f and <= 24f and var hour ? hour : 12f;
         float away = MathF.Abs(_timeOfDay.DayNight.TimeHours - painted) % 24f;
@@ -131,47 +101,25 @@ public sealed partial class GameHost
         }
 
         // None of it over the remastered computer's map, which is read in clear air (ComputerMapClear).
-        bool retailFog = FogCVars.RetailFog.Value && !ComputerMapClear;
+        bool retailFog = UseRetailFog;
         _device.SetFog(retailFog ? RetailAir(_globalLight.ObjectFog) : SceneFog.None);
         _device.SetModelAmbient(LevelModelAmbient);
 
-        if (mapScene is null || _computerFlight.IsFlying)
+        // The original forward path has no atmospheric pass, even when a setting
+        // marks the preset Custom. Vanilla also uses its sky during thermal captures.
+        bool originalSky = !captured || GraphicsPresetRegistry.Default.IsVanillaLook;
+        if (originalSky && (mapScene is null || _computerFlight.IsFlying))
         {
-            // Warm the sky dome towards the horizon as the sun sinks, so a window shows a golden dusk
-            // sky rather than a flat blue one and the screen-space bounce off it carries that warmth
-            // into the room instead of a cool tint. Untouched with the sun high.
-            _sky?.SetSunTint(TimeOfDayLighting.SkyWarmthTint((_timeOfDay.EffectiveSun ?? _timeOfDay.Sun)?.Direction.Z ?? 1f));
-
-            // Kept rather than replaced by the atmosphere, and divided by the exposure on the way
-            // in because what it carries is a picture. Only where there IS a resolve to survive:
-            // vanilla draws straight to the back buffer.
-            //
-            // A BRACKET, closed below. The division is the sky's own, and everything drawn after
-            // this is the world: leaving it open divided every emissive surface in the level --
-            // every lamp -- by the exposure too.
-            //
-            // A title that keeps its own sky keeps all of it. One whose sky the atmosphere replaces keeps as
-            // much of its painted dome as the mission's look asks for, and only near the hour it was painted
-            // at: the painted sky is one moment's sky, and the cycle's atmosphere is every other.
-            float paintedShare = _sky is { IsGameOwnSky: true } ? OwnSkyShare() : PaintedSkyShare();
-            _device.SetPaintedSkyWeight(paintedShare, fogged: _sky is { IsGameOwnSky: true });
-            bool paintedSky = captured && _sky is { HasSky: true } && paintedShare > 0f;
-            _paintedLayers = paintedSky && _sky is { IsGameOwnSky: false } ? paintedShare : 0f;
-            if (_sky is { } layered)
-            {
-                // The layers of a painted sky kept over the atmosphere are blended in the forward pass; see
-                // ISkyPresenter.LayersApart.
-                layered.LayersApart = _paintedLayers > 0f;
-            }
+            bool paintedSky = captured && _sky is { HasSky: true };
             if (paintedSky)
             {
+                _device.SetPaintedSkyWeight(1f, fogged: _sky is { FogSky: true });
                 _device.SetPaintedSky(true);
             }
 
             // The original draws its whole sky unfogged: the dome (SkyDome_Draw) and the cloud layers' strips, whose QVertex
             // states turn fog off (Direct3DQVertex_SetGenericState). Added clouds fogged here dimmed toward black.
-            bool unfoggedSky = retailFog && GraphicsPresetRegistry.Default.IsVanillaLook;
-            if (unfoggedSky)
+            if (retailFog)
             {
                 _device.SetFog(SceneFog.None);
             }
@@ -182,7 +130,7 @@ public sealed partial class GameHost
             _device.SetModelAmbient(Vector3f.One);
             _sky?.Draw(new SkyFrame(eye, projection, _loop.TimeSource.Milliseconds / 1000f));
             _device.SetModelAmbient(LevelModelAmbient);
-            if (unfoggedSky)
+            if (retailFog)
             {
                 _device.SetFog(RetailAir(_globalLight.ObjectFog));
             }
@@ -211,7 +159,9 @@ public sealed partial class GameHost
         // fewer. Where the order does decide the picture, the render group is honoured: the sky
         // is drawn first, the water last, and the world's own objects come out grouped, which is
         // what BuildDrawOrder is for.
-        _world.Draw(_scene, eye, projection, new WorldDrawOptions(OcclusionCulling: GeometryCVars.WorldOcclusion.Value, FromEye: true));
+        var labels = _debugOverlays.BeginMaterialLabels(projection);
+        _world.Draw(_scene, eye, projection, new WorldDrawOptions(
+            OcclusionCulling: GeometryCVars.WorldOcclusion.Value, FromEye: true, Labels: labels));
         EndStageIfSlow("the sky and the world's objects");
 
         // The pieces a bomb threw, solid and lit with the world they broke off.
@@ -263,7 +213,8 @@ public sealed partial class GameHost
 
             // The ground casts into the cascades through the same caster the traced sun reads,
             // built here for the next frame's cascades.
-            CastsIntoCascades: cascadesRead && cascadeCount > 0));
+            CastsIntoCascades: cascadesRead && cascadeCount > 0,
+            Labels: labels));
         EndStageIfSlow("the terrain");
 
         // The lying snow's own surface over the ground and everything on it, into the same G-buffer.
@@ -442,7 +393,7 @@ public sealed partial class GameHost
             return;
         }
 
-        bool retailFog = FogCVars.RetailFog.Value && !ComputerMapClear;
+        bool retailFog = UseRetailFog;
         bool retailForest = retailFog && GraphicsPresetRegistry.Default.IsVanillaLook;
         if (retailForest)
         {
@@ -518,19 +469,12 @@ public sealed partial class GameHost
                 Math.Max(1, (int)(rotorMap.Viewport.Width * scaleX)),
                 Math.Max(1, (int)(rotorMap.Viewport.Height * scaleY))));
         }
-        // The painted sky's cloud layers, behind everything the world drew and before anything blended over it.
-        if (_paintedLayers > 0f && _sky is { } clouds)
-        {
-            _device.SetMaterialOverride(SurfaceMaterial.Sky);
-            clouds.DrawLayers(new SkyFrame(eye, projection, _loop.TimeSource.Milliseconds / 1000f), _paintedLayers);
-            _device.SetMaterialOverride(SurfaceMaterial.Default);
-            _device.SetDepthState(DepthState.TestAndWrite);
-        }
 
-        _world.Draw(_scene, eye, projection, new WorldDrawOptions(RotorsOnly: true, FromEye: true));
+        var labels = _debugOverlays.ForwardLabels;
+        _world.Draw(_scene, eye, projection, new WorldDrawOptions(RotorsOnly: true, FromEye: true, Labels: labels));
         if (_world.FaceGroupBlending)
         {
-            _world.Draw(_scene, eye, projection, new WorldDrawOptions(FromEye: true, BlendedOnly: true));
+            _world.Draw(_scene, eye, projection, new WorldDrawOptions(FromEye: true, BlendedOnly: true, Labels: labels));
         }
 
         DrawBlendedForest(eye);
@@ -688,6 +632,7 @@ public sealed partial class GameHost
         // over the lit frame, lit as the storm's curtains are and swallowed by the same fog.
         if (_blizzard is { IsActive: true } blizzard)
         {
+            blizzard.SetSnowSurface(_snowLayerNearGround, IsSnowLayerDrawn ? _snowCover.DepthMetres : 0f);
             DirectionalLightSettings snowSun = _timeOfDay.EffectiveSun ?? default;
             Vector3f snowSunLight =
                 snowSun.Colour * LightingCVars.SunScale.Value * LightingCVars.LightScale.Value;

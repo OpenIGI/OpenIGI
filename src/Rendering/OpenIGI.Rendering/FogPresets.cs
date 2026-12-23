@@ -156,7 +156,7 @@ public sealed class FogPresets
     /// <returns><see langword="true"/> when the presets tune it.</returns>
     public bool HasLook(int mission, string title = DefaultTitle) => _looks.ContainsKey(Key(title, mission));
 
-    /// <summary>Gets a mission's look: its painted sky and its brightness, over the file's default.</summary>
+    /// <summary>Gets a mission's look: its cloud cover and its brightness, over the file's default.</summary>
     /// <param name="mission">The mission id.</param>
     /// <param name="title">The game the mission belongs to.</param>
     /// <returns>The look; <see cref="MissionLook.Empty"/> fields where nothing is authored.</returns>

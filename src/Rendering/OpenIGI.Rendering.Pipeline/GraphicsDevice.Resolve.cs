@@ -36,6 +36,7 @@ public sealed partial class GraphicsDevice
 
         // Metered off the lit scene itself, whatever is made of it below; read here so the thermal sensor's gain is this frame's.
         float adapted = MeterExposure(scene, post);
+        _resolvedExposure = post.Exposure * adapted;
 
         // A bomb's after-blast, where its front is out: the world streaked where it passes, which the lens then blooms.
         colour = RecordAfterBlast(scene, colour, post, post.Exposure * adapted) ?? colour;

@@ -131,7 +131,11 @@ public sealed class TerrainLoader
             tiles,
             materials,
             tileMaps,
-            defects);
+            defects)
+        {
+            TileOverride = _resources.IsOverridden(basePath + ".tex")
+                ? OpenIGI.Core.Resources.OverridePath.For(basePath + ".tex") : null,
+        };
 
         _logger.Information(
             LogCategory,

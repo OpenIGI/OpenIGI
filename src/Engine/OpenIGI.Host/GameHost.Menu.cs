@@ -127,7 +127,7 @@ public sealed partial class GameHost
 
         _terrain ??= preview.TerrainSurface is { } surface
             ? _presentation.Presenters.Create<TerrainPresentationRequest, ITerrainPresenter>(new TerrainPresentationRequest(
-                _device, surface, _logger, _detailMaps, preview.GroundDetail, _work))
+                _device, surface, _logger, _detailMaps, preview.GroundDetail, _work, _materials, preview.Resources.Overrides))
             : null;
 
         // Uploaded with the tiles; the preview held a full-size map per tile for as long as it lived.
@@ -191,26 +191,7 @@ public sealed partial class GameHost
         // read them here or play without them.
         ApplyLevelConstants(preview.LevelRoot);
 
-        // And the day/night binding those constants decide, which is why it cannot happen earlier: what
-        // the cycle is reset WITH depends on what the level said about its own light, and that is read
-        // immediately above. See DayNightBinding.
-        //
-        // Reset with the RAW sun -- which is what happened here -- a backdrop of I.G.I. 2's is lit by the
-        // near-black colour its night missions author AND by the Dirlight's back colour, which nineteen
-        // of its twenty-four levels leave at black. The ground then has no light at all reaching it, and
-        // the first mission's backdrop was a black hillside under a sky that drew correctly.
-        _timeOfDay.BoundSun = preview.Sun is { } previewSun
-            ? DayNightBinding.Bind(previewSun, _deferredLighting)
-            : null;
-        _timeOfDay.DayNight.ResetForLevel(_timeOfDay.BoundSun, ExposureCVars.TimeOfDay.Value);
-
-        // After the reset, which clears it -- the same order the mission path keeps.
-        if (preview.Sun is { } nightSun && _deferredLighting is { Night: { } boundNight } authoredNight)
-        {
-            _timeOfDay.DayNight.SetNightLighting(
-                boundNight.SunIsMoon ? nightSun.Colour : null,
-                authoredNight.Ambient);
-        }
+        ResetMissionLighting(preview.MissionId, ExposureCVars.TimeOfDay.Value);
 
         // A mission with no shipped bake previews on sun and sky alone. Tracing one is seconds of CPU for a
         // backdrop, and the trace belongs to the mission's real load, which caches it for good.

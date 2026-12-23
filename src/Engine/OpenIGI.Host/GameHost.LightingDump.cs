@@ -53,12 +53,31 @@ public sealed partial class GameHost
         json.WriteNumber("lightScale", _dumpLighting.Scale);
         WriteVector(json, "ambient", _dumpLighting.AmbientColour);
         json.WriteNumber("skyLightIntensity", _dumpLighting.SkyLightIntensity);
+        var diagnostics = _device.LightingDiagnostics;
+        json.WriteNumber("skyBuild", diagnostics.SkyBuild);
+        if (diagnostics.IrradianceBuild is int build)
+        {
+            json.WriteNumber("irradianceBuild", build);
+        }
+        else
+        {
+            json.WriteNull("irradianceBuild");
+        }
+        if (diagnostics.ResolvedExposure is float exposure)
+        {
+            json.WriteNumber("resolvedExposure", exposure);
+        }
         WriteVector(json, "atmosphereSunColour", _dumpLighting.AtmosphereSunColour ?? _dumpLighting.SunColour);
 
         NightSky night = _dumpLighting.Night;
         json.WriteStartObject("night");
         json.WriteNumber("airglow", night.Airglow);
         json.WriteNumber("cloudCover", night.CloudCover);
+        WriteVector(json, "cloudDrift", night.CloudDrift);
+        json.WriteNumber("sunHeight", night.SunHeight);
+        json.WriteNumber("duskGlow", night.DuskGlow);
+        json.WriteNumber("twilightRadiance", night.TwilightRadiance);
+        json.WriteBoolean("moonHoldsLight", night.MoonHoldsLight);
         json.WriteNumber("starRadiance", night.StarRadiance);
         WriteVector(json, "moonDirection", night.MoonDirection);
         json.WriteNumber("moonRadiance", night.MoonRadiance);
@@ -94,6 +113,7 @@ public sealed partial class GameHost
         json.WriteNumber("nightfall", ExposureCVars.Nightfall.Value);
         json.WriteNumber("effectiveExposure", ExposureCVars.EffectiveExposure);
         json.WriteNumber("timeOfDay", ExposureCVars.TimeOfDay.Value);
+        json.WriteNumber("currentHour", _timeOfDay.DayNight.TimeHours);
         json.WriteBoolean("autoExposure", ExposureCVars.AutoExposure.Value);
         json.WriteNumber("exposure", ExposureCVars.Exposure.Value);
         json.WriteNumber("localLightScale", localLightScale);

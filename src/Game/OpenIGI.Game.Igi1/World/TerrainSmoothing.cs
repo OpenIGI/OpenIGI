@@ -5,11 +5,8 @@ namespace OpenIGI.Game.Igi1.World;
 /// <summary>The smooth ground for each level of detail that is refined: one <see cref="TerrainSmoothField"/> per level.</summary>
 /// <remarks>
 /// <para>
-/// Refining only the finest level reached almost nothing a player looks at. How far that level extends
-/// is set by the detail setting, and at Enhanced it ends thirty metres from the camera: everything beyond
-/// was the stored eight- and sixteen-metre triangles. So the three finest levels are refined, each onto
-/// a surface laid on its own lattice (four, eight and sixteen metres), which at Enhanced carries the
-/// smoothing out to about a hundred and twenty-five metres and at Ultra to nearly three hundred.
+/// A distant chunk can still fill a large part of the screen in an open valley. Refine every
+/// drawable level on its own lattice, including the coarse levels beyond the heightmap.
 /// </para>
 /// <para>
 /// Each level's limit doubles with its lattice. The finest is the ground underfoot and keeps the
@@ -25,11 +22,7 @@ namespace OpenIGI.Game.Igi1.World;
 public sealed class TerrainSmoothing
 {
     /// <summary>The coarsest level of detail that is refined.</summary>
-    /// <remarks>
-    /// Also the level the heightmap starts at (<see cref="TerrainTraversal.HeightmapExponent"/>); nothing
-    /// coarser is drawn close enough for its facets to read as anything but distant hills.
-    /// </remarks>
-    public const int CoarsestExponent = TerrainTraversal.HeightmapExponent;
+    public const int CoarsestExponent = TerrainTraversal.MinimumExponent;
 
     private readonly TerrainSmoothField[] _fields;
 

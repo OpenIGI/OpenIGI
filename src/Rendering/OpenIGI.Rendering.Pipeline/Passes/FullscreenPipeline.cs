@@ -34,6 +34,7 @@ public sealed class FullscreenPipeline : IDisposable
     /// The fragment stage's specialisation constants by identifier, or null for its defaults. Only those
     /// the stage declares are passed on.
     /// </param>
+    /// <param name="secondTargetFormat">Optional second colour attachment written without blending.</param>
     public FullscreenPipeline(
         IRhiDevice device,
         ShaderModuleId module,
@@ -42,7 +43,8 @@ public sealed class FullscreenPipeline : IDisposable
         RhiBlendState? blend = null,
         ShaderVariant variant = default,
         RhiTextureFormat depthFormat = RhiTextureFormat.Undefined,
-        IReadOnlyDictionary<int, RhiConstant>? fragmentConstants = null)
+        IReadOnlyDictionary<int, RhiConstant>? fragmentConstants = null,
+        RhiTextureFormat secondTargetFormat = RhiTextureFormat.Undefined)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(bindGroupLayout);
@@ -76,7 +78,9 @@ public sealed class FullscreenPipeline : IDisposable
                 reflection.EntryPointFor(ShaderStage.Fragment).Name,
                 ShaderConstants.Declared(reflection, fragmentConstants ?? NoConstants)),
             [],
-            [new RhiColorTargetState(targetFormat, blend)],
+            secondTargetFormat == RhiTextureFormat.Undefined
+                ? [new RhiColorTargetState(targetFormat, blend)]
+                : [new RhiColorTargetState(targetFormat, blend), new RhiColorTargetState(secondTargetFormat)],
             depthFormat is RhiTextureFormat.Undefined
                 ? null
                 : new RhiDepthStencilState(depthFormat, DepthWrite: false, RhiCompare.Always),

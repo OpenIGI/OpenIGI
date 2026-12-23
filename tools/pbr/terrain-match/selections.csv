@@ -1,0 +1,101 @@
+Study,HDPrefix,Family,Primary,Secondary,Fit,Notes
+M1.0,4D1207DC,Snow on rock,snow_02,rock_face_04,Blend,Keep the broad white shelves from HD. Use powder on top and dark fractured stone in the gaps.
+M1.1,0FDE5C0E,Snow on rock,rock_face_04,snow_02,Blend,More exposed brown blocks than tile 0. Carry the snow mask through the gullies and soften the frost boundary.
+M1.2,C0045707,Snow on rock,rocks_ground_09,snow_02,Blend,Angular loose scree with isolated snow flecks. Match the brown-grey tint of tile 1 and use a much smaller white fraction.
+M1.3,7D8F7CC1,Upland rock,rock_face_03,rocks_ground_08,Blend,Weathered ochre face with broken grain. Follow the long HD fissures and lock the edges to the other three quadrants.
+M1.4,6D5753BC,Upland rock,rock_boulder_dry,rock_face_03,Blend,Pale dry outcrop. Add chipped limestone grain over the same ochre base without baking white highlights.
+M1.5,04B51BD6,Upland rock,rocks_ground_08,rock_face_03,Blend,Coarse eroded rock breaks into dirt here. Reduce the intact slabs and keep the warm soil matrix.
+M1.6,CE22A537,Upland rock,brown_mud_dry,rocks_ground_08,Blend,Mostly earth with scattered chips. Keep the top and left edges continuous with the outcrop.
+M1.7,1A1656EE,Grass,grass_ground,grass_path_2,Blend,Broad bare path at left. Preserve its route in the HD coverage mask and fill the verge with worn grass.
+M1.8,DF8A1A63,Grass,grass_ground,sparse_grass,Blend,Denser green edge. Concentrate the sparse shoots on the bare patches and colour-match the neighbouring path.
+M1.9,415C2263,Grass,grass_ground,grass_path_3,Blend,Scuffed soil breaks through the turf. Keep the path detail irregular and suppress large stones.
+M1.10,B1BE6A2C,Grass,rock_ground_02,grass_ground,Blend,Fine green grit under a thinning grass cover. Limit large stones and match the green of the other three quadrants.
+M1.11,AC57D647,Soil and mud,brown_mud,rock_ground,Blend,Loose dark soil with grey chips. Use dry grains from the rock scan and avoid deep ruts.
+M1.12,BF68855A,Soil and mud,brown_mud_02,,Direct,Dark compact mud with wet hollows. Keep the glossy response confined to depressions and suppress conspicuous twigs.
+M1.13,0B0F2917,Soil and mud,brown_mud_02,brown_mud_03,Blend,Same mud bed as tile 12 with larger clods. Offset the scan and keep the outer edge response identical.
+M1.14,DCF56D9A,Gravel,rock_ground_02,gravel_stones,Blend,Mossy patches on charcoal gravel. Let the original green mask select scattered growth over tile 15 stone.
+M1.15,234EF24B,Gravel,gravel_stones,,Direct,Fine cool grey gravel. Keep aggregate size and edge brightness consistent with tile 14.
+M1.16,1EF73131,Cliff,rock_face_04,marble_cliff_05,Blend,"Dark angular cliff with pale mineral ledges. Recover relief from the scan and remove baked highlights, especially in mission 6."
+M1.17,3481E088,Cliff,rock_face_04,marble_cliff_06,Blend,Use a different crop of the same cliff with narrower fractures. Desaturate the marble and match the shared contact edge.
+M7.0,4035CEDB,Packed snow,snow_02,,Detail,Fine wind ridges. Preserve the HD sweep and remove identifiable footprints from the scan before repeating it.
+M7.1,443CFCAC,Packed snow,snow_02,,Detail,Smoother packed snow. Use a second offset with quieter normals and the same white point as tile 0.
+M7.2,DB7D4EE6,Icy ridge,marble_cliff_05,snow_02,Approximation,Blue-grey exposed ridge under snow. Keep the HD ice shape and use fine rock relief beneath a smooth frost layer.
+M7.3,EAE6AE31,Icy ridge,snow_02,marble_cliff_05,Approximation,Mostly white ridge with thin blue grooves. Keep snow dominant and reuse the phase of tile 2 across the join.
+M7.4,66A2A9C6,Icy ridge,marble_cliff_05,snow_02,Approximation,Striated frozen ledge. Limit the cliff signal to exposed cuts and retain the HD wind direction.
+M7.5,3CCA0C91,Icy ridge,snow_02,marble_cliff_05,Approximation,Quiet snowy end of the ridge. Continue the narrow veins from the adjoining quadrants with less relief.
+M7.6,4FF22F15,Snow on rock,rock_face_04,snow_02,Blend,Dark broken rock exposed in large islands. Use the existing silhouette to divide snow from stone.
+M7.7,10EAB4D7,Snow on rock,snow_02,rock_face_04,Blend,More snow and fewer outcrops than tile 6. Reuse its pair with a different coverage mask.
+M7.8,3F6BCF66,Fresh snow,snow_02,,Detail,Use clean powder grain under the HD drifts. Exclude footprints and any dark track marks from the sampled area.
+M7.9,18ED3185,Fresh snow,snow_02,,Detail,"Use an offset clean sample, lower the ridge strength and maintain the same response along tile 8 edges."
+M7.10,4812FE4B,Frozen cliff,marble_cliff_06,snow_02,Blend,Fractured stone with white frost on the ledges. Cool the stone and keep the hard geological cuts.
+M7.11,78899B97,Frozen cliff,marble_cliff_05,marble_cliff_06,Blend,Deeper blue-grey rock with exposed veins. Preserve the pale HD frost mask and align the breaks with tile 10.
+M8.10,55014B4F,Patchy ice,snow_field_aerial,snow_02,Approximation,Patchy ice has no direct scan match. Use the aerial pattern only for broad coverage and keep the HD ice colour and smooth substrate.
+M8.11,B1BA27DE,Patchy ice,snow_02,snow_field_aerial,Approximation,Larger islands of powder on grey ice. Preserve the original boundaries and smooth ice normals. Do not copy the aerial mud.
+M14.0,22E8B111,Cliff,aerial_rocks_01,rock_face_04,Blend,Cool lichen-covered outcrop. Keep the aerial scan for broad growth and fractured rock for fine relief.
+M14.1,2670CF73,Cliff,rock_face_04,mossy_rock,Blend,Darker recesses and sparse moss. Keep the moss on the shoulders of the rock.
+M14.2,120EB25C,Cliff,rock_face_03,marble_cliff_05,Blend,"Desaturate the weathered stone and keep its broken, granular edges."
+M14.3,48245255,Cliff,marble_cliff_05,rock_face_03,Blend,Fine grey crag. Soften the veins and carry the same stone scale across the adjacent outcrop.
+M14.4,46EA2166,Upland rock,rocks_ground_09,rock_ground,Blend,Scattered angular fragments on grey soil. Use a cool neutral grade.
+M14.5,86A59F6E,Upland rock,rock_ground,rocks_ground_09,Blend,Denser coarse fragments. Keep the bed continuous with tile 4 and offset the scatter.
+M14.6,1952FC3B,Gravel,rocks_ground_09,gravel_stones,Blend,Fine scree with dark chips. Reduce large rocks and retain the grey matrix.
+M14.7,16750C65,Gravel,rock_ground,gravel_stones,Blend,Smoother scree. Use a second offset of the same dark gravel at the shared edge.
+M14.8,A41401DA,Soil and mud,farm_soil,brown_mud,Blend,"Warm, loose brown soil. Keep the original dark areas and soften coarse clods."
+M14.9,7E18BCEB,Soil and mud,brown_mud,farm_soil,Blend,Fine compact earth. Reuse tile 8 colours with smaller clods and a different offset.
+M14.10,5CF9B116,Grass,grass_ground,sparse_grass,Blend,"Olive turf. Retain the HD flecks, add fine shoots and keep the four quadrants aligned."
+M14.11,4291FBC7,Grass,grass_ground,,Direct,Short even grass over dirt. Match the muted olive hue of tile 10.
+M14.12,76137B33,Grass,grass_ground,sparse_grass,Blend,Weathered grass with sparse straw. Change the sample origin while keeping the perimeter aligned.
+M14.13,88F9CA40,Grass,grass_ground,,Direct,Close the turf group with a quieter section of the same scan and no directional seams.
+M14.14,A14F0ABF,Gravel,pebble_ground_01,ground_grey,Blend,Light fine gravel over grey dust. Keep scattered pebble groups intact.
+M14.15,B3091165,Gravel,ground_grey,pebble_ground_01,Blend,More dust and fewer embedded stones. Match tile 14 at the boundary.
+M14.16,94AEADAF,Placeholder,,,Skip,Two orange placeholder entries share this image. Leave both unassigned.
+311_01_1,914CE45C,Gravel,gravel_stones,,Direct,Charcoal aggregate only on the common gravel fingerprint. The identically named timber in level packs is unrelated.
+322_01_1,FBBAAEF2,Rail and road,rocks_ground_01,gravel_stones,Detail,"Mask the steel rails, sleepers and fasteners exactly. Use irregular grey ballast only between and outside the sleepers."
+325_01_1,784736E4,Rail and road,granular_concrete,,Detail,"Keep the kerb profile, bevels and striping. Apply fine cement grain only on the concrete."
+327_01_1,5BDD8A74,Rail and road,asphalt_04,,Detail,"Weathered grey road. Retain the painted edge and centre lines in their existing UVs, including lower detail models."
+328_02_1,B5F9E9FF,Runway,asphalt_04,asphalt_snow,Detail,Preserve the dashed yellow centreline and snow shoulders. Use cold asphalt in the lane and frosted aggregate only on the edges.
+328_04_1,6A17DA13,Runway,snow_02,asphalt_snow,Blend,Wind-packed snow on the runway shoulder. Let tarmac show only through thin snow and keep the original drift marks.
+338_02_1,86A0B8E7,Rail and road,asphalt_04,,Detail,White strip on road model 327. Retain the paint and use only faint underlying asphalt grain.
+359_01_1,C4F91B55,Apron,concrete_floor_worn_02,granular_concrete,Blend,"Worn concrete pad. Keep the HD cracks and pale perimeter, then add subtle granular roughness."
+359_02_1,962859A8,Apron,concrete_floor_worn_02,snow_02,Detail,Vertical snowy rim of the same pad. Continue its concrete and retain the HD snow lip.
+364_01_1,13A92909,Paving,granular_concrete,,Detail,Concrete edging alongside the brick path. Preserve the cast panel edges and small pits.
+364_02_1,6CDB9507,Paving,herringbone_pavement,,Detail,Match the herringbone bond. Preserve the reddish HD brick outlines and mortar widths if the courses do not align.
+364_03_1,4F928611,Grass,grass_ground,sparse_grass,Blend,Mown grassy verge beside paving. Keep the original bounds and pale clippings.
+400_06_1,17805A62,Paving,stone_pavers,,Detail,Large rectangular stone courses. Use fine wear within the existing block layout. Restrict changes to confirmed floor faces.
+400_10_1,D701CBCA,Paving,stone_pavers,,Detail,Pale laid stone. Preserve wide courses and isolate horizontal use from vertical masonry.
+401_02_1,D0924ABC,Apron,granular_concrete,concrete_floor_worn_02,Detail,Long rail platform and other shared cement surfaces. Keep the HD expansion gaps and use a neutral fine grain.
+401_11_1,9E09BE47,Apron,rough_concrete,granular_concrete,Detail,Rough foundation shared with railway meshes. Preserve the base tone and isolate projecting aggregate.
+401_15_1,9DE5D09C,Apron,granular_concrete,,Detail,Pitted pale cement. Mix shallow pinholes with existing cast edges and separate vertical reuse.
+402_01_1,836CF003,Apron,granular_concrete,,Detail,Grey poured surface on shared building meshes. Restrict treatment to flat deck faces.
+402_21_1,45E75573,Rail and road,granular_concrete,,Detail,"Formwork strip on road mesh 327. Keep seams, kerb width and panel lines registered."
+402_22_1,A6C0DF81,Apron,concrete_floor_worn_001,asphalt_04,Detail,Dark grey slab shared by roads and floors. Separate the road UVs before adding asphalt. Keep indoor slabs neutral.
+402_23_1,A668BFB9,Apron,concrete_floor_worn_02,concrete_floor_02,Blend,Brown-grey traffic wear on a large apron. Keep the broad stains in HD and sample fine cement from the worn floor.
+402_24_1,D0B76195,Apron,concrete_floor_worn_02,dirty_concrete,Detail,Two-tone stained apron. Preserve the transition and vary the roughness within each stained zone.
+402_27_1,B92C2FF1,Rail and road,rock_face_03,rock_ground,Detail,Broken rock beside the road. Retain the sloping cut and its dark contact edge with the lane.
+409_05_1,93AC2CDB,Bank and edge,brown_mud_02,rocks_ground_08,Detail,"Mixed slope atlas. Treat only the exposed soil and retain the diagonal boundary, trim and painted fragments."
+409_06_1,8E7B722E,Bank and edge,,,Skip,The HD image labelled earth shows wood grain and board joints. Exclude from terrain replacement.
+409_10_1,C57AEC9D,Bank and edge,rocks_ground_01,gravel_stones,Detail,Angular stone fill on shared plinth meshes. Match the size of the ballast and retain the original foundation outline.
+413_03_1,06DB63A9,Apron,granular_concrete,rough_concrete,Detail,Pale cracked cement on model 413. Preserve the individual fractures and limit grain to ground-facing uses.
+416_02_1,13BA4B1D,Bank and edge,,,Skip,The snowy earth label resolves to horizontal boards under a snow cap. Exclude from soil matching.
+417_01_1,1A03262E,Apron,hangar_concrete_floor,,Detail,Dark bordered slab. Keep the HD edges and add only restrained floor wear within the panel.
+423_02_1,981EA637,Paving,stone_pavers,precast_stone_paving,Detail,"Irregular rectangular flags. Keep the original grout network, using the scans for stone grain and corner wear."
+429_02_1,219F8D5C,Snow cover,snow_02,,Detail,Shared snow cap used by several structures and props. Follow the wind striae and omit footprints. Never assign to all model faces.
+429_03_1,E2195027,Bank and edge,brown_mud,snow_02,Blend,Mud bank with a snowy edge. Retain the irregular HD snow border and grade into damp soil.
+443_02_1,FC5E2639,Snow cover,snow_02,,Detail,Snow strip on a narrow atlas. Keep the material underneath intact and restrict powder to the existing white area.
+444_02_1,17CF5490,Bank and edge,rock_ground,snow_02,Blend,Dark broken rock with snow on the two margins. Keep the original outline and exposed aggregate.
+444_03_1,0C558D48,Bank and edge,,,Skip,The source labelled snowy soil is a vertical timber panel with a snowy cap. Leave the boards untouched.
+446_01_1,90830019,Snow cover,snow_02,,Detail,Pale shared snow patch. Restrict powder grain to confirmed snow uses and keep the clean profile.
+447_01_1,6720736F,Snow cover,snow_02,granular_concrete,Detail,Windswept snow lip. Preserve the boundary and only add fine substrate grain below the snow.
+449_01_1,C591B399,Cliff,marble_cliff_06,marble_cliff_05,Blend,"Hard fractured outcrop. Keep the long clefts, cool the marble and remove baked directional shadows."
+459_07_1,0D722ADB,Snow cover,snow_02,,Detail,Very thin white trim. Preserve the UV boundaries and borrow only fine powder normals where snow is confirmed.
+463_01_1,7FF7A077,Paving,stone_pavers,snow_02,Detail,Frosted masonry with horizontal reuse. Keep the HD block pattern and its frost rims.
+463_03_1,F03532D6,Gravel,gravel_stones,,Detail,Fine dark granules on a structure. Treat as grit only where the material is confirmed. Do not blanket-assign to landscape.
+463_04_1,706F9630,Paving,stone_pavers,,Detail,Dark rectangular paving. Keep stone boundaries aligned to the original and retain the cool grey tint.
+463_10_1,2647994B,Snow cover,snow_02,granular_concrete,Detail,Thin snowy transition along model 463. Preserve its lower brown weathering and the white strip.
+490_06_1,F5CBA537,Gravel,pebble_ground_01,granular_concrete,Detail,Pale gravel on a shared building model. Keep the stone size small and preserve the original dusty grey bed.
+507_05_1,A788B4E0,Rail and road,asphalt_04,,Direct,Common grey asphalt. Conditional match for the original archive fingerprint only.
+507_11_1,D0A711AE,Apron,concrete_floor_worn_001,,Detail,Grey floor from the common pack. Verify outdoor use before applying any weathering.
+409_22_1,02D0D749,Snow cover,granular_concrete,snow_02,Detail,Snowy cement band on building edges. Keep the two snow borders separate and use only concrete microdetail on the exposed area.
+422_03_1,22B96BFC,Snow cover,granular_concrete,snow_02,Detail,Snow cap on exposed cement. Mask the white top independently and retain the HD edge width.
+422_04_1,EF0BD167,Snow cover,granular_concrete,snow_02,Detail,Snowy slab with white caps along both edges. Preserve the cutouts and the central exposed strip.
+444_01_1,B555967C,Snow cover,granular_concrete,snow_02,Detail,Cast concrete alongside snow. Limit the snow contribution to the existing border.
+447_02_1,25E64DEE,Snow cover,granular_concrete,snow_02,Detail,Weather-streaked cement under a snow line. Preserve run-off and keep the snow cap aligned.

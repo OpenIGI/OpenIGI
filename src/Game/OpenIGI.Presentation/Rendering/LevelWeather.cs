@@ -34,13 +34,14 @@ public readonly record struct LevelWeather(bool Authored, bool Rain)
     /// <param name="enabled">The player's <c>r_weather_enabled</c>.</param>
     /// <param name="kind">The kind the settings and the campaign choose.</param>
     /// <param name="force">Whether the weather falls in a level that authors none.</param>
+    /// <param name="enclosed">Whether the entire level has no outdoors, even for forced weather.</param>
     /// <returns>True when it falls.</returns>
     /// <remarks>
     /// Forcing skips only the level's own answer, not the player's: weather switched off stays off, and asking for
     /// snow still means no rain.
     /// </remarks>
-    public bool Falls(WeatherKind wanted, bool enabled, WeatherKind kind, bool force) =>
-        enabled && (Authored || force) && kind == wanted;
+    public bool Falls(WeatherKind wanted, bool enabled, WeatherKind kind, bool force, bool enclosed = false) =>
+        !enclosed && enabled && (Authored || force) && kind == wanted;
 
     /// <summary>Recursively searches the task tree for a <c>RainEffect</c> task.</summary>
     /// <param name="task">Root task to search.</param>

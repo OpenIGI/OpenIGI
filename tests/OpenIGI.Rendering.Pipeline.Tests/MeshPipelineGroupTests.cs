@@ -97,6 +97,26 @@ public sealed class MeshPipelineGroupTests
     }
 
     [Fact]
+    public void Scanned_terrain_adds_visibility_and_surface_channels_but_keeps_flags_and_baked_light()
+    {
+        var targets = GBufferPipelineCache.TargetsFor(BlendMode.Additive, GBufferFormats, accumulateSurface: true);
+        Assert.Equal(RhiColorWrite.All, targets[0].Write);
+        Assert.Equal(RhiBlendFactor.One, targets[0].Blend!.Value.Alpha.Source);
+        Assert.Equal(RhiBlendFactor.One, targets[0].Blend!.Value.Alpha.Destination);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(RhiBlendFactor.One, targets[i].Blend!.Value.Color.Source);
+            Assert.Equal(RhiBlendFactor.One, targets[i].Blend!.Value.Color.Destination);
+            if (i > 0)
+            {
+                Assert.Equal(RhiColorWrite.Red | RhiColorWrite.Green | RhiColorWrite.Blue, targets[i].Write);
+            }
+        }
+
+        Assert.Equal(RhiColorWrite.None, targets[GBufferPipelineCache.BakedTarget].Write);
+    }
+
+    [Fact]
     public void A_modulated_bake_goes_to_the_baked_target_rather_than_the_albedo()
     {
         // The base colour attachment holds an albedo, and a bake multiplied into an albedo is lit a

@@ -8,6 +8,7 @@ using Xunit;
 namespace OpenIGI.Desktop.Tests;
 
 /// <summary>Out of the box, no key does two things in either game: the shared actions, a title's own, and the host's keys together.</summary>
+[Collection(nameof(KeyLayoutCVars))]
 public sealed class KeyLayoutTests
 {
     // The shared actions I.G.I. 2 does not read, or reads only through a row of its own.

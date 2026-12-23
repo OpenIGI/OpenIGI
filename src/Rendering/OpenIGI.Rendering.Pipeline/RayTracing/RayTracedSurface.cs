@@ -51,8 +51,12 @@ internal readonly record struct RayTracedSurface(
     bool Dynamic = false,
     float Emissive = 0f)
 {
-    /// <summary>Gets the record's flag word: the dynamic bit, and the glow in sixteenths in bits 8-15.</summary>
+    /// <summary>Two packed UNORM8 triples, indexed independently of the shadow cutout layer.</summary>
+    public (int Lower, int Upper) EmissionBounds { get; init; }
+
+    /// <summary>Bits 0 and 1 mark motion and bounded emission. Bits 8-15 hold glow in sixteenths.</summary>
     public uint FlagWord =>
         (Dynamic ? 1u : 0u)
+        | (EmissionBounds.Upper > 0 ? 2u : 0u)
         | ((Emissive > 0f ? (uint)Math.Clamp((int)MathF.Round(Emissive * 16f), 1, 255) : 0u) << 8);
 }

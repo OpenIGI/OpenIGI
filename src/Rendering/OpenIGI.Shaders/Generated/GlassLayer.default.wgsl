@@ -92,6 +92,11 @@ fn vertexMain( _S3 : vertexInput_0) -> GlassVaryings_0
     return GlassTransform_0(_S4);
 }
 
+fn GlassSurface_0( input_1 : GlassVaryings_0) -> vec3<f32>
+{
+    return normalize(input_1.worldNormal_0);
+}
+
 struct pixelOutput_0
 {
     @location(0) output_1 : vec4<f32>,
@@ -110,26 +115,28 @@ struct pixelInput_0
 @fragment
 fn fragmentMain( _S5 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> pixelOutput_0
 {
+    var _S6 : GlassVaryings_0 = GlassVaryings_0( position_3, _S5.diffuseUv_3, _S5.lightmapUv_3, _S5.color_1, _S5.worldNormal_1, _S5.viewDepth_1, _S5.fromEye_1 );
     var alpha_0 : f32 = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S5.diffuseUv_3))).w * _S5.color_1.w;
-    var _S6 : bool;
+    var normalW_0 : vec3<f32> = GlassSurface_0(_S6);
+    var _S7 : bool;
     if(alpha_0 >= 0.98039215803146362f)
     {
-        _S6 = true;
+        _S7 = true;
     }
     else
     {
-        _S6 = alpha_0 < 0.01999999955296516f;
+        _S7 = alpha_0 < 0.01999999955296516f;
     }
-    if(_S6)
+    if(_S7)
     {
         discard;
     }
-    var _S7 : vec3<i32> = vec3<i32>(vec2<i32>(position_3.xy), i32(0));
-    if((position_3.z) < (textureLoad((uSceneDepth_0), ((_S7)).xy, ((_S7)).z)))
+    var _S8 : vec3<i32> = vec3<i32>(vec2<i32>(position_3.xy), i32(0));
+    if((position_3.z) < (textureLoad((uSceneDepth_0), ((_S8)).xy, ((_S8)).z)))
     {
         discard;
     }
-    var _S8 : pixelOutput_0 = pixelOutput_0( vec4<f32>(normalize(_S5.worldNormal_1), max(_S5.viewDepth_1, 0.00009999999747379f)) );
-    return _S8;
+    var _S9 : pixelOutput_0 = pixelOutput_0( vec4<f32>(normalW_0, max(_S5.viewDepth_1, 0.00009999999747379f)) );
+    return _S9;
 }
 

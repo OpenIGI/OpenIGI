@@ -18,6 +18,7 @@ namespace OpenIGI.Presentation.Rendering;
 /// <param name="IsLamp">Whether the lamp detection called it a fixture.</param>
 /// <param name="SkinIndexCount">How many of its last indices are coincident skins, drawn culled when the rest is two-sided.</param>
 /// <param name="Blend">How the original draws the face group.</param>
+/// <param name="TextureName">Diffuse texture key used for material lookup.</param>
 internal readonly record struct WorldSubsetDraw(
     int IndexOffset,
     int IndexCount,
@@ -27,4 +28,5 @@ internal readonly record struct WorldSubsetDraw(
     TextureHandle Lightmap,
     bool IsLamp = false,
     int SkinIndexCount = 0,
-    SubsetBlend Blend = SubsetBlend.Opaque);
+    SubsetBlend Blend = SubsetBlend.Opaque,
+    string? TextureName = null);

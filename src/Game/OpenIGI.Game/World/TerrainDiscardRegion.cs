@@ -98,6 +98,12 @@ public sealed class TerrainDiscardRegion
         && centre.Y - extent < MaxY && centre.Y + extent > MinY
         && centre.Z - extent < MaxZ && centre.Z + extent > MinZ;
 
+    /// <summary>Extra reach for balanced rendering around an authored opening.</summary>
+    /// <param name="depth">Depth of the candidate cube.</param>
+    /// <returns>One neighbouring cube at each level that would otherwise skip a morph step.</returns>
+    public int RefinementMargin(int depth) =>
+        depth >= TerrainTraversal.MinimumExponent && depth + 1 < Level ? 2 * (TerrainOctree.RootExtent >> depth) : 0;
+
     /// <inheritdoc/>
     public override string ToString() =>
         $"terrain discard at level {Level}: ({MinX}, {MinY}, {MinZ})..({MaxX}, {MaxY}, {MaxZ})";

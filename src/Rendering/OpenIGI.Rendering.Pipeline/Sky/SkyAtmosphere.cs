@@ -159,6 +159,9 @@ public sealed class SkyAtmosphere : IDisposable
     /// <summary>Gets how many times the sky march has run, which a test can watch for waste.</summary>
     public int SkyViewBuilds { get; private set; }
 
+    /// <summary>Forces a fresh sky and irradiance build for the next world, keeping the static air tables.</summary>
+    internal void InvalidateView() => _dynamicBuilt = false;
+
     /// <summary>Records this frame's update: the constant tables if they are not built, then the sky.</summary>
     /// <param name="pass">The compute pass to record into.</param>
     /// <param name="frameInFlight">Which frame's parameter buffers to write.</param>

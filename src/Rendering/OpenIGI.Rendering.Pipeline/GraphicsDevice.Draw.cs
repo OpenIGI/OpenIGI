@@ -613,7 +613,8 @@ public sealed partial class GraphicsDevice : ISdfTextDevice
         {
             ForwardDrawState lit = _forwardState with
             {
-                LampLight = LampFill.AtEye(LocalLights) + (_flashlight.IsOn ? _flashlight.RigFill : Vector3f.Zero),
+                LampLight = LampFill.AtEye(LocalLights) + (_flashlight.IsOn ? _flashlight.RigFill : Vector3f.Zero)
+                    + ForwardPushBlock.EnvironmentKey(_lighting, _viewModelSkyColour, _viewModelSkylight, exposure),
                 SunShare = _viewModelSunlight,
                 SkyShare = _viewModelSkylight,
             };

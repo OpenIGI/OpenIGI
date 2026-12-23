@@ -15,7 +15,8 @@ float3 AerialPerspective(
     float3 worldRay,
     float3 sunDirection,
     float3 sunIlluminance,
-    float distanceKm)
+    float distanceKm,
+    out float3 transmittance)
 {
     const float kMieScatteringOnly = 0.003996;
     const float kMieAbsorptionOnly = 0.000444;
@@ -25,7 +26,7 @@ float3 AerialPerspective(
             kMieScatteringOnly + kMieAbsorptionOnly,
             kMieScatteringOnly + kMieAbsorptionOnly,
             kMieScatteringOnly + kMieAbsorptionOnly);
-    float3 transmittance = exp(-extinction * distanceKm);
+    transmittance = exp(-extinction * distanceKm);
 
     float cosTheta = dot(sunDirection, worldRay);
     float rayleighPhase = RayleighPhase(cosTheta);

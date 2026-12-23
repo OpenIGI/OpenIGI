@@ -64,9 +64,9 @@ layout(binding = 2, std430) restrict readonly buffer StructuredBuffer
     float _member0[];
 } pushBlocks;
 
-layout(binding = 0) uniform sampler2D _1558;
-layout(binding = 1) uniform sampler2D _1560;
-layout(binding = 2) uniform samplerCube _1562;
+layout(binding = 0) uniform sampler2D _1578;
+layout(binding = 1) uniform sampler2D _1580;
+layout(binding = 2) uniform samplerCube _1582;
 
 #ifdef GL_ARB_shader_draw_parameters
 #define SPIRV_Cross_BaseInstance gl_BaseInstanceARB
@@ -90,7 +90,7 @@ void main()
         uint _900 = input_pushIndex * 128u;
         MeshPush _1037 = MeshPush(mat4(vec4(pushBlocks._member0[_900 / 4u], pushBlocks._member0[(_900 + 16u) / 4u], pushBlocks._member0[(_900 + 32u) / 4u], pushBlocks._member0[(_900 + 48u) / 4u]), vec4(pushBlocks._member0[(_900 + 4u) / 4u], pushBlocks._member0[(_900 + 20u) / 4u], pushBlocks._member0[(_900 + 36u) / 4u], pushBlocks._member0[(_900 + 52u) / 4u]), vec4(pushBlocks._member0[(_900 + 8u) / 4u], pushBlocks._member0[(_900 + 24u) / 4u], pushBlocks._member0[(_900 + 40u) / 4u], pushBlocks._member0[(_900 + 56u) / 4u]), vec4(pushBlocks._member0[(_900 + 12u) / 4u], pushBlocks._member0[(_900 + 28u) / 4u], pushBlocks._member0[(_900 + 44u) / 4u], pushBlocks._member0[(_900 + 60u) / 4u])), vec4(pushBlocks._member0[(_900 + 64u) / 4u], pushBlocks._member0[(_900 + 68u) / 4u], pushBlocks._member0[(_900 + 72u) / 4u], pushBlocks._member0[(_900 + 76u) / 4u]), vec4(pushBlocks._member0[(_900 + 80u) / 4u], pushBlocks._member0[(_900 + 84u) / 4u], pushBlocks._member0[(_900 + 88u) / 4u], pushBlocks._member0[(_900 + 92u) / 4u]), vec4(pushBlocks._member0[(_900 + 96u) / 4u], pushBlocks._member0[(_900 + 100u) / 4u], pushBlocks._member0[(_900 + 104u) / 4u], pushBlocks._member0[(_900 + 108u) / 4u]), vec4(pushBlocks._member0[(_900 + 112u) / 4u], pushBlocks._member0[(_900 + 116u) / 4u], pushBlocks._member0[(_900 + 120u) / 4u], pushBlocks._member0[(_900 + 124u) / 4u]));
         push = _1037;
-        vec4 sampled = texture(_1558, input_diffuseUv);
+        vec4 sampled = texture(_1578, input_diffuseUv);
         bool translucent = push.markerExposure.x < 0.0;
         bool _857;
         if (!translucent)
@@ -105,16 +105,16 @@ void main()
         {
             discard;
         }
-        vec4 sampled_1 = texture(_1560, input_lightmapUv);
+        vec4 sampled_1 = texture(_1580, input_lightmapUv);
         vec3 _1078 = sampled_1.xyz;
-        vec3 _1421;
+        vec3 _1439;
         if (_1089)
         {
-            _1421 = mix((pow(max(_1078, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1078 * 12.9200000762939453125, step(_1078, vec3(0.003130800090730190277099609375)));
+            _1439 = mix((pow(max(_1078, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1078 * 12.9200000762939453125, step(_1078, vec3(0.003130800090730190277099609375)));
         }
         else
         {
-            _1421 = _1078;
+            _1439 = _1078;
         }
         if (abs(push.normalKey0.w) > 0.5)
         {
@@ -152,31 +152,31 @@ void main()
             lightmapGain = 1.0;
         }
         vec3 _1157 = sampled.xyz;
-        vec3 _1439;
+        vec3 _1457;
         if (_1089)
         {
-            _1439 = mix((pow(max(_1157, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1157 * 12.9200000762939453125, step(_1157, vec3(0.003130800090730190277099609375)));
+            _1457 = mix((pow(max(_1157, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1157 * 12.9200000762939453125, step(_1157, vec3(0.003130800090730190277099609375)));
         }
         else
         {
-            _1439 = _1157;
+            _1457 = _1157;
         }
-        vec3 base_1 = ((((_1439 * _1421) * lightmapGain) * input_color.xyz) * input_fade) * modelTint;
+        vec3 base_1 = ((((_1457 * _1439) * lightmapGain) * input_color.xyz) * input_fade) * modelTint;
         vec3 base;
         if (_422)
         {
-            vec4 sampled_2 = texture(_1562, normalize(input_reflection).xzy);
+            vec4 sampled_2 = texture(_1582, normalize(input_reflection).xzy);
             vec3 _1187 = sampled_2.xyz;
-            vec3 _1457;
+            vec3 _1475;
             if (_1089)
             {
-                _1457 = mix((pow(max(_1187, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1187 * 12.9200000762939453125, step(_1187, vec3(0.003130800090730190277099609375)));
+                _1475 = mix((pow(max(_1187, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), _1187 * 12.9200000762939453125, step(_1187, vec3(0.003130800090730190277099609375)));
             }
             else
             {
-                _1457 = _1187;
+                _1475 = _1187;
             }
-            base = base_1 + _1457;
+            base = base_1 + _1475;
         }
         else
         {
@@ -231,9 +231,12 @@ void main()
             vec3 _1278 = normalize(push.normalKey2.xyz);
             vec3 _1286 = normalize(input_normal);
             vec3 keyColour = vec3(push.normalKey0.w, push.normalKey1.w, push.normalKey2.w);
+            vec3 ambientColour = vec3(push.markerExposure.w, push.markerExposure.w, push.markerExposure.w);
+            vec3 _1306 = mix(vec3(0.039999999105930328369140625), base, vec3(0.3499999940395355224609375));
             float _1312 = max(dot(_1286, _1278), 0.0);
-            vec3 _1340 = mix(vec3(0.039999999105930328369140625), base, vec3(0.3499999940395355224609375)) * keyColour;
-            entryPointParam_fragmentMain = vec4(((((base * 0.64999997615814208984375) * ((vec3(push.markerExposure.w, push.markerExposure.w, push.markerExposure.w) + (keyColour * _1312)) + ((keyColour * 0.25) * max(dot(_1286, normalize(vec3(0.550000011920928955078125, -0.20000000298023223876953125, -0.550000011920928955078125))), 0.0)))) + ((_1340 * (pow(max(dot(_1286, normalize(_1278 + vec3(0.0, 0.0, -1.0))), 0.0), 132.5139312744140625) * 5.620557308197021484375)) * _1312)) + (((_1340 * pow(1.0 - max(dot(_1286, vec3(0.0, 0.0, -1.0)), 0.0), 4.0)) * 0.3499999940395355224609375) * 0.60000002384185791015625)) * push.markerExposure.y, alpha);
+            float _1338 = pow(1.0 - clamp(abs(dot(_1286, vec3(0.0, 0.0, -1.0))), 0.0, 1.0), 4.0);
+            vec3 _1358 = _1306 * keyColour;
+            entryPointParam_fragmentMain = vec4((((((base * 0.64999997615814208984375) * ((ambientColour + (keyColour * _1312)) + ((keyColour * 0.25) * max(dot(_1286, normalize(vec3(0.550000011920928955078125, -0.20000000298023223876953125, -0.550000011920928955078125))), 0.0)))) + ((min(ambientColour, vec3(0.3499999940395355224609375)) * mix(0.550000011920928955078125, 1.0, clamp(0.5 + (0.5 * reflect(vec3(-0.0, -0.0, 1.0), _1286).y), 0.0, 1.0))) * (max(_1306, vec3(0.039999999105930328369140625)) + vec3(0.07500000298023223876953125 * _1338)))) + ((_1358 * (pow(max(dot(_1286, normalize(_1278 + vec3(0.0, 0.0, -1.0))), 0.0), 132.5139312744140625) * 5.620557308197021484375)) * _1312)) + (((_1358 * _1338) * 0.3499999940395355224609375) * 0.60000002384185791015625)) * push.markerExposure.y, alpha);
         }
     }
 }

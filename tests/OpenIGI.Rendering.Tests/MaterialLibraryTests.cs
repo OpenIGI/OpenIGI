@@ -1,3 +1,4 @@
+using OpenIGI.Core.Graphics;
 using Xunit;
 
 namespace OpenIGI.Rendering.Tests;
@@ -30,6 +31,38 @@ public sealed class MaterialLibraryTests : IDisposable
     }
 
     [Fact]
+    public void TerrainProfilesMatchTheDecodedImageAndLeaveOtherAtlasesAlone()
+    {
+        Bgra32[] pixels = [new(0, 110, 255, 17)];
+        string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[] { 0, 110, 255, 17 }));
+        var library = Write($$$"""
+            { "terrain": { "{{{key}}}": { "label": "Cliff", "highlightKnee": 110 } } }
+            """);
+        var profile = library.TerrainFor(pixels);
+        Assert.Equal("Cliff", profile.Label);
+        profile.Calibrate(pixels);
+        Assert.Equal(new Bgra32(0, 110, 155, 17), pixels[0]);
+        var other = library.TerrainFor(pixels);
+        Assert.Null(other.Label);
+        other.Calibrate(pixels);
+        Assert.Equal(new Bgra32(0, 110, 155, 17), pixels[0]);
+    }
+
+    [Fact]
+    public void PorousConcreteIsOptInAndCannotAmplifyLight()
+    {
+        var library = Write("""
+            { "textures": { "slab": { "label": "Concrete", "porousAlbedoScale": 0.46 }, "wall": { "porousAlbedoScale": 2 } } }
+            """);
+        Assert.Equal(0.46f, library.For("slab").PorousAlbedoScale);
+        Assert.Equal(1f, library.For("wall").PorousAlbedoScale);
+        Assert.Null(library.For("window").PorousAlbedoScale);
+        Assert.Equal("Concrete", library.LabelFor("SLAB"));
+        Assert.Equal("override", library.LabelFor("wall"));
+        Assert.Equal("default", library.LabelFor("window"));
+    }
+
+    [Fact]
     public void ASuffixRuleMatchesTheFamilyItNames()
     {
         MaterialLibrary library = Write("""
@@ -37,6 +70,7 @@ public sealed class MaterialLibraryTests : IDisposable
             """);
 
         Assert.Equal(0.08f, library.For("216_01_1_argb8888").Roughness, 4);
+        Assert.Equal("*_argb8888", library.LabelFor("216_01_1_argb8888"));
         Assert.Equal(SurfaceMaterial.Default.Roughness, library.For("216_01_1").Roughness, 4);
     }
 

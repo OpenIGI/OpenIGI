@@ -176,6 +176,29 @@ public sealed class ResourceOverridesTests : IDisposable
         Assert.Equal(new byte[] { 4, 5 }, data.ToArray());
     }
 
+    [Fact]
+    public void AuthoredMapsFollowTheWinningArchiveAndRegisteredStampOnly()
+    {
+        const string asset = "textures/a.tex";
+        WriteArchive("textures/b.res", ("LOCAL:textures/a.tex", [1]));
+        var overrides = new ResourceOverrides(_root);
+        overrides.Rescan();
+        Assert.True(overrides.TryRead(asset, out _, out string stamp));
+        Assert.Equal("textures/b.res", overrides.ArchiveFor(asset, stamp));
+        overrides.Bypassed = true;
+        Assert.Null(overrides.ArchiveFor(asset, stamp));
+        overrides.Bypassed = false;
+        WriteArchive("textures/a.res", ("LOCAL:textures/a.tex", [2]));
+        overrides.Rescan();
+        Assert.Null(overrides.ArchiveFor(asset, stamp));
+        Assert.True(overrides.TryRead(asset, out _, out string replacement));
+        Assert.Equal("textures/a.res", overrides.ArchiveFor(asset, replacement));
+        Write(asset, [3]);
+        overrides.Rescan();
+        Assert.True(overrides.TryRead(asset, out _, out string loose));
+        Assert.Null(overrides.ArchiveFor(asset, loose));
+    }
+
     /// <summary>The archive file itself is not offered as an asset.</summary>
     /// <remarks>
     /// Registering it under its own path as well would mean an override for

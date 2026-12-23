@@ -30,6 +30,7 @@ namespace OpenIGI.Presentation;
 /// and because a title that ignores half of it should be able to say so by ignoring fields rather than
 /// by carrying parameters it never reads.
 /// </remarks>
+/// <param name="Labels">Optional surface identification pass for the player's view.</param>
 public readonly record struct TerrainFrame(
     Camera3D Camera,
     Matrix4f Projection,
@@ -38,7 +39,8 @@ public readonly record struct TerrainFrame(
     int ViewDistance,
     bool Batching,
     bool OcclusionCulling,
-    bool CastsIntoCascades = false);
+    bool CastsIntoCascades = false,
+    Rendering.MaterialLabelGrid? Labels = null);
 
 /// <summary>Draws a title's ground.</summary>
 /// <remarks>
@@ -78,8 +80,9 @@ public interface ITerrainPresenter : IDisposable
 
     /// <summary>Re-reads the tile atlas, after the override folder has changed.</summary>
     /// <param name="tiles">The replacement atlas, or null to fall back to the installation's own.</param>
+    /// <param name="tileOverride">Relative path of the resolved HD atlas if overridden.</param>
     /// <remarks>Defaulted to nothing, for a ground that is not built from a tile atlas.</remarks>
-    void ReloadTiles(TexAtlasFile? tiles)
+    void ReloadTiles(TexAtlasFile? tiles, string? tileOverride = null)
     {
         _ = tiles;
     }
@@ -120,6 +123,8 @@ public interface ITerrainPresenter : IDisposable
 /// <param name="Work">
 /// The host's work scheduler, which the ground hands the frame's parallel work to; none runs it in line.
 /// </param>
+/// <param name="Materials">Optional material profiles for the decoded terrain tiles.</param>
+/// <param name="Overrides">The enabled content layers that supplied the terrain.</param>
 /// <remarks>
 /// <see cref="Surface"/> is the shared <see cref="TerrainSurface"/> rather than anything title-shaped,
 /// which is what lets this request be common. When I.G.I. 2's ground arrives it will need its own
@@ -132,7 +137,9 @@ public readonly record struct TerrainPresentationRequest(
     IOpenIgiLogger Logger,
     MaterialDetailPack? DetailMaps,
     IReadOnlyList<Core.Graphics.Bgra32[]>? DerivedDetail,
-    Core.Threading.IWorkScheduler? Work = null);
+    Core.Threading.IWorkScheduler? Work = null,
+    MaterialLibrary? Materials = null,
+    ResourceOverrides? Overrides = null);
 
 /// <summary>Builds the renderers one title draws with.</summary>
 /// <remarks>

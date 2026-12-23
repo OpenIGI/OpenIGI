@@ -48,7 +48,8 @@ namespace OpenIGI.Rendering;
 /// response must not also dim the sky and its irradiance harmonics.
 /// </param>
 /// <param name="SkyColour">
-/// The sky as a light source for the volumetric fog -- the level's own ambient, which the fog was
+/// In a skyless level this carries the authored ambient for first-person objects.
+/// Outdoors it is the sky as a light source for the volumetric fog -- the level's own ambient, which the fog was
 /// calibrated against. Distinct from <see cref="AmbientColour"/> only in that it is NOT scaled by the
 /// <c>r_ambient_scale</c> diagnostic, so the haze does not collapse to black when the flat surface ambient
 /// is dialled to zero to watch the GI carry the surfaces. Deliberately not the <c>r_sky_light</c>-boosted
@@ -91,6 +92,9 @@ public readonly record struct SceneLighting(
     float AtmosphereMoonScattering = 1f,
     float BakedShare = 0f)
 {
+    /// <summary>Gets whether the whole level is enclosed, independent of the current camera or hour.</summary>
+    public bool Skyless { get; init; }
+
     /// <summary>
     /// Gets the lighting that reproduces the original: the bakes and nothing else.
     /// </summary>

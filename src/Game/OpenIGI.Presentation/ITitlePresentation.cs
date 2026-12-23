@@ -37,6 +37,7 @@ namespace OpenIGI.Presentation;
 /// Which placements the pass takes by whether they move: all of them, only those that never have, or only those that do. A lamp's
 /// shadow keeps the first two apart, so a frame redraws its movers over a copy of its static room.
 /// </param>
+/// <param name="Labels">Optional surface identification pass for the player's view.</param>
 public readonly record struct WorldDrawOptions(
     float MinimumRadius = 0f,
     bool OcclusionCulling = false,
@@ -44,7 +45,8 @@ public readonly record struct WorldDrawOptions(
     bool GlassOnly = false,
     bool FromEye = false,
     bool BlendedOnly = false,
-    WorldCasterMobility Mobility = WorldCasterMobility.All);
+    WorldCasterMobility Mobility = WorldCasterMobility.All,
+    MaterialLabelGrid? Labels = null);
 
 /// <summary>Which placements a world pass draws by whether they move.</summary>
 public enum WorldCasterMobility

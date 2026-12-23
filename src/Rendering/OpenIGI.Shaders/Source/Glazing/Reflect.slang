@@ -15,6 +15,7 @@
 
 #include "../Common/SkyAtmosphere.slang"
 #include "../Common/SkyView.slang"
+#include "../Common/PaneOptics.slang"
 
 // Bindings 0 to 3 are free. They held the lit frame and the scene's depth, which only TracedScreen.slang
 // read, and nothing here calls it. Left declared, the depth was one a WebGPU layout could not describe: an
@@ -119,19 +120,19 @@ struct Params
     // show the reflection raw, the first-person lens x and y, one spare.
     float4 debug;
 
-    // where the camera actually is in the world, and one spare.
+    // Camera position in world space, and whether the level has no sky.
     float4 cameraWorld;
 
     // device address of the material records, low word then high.
     uint4 records;
 
-    // the direction TOWARDS the sun, in world space, and one spare.
+    // Direction towards the sun and the terrain's inverse daylight exposure.
     float4 sun;
 
     // the sun's colour already scaled by its strength, and one spare.
     float4 sunColour;
 
-    // what a surface facing away from the sun still receives, and one spare.
+    // Ambient light and the number of nearby fixtures supplied for reflected hits.
     float4 ambient;
 
     // The distance field, for the software march. Declared in both variants although only one reads it:
@@ -158,6 +159,9 @@ struct Params
 
     // texels across, texels down, two spare.
     float4 shelter2;
+
+    // View-space position/reach, colour/intensity, facing/source radius, tube/half width.
+    float4 fixtures[32];
 };
 
 [[vk::binding(OPENIGI_GLAZING_PARAMS_BINDING, 0)]] ConstantBuffer<Params> p;
@@ -237,6 +241,9 @@ ShelterMap GlazingRoofs()
 // strength.
 float3 FallbackSky(float3 rayW)
 {
+    if (p.cameraWorld.w > 0.5)
+        return float3(0.0, 0.0, 0.0);
+
     return SampleSkyBackground(uSkyView, uSkyViewSampler, rayW, p.trace.w)
         * smoothstep(-0.10, 0.25, rayW.z);
 }
@@ -267,12 +274,11 @@ static int gRoute = 0;
 // near does it fall back to the sun (where it can see the sun) and the level's ambient. A hit that nothing can
 // name a material for is a neutral surface under the same light, never a hole.
 
-// Whether a point sees the sun: one ray towards it, stopped by the first solid thing, cut-outs honoured.
-// Without it the material route lit every surface that faced the sun as though it stood in the open, and a
-// wall inside a room came out brighter than the card beside it that had its shadow.
-float SunVisibility(float3 hitRelative, float3 normalW)
+// Directional visibility for daylight. A shaded exterior still sees the sky,
+// while a hit on an interior wall must not receive the same outdoor fill.
+float DaylightVisibility(float3 hitRelative, float3 normalW, float3 direction)
 {
-    if (dot(kSunColour, kSunColour) <= 0.0 || dot(normalW, kSunDirection) <= 0.0)
+    if (dot(normalW, direction) <= 0.0)
     {
         return 0.0;
     }
@@ -280,7 +286,7 @@ float SunVisibility(float3 hitRelative, float3 normalW)
     RayDesc ray;
     ray.Origin = hitRelative + kWorldOrigin + (normalW * 0.05);
     ray.TMin = 0.01;
-    ray.Direction = kSunDirection;
+    ray.Direction = direction;
     ray.TMax = 4000.0;
 
     // Everything but the first-person rig, as the reflection's own trace does.
@@ -288,6 +294,80 @@ float SunVisibility(float3 hitRelative, float3 normalW)
     query.TraceRayInline(uScene, RAY_FLAG_NONE, 0x7F, ray);
     ProceedWithCutouts(query, kRecords, uCutoutMasks);
     return query.CommittedStatus() == COMMITTED_NOTHING ? 1.0 : 0.0;
+}
+
+#include "../Common/LampIrradiance.slang"
+#include "../Common/AerialPerspective.slang"
+#include "../Common/TerrainShoulder.slang"
+
+float3 Daylight(float3 hitRelative, float3 normalW, bool terrain)
+{
+    float3 light = kAmbient;
+    if (p.cameraWorld.w > 0.5)
+        return light;
+
+    float facing = dot(normalW, kSunDirection);
+    if (facing > 0.0 && dot(kSunColour, kSunColour) > 0.0)
+        light += kSunColour * (facing * DaylightVisibility(hitRelative, normalW, kSunDirection));
+
+    // Sample the upper hemisphere even on the sun's far side. The level's
+    // ambient term is normally zero when the primary view uses probe lighting.
+    if (normalW.z > -0.5)
+    {
+        float3 skyRay = normalize(float3(0, 0, 1) + normalW * 0.65);
+        float visible = terrain ? 1.0 : DaylightVisibility(hitRelative, normalW, skyRay);
+        light += SampleSkyBackground(uSkyView, uSkyViewSampler, skyRay, p.trace.w)
+            * (visible * saturate(0.5 + 0.5 * normalW.z));
+    }
+    return light;
+}
+
+// Evaluate the actual room fixtures at the reflected triangle. A nearby cache
+// card can be behind a desk or on the other side of a wall. It cannot reliably
+// supply the direct lighting for a chair, a moving soldier or the floor.
+float3 FixtureLight(float3 hitRelative, float3 normalW)
+{
+    float3 result = float3(0.0);
+    for (int i = 0; i < int(p.ambient.w); ++i)
+    {
+        int at = 4 * i;
+        float4 lamp = p.fixtures[at];
+        float3 delta = mul(kViewToWorld, lamp.xyz) - hitRelative;
+        float d2 = dot(delta, delta);
+        float window = LampReachWindow(d2, lamp.w);
+        if (window <= 0.0 || d2 < 0.001)
+            continue;
+
+        float3 direction = delta * rsqrt(d2);
+        float4 facing = p.fixtures[at + 2];
+        if (LampFaces(facing))
+            window *= LampCone(mul(kViewToWorld, facing.xyz), direction);
+        if (window <= 0.0)
+            continue;
+
+        float4 rect = p.fixtures[at + 3];
+        float3 axis = mul(kViewToWorld, rect.xyz);
+        float irradiance = dot(axis, axis) > 1e-4
+            ? LineIrradiance(normalW, delta - axis, axis * 2.0)
+            : LampPointIrradiance(normalW, direction, d2, LampSource(facing));
+        if (irradiance <= 0.0)
+            continue;
+
+        RayDesc shadow;
+        shadow.Origin = kWorldOrigin + hitRelative + normalW * 0.018;
+        shadow.Direction = direction;
+        shadow.TMin = 0.005;
+        shadow.TMax = max(0.006, sqrt(d2) - max(0.08, rect.w));
+        RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> visibility;
+        visibility.TraceRayInline(uScene, RAY_FLAG_NONE, 0x7F, shadow);
+        ProceedWithCutouts(visibility, kRecords, uCutoutMasks);
+        if (visibility.CommittedStatus() == COMMITTED_NOTHING)
+        {
+            float4 colour = p.fixtures[at + 1];
+            result += colour.rgb * (colour.a * window * irradiance);
+        }
+    }
+    return result;
 }
 
 // How far round a hit the cards are asked for the light arriving there. Wide, because the question is no
@@ -309,8 +389,7 @@ float3 LitMaterial(float3 albedo, float3 hitRelative, float3 normalW)
         return albedo * arriving * p.cacheAtlas.z;
     }
 
-    float direct = max(dot(normalW, kSunDirection), 0.0) * SunVisibility(hitRelative, normalW);
-    return albedo * (kAmbient + (kSunColour * direct));
+    return albedo * kAmbient;
 }
 
 // What a surface nobody can identify is taken to reflect: a mid grey, so it reads as a surface in the
@@ -362,18 +441,33 @@ float3 Resolve(float3 relative, float3 normalW, float3 rayW, float viewDepth)
     // each texel judged against the depth recorded there -- at exactly the cache's own skin, which is the
     // right tolerance for an exact triangle hit. Wider would let a floor's card answer for the table top
     // above it; a surface its card does not reach is the material route's, lit by the same rule.
-    if (!resolved && !gHitDynamic)
+    if (!resolved && !gHitDynamic && !gHitTerrain)
     {
         float3 cardRadiance;
-        if (SampleCardsWithin(hitRelative + p.cacheOrigin.xyz, hitNormal, kCardSkin, cardRadiance))
+        float3 cardAlbedo;
+        if (SampleCardsAndAlbedoWithin(hitRelative + p.cacheOrigin.xyz, hitNormal, kCardSkin, cardRadiance, cardAlbedo))
         {
             radiance = cardRadiance * p.cacheAtlas.z;
+            // A card describes incident light over an area. Preserve fine
+            // markings from the hit itself, even when the cache is coarse.
+            if (shaded)
+                radiance *= gShadeAlbedo / max(cardAlbedo, float3(0.055));
             resolved = true;
             gRoute = 2;
         }
     }
 
     // The hit's OWN material: every body, and what the cache is too coarse to hold.
+    if (shaded && gHitTerrain)
+    {
+        // Terrain pages have no lighting cards. Their previous neutral
+        // fallback also missed the ground pass's daylight roll-off.
+        radiance = gShadeAlbedo * Daylight(hitRelative, hitNormal, true);
+        radiance *= TerrainShoulder(radiance, gShadeAlbedo, p.sun.z, p.sun.w);
+        resolved = true;
+        gRoute = 4;
+    }
+
     if (!resolved && shaded)
     {
         radiance = LitMaterial(gShadeAlbedo, hitRelative, hitNormal);
@@ -386,6 +480,23 @@ float3 Resolve(float3 relative, float3 normalW, float3 rayW, float viewDepth)
     {
         radiance = LitMaterial(kNeutralAlbedo, hitRelative, hitNormal);
         gRoute = 3;
+    }
+
+    if (gHitEmissive <= 0.0)
+    {
+        // The cache already includes some direct light. Use a lower bound
+        // instead of adding it twice. Apply the same rule across cache edges.
+        float3 surface = shaded ? gShadeAlbedo : kNeutralAlbedo;
+        if (!gHitTerrain)
+            radiance = max(radiance, surface * Daylight(hitRelative, hitNormal, false));
+        radiance = max(radiance, surface * FixtureLight(hitRelative, hitNormal));
+    }
+
+    if (p.cameraWorld.w < 0.5)
+    {
+        float3 transmission;
+        radiance = AerialPerspective(radiance, rayW, kSunDirection, kSunColour,
+            length(hitRelative - originRelative) * kMetresToKm, transmission);
     }
 
     // A ceiling on one ray, so a hit on something brilliant cannot flare. Scaled per channel by the same
@@ -606,16 +717,23 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     float3 rayW = normalize(reflect(toPixel, normalW));
 
-    // Schlick, about the reflectance of glass at normal incidence, for a PANE: two faces, so 2R/(1+R) --
-    // 7.7 per cent head-on, where the room behind shows through almost unimpeded, rising towards a mirror
-    // at a glancing angle. The transmission draw lets through exactly what this does not take, so the two
-    // add up to the light that reached the glass. A fixed strength cannot produce that, and a window
-    // without it reads as tinted film.
-    float cosine = clamp(dot(normalW, -toPixel), 0.0, 1.0);
-    float fresnel = 2.0 * (0.04 + (0.96 * pow(1.0 - cosine, 5.0)));
-    fresnel = fresnel / (1.0 + (fresnel * 0.5));
+    float cosine = saturate(dot(normalW, -toPixel));
+    float3 fresnel = PaneReflectance(cosine);
 
     float3 radiance = Resolve(relative, normalW, rayW, viewDepth);
+    // The sky table contains the atmosphere. Add a sun highlight only on
+    // an unobstructed ray. Never light an indoor fallback or a skyless level.
+#if OPENIGI_RAY_QUERY
+    bool traced = p.trace.x >= 0.5;
+#else
+    bool traced = uShadowLevels > 0;
+#endif
+    if (traced && gRoute == 0 && p.cameraWorld.w < 0.5 && p.sun.z > 0.0)
+    {
+        float separation = max(0.0, 1.0 - dot(rayW, p.sun.xyz));
+        float disc = exp(-separation / 0.000075);
+        radiance += p.sunColour.rgb * (disc * 8.0 * smoothstep(0.0, 0.075, p.sun.z));
+    }
 
 #if OPENIGI_RAY_QUERY
     // The hit's texture with no lighting on it at all. See DebugView.GlassAlbedo.
@@ -658,7 +776,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    // The debug view takes it RAW, before the Fresnel share. Head-on that share is four per cent, which is
+    // The debug view takes it RAW, before the Fresnel share. Head-on that share is
     // small enough that a reflection that is working and one that is returning nothing look the same in
     // the finished picture; taking the weight off is what separates them.
     if (p.debug.x > 0.5)

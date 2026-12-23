@@ -3,6 +3,7 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Configuration;
 using OpenIGI.Host.Lighting;
+using OpenIGI.Presentation;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
@@ -14,7 +15,7 @@ internal interface ITimeOfDayHost
     /// <summary>Gets a value indicating whether the level authors its own ambient, which the cycle then leaves as it is.</summary>
     bool TitleAuthorsAmbient { get; }
 
-    /// <summary>Gets a value indicating whether the level's weather rains or snows, which clouds the night.</summary>
+    /// <summary>Gets a value indicating whether the level has active rain or snow.</summary>
     bool WeatherFalls { get; }
 
     /// <summary>Gets how hard the falling weather is, 0 to 1: the storm's intensity, or the blizzard's while it snows.</summary>
@@ -22,6 +23,12 @@ internal interface ITimeOfDayHost
 
     /// <summary>Gets how much a blizzard veils the sun by day, 0 (none) to 1 (a whiteout).</summary>
     float BlizzardOvercast { get; }
+
+    /// <summary>Gets the mission's cloud cover before precipitation.</summary>
+    float DryCloudCover { get; }
+
+    /// <summary>Gets the horizontal wind in world metres per second.</summary>
+    Vector3f CloudWind { get; }
 
     /// <summary>Gets the host's clock, in milliseconds.</summary>
     int Milliseconds { get; }
@@ -49,8 +56,29 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
     /// <summary>Gets or sets the sun the level authors, its Dirlight; <see langword="null"/> for none.</summary>
     public DirectionalLightSettings? Sun { get; set; }
 
-    /// <summary>Gets or sets the level's sun as the cycle has to see it, which is not always as the level wrote it (see <c>BindToCycle</c>).</summary>
+    /// <summary>Gets or sets the level's sun as the cycle has to see it, which is not always as the level wrote it (see <see cref="ResetForLevel"/>).</summary>
     public DirectionalLightSettings? BoundSun { get; set; }
+
+    /// <summary>Applies the same opening light on a cold load, a preview and a change of campaign hour.</summary>
+    public void ResetForLevel(DeferredLighting? lighting, float startHour, MissionLook look = default)
+    {
+        _lastCloudTime = null;
+        _cloudDrift = default;
+        BoundSun = Sun is { } sun ? DayNightBinding.Bind(sun, lighting) : null;
+        DayNight.ResetForLevel(BoundSun, look.OpeningHour(startHour));
+        if (look.SunYawDegrees is float yaw)
+        {
+            // Rotate the full arc so direct light, sky, moon and reflections agree.
+            DayNight.RotateAxis(2, yaw * (MathF.PI / 180f));
+        }
+
+        // Reset clears the authored night. Restore it even when only the briefing hour changed,
+        // since a preview can become the playable mission without another load.
+        if (Sun is { } authored && lighting is { Night: { } night } level)
+        {
+            DayNight.SetNightLighting(night.SunIsMoon ? authored.Colour : null, level.Ambient);
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether the level has no outdoors -- no ground at all, only buildings and tunnels, as the
@@ -97,10 +125,7 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
             return SkyFillColour();
         }
 
-        return new Vector3f(
-            MathF.Max(0f, harmonics[3] + (harmonics[14] / 3f)),
-            MathF.Max(0f, harmonics[7] + (harmonics[18] / 3f)),
-            MathF.Max(0f, harmonics[11] + (harmonics[22] / 3f)));
+        return Rendering.Sky.SkyParameters.AverageIrradiance(harmonics);
     }
 
     // The same, for a named sun rather than whatever the last frame used: the surface cache's convergence
@@ -121,24 +146,6 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
         return chroma * (luma / MathF.Max(chromaLuma, 1e-4f));
     }
 
-    /// <summary>A per-channel tint for the sky dome that reddens towards the horizon as the sun sinks.</summary>
-    /// <param name="sinElevation">The sine of the sun's elevation; 1 is overhead, negative is below the horizon.</param>
-    /// <remarks>
-    /// The authored sky is a fixed blue with no sense of the sun's height. A low sun scatters the blue out of
-    /// the light that reaches the ground and leaves the horizon warm, so this multiplies the dome towards a
-    /// warm tint by how low the sun sits -- one at a high sun, so a noon sky is the authored blue untouched.
-    /// The ambient fill is left as the level authored it: a low sun is not a warm one, only a setting one.
-    /// </remarks>
-    public static Vector3f SkyWarmthTint(float sinElevation)
-    {
-        // Neutral. The sky the window shows and the fill it carries stay the authored cool blue rather than
-        // being reddened towards the horizon by the sun's height. See WarmedAmbient: a cold morning has a
-        // low sun over a cool sky, and tinting the sky warm to match a low sun turned the snow outside the
-        // window and the light off it orange, where it should read a clean cool daylight.
-        _ = sinElevation;
-        return Vector3f.One;
-    }
-
     // Used only for a level that declares no Dirlight at all. The angles are mission 1's, which the probe
     // showed put the sun 60 degrees up at noon, with the warm sun and cool ambient every retail level pairs.
     public static readonly DirectionalLightSettings FallbackSun = new(
@@ -152,8 +159,8 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
         AffectsTerrain: true,
         AffectsObjects: true);
 
-    /// <summary>How much of the sun's direct beam a full whiteout takes away.</summary>
-    private const float BlizzardSunVeil = 0.7f;
+    private int? _lastCloudTime;
+    private Vector3f _cloudDrift;
 
     /// <summary>The sun -- or the moon -- the level is lit by at the cycle's current hour.</summary>
     /// <remarks>
@@ -194,9 +201,7 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
             light = DayNight.Apply(BoundSun ?? Sun ?? FallbackSun);
         }
 
-        // The sun keeps the level's own authored chromaticity, because rewriting it to a neutral key is
-        // the kind of grade that makes two renders of the same level impossible to compare channel for
-        // channel. Only the ambient is re-pointed, since the level's flat cool triple stands in for a sky
+        // The level's flat cool ambient stands in for a sky
         // the dynamic model now largely derives itself -- and only for a title that leaves its fill to the
         // renderer: one that authored an ambient per level means it (the sequel's night fills with a cold
         // blue). Only by DAY, crossed out as the night comes in: the fill the cycle crosses to at night is
@@ -211,27 +216,25 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
             };
         }
 
-        // Under cloud the moon is no longer a lamp in the sky with hard shadows: most of its light reaches
-        // the ground scattered through the deck, which the sky's overcast carries as fill. What stays
-        // directional is the little that comes through thin patches of cloud.
-        if (!pinned && DayNight.Moonrise > 0f)
+        // Use the mean deck for direct light, so passing cloud detail cannot
+        // flicker the shadows or trigger a surface cache relight every frame.
+        if (!pinned)
         {
-            light = light with
+            float cover = WeatherCloudCover();
+            if (DayNight.Moonrise > 0f)
             {
-                Colour = light.Colour * MoonVeil(),
-            };
-        }
-
-        // A blizzard veils the sun by day as the cloud veils the moon by night: the snow-laden air takes the
-        // direct beam and hands it back as an even white fill, which is why a whiteout has no shadows. Not all
-        // of it -- a blizzard under a high sun still shows where the sun is -- and the same answer for the
-        // frame and the surface cache, because both are lit from here.
-        if (!pinned && host.BlizzardOvercast > 0f)
-        {
-            light = light with
+                light = light with { Colour = light.Colour * ((1f - (0.75f * cover)) * SkyCVars.EffectiveMoonlight) };
+            }
+            else
             {
-                Colour = light.Colour * (1f - (BlizzardSunVeil * Math.Clamp(host.BlizzardOvercast, 0f, 1f))),
-            };
+                // Thick cloud softens the beam and scatters daylight towards a cool white.
+                // Keep the grazing sun's colour through dawn and dusk.
+                float deck = cover * cover;
+                float highSun = Math.Clamp((DayNight.SunDirection.Z - 0.06f) / 0.28f, 0f, 1f);
+                Vector3f diffuse = DaylightColour(light.Colour, new Vector3f(0.90f, 0.96f, 1.0f));
+                Vector3f filtered = light.Colour + ((diffuse - light.Colour) * (deck * highSun));
+                light = light with { Colour = filtered * (1f - (0.85f * deck)) };
+            }
         }
 
         // A level with no outdoors has neither: its fill stays, its directional light does not.
@@ -241,13 +244,6 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
         }
 
         return light;
-    }
-
-    /// <summary>How much of the moon's light is left once the weather and <c>r_moonlight</c> have had it.</summary>
-    public float MoonVeil()
-    {
-        float cover = WeatherCloudCover() * DayNight.Nightfall;
-        return (1f - (0.75f * cover)) * SkyCVars.EffectiveMoonlight;
     }
 
     // How bright the brightest star is drawn, in the lit scene's own units. Relative to the night sky it is
@@ -261,37 +257,50 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
     // it into a glow over a third of the sky.
     private const float MoonDiscRadiance = 1.0f;
 
-    /// <summary>How overcast the sky is, as far as the night is concerned: a raining or snowing level is.</summary>
-    /// <remarks>
-    /// The level's own weather decides it, through the same flag the rain's draw and sound read, not whether
-    /// the storm is drawing this frame. That one goes off whenever the camera steps under a roof, and the
-    /// sky outside does not clear because the player went indoors.
-    /// </remarks>
+    /// <summary>Coverage outside, independent of whether the eye is under a roof.</summary>
     public float WeatherCloudCover()
     {
-        bool falling = host.WeatherFalls;
-        return falling ? Math.Clamp(0.8f + (0.2f * host.WeatherIntensity), 0f, 1f) : 0f;
+        float dry = Math.Clamp(host.DryCloudCover, 0f, 1f);
+        float rainOrSnow = host.WeatherFalls ? Math.Clamp(host.WeatherIntensity, 0f, 1f) : 0f;
+        // A shower forms a broken deck quickly, closing the last gaps in a storm.
+        return 1f - ((1f - dry) * (1f - rainOrSnow) * (1f - rainOrSnow));
     }
 
-    /// <summary>What the night sky holds this frame beyond the atmosphere: glow, cover, stars and moon.</summary>
-    /// <remarks>
-    /// Everything is weighted by how far into night the cycle is, so a day, or a capture with a
-    /// pinned sun, carries none of it and draws exactly the sky it always did.
-    /// </remarks>
-    public NightSky FrameNightSky()
+    /// <summary>Weather all day, with celestial sources fading in through twilight.</summary>
+    /// <param name="duskGlow">How strongly this mission colours the twilight sky.</param>
+    /// <param name="twilightScale">Mission calibration for diffuse twilight.</param>
+    public NightSky FrameNightSky(float duskGlow = 0f, float twilightScale = 1f)
     {
-        float night = DayNight.Nightfall;
-        if (night <= 0f || options.SunDirection is not null)
+        if (options.SunDirection is not null || Sunless)
         {
             return NightSky.None;
         }
 
-        float cover = WeatherCloudCover() * night;
-        bool stars = SkyCVars.Stars.Value;
+        // Integrate displacement instead of scaling absolute time by today's wind.
+        // Changes in wind alter the speed without moving clouds to another place.
+        int now = host.Milliseconds;
+        float elapsed = Math.Clamp(now - (_lastCloudTime ?? now), 0, 1000) * 0.001f;
+        _lastCloudTime = now;
+        _cloudDrift += host.CloudWind * (elapsed / 650f);
+        float night = DayNight.Nightfall;
+        float cover = WeatherCloudCover();
+        // The horizon still sees the sun just below the local horizon. Fade
+        // through twilight on both sides of night and close the gaps in storms.
+        float height = DayNight.SunDirection.Z;
+        float twilight = Math.Clamp((0.05f - height) / 0.10f, 0f, 1f) * Math.Clamp((height + 0.24f) / 0.12f, 0f, 1f);
+        twilight *= twilight * (3f - (2f * twilight));
+        float dusk = Math.Clamp(duskGlow, 0f, 1f) * twilight * Math.Clamp((1f - cover) / 0.35f, 0f, 1f);
+        bool stars = night > 0f && SkyCVars.Stars.Value;
 
         Vector3f moon = DayNight.MoonDirection;
         float moonUp = Math.Clamp((moon.Z + 0.02f) / 0.06f, 0f, 1f);
         moonUp = moonUp * moonUp * (3f - (2f * moonUp));
+
+        // Approximate light returned by a snowfield to the low cloud deck. Feed the sky so that
+        // indirect light, fog and flakes see the same diffuse source. Keep interiors occluded.
+        Vector3f incident = DayNight.MoonColour * (SkyCVars.EffectiveMoonlight * SkyCVars.AtmosphereSunScale.Value);
+        float moonLuma = (incident.X * 0.2126f) + (incident.Y * 0.7152f) + (incident.Z * 0.0722f);
+        float snowBounce = Math.Min(0.025f, moonLuma * 0.22f) * host.BlizzardOvercast * moonUp;
 
         return new NightSky(
             // Not weighted by the night: the glow is emission, there all day, and only outshone while the
@@ -299,12 +308,32 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
             // left the sky between the sun's last light and full night darker than the night itself.
             // A mission's look may raise it at night (MissionLook.NightGlow), faded in with the night so the dusk
             // keeps the glow it has.
-            Airglow: SkyCVars.EffectiveAirglow(DayNight.Nightfall),
+            Airglow: night > 0f ? SkyCVars.EffectiveAirglow(night) + snowBounce : 0f,
             CloudCover: cover,
-            StarRadiance: stars ? StarRadiance * DayNight.StarVisibility : 0f,
+            StarRadiance: stars ? StarRadiance * DayNight.StarVisibility * (1f - dusk) : 0f,
             MoonDirection: moon,
             MoonRadiance: stars ? MoonDiscRadiance * SkyCVars.MoonBrightness.Value * moonUp * night : 0f,
-            Seconds: host.Milliseconds / 1000f);
+            Seconds: now / 1000f,
+            CloudDrift: _cloudDrift,
+            SunHeight: DayNight.SunDirection.Z,
+            MoonHoldsLight: DayNight.Moonrise > 0f,
+            DuskGlow: dusk,
+            TwilightRadiance: TwilightRadiance(DayNight.TimeHours, height, cover) * Math.Clamp(twilightScale, 0f, 2f));
+    }
+
+    // The shallow alpine solar arcs never reach the same depression as the lowland sun.
+    // Use elapsed solar time for the night fade so that every arc loses twilight by midnight.
+    internal static float TwilightRadiance(float hour, float height, float cover)
+    {
+        static float Fade(float t)
+        {
+            t = Math.Clamp(t, 0f, 1f);
+            return 1f - (t * t * (3f - (2f * t)));
+        }
+
+        float phase = MathF.Cos(hour * MathF.PI / 12f);
+        float dusk = Fade((phase - 0.32f) / 0.48f) * Fade(height / 0.16f);
+        return 0.074f * dusk * (1f - (0.50f * cover));
     }
 
     /// <summary>How much of the night-vision shift a night this deep takes, nought to one.</summary>
@@ -320,6 +349,14 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
     /// <param name="console">The console to register with.</param>
     public void RegisterCommands(ConsoleSystem console)
     {
+        console.Commands.Add("lightinfo", "Shows sky and indirect lighting builds, hour and resolved exposure.", context =>
+        {
+            var status = device.LightingDiagnostics;
+            string fill = status.IrradianceBuild?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "fallback";
+            string exposure = status.ResolvedExposure?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "unavailable";
+            context.Print(FormattableString.Invariant($"Hour {DayNight.TimeHours:F2}  Sky {status.SkyBuild}  Irradiance {fill}  Exposure {exposure}"));
+        });
+
         // The clock, set the way the [ and ] scrub sets it: mid-mission, with nothing else reset. What a
         // capture needs to reproduce a scrub into the night without a key held down.
         console.Commands.Add(

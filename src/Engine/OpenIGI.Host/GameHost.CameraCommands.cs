@@ -21,6 +21,31 @@ public sealed partial class GameHost
     {
         console.Commands.Add("inspect", "Examine the weapon. Hold to repeat or press again to lower it.", _ => _inspectRequested = true);
         console.Commands.Add(
+            "camgoto",
+            "Move the free camera in metres and radians: camgoto <x> <y> <z> <yaw> <pitch>.",
+            context =>
+            {
+                if (_camera is null || _playerMode)
+                {
+                    context.Print("camgoto needs a free camera.");
+                    return;
+                }
+
+                Span<double> pose = stackalloc double[5];
+                for (int i = 0; i < pose.Length; i++)
+                {
+                    if (!double.TryParse(context[i], NumberStyles.Float, CultureInfo.InvariantCulture, out pose[i])
+                        || !double.IsFinite(pose[i]) || Math.Abs(pose[i]) > 1e7)
+                    {
+                        context.Print("camgoto <x> <y> <z> <yaw> <pitch>");
+                        return;
+                    }
+                }
+
+                _camera.MoveTo(new Vector3d(pose[0], pose[1], pose[2]), (float)pose[3],
+                    (float)Math.Clamp(pose[4], -Math.PI / 2, Math.PI / 2));
+            });
+        console.Commands.Add(
             "campos",
             "Prints where the camera is, spelled as the -campos, -yaw and -pitch a capture takes.",
             context =>
@@ -42,6 +67,11 @@ public sealed partial class GameHost
                 // headless -runat capture, which has no scrollback to read.
                 context.Print(pose);
                 _logger.Information("Camera", pose);
+                if (_options.Lockstep && _session.Mission is { } mission)
+                {
+                    _logger.Information("Camera", FormattableString.Invariant(
+                        $"Conditions M{mission.Id} hour={_timeOfDay.DayNight.TimeHours:F3} sunless={_timeOfDay.Sunless} rain={_rainFalls} snow={_snowFalls} storm={_storm?.Enabled} blizzard={_blizzard?.Enabled}"));
+                }
 
                 // And the sector the cull found that eye in, which says whether a view has left its rooms.
                 if (_world?.Visibility?.DescribeView() is { } sector)

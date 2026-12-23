@@ -136,7 +136,7 @@ public sealed class MaterialDetailPack : IDisposable
     /// </remarks>
     public bool DeriveMissing { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether detail maps are used at all.</summary>
+    /// <summary>Enables named map lookup and cached derivation. Explicit packed uploads are independent.</summary>
     /// <remarks>
     /// Off where the shader multiplies them by nothing (<c>r_material_detail</c> 0). Nothing is then read,
     /// loaded or derived -- a cache an earlier session filled was otherwise decoded and uploaded on every
@@ -359,22 +359,33 @@ public sealed class MaterialDetailPack : IDisposable
     /// <param name="packed">The packed detail pixels, from <see cref="Derive"/>.</param>
     /// <param name="width">The map width in pixels.</param>
     /// <param name="height">The map height in pixels.</param>
-    public void AttachPacked(TextureHandle diffuse, ReadOnlySpan<Bgra32> packed, int width, int height)
+    public void AttachPacked(TextureHandle diffuse, ReadOnlySpan<Bgra32> packed, int width, int height) =>
+        TryAttachPacked(diffuse, packed, width, height);
+
+    /// <inheritdoc cref="AttachPacked"/>
+    /// <returns>True only when a valid detail handle was bound.</returns>
+    public bool TryAttachPacked(TextureHandle diffuse, ReadOnlySpan<Bgra32> packed, int width, int height,
+        TextureAddressMode addressMode = TextureAddressMode.Repeat)
     {
-        if (!diffuse.IsValid || width <= 0 || height <= 0 || packed.Length < width * height)
+        if (_disposed || !diffuse.IsValid || width <= 0 || height <= 0 || packed.Length < (long)width * height)
         {
-            return;
+            return false;
         }
 
         try
         {
             (Bgra32[] chain, int levels) = LinearMipChain.Build(packed, width, height);
             TextureHandle map = _device.CreateTexture(
-                new TextureDescription(width, height, levels, TextureFilter.Linear, TextureAddressMode.Repeat)
+                new TextureDescription(width, height, levels, TextureFilter.Linear, addressMode)
                 {
                     HoldsData = true,
                 },
                 chain);
+
+            if (!map.IsValid)
+            {
+                return false;
+            }
 
             // Owned by the diffuse it was made for: it goes when that texture does (Release), not with
             // the pack. Kept under a synthetic name in _maps it lasted the session, so every backdrop
@@ -382,10 +393,13 @@ public sealed class MaterialDetailPack : IDisposable
             Release(diffuse);
             _owned[diffuse.Id] = map;
             _device.SetTextureDetail(diffuse, map);
+            return true;
         }
         catch (Exception error) when (error is ArgumentException or GraphicsDeviceException)
         {
+            Release(diffuse);
             _logger.Warning(LogCategory, $"Could not derive a detail map for {diffuse}: {error.Message}");
+            return false;
         }
     }
 

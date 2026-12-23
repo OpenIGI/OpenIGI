@@ -70,6 +70,9 @@ public static class GBufferPushBlock
     /// <remarks>Below <see cref="MatteMode"/>, so a shader that predates it reads it as matte, which is the safe fallback.</remarks>
     public const float AuthoredDetailMode = -2f;
 
+    /// <summary>Authored normal packing on a matte body. Keep this above the porous range starting at -3.</summary>
+    public const float AuthoredMatteMode = -2.5f;
+
     /// <summary>Writes the block for one geometry draw.</summary>
     /// <param name="block">Room for <see cref="Floats"/> floats.</param>
     /// <param name="state">What the frame holds.</param>
@@ -109,6 +112,17 @@ public static class GBufferPushBlock
             block[20] = state.TerrainCameraOffset.X;
             block[21] = state.TerrainCameraOffset.Y;
             block[22] = state.TerrainCameraOffset.Z;
+            // Unrotated terrain leaves the third matrix row available for its stable phase origin.
+            block[24] = state.Material.GroundOrigin?.X ?? 0f;
+            block[25] = state.Material.GroundOrigin?.Y ?? 0f;
+            // The HD blend uses the otherwise vacant terrain lightmap slot
+            // for the original landscape. Scans-only uses the usual white.
+            // Page blends use 1. World-scale scans use their repeat count,
+            // negative when the HD landscape is disabled.
+            bool blendHd = MaterialCVars.GroundMode.Value == 1;
+            block[26] = state.Material.GroundRepeats > 0
+                ? (blendHd ? state.Material.GroundRepeats : -state.Material.GroundRepeats)
+                : state.Material.GroundOrigin.HasValue && blendHd ? 1f : 0f;
 
             block[27] = state.AlphaHashSeed;
         }
@@ -125,8 +139,10 @@ public static class GBufferPushBlock
             block[19] = blend == BlendMode.Modulate2X
                 ? GroundBakeMode
                 : state.GroundDetail ? GroundDetailMode
+                : state.Material.AuthoredDetail && state.Material.Matte ? AuthoredMatteMode
                 : state.Material.AuthoredDetail ? AuthoredDetailMode
-                : state.Material.Matte ? MatteMode : 0f;
+                : state.Material.Matte ? MatteMode
+                : state.Material.PorousAlbedoScale is float scale ? -3f - scale : 0f;
 
             block[20] = normalMatrix.M12;
             block[21] = normalMatrix.M22;
@@ -148,8 +164,19 @@ public static class GBufferPushBlock
         // remainder — the mullions, the surround, the putty — because the pane's own texels fail the
         // alpha cut and are drawn by the glazing pass instead. A window's authored 0.08 describes the
         // glass; applied to what is left here it makes painted metal read as polished chrome.
-        block[28] = state.Material.Glass ? SurfaceMaterial.Default.Roughness : state.Material.Roughness;
-        block[29] = state.Material.Metallic;
+        // Terrain still needs its morph mode in word 19. Its authored roughness is in the map,
+        // leaving the unused scalar available as a tag without changing the vertex layout.
+        block[28] = state.Material.AuthoredDetail && state.DetailFade.Active && IsIdentity(normalMatrix)
+            ? (state.Material.GroundOrigin.HasValue ? -2f : -1f)
+            : state.Material.Glass ? SurfaceMaterial.Default.Roughness : state.Material.Roughness;
+        block[29] = block[19] == AuthoredDetailMode && state.Material.GroundOrigin.HasValue ? -1f : state.Material.Metallic;
+        if (block[19] is AuthoredDetailMode or AuthoredMatteMode && state.Material.Emissive > 0f && state.Material.EmissionBounds.Upper > 0)
+        {
+            // Authored draws replace both scalars from the detail texture. Each spare float can
+            // carry three exact 8-bit coordinates. Negative X distinguishes a masked emitter.
+            block[28] = -1f - state.Material.EmissionBounds.Lower;
+            block[29] = state.Material.EmissionBounds.Upper;
+        }
 
         // A painted sky is written as emission — it is not lit, it IS light — but what it carries is the
         // colour the artist wanted on the screen rather than a radiance. Divided here by what the resolve

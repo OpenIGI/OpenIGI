@@ -34,7 +34,11 @@ public readonly record struct TracedMeshBuffers(
 /// How strongly the run glows, as a multiple of its albedo -- the strength the G-buffer gives it; nought for
 /// a surface that does not. A reflection that stops on a lamp shows it lit by this.
 /// </param>
-public readonly record struct TracedSurface(int IndexOffset, int IndexCount, uint TextureId, float Emissive = 0f);
+public readonly record struct TracedSurface(int IndexOffset, int IndexCount, uint TextureId, float Emissive = 0f)
+{
+    /// <summary>UV bounds on a lamp texture, retained even while the lamp is switched off.</summary>
+    public (int Lower, int Upper) EmissionBounds { get; init; }
+}
 
 /// <summary>Which rays an instance answers.</summary>
 /// <remarks>
@@ -100,6 +104,9 @@ public interface ITracedWorld
     /// cache has its colour at the hit's own texel; this array does, addressed through the hit records.
     /// </remarks>
     IRhiTextureView TracedAlbedo { get; }
+
+    /// <summary>Returns a registered albedo layer for a mesh with multiple materials per draw.</summary>
+    int AlbedoLayer(uint textureId) => -1;
 
     /// <summary>Gets the structure a tracing shader binds: the world's once ready, else an empty stand-in.</summary>
     /// <remarks>

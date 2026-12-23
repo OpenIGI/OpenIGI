@@ -34,6 +34,18 @@ public sealed class ExposureAdaptationNightTests
         Assert.Equal(day, night, 5);
     }
 
+    [Fact]
+    public void Restarting_in_daylight_does_not_inherit_the_last_nights_exposure()
+    {
+        ExposureAdaptation eye = new();
+        uint[] daylight = Scene(bin: 40);
+        float fresh = new ExposureAdaptation().Adapt(daylight, 0f);
+        eye.Adapt(DarkScene(), 1f, darkAdaptation: 1f);
+        Assert.NotEqual(fresh, eye.Adapt(daylight, 0f));
+        eye.Reset();
+        Assert.Equal(fresh, eye.Adapt(daylight, 0f));
+    }
+
     // Every pixel in the second bucket: 2^-7.8, darker than either floor.
     private static uint[] DarkScene() => Scene(bin: 1);
 

@@ -4,7 +4,7 @@ using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.World;
 
-/// <summary>The optional refinement of the nearer chunks onto <see cref="TerrainSmoothing"/>.</summary>
+/// <summary>The optional refinement of terrain chunks onto <see cref="TerrainSmoothing"/>.</summary>
 public static partial class TerrainChunkMesh
 {
     /// <summary>
@@ -30,6 +30,7 @@ public static partial class TerrainChunkMesh
     /// </remarks>
     private static Refinement Refine(
         in TerrainChunk chunk,
+        TerrainDiscardRegion[] discards,
         TerrainSmoothField smooth,
         TerrainSmoothField? coarser,
         ReadOnlySpan<Vector3d> offsets,
@@ -127,20 +128,39 @@ public static partial class TerrainChunkMesh
         var refinedMorphs = new Vector3d[count];
         var normals = new Vector3f[count];
         var normalWeights = new float[count];
+        var targetNormals = new Vector3f[count];
 
+        // One chunk for the snapped parent, one for the transition, plus this half-width.
+        bool nearDiscard = false;
+        foreach (var discard in discards)
+        {
+            if (discard.Level > chunk.LodExponent && discard.IntersectsCube(chunk.Position, (5 * chunk.Extent) + discard.RefinementMargin(chunk.LodExponent)))
+            {
+                nearDiscard = true;
+                break;
+            }
+        }
+
+        float[]? morphScales = nearDiscard ? new float[count] : null;
         for (int r = 0; r < count; r++)
         {
             Source s = sources[r];
             Vector3d own = Blend(offsets, s);
-            Vector3d far = Blend(offsets, s) + Blend(morphs, s);
+            Vector3d far = own + Blend(morphs, s);
+            double trust = 0.0;
             if (coarser is not null)
             {
-                (double lift, _) = coarser.Displace(
+                (double lift, trust) = coarser.Displace(
                     chunk.Position.X + far.X,
                     chunk.Position.Y + far.Y,
                     chunk.Position.Z + far.Z,
                     chunk.Position.Z,
-                    out _);
+                    out var targetNormal);
+                if (trust > 0.0)
+                {
+                    targetNormals[r] = new Vector3f((float)targetNormal.X, (float)targetNormal.Y, (float)targetNormal.Z);
+                }
+
                 far = new Vector3d(far.X, far.Y, far.Z + lift);
             }
 
@@ -153,12 +173,32 @@ public static partial class TerrainChunkMesh
 
             own = new Vector3d(own.X, own.Y, own.Z + offset);
             refinedOffsets[r] = own;
-            refinedMorphs[r] = far - own;
+            double fade = nearDiscard ? DiscardFade(chunk, own, discards) : 1.0;
+            refinedMorphs[r] = (far - own) * fade;
+            if (morphScales is not null)
+            {
+                morphScales[r] = (float)fade;
+            }
+
+            double normalFade = fade * trust;
+            if (normalFade < 1.0 && normalFade > 0.0)
+            {
+                Vector3f target = targetNormals[r];
+                targetNormals[r] = new Vector3f(
+                    (float)(normal.X + ((target.X - normal.X) * normalFade)),
+                    (float)(normal.Y + ((target.Y - normal.Y) * normalFade)),
+                    (float)(normal.Z + ((target.Z - normal.Z) * normalFade)));
+            }
+            else if (normalFade <= 0.0)
+            {
+                targetNormals[r] = default;
+            }
+
             normals[r] = new Vector3f((float)normal.X, (float)normal.Y, (float)normal.Z);
             normalWeights[r] = (float)weight;
         }
 
-        return new Refinement([.. sources], refinedOffsets, refinedMorphs, normals, normalWeights, refinedTriangles.AsSpan(0, cursor).ToArray());
+        return new Refinement([.. sources], refinedOffsets, refinedMorphs, normals, normalWeights, targetNormals, morphScales, refinedTriangles);
 
         // A point on an edge belongs to the edge, not the triangle: keyed from its lower-numbered end
         // and blended from there, so whichever triangle reaches it first, both get bit-identical weights.
@@ -176,6 +216,50 @@ public static partial class TerrainChunkMesh
 
             return index;
         }
+    }
+
+    // A discard forces the neighbour to keep finer geometry even when both levels would
+    // normally have collapsed. Its outer edge can reach this level but no further.
+    // Restore the morph over one chunk so interior vertices cannot slide onto a pinned edge.
+    private static double DiscardFade(in TerrainChunk chunk, Vector3d offset, TerrainDiscardRegion[] discards)
+    {
+        int span = 2 * chunk.Extent;
+        Vector3d point = chunk.Position + offset;
+        double distance = span;
+        foreach (var discard in discards)
+        {
+            if (discard.Level <= chunk.LodExponent)
+            {
+                continue;
+            }
+
+            int margin = discard.RefinementMargin(chunk.LodExponent);
+            long x = discard.MinX & -span;
+            long y = discard.MinY & -span;
+            long z = discard.MinZ & -span;
+            double dx = Math.Max(x - point.X, point.X - (x + span));
+            double dy = Math.Max(y - point.Y, point.Y - (y + span));
+            double dz = Math.Max(z - point.Z, point.Z - (z + span));
+            distance = Math.Min(distance, Math.Max(dx, Math.Max(dy, dz)) - margin);
+        }
+
+        return Math.Max(0.0, distance / span);
+    }
+
+    // Stereographic projection maps an upward normal to a disk. Keep bytes 0 and 255
+    // free for absent and ordinary normals, respectively (see GBuffer.TerrainDirection).
+    private static Bgra32 PackTerrainNormals(Vector3f own, Vector3f target)
+    {
+        static (byte X, byte Y) Encode(Vector3f n)
+        {
+            float length = MathF.Sqrt((n.X * n.X) + (n.Y * n.Y) + (n.Z * n.Z));
+            float scale = 126f / MathF.Max(length + MathF.Abs(n.Z), 1e-12f);
+            return ((byte)(127 + MathF.Round(n.X * scale)), (byte)(127 + MathF.Round(n.Y * scale)));
+        }
+
+        var near = Encode(own);
+        var far = target.Z > 0f ? Encode(target) : near;
+        return new Bgra32(near.X, near.Y, far.X, far.Y);
     }
 
     /// <summary>Records what one of the chunk's own vertices carries in a pass, for the refined vertices to blend.</summary>
@@ -218,14 +302,15 @@ public static partial class TerrainChunkMesh
             Vector3d morph = refined.Morphs[r];
             double ru = Blend(u, s);
             double rv = Blend(v, s);
+            float morphScale = refined.MorphScales?[r] ?? 1f;
 
             vertices[vertexBase + r] = new Vertex3D(
                 new Vector3f((float)(offset.X * scale), (float)(offset.Y * scale), (float)(offset.Z * scale)),
                 new Vector3f((float)(morph.X * scale), (float)(morph.Y * scale), (float)(morph.Z * scale)),
                 (float)ru,
                 (float)rv,
-                (float)(Blend(mu, s) - ru),
-                (float)(Blend(mv, s) - rv),
+                (float)(Blend(mu, s) - ru) * morphScale,
+                (float)(Blend(mv, s) - rv) * morphScale,
                 weighted ? PackCoefficients(Blend(c0, s), Blend(c1, s)) : new Bgra32(255, 255, 255, 255));
         }
     }
@@ -272,6 +357,8 @@ public static partial class TerrainChunkMesh
     /// <param name="Morphs">Each one's offset to its far position.</param>
     /// <param name="Normals">The smooth ground's normal at each one.</param>
     /// <param name="NormalWeights">How far to trust that normal over the triangles' own.</param>
+    /// <param name="TargetNormals">Normals at the morph targets, or zero to keep the near direction.</param>
+    /// <param name="MorphScales">Texture slide limits beside forced edges, or null for a full slide.</param>
     /// <param name="Triangles">The refined triangles, with the parent's winding.</param>
     private sealed record Refinement(
         Source[] Sources,
@@ -279,5 +366,7 @@ public static partial class TerrainChunkMesh
         Vector3d[] Morphs,
         Vector3f[] Normals,
         float[] NormalWeights,
+        Vector3f[] TargetNormals,
+        float[]? MorphScales,
         ushort[] Triangles);
 }

@@ -254,4 +254,7 @@ public enum DebugView
     /// track map handed to the shading at all.
     /// </remarks>
     SnowCover = 31,
+
+    /// <summary>Terrain in green, shifting to red with the fraction of daylight compressed. Other draws are black.</summary>
+    TerrainDaylight = 32,
 }

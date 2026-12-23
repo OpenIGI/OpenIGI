@@ -39,13 +39,13 @@ public sealed partial class GameHost
         ShelterHeightField Field, Bgra32[] Texels, float Scale, ShelterTriangles From, ShelterHeightField? Ground);
 
     /// <summary>Gathers the level's solid triangles, for the fine maps drawn from them.</summary>
-    /// <param name="scene">The level.</param>
+    /// <param name="shelter">The permanent placements used by the level-wide roof map.</param>
     /// <param name="loaded">Where its models are found.</param>
-    private void CollectShelterTriangles(WorldScene scene, LoadedMission loaded)
+    private void CollectShelterTriangles(WorldPlacement[] shelter, LoadedMission loaded)
     {
         long started = _loop.TimeSource.Milliseconds;
         _shelterTriangles = ShelterHeightField.CollectTriangles(
-            scene.Placements,
+            shelter,
             collision: _titleRuntime.Formats.Collision,
             models: name => loaded.TryGetModel(name, out MefModel? model) ? model : null);
         _logger.Information(
@@ -100,7 +100,8 @@ public sealed partial class GameHost
         _nearShelterY = originY + half;
 
         ShelterTriangles from = _shelterTriangles;
-        TerrainData? terrain = WeatherCVars.SnowLayer.Value ? _mission.Terrain : null;
+        // Falling snow also needs the combined ground when deformation is toggled off.
+        TerrainData? terrain = _mission.Terrain;
         double lowZ = _shelterField.LowestZ - 200.0;
         double highZ = _shelterField.HighestZ + 200.0;
         _nearShelterDrawing = _work.Run(() =>

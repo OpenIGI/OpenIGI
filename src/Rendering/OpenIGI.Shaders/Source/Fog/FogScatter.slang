@@ -227,7 +227,8 @@ float DensityVariation(float3 world)
 
     // In world metres, kept small: the camera's absolute position folded into a few kilometres so the
     // lattice keeps its precision.
-    float3 absolute = world + (frac(p.cameraWorld.xyz / 4096.0) * 4096.0);
+    // A rotated field is not periodic on the camera's 4096 m tile boundaries.
+    float3 absolute = world + p.cameraWorld.xyz;
     float3 drift = float3(0.6, 0.25, 0.04) * p.phase.z;
     float n = (ValueNoise((absolute + drift) / 24.0) * 0.7) + (ValueNoise((absolute + (drift * 1.7)) / 9.0) * 0.3);
     return lerp(1.0, 0.3 + (1.4 * n), amount);
@@ -247,8 +248,8 @@ float BlowingSnow(float3 world)
 
     float3 absolute = world + (frac(p.cameraWorld.xyz / 4096.0) * 4096.0);
     float3 wind = p.gale.xyz;
-    float speed = max(length(wind.xy), 0.5);
-    float2 along = wind.xy / speed;
+    float speed = length(wind.xy);
+    float2 along = speed > 1e-4 ? wind.xy / speed : float2(1.0, 0.0);
     float2 across = float2(-along.y, along.x);
 
     // Into the wind's own frame, the walls stretched three to one along it, then carried with it.

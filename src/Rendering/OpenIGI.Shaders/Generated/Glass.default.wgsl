@@ -96,34 +96,52 @@ fn vertexMain( _S3 : vertexInput_0) -> GlassVaryings_0
     return GlassTransform_0(_S4);
 }
 
-fn GlassPaneReflectance_0( cosine_0 : f32) -> f32
+fn GlassSurface_0( input_1 : GlassVaryings_0) -> vec3<f32>
 {
-    var face_0 : f32 = 0.03999999910593033f + 0.95999997854232788f * pow(1.0f - saturate(cosine_0), 5.0f);
-    return 2.0f * face_0 / (1.0f + face_0);
+    return normalize(input_1.worldNormal_0);
 }
 
-fn EncodeSrgb_0( c_0 : vec3<f32>) -> vec3<f32>
+fn PaneCosine_0( cosine_0 : f32) -> f32
 {
-    return mix(vec3<f32>(1.0549999475479126f) * pow(max(c_0, vec3<f32>(0.0f, 0.0f, 0.0f)), vec3<f32>(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - vec3<f32>(0.05499999970197678f), c_0 * vec3<f32>(12.92000007629394531f), step(c_0, vec3<f32>(0.00313080009073019f, 0.00313080009073019f, 0.00313080009073019f)));
+    return sqrt(1.0f - (1.0f - cosine_0 * cosine_0) / 2.31040000915527344f);
+}
+
+fn PaneReflectance_0( cosine_1 : f32) -> vec3<f32>
+{
+    var c_0 : f32 = saturate(cosine_1);
+    var t_0 : f32 = PaneCosine_0(c_0);
+    var _S5 : f32 = 1.51999998092651367f * t_0;
+    var rs_0 : f32 = (c_0 - _S5) / (c_0 + _S5);
+    var _S6 : f32 = 1.51999998092651367f * c_0;
+    var rp_0 : f32 = (_S6 - t_0) / (_S6 + t_0);
+    var _S7 : f32 = rs_0 * rs_0;
+    var _S8 : f32 = rp_0 * rp_0;
+    var sheet_0 : f32 = _S7 / (1.0f + _S7) + _S8 / (1.0f + _S8);
+    return vec3<f32>(sheet_0) + vec3<f32>((1.0f - sheet_0)) * (vec3<f32>(0.05200000107288361f, 0.07699999958276749f, 0.0949999988079071f) * vec3<f32>((1.0f + 0.85000002384185791f * (1.0f - c_0))));
+}
+
+fn EncodeSrgb_0( c_1 : vec3<f32>) -> vec3<f32>
+{
+    return mix(vec3<f32>(1.0549999475479126f) * pow(max(c_1, vec3<f32>(0.0f, 0.0f, 0.0f)), vec3<f32>(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - vec3<f32>(0.05499999970197678f), c_1 * vec3<f32>(12.92000007629394531f), step(c_1, vec3<f32>(0.00313080009073019f, 0.00313080009073019f, 0.00313080009073019f)));
 }
 
 fn SampledDisplay_0( sampled_0 : vec3<f32>) -> vec3<f32>
 {
-    var _S5 : vec3<f32>;
+    var _S9 : vec3<f32>;
     if(cSamplerDecodes_0 != i32(0))
     {
-        _S5 = EncodeSrgb_0(sampled_0);
+        _S9 = EncodeSrgb_0(sampled_0);
     }
     else
     {
-        _S5 = sampled_0;
+        _S9 = sampled_0;
     }
-    return _S5;
+    return _S9;
 }
 
-fn DecodeSrgb_0( c_1 : vec3<f32>) -> vec3<f32>
+fn DecodeSrgb_0( c_2 : vec3<f32>) -> vec3<f32>
 {
-    return mix(pow(max((c_1 + vec3<f32>(0.05499999970197678f)) / vec3<f32>(1.0549999475479126f), vec3<f32>(0.0f, 0.0f, 0.0f)), vec3<f32>(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f)), c_1 / vec3<f32>(12.92000007629394531f), step(c_1, vec3<f32>(0.04044999927282333f, 0.04044999927282333f, 0.04044999927282333f)));
+    return mix(pow(max((c_2 + vec3<f32>(0.05499999970197678f)) / vec3<f32>(1.0549999475479126f), vec3<f32>(0.0f, 0.0f, 0.0f)), vec3<f32>(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f)), c_2 / vec3<f32>(12.92000007629394531f), step(c_2, vec3<f32>(0.04044999927282333f, 0.04044999927282333f, 0.04044999927282333f)));
 }
 
 struct pixelOutput_0
@@ -142,10 +160,12 @@ struct pixelInput_0
 };
 
 @fragment
-fn fragmentMain( _S6 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> pixelOutput_0
+fn fragmentMain( _S10 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> pixelOutput_0
 {
-    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S6.diffuseUv_3)));
-    var alpha_0 : f32 = diffuse_0.w * _S6.color_1.w;
+    var _S11 : GlassVaryings_0 = GlassVaryings_0( position_3, _S10.diffuseUv_3, _S10.lightmapUv_3, _S10.color_1, _S10.worldNormal_1, _S10.viewDepth_1, _S10.fromEye_1 );
+    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S10.diffuseUv_3)));
+    var alpha_0 : f32 = diffuse_0.w * _S10.color_1.w;
+    var normalW_0 : vec3<f32> = GlassSurface_0(_S11);
     if(alpha_0 >= 0.98039215803146362f)
     {
         discard;
@@ -154,24 +174,23 @@ fn fragmentMain( _S6 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) 
     {
         discard;
     }
-    var cosine_1 : f32 = abs(dot(normalize(_S6.worldNormal_1), normalize(_S6.fromEye_1)));
-    var sinRefracted_0 : f32 = sqrt(saturate(1.0f - cosine_1 * cosine_1)) / 1.5f;
-    var through_0 : f32 = (1.0f - GlassPaneReflectance_0(cosine_1)) * exp(-0.01999999955296516f / max(sqrt(saturate(1.0f - sinRefracted_0 * sinRefracted_0)), 0.05000000074505806f));
+    var cosine_2 : f32 = saturate(abs(dot(normalW_0, normalize(_S10.fromEye_1))));
+    var through_0 : f32 = (1.0f - dot(PaneReflectance_0(cosine_2), vec3<f32>(0.2125999927520752f, 0.71520000696182251f, 0.07220000028610229f))) * exp(-0.01999999955296516f / PaneCosine_0(cosine_2));
     if((push_0.glass_0.x) > 0.5f)
     {
         var light_0 : vec3<f32>;
         if((push_0.glass_0.z) > 0.5f)
         {
-            light_0 = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S6.lightmapUv_3))).xyz);
+            light_0 = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S10.lightmapUv_3))).xyz);
         }
         else
         {
             light_0 = vec3<f32>(push_0.glass_0.w, push_0.glass_0.w, push_0.glass_0.w);
         }
-        var _S7 : pixelOutput_0 = pixelOutput_0( vec4<f32>(DecodeSrgb_0(max(SampledDisplay_0(diffuse_0.xyz) * light_0 * _S6.color_1.xyz, vec3<f32>(0.0f, 0.0f, 0.0f))) * vec3<f32>(push_0.glass_0.y) * vec3<f32>(alpha_0), 1.0f - through_0 * (1.0f - alpha_0)) );
-        return _S7;
+        var _S12 : pixelOutput_0 = pixelOutput_0( vec4<f32>(DecodeSrgb_0(max(SampledDisplay_0(diffuse_0.xyz) * light_0 * _S10.color_1.xyz, vec3<f32>(0.0f, 0.0f, 0.0f))) * vec3<f32>(push_0.glass_0.y) * vec3<f32>(alpha_0), 1.0f - through_0 * (1.0f - alpha_0)) );
+        return _S12;
     }
-    var _S8 : pixelOutput_0 = pixelOutput_0( vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f - through_0) );
-    return _S8;
+    var _S13 : pixelOutput_0 = pixelOutput_0( vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f - through_0) );
+    return _S13;
 }
 

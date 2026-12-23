@@ -1,0 +1,105 @@
+skin56 leather43 rubber65 coat51 enamel39 fastener38 steel45 coat51
+coat53 hinge32 blue43 blue45 steel39 stock42 blue41 blue35
+blue36 lens09 stock44 bore46 blue52 rib48 brass27 bronze36
+cap34 lens21 grille39 coat48 steel37 thread37 screen17 brass34
+paper78 paper71 paper76 blue47 plastic52 brass28 paper78 paper71
+paper82 steel34 paper77 paper82 paper73 alloy36 blue40 blue45
+rubber62 blue42 rib49 blue48 bore58 blue43 bore60 blue55
+blue49 fastener41 blue42 rib56
+
+lens12 coat61 grille55 brace54 coat59 sign49 recess61 blue48
+lens18 timer36 coat51 stone77 mine46 plastic41 steel45 frame49
+rust76 coat54 panel47 tread54 lamp23 yellow55 yellow56 sign48
+louvre53 rivets55 stripe48 sign48 blue48 bolt37 coat51 stone84
+switch34 button27 red21 coat58 green24 rubber65 grille52 panel49
+coat51 lamp22 lens21 coat61 lamp24 lamp22 rack45 rack42
+coat56 enamel42 keypad38 display29 coat48 sign46 vending42 coat51
+recess61 panel46 screen20 coat55
+
+rack43 screen23 panel47 coat48 lamp21 coat54 stripe51 woodh59
+recess65 plastic49 enamel47 canvas84 coat58 enamel49 planks68 glass28
+recess61 holes43 enamel43 rubber58 hazard51 beacon31 enamel38 paper81
+stripe46 paper83 paper76 woodv45 coat52 crate56 planks62 brass31
+bronze46 cap34 bore42 meter29 sign51 grille55 hub48 coat52
+steel44 coat56 boards69 woodh58 ventdoor48 coat57 ceramic29 ceramic39
+bore41 drum49 drum52 paper74 concrete78 sign41 brace49 crate61
+crate61 woodv62 coat51 woodv67
+
+vent53 coat51 blue55 steel35 lens11 rib36 plate44 grille48
+coat47 bore53 panel42 rubber59 coat47 rubber63 concrete79 coat54
+coat53 coat58 rubber55 coat47 louvre51 diffuser32 lamp25 blue46
+container52 corrug54 container55 corrug49 container51 container54 corrug56 lamp24
+rubber63 coping78 masonry84 frostone86 woodv64 sign43 rust73 rubber63
+coat61 paper81 canvaswood75 canvas83 lens15 lens23 frame44 sign47
+sign49 sign45 sign48 container54 corrug53 container52 corrug51 container54
+corrug52 container55 corrug56 corrug55
+
+plaster83 sign51 sign41 snowtop82 form76 pavers77 turf89 stripe55
+sign54 rib52 brick84 tiles57 concrete81 blocks79 woodh48 bars49
+courses79 tiles46 bars54 rib46 plaster85 coat58 louvre49 recess64
+shutter51 coat61 hatch52 coat55 steel42 concrete81 vent72 concrete84
+coat48 bars45 coping75 plaster81 rivets57 steel48 steel43 form77
+plaster84 concrete79 glass17 frame52 coat47 coping68 coat59 blue57
+louvre51 glass19 grille54 concrete79 sign38 coat54 coat58 enamel46
+form79 concrete84 grille47 rivets53
+
+stone82 planks65 planks68 woodv68 sign53 sign52 rib52 shutter46
+woodh67 woodh72 rivets56 frame53 corrug64 coat61 corrug49 rust71
+rust74 plaster82 stone83 rust73 canvas84 corrug56 hatch55 dirt87
+dirt88 enamel42 enamel47 corrug68 stone82 coat47 doors53 boards68
+woodh61 wainscot69 snowcap81 frostwall66 siding61 plaster85 enamel43 tools56
+coat52 steel51 rib52 concrete83 form75 shutter54 sign49 coat57
+leather49 grille56 floor45 paper69 planks71 plaster81 steel49 woodv63
+boards70 stripe51 coat52 frostwall72
+
+enamel46 rust72 concrete82 frostwall69 snowcap81 frostbrick84 snowtop86 form74
+boards67 glass15 sign54 frostone82 woodv69 boards72 snowtop82 snowcap84
+frostone83 blocks76 masonry81 siding64 sign49 stripe54 vent67 hatch56
+sign46 louvre54 hatch58 hazard58 glass17 recess59 plaster82 snow91
+snowbase87 paper78 boards69 lamp18 recess62 rust76 paper74 panel43
+rack47 panel49 coat54 steel51 blue48 blocks61 rust74 frostwall72
+steel52 plaster78 rivets56 sign49 coat51 bolts43 masonry81 brick79
+plaster84 frostbag82 frostbag83 snowbase82
+
+frostwall72 snowside88 snowbase83 snowcap84 snowcap85 snow91 snowtop86 snowbase82
+hazard57 lens18 stone76 rubber61 vent57 bore49 coat58 lamp25
+rib55 hatch57 hatch55 brick82 concrete83 plaster86 glass24 sign55
+shingles71 brick83 plaster81 brick78 corrug56 snow91 glass13 boards55
+woodv57 woodv58 stripe52 woodh63 coping78 coat53 yellow54 stone84
+shutter64 rivets41 coat63 coat58 snowtop81 plaster79 stripe46 blocks81
+rust67 steel41 coat53 panel55 grille56 form61 screen19 concrete77
+brace48 bolts42 brick82 masonry81
+
+glass19 siding69 concrete79 stone85 glass15 tiles54 plaster82 steel37
+rivets57 coat53 hatch49 enamel51 latch37 steel37 rubber57 steel49
+rivets56 hazard53 lift49 coat55 ventdoor48 coat52 wheel62 treadrubber74
+olive53 olive56 rubber67 louvre53 olive51 olive59 olive56 hatch51
+dirt84 headlight38 recess58 chrome24 blue47 dash43 steel45 rubber64
+coat58 rubber62 steel46 recess61 lens23 glass24 plate45 lens22
+wheelrim55 wheelrim54 hub47 dirt77 hinge35 hatch55 grille56 hatch54
+olive56 bolts49 hub52 doors53
+
+bolt39 brace51 reflector46 coat56 falloff92 panel59 tread43 burnt86
+burnt84 burnt81 burnt86 burnt87 track68 panel55 hatch53 camogrill49
+olive56 plate44 hammer47 olive53 lens18 olive56 rubber63 grille57
+olive56 olive52 tail47 dash39 tread58 coat55 cab51 louvre56
+rubber62 reflection15 reflection14 sign51 coat53 ventdoor53 lens18 yellow46
+yellow53 rust72 louvre51 coat53 louvre56 hatch55 straps48 rust63
+track63 olive56 olive56 olive59 olive52 olive55 olive47 olive56
+burnt81 burnt84 burnt86 burnt83
+
+burnt85 burnt84 burnt79 burnt83 burnt82 burnt83 burnt81 track65
+alloy36 doors48 panel49 grille42 reflection21 grille41 alloy44 burnt74
+olive53 blackcar29 chrome23 enamel33 enamel39 glass19 lens21 bumper33
+grille42 treadrubber74 enamel34 glass18 enamel28 chrome18 blackcar29 redcar35
+redfront33 enamel38 enamel37 glass23 rearlamp31 yellow56 rubber68 louvre54
+sign51 yellowgrill49 trucktail51 yellow54 hatch59 louvre53 steel48 coat51
+recess59 recess58 ladder48 brace56 ventdoor51 airframe51 rubber68 coat51
+airframe53 tailplane52 olive55 holes41
+
+coat61 coat59 coat49 lens18 rubber69 louvre46 treadrubber73 olive54
+window52 wheelrim63 lamp22 chrome32 alpha88 louvre56 glass22 airframe47
+airframe49 airframe47 airframe49 gear48 steel49 brace51 airframe49 glow19
+steel48 alloy39 cockpit54 nose51 olive51 olive56 vent59 cockpitpanel42
+grille53 glass21 grille55 coat51 glass23 panel54 steel52 stripe45
+airframe49 olive57 olive53 enamel34 white72 alpha89

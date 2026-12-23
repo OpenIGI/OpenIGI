@@ -75,55 +75,10 @@ public interface ISkyPresenter : IDisposable
     /// <summary>Gets how far above the camera the cloud plane sits, in the title's own position units.</summary>
     float PlaneHeight { get; }
 
-    /// <summary>Gets whether this sky is the game's own painted one, to be kept rather than replaced.</summary>
-    /// <remarks>
-    /// <para>
-    /// True for a sky whose colours are the ones the artist wanted on the screen and whose mood is
-    /// authored per mission. A deferred frame otherwise substitutes its own atmosphere wherever no
-    /// geometry wrote depth, which a sky dome never does — and an atmosphere cannot be a night sky for
-    /// a game that authors night in the sun's COLOUR rather than its height.
-    /// </para>
-    /// <para>
-    /// Defaulted to FALSE rather than true, though both games' skies are painted. Project I.G.I.'s
-    /// deferred picture is a regression gate and its atmosphere is deliberate — the remaster replaces
-    /// that game's flat gradient on purpose. Turning this on for it is its own decision, not a side
-    /// effect of the sequel asking.
-    /// </para>
-    /// </remarks>
-    bool IsGameOwnSky => false;
+    /// <summary>Gets whether the title's authored fog also applies to the sky.</summary>
+    bool FogSky => false;
 
-    /// <summary>Draws the sky behind everything.</summary>
+    /// <summary>Draws the original sky for Vanilla.</summary>
     /// <param name="frame">The frame to draw for.</param>
     void Draw(in SkyFrame frame);
-
-    /// <summary>Tints the sky to the sun's warmth.</summary>
-    /// <param name="tint">A per-channel multiplier, one for the authored sky, warmer as the sun sinks.</param>
-    /// <remarks>
-    /// Defaulted to doing nothing, because it is a remaster affordance rather than something either
-    /// original does: the sun tint is what carries a golden dusk through a window and into the
-    /// screen-space bounce. A vanilla-accurate sky is entitled to ignore it.
-    /// </remarks>
-    void SetSunTint(Vector3f tint)
-    {
-    }
-
-    /// <summary>Gets or sets whether <see cref="Draw"/> leaves the cloud layers for <see cref="DrawLayers"/>.</summary>
-    /// <remarks>
-    /// A deferred frame cannot blend a layer into the G-buffer -- it alpha-tests, so a cloud at a fifth of
-    /// its texture's opacity is either cut away or written solid -- and a painted sky kept over the
-    /// atmosphere needs its clouds blended. Set, the dome goes into the G-buffer as before and the layers
-    /// wait for the forward pass. Defaulted to a sky with no layers to separate.
-    /// </remarks>
-    bool LayersApart
-    {
-        get => false;
-        set => _ = value;
-    }
-
-    /// <summary>Blends the cloud layers over the lit picture, behind everything the world drew.</summary>
-    /// <param name="frame">The frame to draw for.</param>
-    /// <param name="share">How much of the painted sky is kept, which fades the layers with the dome.</param>
-    void DrawLayers(in SkyFrame frame, float share)
-    {
-    }
 }

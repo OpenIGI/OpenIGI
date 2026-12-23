@@ -1,11 +1,11 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Formats.World;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.World;
 
 /// <summary>
-/// The smooth ground the finest terrain is refined onto: a bicubic surface through the retail ground,
-/// sampled on the four-metre lattice the finest level of detail is laid out on.
+/// A shared bicubic surface sampled on the lattice of one terrain level.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,7 @@ namespace OpenIGI.Game.Igi1.World;
 /// without either chunk knowing about the other.
 /// </para>
 /// <para>
-/// The lattice heights come from the same ground query the player stands on
+/// Near lattice heights come from the ground query the player stands on
 /// (<see cref="TerrainHeightQuery.TryDrop"/>), and a monotone bicubic (see <c>Monotone</c>) passes
 /// through every one of them without overshooting any. Wherever a retail vertex sits on a lattice point, which on the finest level is nearly
 /// all of them, the refined ground keeps it exactly. <see cref="Relax"/> blends towards a uniform
@@ -37,11 +37,7 @@ public sealed class TerrainSmoothField
     /// <summary>The most refinement steps along one triangle edge.</summary>
     public const int MaximumSubdivisions = 8;
 
-    /// <summary>How far above and below the asking chunk's centre a lattice sample looks for ground.</summary>
-    /// <remarks>
-    /// Tall enough for the top of a cliff beside the chunk: sixteen metres missed them on level 7, and
-    /// every sample missed was a hole in the surface (see <see cref="Sample"/>).
-    /// </remarks>
+    // The near field must reach the top of a cliff beside the chunk.
     private const double SearchUnits = 48.0 * 4096.0;
 
     /// <summary>How many lattice samples are remembered before the memory starts over.</summary>
@@ -387,7 +383,13 @@ public sealed class TerrainSmoothField
             _filled.Clear();
         }
 
-        double spacing = 1L << LatticeShift;
+        int spacing = 1 << LatticeShift;
+        if (Exponent < TerrainTraversal.HeightmapExponent)
+        {
+            float coarse = CoarseHeight((int)(i * spacing), (int)(j * spacing), (int)referenceZ, spacing);
+            _samples[(i, j)] = coarse;
+            return coarse;
+        }
 
         // From above the reference, downwards, so the topmost ground in the window is the one taken.
         float value = _terrain.TryDrop(i * spacing, j * spacing, referenceZ + SearchUnits - TerrainHeightQuery.DropLeadUnits, SearchUnits * 2.0, upward: false, out TerrainGround ground)
@@ -395,6 +397,34 @@ public sealed class TerrainSmoothField
             : float.NaN;
         _samples[(i, j)] = value;
         return value;
+    }
+
+    // Distant hills can have no collision leaves at all. Sample the geometry at the depth
+    // being drawn, without the near heightmap. Five adjacent cubes cover the interpolation
+    // window plus a neighbour for missing samples, even when a cube spans kilometres.
+    private float CoarseHeight(int x, int y, int referenceZ, int extent)
+    {
+        int centreZ = (referenceZ & -(2 * extent)) + extent;
+        for (int dz = 4; dz >= -4; dz -= 2)
+        {
+            Vector3i point = new(x, y, centreZ + (dz * extent));
+            TerrainDescentCursor cursor = TerrainPointDescent.Descend(_terrain.Octree, point, Exponent);
+            if (cursor.Depth != Exponent
+                || !_terrain.Commands.TryGetBlock(_terrain.Octree[cursor.NodeIndex].CommandOffset, out TerrainCommandBlock block)
+                || block.IsEmpty)
+            {
+                continue;
+            }
+
+            Vector3i origin = cursor.Centre;
+            TerrainLeaf leaf = new(cursor, block, origin, TerrainLeafQuery.UnitScaleFor(extent));
+            if (TerrainSurfaceTest.TryFindSurface(leaf, x - origin.X, y - origin.Y, TerrainSurfaceTest.NoHitSentinel, downward: false, out TerrainSurfaceHit hit))
+            {
+                return (float)(origin.Z + hit.Height);
+            }
+        }
+
+        return float.NaN;
     }
 
     /// <summary>

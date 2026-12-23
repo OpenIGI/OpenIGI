@@ -527,6 +527,25 @@ public sealed class ResourceOverrides : IFileOverlay
         }
     }
 
+    /// <summary>Returns the winning archive relative to its layer, only for the exact registered slice.</summary>
+    /// <param name="relativePath">The override path of the resource.</param>
+    /// <param name="stamp">The stamp recorded when its bytes were loaded.</param>
+    /// <returns>Null for a loose file, a changed winner or a disabled override.</returns>
+    public string? ArchiveFor(string relativePath, string? stamp)
+    {
+        lock (_gate)
+        {
+            if (stamp is null || Bypassed || IsWithheld(relativePath)
+                || !_files.TryGetValue(relativePath, out Candidate file) || file.Offset < 0
+                || _layers[file.Layer].Root is not { } root || Stamp(file) != stamp)
+            {
+                return null;
+            }
+
+            return Path.GetRelativePath(root, file.Path).Replace('\\', '/');
+        }
+    }
+
     private static string Stamp(Candidate candidate)
     {
         // Hashed rather than spelled out, so it fits in a file name; SHA-256 rather than HashCode, because

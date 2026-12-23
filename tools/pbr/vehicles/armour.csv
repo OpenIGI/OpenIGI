@@ -1,0 +1,132 @@
+Key,Part,Roughness,Metallic,Relief,Lift
+103_11_1,Rotor ferrules and link collars,.41,.61,.006,12
+107_02_1,Exhaust mouth and collar,.57,.27,.005,7
+123_04_1,Pivot base,.59,.08,.008,9
+123_06_1,Mount pin,.43,.55,.005,10
+123_07_1,Sleeve,.62,0,.006,10
+123_12_1,Muzzle aperture,.67,.13,.006,5
+125_03_1,Oxidized outer tube,.48,.42,.004,12
+136_03_1,Servicing panel,.55,0,.009,3
+200_01_1,Service platform brackets,.52,.33,.007,7
+201_01_1,Maintenance ladder paint,.52,0,.008,5
+218_01_1,Stencilled fastener panel,.52,0,.005,0
+302_02_1,Feed casing,.42,.45,.006,5
+454_03_1_argb8888,Glazing seals and wipers,.72,0,.002,11
+455_05_1,Skid and rotor hub coating,.55,0,.006,14
+456_02_1,Compartment floor and trim,.69,0,.016,8
+601_01_1,Road wheel disc and fasteners,.56,0,.006,11
+601_02_1,Wheel running surface,.81,0,.023,12
+601_03_1,Linked track and hinge pins,.59,.29,.012,13
+601_04_1,Carrier side panels and vents,.63,0,.007,12
+601_05_1,Engine grating and access door,.62,0,.006,11
+601_06_1,Armoured hatch,.61,0,.006,10
+601_07_1,Painted linkage,.61,0,.006,13
+601_08_1,Paired linkage and plate,.62,0,.006,13
+601_09_1,Round turret hatch,.6,0,.006,10
+601_12_1,Optic housing,.55,0,.004,13
+601_13_1,Diagonal steel brace,.62,0,.008,13
+601_14_1,Rear reflector,.59,0,.006,11
+601_15_1,Recess panel,.61,0,.007,10
+601_16_1,Cover and louvres,.63,0,.006,10
+601_17_1,Sight lens,.19,0,.001,4
+601_18_1,Strap and bosses,.53,.18,.009,9
+601_19_1,Upper armour,.61,0,.007,10
+601_20_1,Anti-slip step,.51,.28,.012,7
+601_21_1,Scorched side armour,.86,0,.022,10
+601_22_1,Scorched hatch,.84,0,.021,10
+601_23_1,Charred linkage,.82,.04,.019,12
+601_24_1,Scorched rear panels,.86,0,.023,11
+601_25_1,Sooted grille,.86,0,.021,9
+601_26_1,Carrier track and bogies,.73,0,.012,14
+605_08_1,Recessed hitch,.59,.14,.012,12
+614_01_1,Oxidised track shoes,.65,.16,.022,12
+614_02_1,Tank side skirts and stowage,.635,0,.007,11
+614_03_1,Rear hull and cooling grille,.63,0,.007,10
+614_04_1,Glacis and inspection panel,.625,0,.006,11
+614_05_1,Cast turret surface,.64,0,.013,10
+614_06_1,Hull deck vents and turret roof,.62,0,.006,12
+614_07_1,Gun tube coating and retaining bands,.595,0,.005,10
+614_08_1,Barrel sleeve,.605,0,.005,11
+614_09_1,Fire damaged tread,.79,.07,.022,10
+614_10_1,Burnt skirt panels,.86,0,.022,12
+614_11_1,Charred rear doors,.85,0,.021,10
+614_12_1,Burnt upper deck,.84,0,.019,11
+614_13_1,Scorched turret armour,.86,0,.021,10
+614_14_1,Scorched turret roof,.85,0,.019,12
+614_15_1,Damaged tube,.78,.08,.016,11
+614_17_1,Scorched wheel,.81,.04,.017,12
+614_18_1,Burnt wheel edge,.84,0,.022,13
+614_19_1,Charred hub,.84,.025,.015,11
+614_20_1,Scorched lever,.8,.05,.008,12
+614_21_1,Tank track and road wheels,.74,0,.012,15
+615_04_1,Tank cooling fins,.61,.12,.008,11
+615_09_1,Carbonised fins,.85,0,.017,9
+621_01_1,Tracked chassis plates,.63,0,.007,12
+621_02_1,Cooling slots,.62,0,.006,9
+621_03_1,Crank and tie rod,.61,0,.006,14
+621_04_1,Vehicle access doors,.62,0,.006,12
+621_05_1,Painted markings,.61,0,.004,0
+621_06_1,Vertical service panel,.61,0,.006,14
+621_07_1,Hatch rim and inset,.63,0,.006,10
+621_08_1,Ladder rungs,.59,.08,.006,12
+621_09_1,Cross braced hatch,.62,0,.006,11
+621_10_1,Door with ventilation slots,.62,0,.006,11
+621_11_1,Blackened hull,.86,0,.022,12
+700_01_1,Helicopter fuselage doors and glazing,.505,0,.005,13
+700_03_1,Rotor root coating,.56,0,.006,15
+700_04_1,Underbody panel,.53,0,.005,8
+700_05_1,Engine shroud and grilles,.525,0,.005,12
+700_06_1,Tail paint decals and instrument display,.515,0,.004,11
+700_07_1,Cockpit frame,.49,0,.004,13
+700_08_1,Perforated pod face,.45,.62,.006,2
+700_09_1,Worn underside,.56,0,.007,9
+700_10_1,Stained panel joint,.585,0,.008,8
+700_13_1,Light cover,.185,0,.001,4
+700_14_1,Bellows,.77,0,.012,13
+700_15_1,Intake ring and grille,.54,.11,.005,10
+700_16_1,Landing tyre tread,.835,0,.029,12
+700_17_1,Canopy edge paint,.48,0,.004,12
+700_18_1,Sensor opening,.535,0,.005,10
+700_19_1,Black edge moulding,.66,0,.005,12
+700_20_1,Aircraft tyre and silver rim,.81,0,.01,16
+700_21_1,Landing strut cylinder,.36,.78,.003,0
+700_22_1,Charred belly,.84,0,.019,11
+700_23_1,Scorched fuselage,.845,0,.022,11
+700_24_1,Burnt nose,.85,0,.022,10
+700_25_1,Scorched boom,.85,0,.022,11
+700_26_1,Blistered panels,.86,0,.024,12
+700_27_1_argb8888,Rotor head hardware,.445,.48,.003,9
+700_28_1_argb8888,Main and tail rotor lacquer,.59,0,.003,7
+702_01_1,Intake slats,.595,.12,.006,10
+702_02_1,Polished actuator,.34,.82,.003,3
+702_03_1,Canopy frame and dark inset,.39,0,.003,12
+702_04_1,Jet nose and forward service panels,.445,0,.004,4
+702_05_1,Jet fuselage and heat stained nozzle,.455,0,.004,4
+702_06_1,Wing surface and controls,.455,0,.004,4
+702_07_1,Painted fin,.45,0,.004,4
+702_08_1,Jet markings intakes cockpit and gear,.465,0,.004,6
+702_09_1,Nozzle petals,.425,.65,.006,10
+702_10_1,Painted brace,.5,0,.005,10
+702_11_1,Gear doors,.48,0,.004,6
+703_01_1,Exposed engine bay,.49,.21,.009,10
+703_02_1_argb8888,Service strut,.42,.54,.004,10
+709_01_1,Light helicopter door and windows,.515,0,.004,13
+709_02_1,Cabin cutout and vents,.52,0,.005,13
+709_06_1,Tail boom and identification marks,.505,0,.005,13
+709_07_1,Stabilizer coating,.52,0,.005,13
+709_09_1,Cabin floor recess,.64,0,.006,15
+709_10_1,Instrument panel and gauges,.61,0,.004,11
+709_12_1,Engine ventilation,.56,0,.005,12
+709_13_1,Lower tinted pane and rim,.155,0,.001,11
+709_14_1,Mesh vents,.635,.09,.007,12
+709_15_1,Dark vent slots,.61,.08,.006,11
+709_16_1,Chin glazing and frame,.15,0,.001,11
+709_17_1,Access panel,.545,0,.005,12
+709_18_1,Underfloor mechanisms,.625,.065,.01,14
+713_01_1,Wrecked cabin and scorched markings,.845,0,.023,10
+713_02_1,Burnt cockpit apertures,.86,0,.021,10
+713_03_1,Scorched tail marking,.825,0,.019,9
+713_04_1,Blistered skin,.87,0,.024,10
+714_01_1,Striped stores,.495,0,.004,6
+714_02_1,Painted fairing,.475,0,.004,6
+716_01_1_argb8888,Light helicopter rotor blades,.595,0,.002,9

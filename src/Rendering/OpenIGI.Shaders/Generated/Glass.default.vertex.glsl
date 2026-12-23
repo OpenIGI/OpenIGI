@@ -9,7 +9,7 @@ const bool _89 = (cClipYDown != 0);
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _303 = (cSamplerDecodes != 0);
+const bool _348 = (cSamplerDecodes != 0);
 
 layout(binding = 0, std140) uniform GlassPush_std140
 {
@@ -36,32 +36,32 @@ mat4 spvWorkaroundRowMajor(mat4 wrap) { return wrap; }
 
 void main()
 {
-    vec3 _578 = input_normal;
-    vec2 _541 = input_diffuseUv;
-    vec2 _542 = input_lightmapUv;
-    vec4 _543 = input_colorBgra.zyxw;
-    vec4 _414 = vec4(input_position, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
-    vec4 _396 = _414;
-    float _416 = _414.y;
-    float _474;
+    vec3 _659 = input_normal;
+    vec2 _622 = input_diffuseUv;
+    vec2 _623 = input_lightmapUv;
+    vec4 _624 = input_colorBgra.zyxw;
+    vec4 _459 = vec4(input_position, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
+    vec4 _441 = _459;
+    float _461 = _459.y;
+    float _519;
     if (_89)
     {
-        _474 = -_416;
+        _519 = -_461;
     }
     else
     {
-        _474 = _416;
+        _519 = _461;
     }
-    vec4 _599 = _396;
-    _599.y = _474;
-    _599.z = (_599.w - _599.z) * 0.5;
-    _396 = _599;
-    gl_Position = _599;
-    entryPointParam_vertexMain_diffuseUv = _541;
-    entryPointParam_vertexMain_lightmapUv = _542;
-    entryPointParam_vertexMain_color = _543;
-    entryPointParam_vertexMain_worldNormal = ((push.normal0.xyz * _578.x) + (push.normal1.xyz * _578.y)) + (push.normal2.xyz * _578.z);
-    entryPointParam_vertexMain_viewDepth = _599.w;
+    vec4 _682 = _441;
+    _682.y = _519;
+    _682.z = (_682.w - _682.z) * 0.5;
+    _441 = _682;
+    gl_Position = _682;
+    entryPointParam_vertexMain_diffuseUv = _622;
+    entryPointParam_vertexMain_lightmapUv = _623;
+    entryPointParam_vertexMain_color = _624;
+    entryPointParam_vertexMain_worldNormal = ((push.normal0.xyz * _659.x) + (push.normal1.xyz * _659.y)) + (push.normal2.xyz * _659.z);
+    entryPointParam_vertexMain_viewDepth = _682.w;
     entryPointParam_vertexMain_fromEye = (((push.normal0.xyz * input_position.x) + (push.normal1.xyz * input_position.y)) + (push.normal2.xyz * input_position.z)) + vec3(push.normal0.w, push.normal1.w, push.normal2.w);
 }
 

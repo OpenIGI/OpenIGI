@@ -4,7 +4,7 @@
 #define SPIRV_CROSS_CONSTANT_ID_64 1
 #endif
 const int cClipYDown = SPIRV_CROSS_CONSTANT_ID_64;
-const bool _238 = (cClipYDown != 0);
+const bool _247 = (cClipYDown != 0);
 #ifndef SPIRV_CROSS_CONSTANT_ID_0
 #define SPIRV_CROSS_CONSTANT_ID_0 0.501960813999176025390625
 #endif
@@ -13,7 +13,7 @@ const float cAlphaReference = SPIRV_CROSS_CONSTANT_ID_0;
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _541 = (cSamplerDecodes != 0);
+const bool _1567 = (cSamplerDecodes != 0);
 
 layout(binding = 1, std140) uniform GBufferPush_std140
 {
@@ -53,63 +53,63 @@ void main()
         ramped = false;
     }
     vec3 localPosition_1 = input_position + ((input_previousPosition - input_position) * push.normal1.w);
-    float _1210 = 1.0;
+    float _3545 = 1.0;
     float morph;
     vec3 localPosition;
     if (ramped)
     {
         vec3 target = (localPosition_1 + push.normal1.xyz) + input_normal;
-        float _113 = clamp(((max(abs(target.x), max(abs(target.y), abs(target.z))) * push.normal0.x) - push.normal0.y) * push.normal0.z, 0.0, 1.0);
-        float _1004;
+        float _122 = clamp(((max(abs(target.x), max(abs(target.y), abs(target.z))) * push.normal0.x) - push.normal0.y) * push.normal0.z, 0.0, 1.0);
+        float _2359;
         {
-            bool _1005;
+            bool _2360;
             if (input_colorBgra.x > 0.999000012874603271484375)
             {
-                _1005 = input_colorBgra.y > 0.999000012874603271484375;
+                _2360 = input_colorBgra.y > 0.999000012874603271484375;
             }
             else
             {
-                _1005 = false;
+                _2360 = false;
             }
-            if (_1005)
+            if (_2360)
             {
-                _1005 = input_colorBgra.z > 0.999000012874603271484375;
+                _2360 = input_colorBgra.z > 0.999000012874603271484375;
             }
             else
             {
-                _1005 = false;
+                _2360 = false;
             }
-            if (_1005)
+            if (_2360)
             {
-                float _1026 = input_colorBgra.w * 3.0;
-                float _1006;
-                if (_1026 < 0.5)
+                float _2381 = input_colorBgra.w * 3.0;
+                float _2361;
+                if (_2381 < 0.5)
                 {
-                    _1006 = 0.0;
+                    _2361 = 0.0;
                 }
                 else
                 {
-                    if (_1026 < 1.5)
+                    if (_2381 < 1.5)
                     {
-                        _1006 = _113;
+                        _2361 = _122;
                     }
                     else
                     {
-                        if (_1026 < 2.5)
+                        if (_2381 < 2.5)
                         {
-                            _1006 = 1.0 - _113;
+                            _2361 = 1.0 - _122;
                         }
                         else
                         {
-                            _1006 = 1.0;
+                            _2361 = 1.0;
                         }
                     }
                 }
-                _1004 = _1006;
+                _2359 = _2361;
             }
             else
             {
-                _1004 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _113);
+                _2359 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _122);
             }
         }
         if (push.normal0.w > 2.5)
@@ -120,40 +120,40 @@ void main()
         {
             if (push.normal0.w > 1.5)
             {
-                morph = 1.0 - _113;
+                morph = 1.0 - _122;
             }
             else
             {
-                morph = _113;
+                morph = _122;
             }
-            morph = _1004 * morph;
+            morph = _2359 * morph;
         }
-        _1210 = morph;
-        morph = _113;
-        localPosition = localPosition_1 + (input_normal * _113);
+        _3545 = morph;
+        morph = _122;
+        localPosition = localPosition_1 + (input_normal * _122);
     }
     else
     {
         morph = 0.0;
         localPosition = localPosition_1;
     }
-    vec4 _224 = vec4(localPosition, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
-    vec4 clip = _224;
-    float _227 = _224.y;
-    float _1049;
-    if (_238)
+    vec4 _233 = vec4(localPosition, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
+    vec4 clip = _233;
+    float _236 = _233.y;
+    float _2404;
+    if (_247)
     {
-        _1049 = -_227;
+        _2404 = -_236;
     }
     else
     {
-        _1049 = _227;
+        _2404 = _236;
     }
-    vec4 _1245 = clip;
-    _1245.y = _1049;
-    _1245.z = (_1245.w - _1245.z) * 0.5;
-    clip = _1245;
-    vec4 _1205 = _1245;
+    vec4 _3668 = clip;
+    _3668.y = _2404;
+    _3668.z = (_3668.w - _3668.z) * 0.5;
+    clip = _3668;
+    vec4 _3540 = _3668;
     vec3 localNormal;
     if (input_surfaceNormal.w > 0.5)
     {
@@ -163,11 +163,36 @@ void main()
     {
         localNormal = input_normal + ((input_previousNormal - input_normal) * push.normal1.w);
     }
+    bool _22;
+    if (ramped)
+    {
+        _22 = input_surfaceNormal.w > 0.001000000047497451305389404296875;
+    }
+    else
+    {
+        _22 = false;
+    }
+    if (_22)
+    {
+        _22 = input_surfaceNormal.w < 0.999000012874603271484375;
+    }
+    else
+    {
+        _22 = false;
+    }
+    if (_22)
+    {
+        vec2 _2418 = ((input_surfaceNormal.xy * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
+        float _2419 = dot(_2418, _2418);
+        vec2 _2433 = ((input_surfaceNormal.zw * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
+        float _2434 = dot(_2433, _2433);
+        localNormal = mix(vec3(_2418 * 2.0, max(0.0, 1.0 - _2419)) / vec3(1.0 + _2419), vec3(_2433 * 2.0, max(0.0, 1.0 - _2434)) / vec3(1.0 + _2434), vec3(morph));
+    }
     if (!ramped)
     {
         localNormal = ((push.normal0.xyz * localNormal.x) + (push.normal1.xyz * localNormal.y)) + (push.normal2.xyz * localNormal.z);
     }
-    vec3 _1209 = localNormal;
+    vec3 _3544 = localNormal;
     if (ramped)
     {
         localPosition += push.normal1.xyz;
@@ -176,33 +201,33 @@ void main()
     {
         localPosition = ((push.normal0.xyz * localPosition.x) + (push.normal1.xyz * localPosition.y)) + (push.normal2.xyz * localPosition.z);
     }
-    vec3 _1211 = localPosition;
-    vec2 _23;
+    vec3 _3546 = localPosition;
+    vec2 _24;
     if (ramped)
     {
-        _23 = input_diffuseUv + (input_lightmapUv * morph);
+        _24 = input_diffuseUv + (input_lightmapUv * morph);
     }
     else
     {
-        _23 = input_diffuseUv;
+        _24 = input_diffuseUv;
     }
-    vec2 _1206 = _23;
-    vec2 _1207 = input_lightmapUv;
-    vec4 _24;
+    vec2 _3541 = _24;
+    vec2 _3542 = input_lightmapUv;
+    vec4 _25;
     if (ramped)
     {
-        _24 = vec4(1.0);
+        _25 = vec4(1.0);
     }
     else
     {
-        _24 = input_colorBgra.zyxw;
+        _25 = input_colorBgra.zyxw;
     }
-    gl_Position = _1205;
-    entryPointParam_vertexMain_diffuseUv = _1206;
-    entryPointParam_vertexMain_lightmapUv = _1207;
-    entryPointParam_vertexMain_color = _24;
-    entryPointParam_vertexMain_worldNormal = _1209;
-    entryPointParam_vertexMain_fade = _1210;
-    entryPointParam_vertexMain_surfacePosition = _1211;
+    gl_Position = _3540;
+    entryPointParam_vertexMain_diffuseUv = _3541;
+    entryPointParam_vertexMain_lightmapUv = _3542;
+    entryPointParam_vertexMain_color = _25;
+    entryPointParam_vertexMain_worldNormal = _3544;
+    entryPointParam_vertexMain_fade = _3545;
+    entryPointParam_vertexMain_surfacePosition = _3546;
 }
 

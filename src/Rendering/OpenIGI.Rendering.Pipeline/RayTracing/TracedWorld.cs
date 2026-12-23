@@ -103,6 +103,9 @@ internal sealed class TracedWorld : ITracedWorld, IDisposable
     public IRhiTextureView TracedAlbedo => _albedo.View;
 
     /// <inheritdoc/>
+    public int AlbedoLayer(uint textureId) => _albedo.TryGetLayer(textureId, out int layer) ? layer : -1;
+
+    /// <inheritdoc/>
     public void ObserveTexture(uint textureId, ReadOnlySpan<Bgra32> pixels, int width, int height)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -156,9 +159,9 @@ internal sealed class TracedWorld : ITracedWorld, IDisposable
 
                 // A miss is common and fine -- the hit then resolves as it would with no array -- so it
                 // is not a reason to keep the run out, as a missing mask is.
-                _albedo.TryGetLayer(surface.TextureId, out int albedoLayer) ? albedoLayer : -1,
+                AlbedoLayer(surface.TextureId),
                 mesh.Animated,
-                surface.Emissive),
+                surface.Emissive) { EmissionBounds = surface.EmissionBounds },
             (byte)mask);
     }
 

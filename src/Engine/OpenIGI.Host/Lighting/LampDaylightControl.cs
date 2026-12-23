@@ -161,7 +161,11 @@ internal sealed class LampDaylightControl
             return false;
         }
 
-        if (walls is null)
+        // The enclosure rays can escape through missing collision faces in
+        // underground interiors. A ceiling fitting buried under another storey
+        // across the whole ring has no direct skylight, even in a long hall.
+        // Keep the side test for shallow eaves, canopies and wall lights.
+        if (walls is null || (fixture.Direction.Z < -0.8f && CoveredRing(fixture.Position, shelter, 4.0)))
         {
             return true;
         }
@@ -240,18 +244,15 @@ internal sealed class LampDaylightControl
     /// </remarks>
     public static bool IsUnderRoof(in LightFixture fixture, ShelterHeightField shelter)
     {
-        if (shelter.IsEmpty)
-        {
-            return true;
-        }
+        return shelter.IsEmpty || CoveredRing(fixture.Position, shelter, 0.05);
+    }
 
-        const double headroom = 0.05;
-
+    private static bool CoveredRing(Vector3d at, ShelterHeightField shelter, double headroom)
+    {
         // However far overhead. The shelter's own reach is the rain's question -- how high a roof still keeps a
         // drop off -- and a lamp in a base cut into a mountain has its roof a hundred metres up: by that reach it
         // stood in the open, followed the daylight, and was out all day in a room with no window.
         const double anyHeight = double.MaxValue;
-        Vector3d at = fixture.Position;
         int covered = shelter.IsSheltered(at.X, at.Y, at.Z, headroom, anyHeight) ? 1 : 0;
 
         for (int k = 0; k < 8; k++)

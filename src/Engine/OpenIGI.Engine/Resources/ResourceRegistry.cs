@@ -86,6 +86,9 @@ public sealed class ResourceRegistry
     /// </remarks>
     public int OverriddenCount => _overridden.Count;
 
+    /// <summary>Changes on every override refresh, even if only external material maps changed.</summary>
+    public int OverrideGeneration { get; private set; }
+
     /// <summary>Gets the names the last <see cref="ReapplyOverrides"/> swapped or dropped.</summary>
     /// <remarks>
     /// For whoever keeps something derived from these bytes under the same name -- a cached detail map is
@@ -437,6 +440,7 @@ public sealed class ResourceRegistry
     /// </remarks>
     public int ReapplyOverrides()
     {
+        OverrideGeneration++;
         int changed = 0;
         _lastReapplied.Clear();
 

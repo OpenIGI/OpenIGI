@@ -9,10 +9,8 @@ namespace OpenIGI.Rendering.Mesh3D;
 /// card's own plane, so the only transform there is is the one that puts the model in that window.
 /// </para>
 /// <para>
-/// The three normal rows go unused — a page stores the model's own normal, which needs no transform —
-/// but the block is shared in size and shape with the mesh paths, so they are written as nought rather
-/// than left holding whatever the last draw pushed. A push block is not cleared between draws, and a
-/// shader that reads a slot nobody wrote reads the previous draw's value.
+/// The normal transform is unused in model space. The first row's W component marks
+/// authored detail. Clear every spare slot to prevent data leaking between draws.
 /// </para>
 /// </remarks>
 public static class CardPushBlock
@@ -22,6 +20,9 @@ public static class CardPushBlock
 
     /// <summary>Where the material's four values start.</summary>
     public const int MaterialOffset = 28;
+
+    /// <summary>One when the card should sample the authored tangent normal and absolute finish.</summary>
+    public const int AuthoredOffset = 19;
 
     /// <summary>Writes the block for one card draw.</summary>
     /// <param name="block">Room for <see cref="Floats"/> floats.</param>
@@ -40,10 +41,19 @@ public static class CardPushBlock
 
         modelViewProjection.CopyColumnMajorTo(block[..16]);
         block[16..MaterialOffset].Clear();
+        if (material.AuthoredDetail && material.Emissive > 0f)
+        {
+            // Card normals are model-space. The unused normal matrix lanes
+            // can hold the two exact 24-bit values used by the visible pass.
+            block[16] = material.EmissionBounds.Lower;
+            block[17] = material.EmissionBounds.Upper;
+        }
+
+        block[AuthoredOffset] = material.AuthoredDetail ? 1f : 0f;
 
         block[MaterialOffset] = material.Roughness;
         block[MaterialOffset + 1] = material.Metallic;
         block[MaterialOffset + 2] = material.Emissive;
-        block[MaterialOffset + 3] = 0f;
+        block[MaterialOffset + 3] = 1f - (material.PorousAlbedoScale ?? 1f);
     }
 }

@@ -1,0 +1,94 @@
+Key,Part,Roughness,Metallic,Relief,Lift
+015_13_1,Black seals and seat trim,.65,0,.005,16
+200_04_1,Checker plate deck,.51,.22,.076,0
+201_10_1,Tug seat guard rail,.49,.30,.028,0
+600_01_1,Tyre with weathered wheel disc,.81,0,.012,13
+600_02_1,Block tread,.84,0,.048,15
+600_03_1,Radiator slats and badge,0.65,0,0.015,3
+600_04_1,Olive bonnet and inset,0.675,0,0.019,3
+600_05_1,Pressed side and wheel opening,0.68,0,0.016,3
+600_06_1,Recessed valance,.68,0,.007,12
+600_07_1,Dark cavity,.84,0,0,5
+600_08_1,Bonnet cooling louvres,0.66,0,0.015,3
+600_09_1,Cab roof and pillars,0.67,0,0.016,3
+600_10_1,Painted mudguard,0.704,0,0.022,3
+600_11_1,Wheel arch inset,0.71,0,0.02,3
+600_12_1,Door enamel handle and stencil,0.657,0,0.017,3
+600_13_1,Cab interior felt,.82,0,.016,9
+600_14_1,Headlamp in painted surround,0.68,0,0.014,3
+600_15_1,Bumper recess,0.69,0,0.016,3
+600_16_1,Brushed tank shell and straps,0.51,.79,0.012,0
+600_17_1,Black bumper coating,0.714,0,0.023,6
+600_18_1,Dash vinyl with dial lenses,.63,0,.007,12
+600_19_1,Dashboard edge,.58,0,.005,12
+600_20_1,Ribbed hose,.75,0,.009,14
+600_21_1,Chassis rail,0.69,0,0.018,6
+600_22_1,Insulated cables,.68,0,.006,10
+600_23_1,Canvas canopy,0.862,0,0.019,4
+600_24_1,Drop side and latch,0.69,0,0.016,4
+600_25_1,Canvas liner,.86,0,.012,2
+600_26_1,Mirror brackets,.43,.48,.005,12
+600_27_1,Mirror and housing,0.655,0,0.012,3
+600_28_1,Tank end cap,0.51,.61,0.012,6
+600_29_1,Amber indicator and socket,0.65,0,0.012,4
+600_30_1,Weathered windscreen proxy,.25,0,.002,0
+600_30_1_argb8888,Transmitting windscreen,.105,0,0,0
+600_31_1,Stamped tailboard,0.694,0,0.016,4
+600_32_1,Painted number plate,0.57,0,0.006,0
+600_33_1,Stop reverse and turn lenses,.23,0,.006,6
+600_34_1,Tyre and olive wheel disc,0.846,0,0.016,9
+600_35_1,Steering rim with bare spokes,.64,0,.002,9
+600_35_1_argb8888,Cutout steering wheel,.64,0,.002,9
+601_10_1,Rear hatch and latches,.57,0,.005,11
+603_01_1,Tanker barrel,.57,0,.005,12
+603_02_1,Tanker end and seam,.59,0,.004,11
+603_03_1_argb8888,Tanker dirt skirt,.82,0,.018,5
+604_01_1,Camouflage grille and lamps,.58,0,.006,11
+604_02_1,Camouflage bonnet,.56,0,.004,10
+604_03_1,Painted registration strip,.45,0,.004,0
+604_04_1,Tool and windscreen frame,.57,0,.006,11
+604_05_1,Windscreen pillar,.56,0,.003,10
+604_06_1,Round headlamp,.21,0,.006,0
+604_07_1,Painted front edge,.57,0,.005,10
+604_08_1,Jeep trim,.66,0,.006,16
+604_09_1,Underbody and dark mechanisms,.69,0,.014,14
+604_10_1,Camouflage body panel,.58,0,.005,11
+604_11_1,Camouflage rear arch,.59,0,.005,11
+604_12_1,Tail panel lamps and stencil,.58,0,.005,11
+604_13_1,Instrument cluster,.62,0,.007,12
+604_14_1,Recessed tread plate,.61,.12,.064,10
+604_15_1,Seat cushion,.68,0,.007,12
+611_01_1,Forklift painted frame and lamp,.48,0,.006,5
+611_02_1,Scuffed fork carriage,.57,.34,.016,13
+611_03_1,Counterweight ventilation and paint,.48,0,.006,5
+611_06_1,Seat upholstery,.69,0,.012,12
+611_07_1,Slotted grille,.55,.08,.008,10
+611_08_1,Controls and footwell,.59,0,.012,10
+611_09_1,Bare mast rails,.41,.76,.006,14
+616_01_1,Limousine body glass number plate and mirror,.27,0,.002,6
+616_02_1,Tyre chrome cap and mirror insert,.79,0,.011,18
+616_03_1,Limousine bonnet,.26,0,.002,9
+616_04_1,Lower bumper strip,.38,.55,.005,8
+616_05_1,Headlights,.17,0,.004,0
+616_06_1,Parking light and indicator,.21,0,.005,0
+616_07_1,Bumper brightwork and side marker,.34,0,.003,6
+616_08_1,Polished grille and surround,.34,0,.005,7
+616_09_1,Passenger car tread,.82,0,.015,18
+616_10_1,Door return and pinstripe,.28,0,.002,7
+616_11_1,Rear light cluster,.21,0,.006,0
+616_12_1,Roof and boot enamel,.27,0,.002,6
+616_13_1,Window chrome,.235,.94,.002,0
+616_14_1,Rear quarter glass door and wheel,.28,0,.002,7
+617_01_1,Red rear panel and moulding,.31,0,.003,7
+617_02_1,Red body roof grille headlights,.305,0,.002,7
+617_03_1,Red bonnet vents,.30,0,.002,6
+617_04_1,Red boot,.31,0,.002,6
+617_05_1,Window surround and weather strip,.33,0,.002,4
+617_06_1,Boot recess and stop lens,.32,0,.003,6
+618_01_1,Tug paint wheel arch grime and lettering,.49,0,.006,3
+618_02_1,Flexible gaiter,.74,0,.014,10
+618_03_1,Tug service vent,.48,0,.005,2
+618_04_1,Painted tug identification,.50,0,.005,2
+618_05_1,Tug front lights and grille,.48,0,.005,3
+618_06_1,Tug rear stamping and lamps,.49,0,.005,3
+618_07_1,Tug top enamel,.48,0,.005,3

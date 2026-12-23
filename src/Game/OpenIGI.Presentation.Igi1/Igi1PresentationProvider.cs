@@ -202,11 +202,11 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
 
     /// <inheritdoc/>
     private static IViewModelPresenter CreateViewModel(in ViewModelPresentationRequest request) =>
-        new ViewModelRenderer(request.Device, request.Resources, request.Logger);
+        new ViewModelRenderer(request.Device, request.Resources, request.Logger) { DetailMaps = request.DetailMaps };
 
     /// <inheritdoc/>
     private static IHeldWeaponPresenter CreateHeldWeapon(in ViewModelPresentationRequest request) =>
-        new HeldWeaponRenderer(request.Device, request.Resources, MagicOf(request), request.Logger);
+        new HeldWeaponRenderer(request.Device, request.Resources, MagicOf(request), request.Logger) { DetailMaps = request.DetailMaps };
 
     // The multipart weapon a soldier or a co-op partner holds, its flame among its parts: the renderer the player's own gun
     // is drawn with. Without it every third-person gun is one rigid mesh and never flames.
@@ -220,7 +220,8 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
         OpenIGI.Rendering.IGraphicsDevice device = request.Device;
         Engine.Resources.ResourceRegistry resources = request.Resources;
         Core.Diagnostics.IOpenIgiLogger? logger = request.Logger;
-        return () => new HeldWeaponRenderer(device, resources, magic, logger);
+        var maps = request.DetailMaps;
+        return () => new HeldWeaponRenderer(device, resources, magic, logger) { DetailMaps = maps };
     }
 
     /// <inheritdoc/>
@@ -295,5 +296,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
             request.Logger,
             request.DetailMaps,
             request.DerivedDetail,
-            request.Work);
+            request.Work,
+            request.Materials,
+            request.Overrides);
 }

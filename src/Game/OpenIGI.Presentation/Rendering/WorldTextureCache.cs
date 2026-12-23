@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.Textures;
@@ -20,6 +21,94 @@ internal sealed class WorldTextureCache
     private readonly IOpenIgiLogger _logger;
     private readonly Dictionary<string, TextureHandle> _textures = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _missingTextures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, MaterialLabelGrid.Upload> _uploads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, MaterialLabelGrid.Upload> _scaledUploads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<TextureHandle, ((int Lower, int Upper) Bounds, string? HousingOn)> _authored = [];
+    private readonly Dictionary<TextureHandle, TextureHandle> _finishes = [];
+    private readonly Dictionary<TextureHandle, GroundChoices> _ground = [];
+    private readonly Dictionary<TextureHandle, VehicleFinish> _vehicles = [];
+    private readonly Dictionary<string, WindowFrame> _windowFrames;
+    private readonly HashSet<TextureHandle> _vary = [];
+    private int _groundMode = MaterialCVars.GroundMode.Value;
+    private bool _useAuthored = AuthoredSurface.Supported;
+    private bool _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
+
+    internal bool LookChanged => _useAuthored != AuthoredSurface.Supported;
+
+    internal bool SwitchDetail()
+    {
+        bool show = MaterialCVars.MaterialDetailEnabled.Value;
+        if (show == _showDetail && _groundMode == MaterialCVars.GroundMode.Value)
+        {
+            return false;
+        }
+
+        _showDetail = show;
+        _groundMode = MaterialCVars.GroundMode.Value;
+        return _finishes.Count != 0;
+    }
+
+    private TextureHandle Select(TextureHandle diffuse) =>
+        _showDetail && _finishes.TryGetValue(diffuse, out var finish) ? finish : diffuse;
+
+    internal TextureHandle GetSurfaceTexture(string name, string model, MeshGeometry geometry, MeshSubset subset)
+    {
+        var prior = GetModelTexture(name, model, subset.MaterialSlot);
+        return _groundMode != 0 && _ground.TryGetValue(prior, out var choices) && choices.Matches(model, geometry, subset)
+            ? choices.Select(prior) : prior;
+    }
+
+    internal TextureHandle GetModelTexture(string name, string model, int slot)
+    {
+        var prior = GetTexture(name);
+        return _vehicles.TryGetValue(prior, out var vehicle) && vehicle.Matches(model, slot) ? vehicle.Handle : prior;
+    }
+
+    internal SurfaceMaterial ForUpload(TextureHandle texture, SurfaceMaterial original) =>
+        _authored.TryGetValue(texture, out var surface)
+            ? original with
+            {
+                AuthoredDetail = true, Matte = false, PorousAlbedoScale = null, EmissionBounds = surface.Bounds,
+                GroundOrigin = _vary.Contains(texture) ? (0f, 0f) : null,
+            }
+            : original;
+
+    internal bool IsHousing(TextureHandle texture, string model) =>
+        _authored.TryGetValue(texture, out var surface)
+        && string.Equals(surface.HousingOn, model, StringComparison.OrdinalIgnoreCase);
+
+    internal MaterialLabelGrid.Upload UploadFor(string? name)
+    {
+        if (_showDetail && name is not null && _scaledUploads.TryGetValue(name, out var scaled))
+        {
+            return scaled;
+        }
+
+        var image = name is null ? default : _uploads.GetValueOrDefault(name);
+        return _showDetail ? image : image with { PackedDetail = false };
+    }
+
+    internal string? InspectOverride(string name)
+    {
+        string id = LoadedPack.TextureResourceName(name);
+        if (!_resources.IsOverridden(id) || !_resources.TryGetEntry(id, out var entry))
+        {
+            return null;
+        }
+
+        string? archive = _resources.Overrides?.ArchiveFor(
+            OpenIGI.Core.Resources.OverridePath.For(entry.Parent, entry.Name), _resources.OverrideStamp(id));
+        if (archive is null)
+        {
+            return null;
+        }
+
+        string digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(entry.Data.Span));
+        return $"{archive} {entry.Name} {digest}";
+    }
+
+    private void RecordUpload(string name, int width, int height, bool packed) =>
+        _uploads[name] = new(width, height, _resources.IsOverridden(LoadedPack.TextureResourceName(name)), packed);
 
     /// <summary>Initializes the cache over the device it uploads to and the registry it reads from.</summary>
     /// <param name="device">The device to upload to.</param>
@@ -30,6 +119,7 @@ internal sealed class WorldTextureCache
         _device = device;
         _resources = resources;
         _logger = logger;
+        _windowFrames = WindowFrame.Load(logger);
     }
 
     /// <summary>Gets or sets the derived surface-detail maps, or <see langword="null"/> for none.</summary>
@@ -41,16 +131,9 @@ internal sealed class WorldTextureCache
     /// <summary>Drops every uploaded diffuse texture and the decode cache, so the next draw loads them all again.</summary>
     internal void Reload()
     {
-        foreach (TextureHandle texture in _textures.Values)
-        {
-            if (texture.IsValid)
-            {
-                DetailMaps?.Release(texture);
-                _device.DestroyTexture(texture);
-            }
-        }
-
-        _textures.Clear();
+        Release();
+        _useAuthored = AuthoredSurface.Supported;
+        _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
 
         // A name that had no texture before may well have one now, and the other way round.
         _missingTextures.Clear();
@@ -61,13 +144,30 @@ internal sealed class WorldTextureCache
     /// <summary>Releases every uploaded texture and its detail maps, as disposing the renderer does.</summary>
     internal void Release()
     {
-        foreach (TextureHandle texture in _textures.Values)
+        foreach (TextureHandle texture in _textures.Values.Concat(_finishes.Values).Concat(_vehicles.Values.Select(v => v.Handle)))
         {
+            if (!texture.IsValid)
+            {
+                continue;
+            }
+
             DetailMaps?.Release(texture);
             _device.DestroyTexture(texture);
         }
 
         _textures.Clear();
+        _vehicles.Clear();
+        foreach (var choice in _ground.Values)
+        {
+            choice.Release(_device, DetailMaps!);
+        }
+
+        _ground.Clear();
+        _vary.Clear();
+        _finishes.Clear();
+        _uploads.Clear();
+        _scaledUploads.Clear();
+        _authored.Clear();
     }
 
     /// <summary>Gets a texture by name, loading and uploading it the first time it is asked for.</summary>
@@ -77,7 +177,7 @@ internal sealed class WorldTextureCache
     {
         if (_textures.TryGetValue(name, out TextureHandle cached))
         {
-            return cached;
+            return Select(cached);
         }
 
         // Decoded on a worker while the backdrop was being built, if one was offered. Everything from
@@ -103,7 +203,7 @@ internal sealed class WorldTextureCache
             }
 
             _textures[name] = prepared;
-            return prepared;
+            return Select(prepared);
         }
 
         TextureHandle handle = TextureHandle.None;
@@ -127,7 +227,7 @@ internal sealed class WorldTextureCache
                 {
                     handle = CreateFromCompressed(name, blocks, asset.CompressedDetail);
                     _textures[name] = handle;
-                    return handle;
+                    return Select(handle);
                 }
 
                 TextureImage image = asset.Diffuse;
@@ -171,7 +271,30 @@ internal sealed class WorldTextureCache
         }
 
         _textures[name] = handle;
-        return handle;
+        return Select(handle);
+    }
+
+    private WindowFrame? FindFrame(string name, int width, int height)
+    {
+        if (!_useAuthored || !_windowFrames.TryGetValue(name, out var frame))
+        {
+            return null;
+        }
+
+        string id = LoadedPack.TextureResourceName(name);
+        if (!_resources.IsOverridden(id) || !_resources.TryGetEntry(id, out var entry))
+        {
+            return null;
+        }
+
+        if (!frame.Matches(entry.Data.Span, width, height))
+        {
+            _logger.Warning(LogCategory, $"Skipping window frame {name}: HD image changed.");
+            return null;
+        }
+
+        _logger.Information(LogCategory, $"HD window frame {name} ({width}x{height}).");
+        return frame;
     }
 
     /// <summary>Uploads an already-decoded image and registers whatever derives from it.</summary>
@@ -188,6 +311,11 @@ internal sealed class WorldTextureCache
     /// </remarks>
     private TextureHandle CreateFromCompressed(string name, CompressedTextureImage image, CompressedTextureImage? detail)
     {
+        if (FindFrame(name, image.Width, image.Height) is { } frame)
+        {
+            return CreateFromDecoded(name, image.Decode(), detail?.Decode(), frame);
+        }
+
         TextureImage? proxy = image.Proxy;
         TextureHandle handle = _device.CreateCompressedTexture(
             new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, TextureAddressMode.Repeat),
@@ -196,6 +324,13 @@ internal sealed class WorldTextureCache
             proxy is null ? default : proxy.GetLevel(0),
             proxy?.Width ?? 0,
             proxy?.Height ?? 0);
+        if (handle.IsValid && TryAuthored(name, image.Width, image.Height, null, out var authored))
+        {
+            _finishes.Add(handle, authored);
+            return handle;
+        }
+
+        RecordUpload(name, image.Width, image.Height, detail is not null);
 
         // The pack's own map when it carries one, compressed beside the picture; otherwise a map cached
         // by name. Nothing is derived from a compressed picture -- there are no full-size pixels to derive
@@ -218,11 +353,20 @@ internal sealed class WorldTextureCache
     private string DetailKey(string name) =>
         MaterialDetailPack.KeyFor(name, _resources.OverrideStamp(LoadedPack.TextureResourceName(name)));
 
-    private TextureHandle CreateFromDecoded(string name, TextureImage image, TextureImage? detail = null)
+    private TextureHandle CreateFromDecoded(string name, TextureImage image, TextureImage? detail = null, WindowFrame? frame = null)
     {
+        frame ??= FindFrame(name, image.Width, image.Height);
+        image = frame?.Apply(image) ?? image;
         TextureHandle handle = _device.CreateTexture(
             new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, TextureAddressMode.Repeat),
             image.Pixels);
+        if (handle.IsValid && TryAuthored(name, image.Width, image.Height, frame, out var authored))
+        {
+            _finishes.Add(handle, authored);
+            return handle;
+        }
+
+        RecordUpload(name, image.Width, image.Height, detail is not null);
 
         // The derived normal, roughness and occlusion this game never shipped. Registered against the
         // texture rather than carried through the draw, so nothing below this line knows the maps exist.
@@ -241,5 +385,72 @@ internal sealed class WorldTextureCache
         }
 
         return handle;
+    }
+
+    private bool TryAuthored(string name, int width, int height, WindowFrame? frame, out TextureHandle handle)
+    {
+        handle = TextureHandle.None;
+        if (!_useAuthored || DetailMaps is not { } maps)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (AuthoredSurface.Resolve(_resources, name, width, height) is not { } surface)
+            {
+                return false;
+            }
+
+            var image = frame?.Apply(surface.Colour) ?? surface.Colour;
+            handle = _device.CreateTexture(
+                new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, TextureAddressMode.Repeat),
+                image.Pixels);
+            if (maps.TryAttachPacked(handle, surface.Detail, image.Width, image.Height))
+            {
+                _authored.Add(handle, (surface.EmissionBounds, surface.HousingOn));
+                if (VehicleFinish.TryUpload(name, surface, _device, maps, _logger) is { } vehicle)
+                {
+                    _vehicles.Add(handle, vehicle);
+                    _authored.Add(vehicle.Handle, default);
+                }
+
+                if (GroundChoices.TryUpload(surface, _device, maps, TextureAddressMode.Repeat, _logger, name) is { } choices)
+                {
+                    _ground.Add(handle, choices);
+                    _authored.Add(choices.Blend, default);
+                    _authored.Add(choices.Scans, default);
+                    if (choices.Vary)
+                    {
+                        _vary.Add(choices.Blend);
+                        _vary.Add(choices.Scans);
+                    }
+                }
+
+                RecordUpload(name, width, height, true);
+                if (image.Width != width || image.Height != height)
+                {
+                    _scaledUploads[name] = new(image.Width, image.Height, true, true);
+                }
+
+                _logger.Information(LogCategory, $"Authored surface {name} ({image.Width}x{image.Height}).");
+                return true;
+            }
+
+            if (handle.IsValid)
+            {
+                _device.DestroyTexture(handle);
+            }
+
+            _logger.Warning(LogCategory, $"No authored detail bound for {name}. Using original surface.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+            or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException
+            or FormatException or GraphicsDeviceException or TextureFormatException or OverflowException)
+        {
+            _logger.Warning(LogCategory, $"Skipping authored surface {name}: {ex.Message}");
+        }
+
+        return false;
     }
 }

@@ -200,6 +200,11 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
                 diffuse = Textures.Get(texture);
             }
 
+            if (DetailMaps is not null)
+            {
+                _device.SetMaterialOverride(Textures.ForUpload(diffuse, SurfaceMaterial.Default));
+            }
+
             _device.DrawMesh(
                 _mesh,
                 subset.IndexOffset,
@@ -294,5 +299,8 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
 
 
     // The textures the models name, loaded on first use.
-    private TexTextureCache Textures => _textureCache ??= new(_device, _resources, _logger, LogCategory);
+    internal MaterialDetailPack? DetailMaps { get; init; }
+
+    private TexTextureCache Textures =>
+        (_textureCache ??= new(_device, _resources, _logger, LogCategory) { DetailMaps = DetailMaps }).Current();
 }

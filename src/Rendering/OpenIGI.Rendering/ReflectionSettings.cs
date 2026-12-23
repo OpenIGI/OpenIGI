@@ -52,6 +52,9 @@ public readonly record struct ReflectionSettings(
     /// <summary>Gets settings under which nothing reflects.</summary>
     public static ReflectionSettings Off { get; }
 
+    /// <summary>Gets whether a missed ray has no outdoor sky to reflect, even through gaps in the traced scene.</summary>
+    public bool Skyless { get; init; }
+
     /// <summary>Gets a value indicating whether the pass would do anything.</summary>
     /// <remarks>
     /// True even with no marching steps, because the fallback alone is worth applying: a smooth surface

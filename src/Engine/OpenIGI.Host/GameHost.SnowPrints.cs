@@ -73,7 +73,7 @@ public sealed partial class GameHost
         prints.DepthMetres = _snowCover.DepthMetres;
 
         // Built as a surface, the snow takes a print as deep as it lies; only shaded, no deeper than the shading can look.
-        prints.DeepestMetres = WeatherCVars.SnowLayer.Value ? float.MaxValue : SnowPrints.ShadedDeepestMetres;
+        prints.DeepestMetres = IsSnowLayerWanted ? float.MaxValue : SnowPrints.ShadedDeepestMetres;
         prints.RefillPerSecond = SnowRefillPerSecond * BlizzardSettings.Curve(_blizzard!.Settings.Intensity).Snowfall;
 
         double perMetre = WorldScene.UnitsPerMetre;

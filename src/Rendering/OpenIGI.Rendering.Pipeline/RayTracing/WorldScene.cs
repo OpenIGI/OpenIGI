@@ -576,7 +576,9 @@ internal sealed class WorldScene : IDisposable
             return;
         }
 
-        RayTracedSurface surface = new(0, indexCount, Opaque: true, MaskLayer: -1);
+        // A streamed caster can span many tiles. Its optional per-vertex layers
+        // travel with the mesh so a refilled page never reuses a stale record.
+        RayTracedSurface surface = new(0, indexCount, Opaque: true, MaskLayer: -1, AlbedoLayer: -2);
         bool built = _geometries.TryGetValue(meshId, out WorldSceneGeometry geometry);
         bool current = built
             && _casterVersions.TryGetValue(meshId, out int version)

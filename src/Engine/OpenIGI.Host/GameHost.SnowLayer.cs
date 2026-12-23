@@ -18,7 +18,7 @@ public sealed partial class GameHost
     private ShelterHeightField? _snowLayerNearGround;
 
     /// <summary>Gets whether the snow is being built as a surface, with something built to draw.</summary>
-    private bool IsSnowLayerDrawn => _snowLayer is { Tiles: > 0 } && IsSnowLayerWanted;
+    private bool IsSnowLayerDrawn => _snowLayer is { HasSurface: true } && IsSnowLayerWanted;
 
     // Wanted wherever the cover itself is, on the frame that has a G-buffer to draw it into.
     private bool IsSnowLayerWanted =>
@@ -27,7 +27,7 @@ public sealed partial class GameHost
         && WeatherCVars.SnowLayer.Value
         && FrameCVars.OffscreenScene.Value
         && LightingCVars.Deferred.Value
-        && _snowCover.DepthMetres > 0.01f;
+        && _snowCover.DepthMetres >= SnowCoverSettings.DeepDepthMetres;
 
     /// <summary>Keeps the snow's surface built round the eye for the snow lying now.</summary>
     /// <param name="eye">The camera.</param>
@@ -57,14 +57,14 @@ public sealed partial class GameHost
 
         if (!ground.IsPresent)
         {
+            _snowLayer.Clear();
             return;
         }
 
         // The dunes lie across the wind's mean, as the cover leans into it: what has drifted was laid over minutes.
-        Vector3f wind = _blizzard!.Wind;
+        Vector3f wind = _blizzard!.Settings.MeanWind();
         float speed = MathF.Sqrt((wind.X * wind.X) + (wind.Y * wind.Y));
-        float mean = _blizzard.Settings.WindNow().MeanMetresPerSecond;
-        float scale = speed > 1e-3f ? Math.Min(mean / SnowDuneWindMetresPerSecond, 1f) / speed : 0f;
+        float scale = 1f / Math.Max(SnowDuneWindMetresPerSecond, speed);
 
         _snowLayer.Update(
             eye.Position,

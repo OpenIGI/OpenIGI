@@ -125,6 +125,15 @@ public sealed class BlizzardRenderer : IDisposable
     /// <param name="shelter">The level's top-down map of what the solid world stands over.</param>
     public void SetShelter(ShelterHeightField shelter) => _simulation.SetShelter(shelter);
 
+    /// <summary>Supplies the same local terrain and roof heights used to build the snow surface.</summary>
+    /// <param name="ground">The fine ground raster around the camera, when available.</param>
+    /// <param name="depthMetres">The nominal height of the raised surface, or zero for shaded cover.</param>
+    public void SetSnowSurface(ShelterHeightField? ground, float depthMetres)
+    {
+        _simulation.NearGround = ground;
+        _simulation.CoverDepth = Math.Max(0f, depthMetres);
+    }
+
     /// <summary>Advances the blizzard by one simulation tick.</summary>
     /// <param name="eyeMetres">Where the eye is now, in world metres; the snow travels with it.</param>
     public void Tick(Vector3d eyeMetres)
@@ -291,8 +300,8 @@ public sealed class BlizzardRenderer : IDisposable
             return _cloud;
         }
 
-        (Bgra32[] pixels, int width, int height) = PrecipitationSpriteSheets.BuildCurtainSheet(_logger);
-        _cloud = PrecipitationSpriteSheets.UploadSheet(_device, pixels, width, height, width);
+        (Bgra32[] pixels, int width, int height) = BlizzardSprites.BuildSpindrift();
+        _cloud = PrecipitationSpriteSheets.UploadSheet(_device, pixels, width, height, width / BlizzardSprites.Columns);
         return _cloud;
     }
 }

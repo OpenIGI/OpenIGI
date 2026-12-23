@@ -115,6 +115,23 @@ public sealed class SnowLayer : IDisposable
     /// <summary>Gets how many tiles are built.</summary>
     public int Tiles => _tiles.Count;
 
+    /// <summary>Whether any tile has geometry to draw, excluding queued tiles and empty ground.</summary>
+    public bool HasSurface
+    {
+        get
+        {
+            foreach (Tile tile in _tiles.Values)
+            {
+                if (tile.Slot >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Gets how many tiles are waiting to be built.</summary>
     public int Waiting => _queue.Count;
 
@@ -167,7 +184,7 @@ public sealed class SnowLayer : IDisposable
     /// <summary>Keeps the tiles round the eye built for the snow lying now.</summary>
     /// <param name="eyeMetres">The eye, in world metres.</param>
     /// <param name="depthMetres">How deep the snow lies on level ground.</param>
-    /// <param name="windX">The direction the wind blows from, X, as long as the wind is strong, up to one.</param>
+    /// <param name="windX">The direction the wind blows towards, X, as long as the wind is strong, up to one.</param>
     /// <param name="windY">Its Y.</param>
     /// <param name="prints">The tracks pressed into it, or <see langword="null"/>.</param>
     public void Update(Vector3d eyeMetres, float depthMetres, float windX, float windY, SnowPrintField? prints)
@@ -219,6 +236,14 @@ public sealed class SnowLayer : IDisposable
                 }
             }
         }
+        else
+        {
+            // Disabling deformation also removes hollows already baked into the geometry.
+            foreach (Tile tile in _tiles.Values)
+            {
+                tile.Stale |= tile.Pressed;
+            }
+        }
 
         PlaceRegions(eyeMetres);
 
@@ -242,7 +267,7 @@ public sealed class SnowLayer : IDisposable
     }
 
     /// <summary>Whether the wind has changed enough from the one the dunes were laid under to lay them anew.</summary>
-    /// <param name="laid">The wind they were laid under: towards where it blows from, as long as it is strong.</param>
+    /// <param name="laid">The wind they were laid under: where it blows towards, as long as it is strong.</param>
     /// <param name="now">The wind now.</param>
     /// <returns>Whether it has turned by more than <see cref="DunesTurnDegrees"/> or its strength moved by more than a quarter.</returns>
     internal static bool DunesTurned((float X, float Y) laid, (float X, float Y) now)
@@ -594,11 +619,10 @@ public sealed class SnowLayer : IDisposable
         tile.Stale = false;
         tile.GroundVersion = _groundVersion;
         tile.NearVersion = _nearVersion;
-        tile.Built = true;
-
         int slot = TakeSlot();
         if (slot < 0)
         {
+            tile.Stale = true;
             return;
         }
 
@@ -623,8 +647,12 @@ public sealed class SnowLayer : IDisposable
         catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
         {
             ReportFailure(ex);
-            count = 0;
+            Rest(slot);
+            tile.Stale = true;
+            return;
         }
+
+        tile.Built = true;
 
         // The old shape stays drawn until now, and its slot rests before it is written again. A tile with no snow on
         // it holds no slot at all.

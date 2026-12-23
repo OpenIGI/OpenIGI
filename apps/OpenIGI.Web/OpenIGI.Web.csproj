@@ -58,7 +58,7 @@
          host-assets.json. The page writes them where the host looks, /Assets in the runtime's file system,
          since the application's directory there is the root. -->
     <HostAsset Include="..\OpenIGI.Composition\Assets\**\*"
-               Exclude="..\OpenIGI.Composition\Assets\**\*.md;..\OpenIGI.Composition\Assets\**\.gitignore" />
+               Exclude="..\OpenIGI.Composition\Assets\**\*.md;..\OpenIGI.Composition\Assets\**\.gitignore;..\OpenIGI.Composition\Assets\Pbr\**\*;..\OpenIGI.Composition\Assets\Ground\**\*;..\OpenIGI.Composition\Assets\Vehicles\**\*" />
     <Content Include="@(HostAsset)"
              Link="wwwroot\Assets\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />

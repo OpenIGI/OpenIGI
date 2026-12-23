@@ -413,7 +413,16 @@ public sealed partial class GameHost : IDisposable
             () => _resources,
             () =>
             {
-                ApplyOverrideChange(out string report);
+                if (ApplyOverrideChange(out string report) == 0 && _world is not null
+                    && _resources.OverriddenCount > 0 && Directory.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "Pbr")))
+                {
+                    // A rescan also picks up new map exports even when the source archive is unchanged.
+                    _world.ReloadTextures();
+                    ReloadTerrainTiles();
+                    _gi.DiscardSurfaceCache();
+                    report += " Reloaded surface maps.";
+                }
+
                 return report;
             },
             logger);

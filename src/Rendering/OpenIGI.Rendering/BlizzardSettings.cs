@@ -1,3 +1,5 @@
+using OpenIGI.Core.Numerics;
+
 namespace OpenIGI.Rendering;
 
 /// <summary>
@@ -184,6 +186,14 @@ public sealed record BlizzardSettings
         return (MathF.Sqrt(i), gale, drift * drift, Math.Clamp((0.35f * i) + (0.65f * gale), 0f, 1f));
     }
 
+    /// <summary>The persistent wind for settled deposits and advected fog, in world metres per second.</summary>
+    public Vector3f MeanWind()
+    {
+        WindRange range = WindNow();
+        (float x, float y, float z) = range.Velocity(range.MeanMetresPerSecond, range.DirectionDegrees);
+        return new Vector3f(x, y, z);
+    }
+
     /// <summary>The wind at this intensity: calm eased towards the gale along the curve.</summary>
     /// <returns>The wind range the blizzard's wind wanders over now.</returns>
     public WindRange WindNow()
@@ -219,5 +229,9 @@ public sealed record BlizzardSettings
 
     /// <summary>How many sheets of blown snow stream past at this intensity.</summary>
     /// <returns>The count.</returns>
-    public int DriftCountNow() => (int)MathF.Round(MathF.Max(0, DriftCount) * MathF.Sqrt(Curve(Intensity).Drift));
+    public int DriftCountNow()
+    {
+        float transport = Math.Clamp(WindNow().MeanMetresPerSecond / 6f, 0f, 1f);
+        return (int)MathF.Round(MathF.Max(0, DriftCount) * MathF.Sqrt(Curve(Intensity).Drift) * transport);
+    }
 }

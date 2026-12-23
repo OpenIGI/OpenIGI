@@ -18,6 +18,12 @@ namespace OpenIGI.Host.Configuration;
 /// </remarks>
 public static class DefaultBinds
 {
+    /// <summary>Session-only material comparison, shared by Controls and the performance overlay.</summary>
+    public const string TogglePbr = "toggle r_pbr";
+
+    /// <summary>Compare blended ground, scans and the previous HD material in place.</summary>
+    public const string CycleGround = "toggle r_ground 1 2 0";
+
     /// <summary>Each key and the console statement it runs, applied only where the key is unbound.</summary>
     public static IReadOnlyList<(string Key, string Statement)> All { get; } =
     [
@@ -34,8 +40,8 @@ public static class DefaultBinds
         // level's textures, so it costs a hitch each way; r_pbr is a multiplier the shader reads every
         // frame and is instant. Neither is archived -- see above.
         ("f8", "toggle r_overrides"),
-        // Not F9, which quick-loads.
-        ("scrolllock", "toggle r_pbr"),
+        ("backslash", TogglePbr),
+        ("comma", CycleGround),
 
         // Rebuilds the game over the next graphics API -- Direct3D 12, Vulkan, WebGPU -- and puts the player back
         // where they stood, so the two can be compared on one view. A command, not a setting: the API a game
@@ -86,6 +92,8 @@ public static class DefaultBinds
     [
         ("toggle g_thirdperson", "ThirdPersonView"),
         ("inspect", "InspectWeapon"),
+        (TogglePbr, "Toggle PBR"),
+        (CycleGround, "Cycle ground material"),
         ("coop_mark", "CoopMark"),
         ("coop_chat", "CoopChat"),
         ("coop_chat team", "CoopTeamChat"),
@@ -187,7 +195,7 @@ public static class DefaultBinds
     ];
 
     /// <summary>The revision of the default keys a settings file has been brought to.</summary>
-    public const int CurrentRevision = 1;
+    public const int CurrentRevision = 2;
 
     /// <summary>Moves the binds and the voice key an earlier layout gave keys the game's actions now have, once.</summary>
     /// <param name="console">The console whose binds are moved.</param>
@@ -199,6 +207,23 @@ public static class DefaultBinds
             return;
         }
 
+        if (KeyLayoutCVars.Revision.Value < 1)
+        {
+            MigrateOriginalLayout(console);
+        }
+
+        // Keep the old comparison key working for existing profiles. Offer the new key
+        // once, so a later rebind to Scroll Lock alone survives a restart.
+        if (KeyOf(console.Binds, TogglePbr) == "scrolllock" && !console.Binds.ContainsKey("backslash"))
+        {
+            console.SetBind("backslash", TogglePbr);
+        }
+
+        KeyLayoutCVars.Revision.Value = CurrentRevision;
+    }
+
+    private static void MigrateOriginalLayout(OpenIGI.Core.Configuration.ConsoleSystem console)
+    {
         foreach ((string statement, string from, string to) in Moved)
         {
             if (console.Binds.TryGetValue(from, out string? bound)
@@ -217,8 +242,6 @@ public static class DefaultBinds
         {
             CoopVoiceCVars.Key.Value = "k";
         }
-
-        KeyLayoutCVars.Revision.Value = CurrentRevision;
     }
 }
 

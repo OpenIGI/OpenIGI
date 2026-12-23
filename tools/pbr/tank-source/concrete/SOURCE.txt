@@ -1,0 +1,15 @@
+Brushed Concrete 2, Poly Haven, CC0
+https://polyhaven.com/a/brushed_concrete_2
+https://polyhaven.com/en/license
+https://api.polyhaven.com/files/brushed_concrete_2
+
+Original 1k JPGs from https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete_2/
+Local file         Original name                        API MD5
+Diffuse.jpg        brushed_concrete_2_diff_1k.jpg       a8dcaf190900eff56de4571eef76cb7d
+nor_gl.jpg         brushed_concrete_2_nor_gl_1k.jpg     83544a8457287355d3c854791b7e7915
+Rough.jpg          brushed_concrete_2_rough_1k.jpg      c77b5b219f98aa5e458d183c9700fde2
+Displacement.jpg   brushed_concrete_2_disp_1k.jpg       36e5df76221ca74609692dfaa683231c
+
+Only for 438_01_1 revision 33. The displacement map contributes low-frequency
+slopes to the tangent normal. Geometry remains unchanged. The light coating
+uses the verified local HD override. Controls come from fuel_tank_studio.py.

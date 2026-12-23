@@ -129,7 +129,6 @@ public sealed partial class GameHost
         // go, so it is called once the sun is known; the outgoing cards were dropped above.
 
         _baked.Show();
-        ApplyColourLookup(_options.StartMission);
         EndStage("starting the light bakes");
     }
 
@@ -167,7 +166,7 @@ public sealed partial class GameHost
 
             _terrain ??= loaded.Terrain is { IsUsable: true } usable
                 ? _presentation.Presenters.Create<TerrainPresentationRequest, ITerrainPresenter>(new TerrainPresentationRequest(
-                    _device, TerrainSurface.Build(usable, levelRoot, _logger), _logger, _detailMaps, null, _work))
+                    _device, TerrainSurface.Build(usable, levelRoot, _logger), _logger, _detailMaps, null, _work, _materials, _resources.Overrides))
                 : null;
 
             // The sky is script data on the level's task tree; its fog colour is also what the frame
@@ -182,21 +181,6 @@ public sealed partial class GameHost
             if (DirectionalLightSettings.TryRead(levelRoot, out DirectionalLightSettings readSun))
             {
                 _timeOfDay.Sun = readSun;
-                _timeOfDay.BoundSun = DayNightBinding.Bind(readSun, _deferredLighting);
-
-                // At the hour the level's authors placed the sun for, not a fixed one: the cycle lands
-                // back on the authored direction only there.
-                _timeOfDay.DayNight.ResetForLevel(_timeOfDay.BoundSun, ExposureCVars.TimeOfDay.Value);
-
-                // After the reset, which clears it: a level that authors its own night hands the cycle
-                // that night to cross to, instead of the faint one the cycle invents for a level that
-                // does not have one. See DayNightCycle.SetNightLighting.
-                if (_deferredLighting is { Night: { } boundNight } authoredNight)
-                {
-                    _timeOfDay.DayNight.SetNightLighting(
-                        boundNight.SunIsMoon ? readSun.Colour : null,
-                        authoredNight.Ambient);
-                }
                 _logger.Information(
                     "Light",
                     string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -213,10 +197,11 @@ public sealed partial class GameHost
             }
             else
             {
-                _timeOfDay.BoundSun = null;
-                _timeOfDay.DayNight.ResetForLevel(null, ExposureCVars.TimeOfDay.Value);
+                _timeOfDay.Sun = null;
                 _logger.Information("Light", "The level declares no Dirlight; the modern path will light it with a default sun.");
             }
+
+            ResetMissionLighting(id, ExposureCVars.TimeOfDay.Value);
 
             // A title may decline a sky entirely -- the factory returns null when the level declares
             // none -- so the clear colour keeps whatever it had rather than reading off nothing.
@@ -253,8 +238,12 @@ public sealed partial class GameHost
             && !levelRoot.DescendantsAndSelf().Any(static t => t.Type.Name == Game.MapLogic.MapLogicTypes.Sky);
         if (_timeOfDay.Sunless)
         {
-            _logger.Information("Light", "The level has no ground; it is lit without a sun.");
+            _logger.Information("Light", "Fully enclosed level. Sun and precipitation disabled.");
         }
+
+        ApplyWeatherSettings();
+        _snowCover.Begin(_timeOfDay.Sunless ? 0f : WeatherCVars.SnowCoverStart.Value / 100f);
+        _snowCoverClock = -1;
 
         // Now that the sun is known. The pages hold unlit albedo by design, so this is the only thing
         // that puts light into the cache -- and it runs once, because this game's sun is a fixed

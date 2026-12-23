@@ -16,7 +16,7 @@
 // How much of a point the snow on the ground in front of it buries, nought to one.
 float SnowStepBuried(float3 relative, float3 normal, float depth)
 {
-    if (depth <= 0.005 || normal.z > 0.7)
+    if (depth <= 0.005 || normal.z > 0.7 || normal.z < -0.15)
     {
         return 0.0;
     }
@@ -53,11 +53,12 @@ float SnowStepBuried(float3 relative, float3 normal, float depth)
         }
 
         int2 pixel = int2(uv * float2(width, height));
-        float3 hit = mul(gi.viewToWorld, float4(ViewPositionOf(uv, uDepth.Load(int3(pixel, 0))), 1.0)).xyz;
+        float2 centre = (float2(pixel) + 0.5) / float2(width, height);
+        float3 hit = mul(gi.viewToWorld, float4(ViewPositionOf(centre, uDepth.Load(int3(pixel, 0))), 1.0)).xyz;
         float3 hitNormal = DecodeGBufferNormal(uNormal.Load(int3(pixel, 0)));
 
         // Ground, below the point, and in front of it rather than across the yard behind something nearer.
-        if (hitNormal.z > 0.7 && hit.z <= relative.z + 0.005 && length(hit.xy - relative.xy) < (reach * 2.0) + 0.05)
+        if (hitNormal.z > 0.7 && dot(hit.xy - relative.xy, outwards) > 0.0 && hit.z <= relative.z + 0.005 && length(hit.xy - relative.xy) < (reach * 2.0) + 0.05)
         {
             ground = max(ground, hit.z);
         }

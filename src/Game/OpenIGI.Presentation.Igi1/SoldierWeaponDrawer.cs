@@ -189,7 +189,8 @@ internal sealed class SoldierWeaponDrawer(
                 {
                     SoldierLevel lower = group.Lower[level - 1];
                     SoldierLevelOfDetail.Flush(_device, group, member);
-                    DrawSubsets(lower.Geometry, lower.Instance, lower.Pack, member.LevelMesh, modelView);
+                    DrawSubsets(lower.Geometry, lower.Instance, lower.Pack, member.LevelMesh, modelView,
+                        SurfaceMaterial.Body with { NoHistory = member.NoHistoryThisFrame });
                 }
                 else
                 {
@@ -493,7 +494,8 @@ internal sealed class SoldierWeaponDrawer(
         Matrix4f modelView = camera.CreateModelView(originMetres, rotation);
         LightModel(rotation);
 
-        TextureHandle[] textures = _subsetTextures.For(weapon.Geometry, weapon.Instance, weapon.Pack, _textures());
+        TexTextureCache cache = _textures();
+        TextureHandle[] textures = _subsetTextures.For(weapon.Geometry, weapon.Instance, weapon.Pack, cache);
         for (int s = 0; s < weapon.Geometry.Subsets.Length; s++)
         {
             MeshSubset subset = weapon.Geometry.Subsets[s];
@@ -503,6 +505,7 @@ internal sealed class SoldierWeaponDrawer(
             }
 
             TextureHandle diffuse = textures[s];
+            _device.SetMaterialOverride(cache.ForUpload(diffuse, SurfaceMaterial.Default));
             _device.DrawMesh(
                 weapon.Mesh,
                 subset.IndexOffset,
@@ -517,16 +520,19 @@ internal sealed class SoldierWeaponDrawer(
     }
 
     // Every textured subset of a body's own mesh, opaque, through the material the caller set.
-    public void DrawSubsets(SoldierGroup group, SoldierMember member, in Matrix4f modelView)
+    public void DrawSubsets(SoldierGroup group, SoldierMember member, in Matrix4f modelView, bool player = false)
     {
         // The poses the ticks queued go on the mesh now that something is drawing it.
         SoldierSkinning.Flush(_device, member, group.Geometry, group.Body.Model);
-        DrawSubsets(group.Geometry, group.Instance, group.Pack, member.Mesh, modelView);
+        SurfaceMaterial body = player ? new SurfaceMaterial(Matte: true) : SurfaceMaterial.Body;
+        DrawSubsets(group.Geometry, group.Instance, group.Pack, member.Mesh, modelView,
+            body with { NoHistory = member.NoHistoryThisFrame });
     }
 
-    private void DrawSubsets(MeshGeometry geometry, MtpInstance? named, LoadedPack? from, MeshHandle mesh, in Matrix4f modelView)
+    private void DrawSubsets(MeshGeometry geometry, MtpInstance? named, LoadedPack? from, MeshHandle mesh, in Matrix4f modelView, SurfaceMaterial body)
     {
-        TextureHandle[] textures = _subsetTextures.For(geometry, named, from, _textures());
+        TexTextureCache cache = _textures();
+        TextureHandle[] textures = _subsetTextures.For(geometry, named, from, cache);
         for (int s = 0; s < geometry.Subsets.Length; s++)
         {
             MeshSubset subset = geometry.Subsets[s];
@@ -536,6 +542,7 @@ internal sealed class SoldierWeaponDrawer(
             }
 
             TextureHandle diffuse = textures[s];
+            _device.SetMaterialOverride(cache.ForUpload(diffuse, body));
             _device.DrawMesh(
                 mesh,
                 subset.IndexOffset,

@@ -100,21 +100,11 @@ public static class GeometryCVars
         high: "12288",
         ultra: "24576");
 
-    /// <summary>How finely I.G.I.'s nearest ground is refined onto a smooth surface, or 0 to draw it as stored.</summary>
+    /// <summary>How finely I.G.I.'s terrain is refined onto a smooth surface, or 0 to draw it as stored.</summary>
     /// <remarks>
-    /// <para>
-    /// The near ground is drawn as four-, eight- and sixteen-metre grids of flat triangles, and the
-    /// heightmap lands on their corners only, so it reads as facets and lone spikes. One cuts each edge
-    /// in two, two in four. The new points sit on a smooth surface through the retail ground, laid on
-    /// each level's own grid, and are shaded with that surface's own normal.
-    /// </para>
-    /// <para>
-    /// The three finest levels of detail are refined, which carries it about 125 metres from the camera
-    /// at Enhanced and nearly 300 at Ultra. Each chunk is refined once when it is built and then cached,
-    /// so a frame pays only the extra triangles. Each level eases onto the next one's smoothed ground as
-    /// it recedes, so the levels still meet. Visual only: gameplay stands on the retail triangles, and
-    /// the drawn ground underfoot never strays from them by more than <see cref="TerrainSmoothLimit"/>.
-    /// </para>
+    /// Each chunk is refined once when built. Its surface and shading normals ease onto the next
+    /// coarser level as it recedes. Gameplay uses the original triangles, and the drawn ground
+    /// underfoot stays within <see cref="TerrainSmoothLimit"/> of them.
     /// </remarks>
     public static readonly NumericCVar<int> TerrainSmooth = Presets.Define(
         CVar.Int(
@@ -123,10 +113,9 @@ public static class GeometryCVars
             0,
             2,
             CVarOptions.Archive,
-            "Smooth the nearest ground: 0 draws it as stored, 1 a two-metre grid, 2 a one-metre grid. Visual only."),
+            "Smooth terrain to the horizon. 0 keeps stored triangles, 1 halves edges, 2 quarters them. Visual only."),
 
-        // Every preset, Vanilla too: it is the original's ground with its facets rounded, measured at a
-        // frame or two at Ultra, and collision is untouched. Zero is still there for the stored triangles.
+        // Every preset smooths the ground. Zero still selects the original triangles.
         vanilla: "2",
         enhanced: "2",
         high: "2",

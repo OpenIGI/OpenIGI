@@ -28,6 +28,7 @@
 #define OPENIGI_TRACED_MATERIAL_INCLUDED
 
 #include "HitRecords.slang"
+#include "FixtureEmission.slang"
 
 // The last hit's albedo before anything was done to it, for DebugView.GlassAlbedo. A reflected body that
 // comes out flat and colourless has two possible causes that look identical in the finished picture -- an
@@ -40,6 +41,7 @@ static float3 gShadeAlbedo = float3(0.0, 0.0, 0.0);
 // deep enough that a body standing near a wall sits inside the wall's. Set even where there is no albedo
 // layer, because the card is wrong for a body either way.
 static bool gHitDynamic = false;
+static bool gHitTerrain = false;
 
 // How strongly the shaded hit glows, as a multiple of its albedo; nought for a surface that does not. A
 // lamp is ordinary solid geometry in the traced world, so a reflected ray stops on the tube -- and lit as a
@@ -58,6 +60,9 @@ bool ShadeHit<let F : int>(inout RayQuery<F> query, float3 rayW, out float3 radi
 {
     radiance = float3(0.0, 0.0, 0.0);
     gHitNormalW = float3(0.0, 0.0, 0.0);
+    gHitEmissive = 0.0;
+    gHitDynamic = false;
+    gHitTerrain = false;
 
     // No records at all: a structure built before this existed, or one whose records ran out.
     if ((kRecords.x | kRecords.y) == 0u)
@@ -122,7 +127,49 @@ bool ShadeHit<let F : int>(inout RayQuery<F> query, float3 rayW, out float3 radi
 
     gHitNormalW = normalW;
 
+    float2 uv =
+        (float2(vertices[v0 + kHitUvFloat], vertices[v0 + kHitUvFloat + 1u]) * weights.x)
+        + (float2(vertices[v1 + kHitUvFloat], vertices[v1 + kHitUvFloat + 1u]) * weights.y)
+        + (float2(vertices[v2 + kHitUvFloat], vertices[v2 + kHitUvFloat + 1u]) * weights.z);
+
+    // Match HitRecordAllocator.BoundsOffset. Test before the missing-albedo fallback,
+    // which otherwise reflects the entire fitting as white when the array is full.
+    if (gHitEmissive > 0.0 && (flags & 2u) != 0u)
+    {
+        uint bounds = 65536u * kHitRecordWords + record * 2u;
+        if (!FixtureEmits(uv, records[bounds], records[bounds + 1u]))
+            gHitEmissive = 0.0;
+    }
+
     int layer = int(records[at + kHitAlbedoLayerWord]);
+    // Streamed casters have one geometry record for a whole page. TerrainShadowCaster
+    // stores a tile layer plus one in the low word of each tagged vertex colour.
+    // Snow and unregistered tiles keep the ordinary untextured fallback.
+    if (layer == -2)
+    {
+        uint3 tags = asuint(float3(vertices[v0 + 10u], vertices[v1 + 10u], vertices[v2 + 10u]));
+        if (all((tags >> 16u) == 0xFF4Cu) && all((tags & 0xFFFFu) != 0u))
+        {
+            uint3 tiles = (tags & 0xFFFFu) - 1u;
+            gHitTerrain = true;
+            layer = int(tiles.x);
+            if (tiles.y != tiles.x || tiles.z != tiles.x)
+            {
+                // Different projections meet here. Never interpolate unrelated UVs.
+                float3 ground = float3(0.0);
+                for (uint corner = 0; corner < 3; corner++)
+                {
+                    uint base = uint3(v0, v1, v2)[corner] + kHitUvFloat;
+                    float2 st = float2(vertices[base], vertices[base + 1u]);
+                    ground += weights[corner] * uTracedAlbedo.SampleLevel(
+                        uTracedAlbedoSampler, float3(st, float(tiles[corner])), 0.0).rgb;
+                }
+                gShadeAlbedo = ground;
+                radiance = ground * (kAmbient + kSunColour * saturate(dot(normalW, kSunDirection)));
+                return true;
+            }
+        }
+    }
     if (layer < 0)
     {
         // MAGENTA, for DebugView.GlassAlbedo only -- nothing else ever reads this, because the false
@@ -136,11 +183,6 @@ bool ShadeHit<let F : int>(inout RayQuery<F> query, float3 rayW, out float3 radi
         gShadeAlbedo = float3(1.0, 0.0, 1.0);
         return false;
     }
-
-    float2 uv =
-        (float2(vertices[v0 + kHitUvFloat], vertices[v0 + kHitUvFloat + 1u]) * weights.x)
-        + (float2(vertices[v1 + kHitUvFloat], vertices[v1 + kHitUvFloat + 1u]) * weights.y)
-        + (float2(vertices[v2 + kHitUvFloat], vertices[v2 + kHitUvFloat + 1u]) * weights.z);
 
     // FILTERED, and read in normalised coordinates rather than by texel.
     //

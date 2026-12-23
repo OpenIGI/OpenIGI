@@ -51,6 +51,12 @@ public interface ISceneLightingDevice
     /// </remarks>
     bool TryGetSkyIrradiance(Span<float> coefficients);
 
+    /// <summary>
+    /// The sky build on the GPU, the build available to indirect lighting (null while on the
+    /// fallback), and the last resolved exposure. Reading these never requests a GPU copy.
+    /// </summary>
+    (int SkyBuild, int? IrradianceBuild, float? ResolvedExposure) LightingDiagnostics => default;
+
     /// <summary>Feeds a screen probe gather's indirect light into the deferred lighting.</summary>
     /// <param name="indirect">The probe atlas of indirect irradiance, covering the frame.</param>
     /// <param name="strength">How strongly to apply it. Zero, or an invalid handle, is a no-op.</param>

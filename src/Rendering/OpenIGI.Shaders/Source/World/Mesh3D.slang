@@ -469,9 +469,19 @@ float4 fragmentMain(Varyings input) : SV_Target
     float gloss = exp2(1.0 + 11.0 * (1.0 - roughness));
     float specular = pow(max(dot(normal, half0), 0.0), gloss) * (gloss + 8.0) / 25.0;
 
-    float rim = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+    // Two-sided rig faces can point away from the eye. Only grazing angles catch the rim.
+    float rim = pow(1.0 - saturate(abs(dot(normal, toEye))), 4.0);
+
+    // The soft light around the eye also reflects off dark gloves and blued steel.
+    // Approximate the upper hemisphere with the reflected view direction. Its broad
+    // lobe survives away from the narrow key highlight, including on grazing edges.
+    float3 reflected = reflect(-toEye, normal);
+    float skyWeight = saturate(0.5 + 0.5 * reflected.y);
+    float3 fresnel = max(specularColour, 0.04) + 0.075 * rim;
+    float3 environment = min(ambientColour, 0.35) * lerp(0.55, 1.0, skyWeight) * fresnel;
 
     float3 lit = diffuseColour * irradiance
+        + environment
         + specularColour * keyColour * specular * keyDot
         + specularColour * keyColour * rim * 0.35 * (0.25 + metallic);
 

@@ -15,10 +15,21 @@ namespace OpenIGI.Rendering.Tests;
 public sealed class DeferredLightingParametersTests
 {
     [Fact]
+    public void SkylessFlagIsIndependentOfReflectionCoverageAndResetsOutdoors()
+    {
+        var state = new DeferredLightingState(Unprojection(), ReflectionCeiling: 0.6f, Skyless: true);
+        float[] block = Gi(state);
+        Assert.Equal(0.6f, block[134]);
+        Assert.Equal(1f, block[135]);
+        Assert.Equal(0f, block[138]);
+        Assert.Equal(0f, Gi(state with { Skyless = false })[135]);
+    }
+
+    [Fact]
     public void The_block_is_the_size_the_shader_declares()
     {
         Assert.Equal(DeferredLightingBlocks.GiBytes / sizeof(float), DeferredLightingParameters.GiFloats);
-        Assert.Equal(24, DeferredLightingParameters.LightFloats);
+        Assert.Equal(28, DeferredLightingParameters.LightFloats);
     }
 
     [Fact]
@@ -202,7 +213,10 @@ public sealed class DeferredLightingParametersTests
             StarRadiance: 0.12f,
             MoonDirection: new Vector3f(0.1f, 0.2f, 0.9f),
             MoonRadiance: 2.5f,
-            Seconds: 3605f);
+            Seconds: 3605f,
+            CloudDrift: new Vector3f(0.3f, -0.5f, 0f),
+            SunHeight: -0.9f,
+            MoonHoldsLight: true);
 
         DeferredLightingParameters.WriteLight(
             block, Vector3f.UnitZ, 2f, Vector3f.One, 1f, Vector3f.Zero, night: night);
@@ -216,6 +230,10 @@ public sealed class DeferredLightingParametersTests
 
         // Wrapped at the hour, so the twinkle's phase keeps its fraction however long a session runs.
         Assert.Equal(5f, block[22], 3);
+        Assert.Equal(0.3f, block[24]);
+        Assert.Equal(-0.5f, block[25]);
+        Assert.Equal(-0.9f, block[26]);
+        Assert.Equal(1f, block[27]);
     }
 
     [Fact]

@@ -9,11 +9,13 @@ namespace OpenIGI.Rendering.Pipeline.Mesh3D;
 /// <param name="Cull">Which triangle facings the draw discards.</param>
 /// <param name="Blend">How the draw combines with what a pass before it wrote.</param>
 /// <param name="AlphaReference">The cut-out threshold out of 255, baked into the variant.</param>
+/// <param name="AccumulateSurface">Additional weighted layers of a complete terrain material.</param>
 public readonly record struct GBufferPipelineKey(
     DepthState Depth,
     CullMode Cull,
     BlendMode Blend,
-    byte AlphaReference);
+    byte AlphaReference,
+    bool AccumulateSurface = false);
 
 /// <summary>
 /// The geometry pipeline: opaque meshes into the four G-buffer targets, one per depth-and-cull state,
@@ -116,16 +118,18 @@ public sealed class GBufferPipelineCache : IDisposable
     /// be asked for the same number</b>, or a surface shadows itself along the edge where the two tests
     /// disagree.
     /// </param>
+    /// <param name="accumulateSurface">Accumulate terrain normal, roughness and visibility with colour.</param>
     /// <returns>The matching pipeline.</returns>
     public IRhiRenderPipeline ForState(
         DepthState depth,
         CullMode cull,
         BlendMode blend = BlendMode.Opaque,
-        byte alphaReference = Mesh3DConstants.DefaultAlphaReference)
+        byte alphaReference = Mesh3DConstants.DefaultAlphaReference,
+        bool accumulateSurface = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        GBufferPipelineKey key = new(depth, cull, blend, alphaReference);
+        GBufferPipelineKey key = new(depth, cull, blend, alphaReference, accumulateSurface && blend == BlendMode.Additive);
 
         if (_pipelines.TryGetValue(key, out IRhiRenderPipeline? existing))
         {
@@ -169,6 +173,7 @@ public sealed class GBufferPipelineCache : IDisposable
     /// <summary>How the four targets are written for one blend mode.</summary>
     /// <param name="blend">How the draw combines with what is already there.</param>
     /// <param name="formats">The formats of the four targets, in attachment order.</param>
+    /// <param name="accumulateSurface">Include the weighted scan material on additional terrain layers.</param>
     /// <returns>The four target states.</returns>
     /// <remarks>
     /// <para>
@@ -185,13 +190,14 @@ public sealed class GBufferPipelineCache : IDisposable
     /// bake.
     /// </para>
     /// <para>
-    /// Either way one attachment's colour and nothing else: not its alpha, and none of the three the
-    /// opaque pass beneath it wrote for the same surface.
+    /// World-scale scans also accumulate the weighted material. Preserve the base draw's
+    /// flags and shading model in the normal and material alpha channels.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<RhiColorTargetState> TargetsFor(
         BlendMode blend,
-        IReadOnlyList<RhiTextureFormat> formats)
+        IReadOnlyList<RhiTextureFormat> formats,
+        bool accumulateSurface = false)
     {
         ArgumentNullException.ThrowIfNull(formats);
 
@@ -214,6 +220,14 @@ public sealed class GBufferPipelineCache : IDisposable
 
         for (int i = 0; i < formats.Count; i++)
         {
+            if (!modulate && accumulateSurface && i < BakedTarget)
+            {
+                var add = new RhiBlendComponent(RhiBlendFactor.One, RhiBlendFactor.One, RhiBlendOperation.Add);
+                targets.Add(new RhiColorTargetState(formats[i], new RhiBlendState(add, add),
+                    i == BaseColourTarget ? RhiColorWrite.All : RhiColorWrite.Red | RhiColorWrite.Green | RhiColorWrite.Blue));
+                continue;
+            }
+
             targets.Add(i == written
                 ? new RhiColorTargetState(
                     formats[i],
@@ -269,7 +283,7 @@ public sealed class GBufferPipelineCache : IDisposable
             new RhiShaderStage(_module, _vertexEntryPoint, TargetConstants()),
             new RhiShaderStage(_module, _fragmentEntryPoint, constants),
             VertexLayouts(),
-            TargetsFor(key.Blend, _targetFormats),
+            TargetsFor(key.Blend, _targetFormats, key.AccumulateSurface),
             Mesh3DPipelineCache.DepthStateFor(key.Depth, _depthFormat),
             new RhiPrimitiveState(RhiPrimitiveTopology.TriangleList, Mesh3DPipelineCache.CullFor(key.Cull)),
             SampleCount: 1,

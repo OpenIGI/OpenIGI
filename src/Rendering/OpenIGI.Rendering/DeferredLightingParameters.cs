@@ -50,6 +50,7 @@ public readonly record struct FogSliceDistribution(float B, float O, float Scale
 /// <param name="HasShelterMap">Whether the level has a top-down roof raster.</param>
 /// <param name="Shelter">Where that raster sits in the world and how a texel decodes.</param>
 /// <param name="Fog">How the fog volume's slices are distributed.</param>
+/// <param name="Skyless">Whether to omit atmospheric scattering and extinction in a sealed level.</param>
 /// <param name="Flashlight">The player's flashlight, or <see cref="FlashlightLight.Off"/>.</param>
 /// <param name="FlashlightShadowed">Whether this frame made the flashlight a shadow mask to be read through.</param>
 /// <param name="FrameIndex">Which frame this is, for anything that jitters.</param>
@@ -96,7 +97,8 @@ public readonly record struct DeferredLightingState(
     float ReflectionCeiling = 0f,
     SnowCoverSettings SnowCover = default,
     SnowPrintWindow SnowPrints = default,
-    ShelterMapTransform NearShelter = default);
+    ShelterMapTransform NearShelter = default,
+    bool Skyless = false);
 
 /// <summary>The blocks the deferred shading reads, written from what a frame holds.</summary>
 /// <remarks>
@@ -110,7 +112,7 @@ public static class DeferredLightingParameters
     public const int GiFloats = DeferredLightingBlocks.GiBytes / sizeof(float);
 
     /// <summary>How many floats the per-draw light block holds.</summary>
-    public const int LightFloats = 24;
+    public const int LightFloats = 28;
 
     /// <summary>How many cascades the block has room for.</summary>
     public const int Cascades = 4;
@@ -247,6 +249,7 @@ public static class DeferredLightingParameters
         // where it answers only some (the screen march alone) or none. Up to there the reflection stands
         // in place of the shading's own estimate of the environment's specular, rather than on top of it.
         block[134] = Math.Clamp(state.ReflectionCeiling, 0f, 1f);
+        block[135] = state.Skyless ? 1f : 0f;
 
         // fog: the slice distribution the shading looks a pixel up with. A scale of nought says there is
         // no volume this frame, which is how the shader knows to leave the colour alone rather than
@@ -386,6 +389,11 @@ public static class DeferredLightingParameters
         // Wrapped at an hour: the twinkle only wants a phase, and a float counting up a whole session
         // loses the fraction a slow sine needs.
         block[22] = night.Seconds % 3600f;
-        block[23] = paintedSkyFogged ? 0f : 1f;
+        // The atmospheric sky uses the painted dome's otherwise unused fog slot.
+        block[23] = paintedSky > 0f ? (paintedSkyFogged ? 0f : 1f) : Math.Clamp(night.DuskGlow, 0f, 1f);
+        block[24] = night.CloudDrift.X;
+        block[25] = night.CloudDrift.Y;
+        block[26] = night.SunHeight;
+        block[27] = night.MoonHoldsLight ? 1f : 0f;
     }
 }

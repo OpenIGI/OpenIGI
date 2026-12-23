@@ -328,8 +328,8 @@ public static class GraphicsMenu
                 new SettingRow(
                     "r_terrain_smooth",
                     "Ground Smoothing",
-                    "Rounds off the flat facets and spikes of the ground near you in I.G.I. Smooth refines "
-                        + "it to a two-metre grid, Smoother to one metre. What you stand on is unchanged.",
+                    "Rounds off terrain from your feet to the horizon in I.G.I. Smooth halves each triangle edge, "
+                        + "and Smoother quarters it. What you stand on is unchanged.",
                     new Dictionary<string, string>
                     {
                         ["0"] = "Off",

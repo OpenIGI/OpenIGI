@@ -6,8 +6,8 @@
 const int cClipYDown = SPIRV_CROSS_CONSTANT_ID_64;
 const bool _89 = (cClipYDown != 0);
 
-layout(binding = 0) uniform sampler2D _409;
-layout(binding = 1) uniform sampler2D _412;
+layout(binding = 0) uniform sampler2D _438;
+layout(binding = 1) uniform sampler2D _441;
 
 layout(location = 0) in vec2 input_diffuseUv;
 layout(location = 2) in vec4 input_color;
@@ -17,22 +17,22 @@ layout(location = 0) out vec4 entryPointParam_fragmentMain;
 
 void main()
 {
-    vec4 sampled = texture(_409, input_diffuseUv);
+    vec4 sampled = texture(_438, input_diffuseUv);
     float alpha = sampled.w * input_color.w;
-    bool _194;
+    bool _195;
     if (alpha >= 0.980392158031463623046875)
     {
-        _194 = true;
+        _195 = true;
     }
     else
     {
-        _194 = alpha < 0.0199999995529651641845703125;
+        _195 = alpha < 0.0199999995529651641845703125;
     }
-    if (_194)
+    if (_195)
     {
         discard;
     }
-    if (gl_FragCoord.z < texelFetch(_412, ivec3(ivec2(gl_FragCoord.xy), 0).xy, 0).x)
+    if (gl_FragCoord.z < texelFetch(_441, ivec3(ivec2(gl_FragCoord.xy), 0).xy, 0).x)
     {
         discard;
     }

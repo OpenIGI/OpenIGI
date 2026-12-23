@@ -3,12 +3,9 @@ using System.Text.Json;
 namespace OpenIGI.Rendering;
 
 /// <summary>
-/// What a mission's picture keeps of the original beyond its air: its painted sky, and how bright it is shown.
+/// Cloud cover and exposure adjustments for each mission.
 /// </summary>
-/// <param name="PaintedSky">
-/// How much of the level's own painted sky -- its dome and scrolling cloud layers -- is kept over the
-/// atmosphere at the hour the level was painted for, nought to one. Null keeps the atmosphere alone.
-/// </param>
+/// <param name="CloudCover">Dry sky coverage, from clear to overcast. Weather can thicken the deck.</param>
 /// <param name="ExposureStops">
 /// How much brighter (positive) or darker the mission is shown than the rest, in stops. Null is none.
 /// </param>
@@ -48,6 +45,11 @@ namespace OpenIGI.Rendering;
 /// valley keeps when the moon drops behind a ridge; raised with a dimmer moon, it closes the gap between the
 /// two. Null is one.
 /// </param>
+/// <param name="StartHour">Opening hour when the player leaves the clock at the mission default.</param>
+/// <param name="DuskGlow">Strength of the red twilight band around the horizon, from zero to one.</param>
+/// <param name="SunYawDegrees">Clockwise rotation of the solar and lunar paths about world Z, in degrees.</param>
+/// <param name="SunlessBakeScale">Multiplier for the lightmap contribution in fully indoor missions.</param>
+/// <param name="TwilightScale">Multiplier for the broad light from the upper sky at dusk and dawn.</param>
 /// <remarks>
 /// <para>
 /// Read from the same mission entries as the fog in <c>fog-presets.json</c>, because they are one judgement:
@@ -55,14 +57,9 @@ namespace OpenIGI.Rendering;
 /// rather than replace them, so a mission says how its night differs and every preset keeps its say. Every field is optional, so an entry says only what
 /// it changes, and the file's <c>default</c> entry stands under every mission.
 /// </para>
-/// <para>
-/// The painted sky matters because it is most of a Project I.G.I. mission's mood -- the storm over the
-/// radar base, the overcast valley, the navy night over the snow -- and the atmosphere that replaces it
-/// knows only a clear sky.
-/// </para>
 /// </remarks>
 public readonly record struct MissionLook(
-    float? PaintedSky = null,
+    float? CloudCover = null,
     float? ExposureStops = null,
     float? NightBake = null,
     float? Moonlight = null,
@@ -71,7 +68,12 @@ public readonly record struct MissionLook(
     float? NightExposureStops = null,
     float? NightFog = null,
     float? NightHalo = null,
-    float? NightGlow = null)
+    float? NightGlow = null,
+    float? StartHour = null,
+    float? DuskGlow = null,
+    float? SunYawDegrees = null,
+    float? SunlessBakeScale = null,
+    float? TwilightScale = null)
 {
     /// <summary>Gets a look that changes nothing.</summary>
     public static MissionLook Empty { get; }
@@ -80,7 +82,7 @@ public readonly record struct MissionLook(
     /// <param name="fallback">The look to fall back to.</param>
     /// <returns>The combined look.</returns>
     public MissionLook Over(in MissionLook fallback) => new(
-        PaintedSky ?? fallback.PaintedSky,
+        CloudCover ?? fallback.CloudCover,
         ExposureStops ?? fallback.ExposureStops,
         NightBake ?? fallback.NightBake,
         Moonlight ?? fallback.Moonlight,
@@ -89,7 +91,16 @@ public readonly record struct MissionLook(
         NightExposureStops ?? fallback.NightExposureStops,
         NightFog ?? fallback.NightFog,
         NightHalo ?? fallback.NightHalo,
-        NightGlow ?? fallback.NightGlow);
+        NightGlow ?? fallback.NightGlow,
+        StartHour ?? fallback.StartHour,
+        DuskGlow ?? fallback.DuskGlow,
+        SunYawDegrees ?? fallback.SunYawDegrees,
+        SunlessBakeScale ?? fallback.SunlessBakeScale,
+        TwilightScale ?? fallback.TwilightScale);
+
+    /// <summary>Explicit clock choices, including midnight, take priority over the mission opening.</summary>
+    public float OpeningHour(float requestedHour) =>
+        requestedHour < 0f && StartHour is float hour and >= 0f and < 24f ? hour : requestedHour;
 
     /// <summary>Reads a look from a mission's JSON object.</summary>
     /// <param name="element">The object to read.</param>
@@ -102,7 +113,7 @@ public readonly record struct MissionLook(
         }
 
         return new MissionLook(
-            Number(element, "paintedSky"),
+            Number(element, "cloudCover"),
             Number(element, "exposureStops"),
             Number(element, "nightBake"),
             Number(element, "moonlight"),
@@ -111,7 +122,12 @@ public readonly record struct MissionLook(
             Number(element, "nightExposureStops"),
             Number(element, "nightFog"),
             Number(element, "nightHalo"),
-            Number(element, "nightGlow"));
+            Number(element, "nightGlow"),
+            Number(element, "startHour"),
+            Number(element, "duskGlow"),
+            Number(element, "sunYawDegrees"),
+            Number(element, "sunlessBakeScale"),
+            Number(element, "twilightScale"));
     }
 
     private static float? Number(JsonElement element, string name) =>

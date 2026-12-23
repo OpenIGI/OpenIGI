@@ -39,6 +39,7 @@ public sealed partial class GraphicsDevice
             FrameSlot,
             scene.View(settled ? SceneTargetId.ResolveOutput : SceneTargetId.Lit),
             scene.View(SceneTargetId.Lit),
+            scene.View(SceneTargetId.MeterDelta),
             width,
             height,
             _profiler.Time(RenderStage.Exposure, "exposure"));

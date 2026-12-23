@@ -12,8 +12,8 @@ layout(binding = 0, std140) uniform Params_std140
 } p;
 
 layout(binding = 0, rgba32f) uniform restrict writeonly image2D uIrradiance;
-layout(binding = 0) uniform sampler2D _645;
-layout(binding = 1) uniform sampler2D _647;
+layout(binding = 0) uniform sampler2D _679;
+layout(binding = 1) uniform sampler2D _681;
 
 shared vec3 sCoefficients[64][9];
 
@@ -27,31 +27,32 @@ void main()
         float _98 = sqrt(max(0.0, 1.0 - (cosTheta * cosTheta)));
         float _100 = _98 * cos(phi);
         float _102 = _98 * sin(phi);
-        float _559 = acos(clamp(sqrt(max(0.0, (p.misc.x * p.misc.x) - 40449600.0)) / p.misc.x, -1.0, 1.0));
-        float _560 = 3.1415927410125732421875 - _559;
-        float _563 = acos(clamp(cosTheta, -1.0, 1.0));
-        float _548;
-        if (_563 < _560)
+        float _593 = acos(clamp(sqrt(max(0.0, (p.misc.x * p.misc.x) - 40449600.0)) / p.misc.x, -1.0, 1.0));
+        float _594 = 3.1415927410125732421875 - _593;
+        float _597 = acos(clamp(cosTheta, -1.0, 1.0));
+        float _582;
+        if (_597 < _594)
         {
-            _548 = (1.0 - sqrt(max(0.0, 1.0 - (_563 / _560)))) * 0.5;
+            _582 = (1.0 - sqrt(max(0.0, 1.0 - (_597 / _594)))) * 0.5;
         }
         else
         {
-            _548 = (sqrt(max(0.0, (_563 - _560) / max(_559, 9.9999999747524270787835121154785e-07))) * 0.5) + 0.5;
+            _582 = (sqrt(max(0.0, (_597 - _594) / max(_593, 9.9999999747524270787835121154785e-07))) * 0.5) + 0.5;
         }
-        float _583 = atan(_102, _100);
-        float _549;
-        if (_583 < 0.0)
+        float _617 = atan(_102, _100);
+        float _583;
+        if (_617 < 0.0)
         {
-            _549 = _583 + 6.283185482025146484375;
+            _583 = _617 + 6.283185482025146484375;
         }
         else
         {
-            _549 = _583;
+            _583 = _617;
         }
-        uvec2 _598 = uvec2(textureSize(_645, 0));
-        vec2 _605 = vec2(float(_598.x), float(_598.y));
-        vec3 _237 = (textureLod(_647, (vec2(_549 * 0.15915493667125701904296875, _548) * ((_605 - vec2(1.0)) / _605)) + (vec2(0.5) / _605), 0.0).xyz * 0.19634954631328582763671875) * p.misc.y;
+        uvec2 _632 = uvec2(textureSize(_679, 0));
+        vec2 _639 = vec2(float(_632.x), float(_632.y));
+        vec3 radiance = (textureLod(_681, (vec2(_583 * 0.15915493667125701904296875, _582) * ((_639 - vec2(1.0)) / _639)) + (vec2(0.5) / _639), 0.0).xyz * 0.19634954631328582763671875) * p.misc.y;
+        vec3 radiance_1 = mix(radiance, vec3(0.810000002384185791015625, 1.0099999904632568359375, 1.35000002384185791015625) * dot(radiance, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875)), vec3(clamp(p.sunColour.w, 0.0, 1.0) * 0.939999997615814208984375)) + (vec3(0.910000026226043701171875, 1.0, 1.15999996662139892578125) * (((p.sunDir.w * smoothstep(0.0, 0.3499999940395355224609375, clamp(cosTheta, 0.0, 1.0))) * 0.19634954631328582763671875) * p.misc.y));
         float basis[9];
         basis[0] = 0.2820949852466583251953125;
         basis[1] = (-0.48860299587249755859375) * _102;
@@ -69,7 +70,7 @@ void main()
             {
                 break;
             }
-            sCoefficients[index][i] = _237 * basis[i];
+            sCoefficients[index][i] = radiance_1 * basis[i];
             i++;
             continue;
         }

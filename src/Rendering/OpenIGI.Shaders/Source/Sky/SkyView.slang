@@ -25,7 +25,7 @@ struct Params
     // world direction towards the sun.
     float4 sunDir;
 
-    // illuminance outside the atmosphere.
+    // RGB illuminance outside the atmosphere, W twilight strength.
     float4 sunColour;
 
     // view height km, sky light (read by the irradiance pass), airglow zenith radiance, cloud cover.
@@ -40,6 +40,7 @@ struct Params
 
 #include "../Common/SkyLookup.slang"
 #include "../Common/SkyMarch.slang"
+#include "../Common/CloudTint.slang"
 
 // The airglow layer's height above the ground, in kilometres: the green oxygen line that carries most
 // of a moonless sky's light is emitted around ninety.
@@ -63,31 +64,13 @@ float DeckLight(float3 colour, float elevation)
     return source * max(elevation, glancing);
 }
 
-// The part of a night sky the scattering march does not supply, added on top of what it does: the
-// airglow, and a cloud deck when the night is overcast.
-//
-// Airglow is thin emission high up, so the path a ray takes through the layer, not the air under it,
-// decides how bright it looks. Looking straight up, the ray crosses the layer's thickness once. Towards
-// the horizon it grazes the shell and crosses several times more: the van Rhijn factor. What the air
-// below then lets through is the march's own transmittance, which is what stops the factor from growing
-// without bound at the horizon and reddens and dims the glow there as a real one is. Its colour is
-// left a cool grey rather than the emission's green. By the time the eye has adapted to a sky this
-// dark, the cones no longer resolve that green, and the resolve's night shift takes care of how it
-// reads.
-//
-// An overcast night hides all of that behind a deck lit from above by whatever the moon and the glow put
-// on it. Seen from below it is close to uniform: a flat grey-blue, a touch brighter towards the horizon
-// where more of the deck is in view. The cover crossfades the clear sky into it rather than adding the
-// two, so a rainy night has no moonlit blue gradient left to show through.
-float3 NightSkyLuminance(float3 worldDir, bool aboveHorizon, float3 clearLuminance, float3 transmittance)
+// RGB holds the mean sky for diffuse lighting and rough reflections. Alpha holds
+// the radiance of the cloud deck before tinting. The visible pass resolves holes
+// and wind detail without invalidating the irradiance cache as the clouds move.
+float4 SkyWithClouds(float3 worldDir, bool aboveHorizon, float3 clearLuminance, float3 transmittance)
 {
     float airglow = p.misc.z;
     float cover = saturate(p.misc.w);
-    if (airglow <= 0.0 && cover <= 0.0)
-    {
-        return float3(0.0, 0.0, 0.0);
-    }
-
     float cosZenith = max(worldDir.z, 0.0);
     float shellRatio = kBottomRadiusKm / (kBottomRadiusKm + kAirglowHeightKm);
     float sinSquared = 1.0 - (cosZenith * cosZenith);
@@ -102,15 +85,38 @@ float3 NightSkyLuminance(float3 worldDir, bool aboveHorizon, float3 clearLuminan
         ((DeckLight(p.sunColour.rgb, p.sunDir.z) + DeckLight(p.moonColour.rgb, p.moonDir.z)) * kDeckTransmission)
         + (airglow * 1.5);
     float horizonLift = 1.0 + (0.15 * (1.0 - cosZenith));
-    float3 overcast = deckLit * horizonLift * float3(0.80, 0.85, 0.95) / kPi;
-
-    // Below the horizon the frame holds the horizon's colour and lighting only reads what the ground
-    // sends back, so the ground half keeps a quarter: a dim bounce from the terrain, not a second sky.
     float ground = aboveHorizon ? 1.0 : 0.25;
-    float3 clearNight = glow * ground;
-    float3 overcastNight = overcast * ground;
+    float deck = deckLit * horizonLift * ground / kPi;
+    float3 clearSky = clearLuminance + glow * ground;
+    // Put the last band of sunlight behind the moving clouds. Including it
+    // here also carries the warm horizon into reflections and diffuse light.
+    float dusk = saturate(p.sunColour.w);
+    if (dusk > 0.0)
+    {
+        // Use the solar azimuth even after the moon takes the shadow slot.
+        // Tight amber forward scatter opens out into a much wider red belt.
+        // Away from the sun, the upper air is already in the planet's shadow.
+        float forward = saturate(dot(worldDir.xy, normalize(p.sunDir.xy)));
+        float broad = forward * forward;
+        float core = pow(forward, 34.0);
+        float belt = exp(-cosZenith * 10.0);
+        float energy = ground * dot(p.sunColour.rgb, float3(0.2126, 0.7152, 0.0722));
+        float3 blue = float3(0.0011, 0.00155, 0.00225) * (1.0 - 0.65 * cosZenith);
+        float3 red = float3(0.0095, 0.0019, 0.0011) * exp(-cosZenith * 5.2);
+        float3 amber = float3(0.049, 0.0105, 0.0019) * belt;
+        float3 flare = float3(0.10, 0.042, 0.009) * exp(-cosZenith * 20.0);
+        float3 afterglow = blue + red * (0.32 + 1.5 * broad)
+            + amber * (0.09 + 0.91 * broad) + flare * core;
+        clearSky = lerp(clearSky, clearSky * 0.22 + afterglow * energy, dusk);
+        deck += dusk * energy * (0.0021 + 0.0019 * broad + 0.011 * belt * (0.3 + broad));
+    }
 
-    return lerp(clearNight, overcastNight - clearLuminance, cover);
+    // A trace of the twilight fill in the upper sky, away from the sunset band.
+    float twilight = p.sunDir.w * smoothstep(0.0, 0.5, cosZenith);
+    clearSky += float3(0.18, 0.24, 0.36) * twilight;
+    deck += 0.14 * twilight;
+
+    return float4(lerp(clearSky, deck * CloudTint(p.sunDir.z, dusk, cosZenith), cover), deck);
 }
 
 [shader("compute")]
@@ -162,9 +168,6 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         luminance += moon.luminance;
     }
 
-    luminance += NightSkyLuminance(
-        worldDir, viewZenithAngle < zenithHorizonAngle, luminance, sun.transmittance);
-
-    float greyTransmittance = (sun.transmittance.r + sun.transmittance.g + sun.transmittance.b) / 3.0;
-    uSkyView.Store(px, float4(luminance, greyTransmittance));
+    uSkyView.Store(px, SkyWithClouds(
+        worldDir, viewZenithAngle < zenithHorizonAngle, luminance, sun.transmittance));
 }

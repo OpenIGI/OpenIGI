@@ -175,21 +175,6 @@ public static class SkyCVars
         high: "1",
         ultra: "1");
 
-    /// <summary>How much of a level's own painted sky to keep over the atmosphere, or -1 for the mission's own look.</summary>
-    /// <remarks>
-    /// Project I.G.I. paints a dome and scrolls cloud layers over it, and that sky is most of a mission's
-    /// mood: the storm over the radar base, the overcast valley, the navy night over the snow. The atmosphere
-    /// that replaces it knows only a clear sky. A mission's look says how much of the painted one to keep at
-    /// the hour it was painted for; this overrides that for every mission, which is how a share is judged.
-    /// </remarks>
-    public static readonly NumericCVar<float> PaintedSky = CVar.Float(
-        "r_painted_sky",
-        -1f,
-        -1f,
-        1f,
-        CVarOptions.None,
-        "Share of the level's painted sky kept over the atmosphere, 0 to 1; -1 (the default) is the mission's own look.");
-
     /// <summary>How strongly the running mission's moon lights the world against <see cref="Moonlight"/>, as a multiple.</summary>
     /// <remarks>
     /// The mission's own look (see <c>MissionLook.Moonlight</c>), set by the host as the level comes up and read

@@ -67,8 +67,6 @@ internal sealed class FrameLoopState
 
     public ScreenGiHistory ScreenGi { get; set; } = default!;
 
-    public FogPresets FogPresets { get; set; } = default!;
-
     public bool ShowDebug { get; set; }
 
     public Shell? Shell { get; set; }

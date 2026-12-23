@@ -51,6 +51,73 @@ public sealed class SnowLayerTests
     }
 
     [Fact]
+    public void A_thin_raised_collision_strip_cannot_suspend_snow_but_a_broad_roof_can()
+    {
+        const int Cells = 256;
+        float[] heights = new float[Cells * Cells];
+        for (int y = 0; y < Cells; y++)
+        {
+            for (int x = 0; x < Cells; x++)
+            {
+                heights[(y * Cells) + x] = x is >= 128 and < 134 ? 13f : 10f;
+            }
+        }
+
+        SnowGround ground = new()
+        {
+            Near = ShelterHeightField.FromHeights(heights, Cells, Cells, 0.0, 0.0, Cell),
+            Terrain = Ground().Near,
+        };
+        (Vertex3D[] vertices, ushort[] indices, int count) = Build(ground, null, 6, 3, depth: 0.3f);
+        Assert.True(count > 0);
+        for (int i = 0; i < count; i++)
+        {
+            Assert.True(vertices[indices[i]].Position.Z < 11f);
+        }
+
+        ground.Near = Ground(block: true).Near;
+        (vertices, _, _) = Build(ground, null, 6, 3, depth: 0.3f);
+        Assert.True(vertices[(16 * SnowLayerTile.Corners) + 24].Position.Z > 13.2f);
+    }
+
+    [Fact]
+    public void A_wall_banks_snow_on_the_lower_side_without_cutting_a_groove()
+    {
+        (Vertex3D[] flat, _, _) = Build(Ground(), null, 6, 3);
+        (Vertex3D[] bank, _, _) = Build(Ground(block: true), null, 6, 3);
+        int row = 16 * SnowLayerTile.Corners;
+        float Extra(int i) => bank[row + i].Position.Z - flat[row + i].Position.Z;
+
+        Assert.InRange(Extra(7), 0.01f, 0.06f);
+        Assert.True(Extra(7) > Extra(5));
+        Assert.Equal(0f, Extra(0), 5);
+        Assert.Equal(13f, bank[row + 8].Position.Z, 5);
+    }
+
+    [Fact]
+    public void Adjacent_tiles_agree_on_bank_height_and_normals()
+    {
+        SnowGround ground = Ground(block: true);
+        (Vertex3D[] south, _, _) = Build(ground, null, 6, 3, depth: 0.4f);
+        (Vertex3D[] north, _, _) = Build(ground, null, 6, 4, depth: 0.4f);
+        for (int i = 0; i < SnowLayerTile.Corners; i++)
+        {
+            Vertex3D end = south[(SnowLayerTile.Cells * SnowLayerTile.Corners) + i];
+            Assert.Equal(end.Position, north[i].Position);
+            Assert.Equal(end.Normal, north[i].Normal);
+        }
+    }
+
+    [Fact]
+    public void Empty_tiles_do_not_disable_shaded_snow()
+    {
+        using SnowLayer layer = new(new RecordingGraphicsDevice());
+        layer.Update(Vector3d.Zero, 0.3f, 0f, 0f, null);
+        Assert.True(layer.Tiles > 0);
+        Assert.False(layer.HasSurface);
+    }
+
+    [Fact]
     public void The_snow_tears_at_a_wall_rather_than_draping_over_it()
     {
         // A tile across the block's foot: x from 15.36 m to 17.92 m at 8 cm a cell, the wall at 16 m.

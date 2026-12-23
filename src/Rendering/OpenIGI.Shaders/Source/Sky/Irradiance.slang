@@ -60,6 +60,20 @@ void computeMain(uint3 localId : SV_GroupThreadID)
     float3 radiance = SampleSkyView(uSkyView, uSkyViewSampler, dir, p.misc.x)
         * solidAnglePerSample * p.misc.y;
 
+    // At red twilight the eye adapts to the cool light in the shadows.
+    // Keep the horizon vivid in reflections, while limiting its colour cast
+    // on matte surfaces and in the fog. Preserve the directional gradients.
+    float dusk = saturate(p.sunColour.w);
+    float luma = dot(radiance, float3(0.2126, 0.7152, 0.0722));
+    radiance = lerp(radiance, luma * float3(0.81, 1.01, 1.35), dusk * 0.94);
+
+    // The single-scattering march loses the broad, multiply scattered twilight
+    // above the red horizon. Supply that low-frequency sky light to the upper
+    // hemisphere only, so the existing sky visibility still shelters interiors.
+    float up = saturate(dir.z);
+    float twilight = p.sunDir.w * smoothstep(0.0, 0.35, up);
+    radiance += float3(0.91, 1.0, 1.16) * (twilight * solidAnglePerSample * p.misc.y);
+
     // The real spherical-harmonic basis up to the second band.
     float basis[9];
     basis[0] = 0.282095;

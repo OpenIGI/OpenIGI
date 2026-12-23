@@ -73,7 +73,7 @@ public static partial class TerrainChunkMesh
     /// <see cref="TerrainChunkGeometry.Light"/>, textured with it.
     /// </param>
     /// <param name="smoothing">
-    /// The smooth ground to refine the nearer levels of detail onto, or <see langword="null"/> to draw
+    /// The smooth ground to refine each level of detail onto, or <see langword="null"/> to draw
     /// every chunk as the file stores it. See <see cref="TerrainSmoothing.Refines"/>.
     /// </param>
     /// <returns>The geometry, or <see langword="null"/> when the block draws nothing.</returns>
@@ -157,12 +157,12 @@ public static partial class TerrainChunkMesh
         int materialLayers = passes.Length * 2;
         int lightLayers = light.IsBound ? 1 : 0;
 
-        // The nearer chunks may be refined onto the smooth ground (see TerrainChunkMesh.Smooth). A
+        // Chunks may be refined onto the smooth ground (see TerrainChunkMesh.Smooth). A
         // refined chunk too big for 16-bit indices across all of its passes is drawn as stored.
         Refinement? refined = null;
         if (smoothing?.For(chunk.LodExponent) is { } smooth)
         {
-            refined = Refine(chunk, smooth, smoothing.For(chunk.LodExponent - 1), offsets, morphs, triangles);
+            refined = Refine(chunk, surface.Discards, smooth, smoothing.For(chunk.LodExponent - 1), offsets, morphs, triangles);
             if ((long)refined.Offsets.Length * (materialLayers + lightLayers) > ushort.MaxValue + 1)
             {
                 refined = null;
@@ -469,7 +469,9 @@ public static partial class TerrainChunkMesh
                 vertex.LightmapU,
                 vertex.LightmapV,
                 vertex.Colour,
-                Vertex3D.PackSurfaceNormal(normals[i]));
+                refined is null
+                    ? Vertex3D.PackSurfaceNormal(normals[i])
+                    : PackTerrainNormals(normals[i], refined.TargetNormals[i]));
         }
         }
         finally

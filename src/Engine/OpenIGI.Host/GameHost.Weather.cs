@@ -56,8 +56,10 @@ public sealed partial class GameHost
         WeatherKind weatherKind = _conditions.WeatherStyle(WeatherCVars.WeatherStyle.Value);
         bool forceWeather = WeatherCVars.WeatherForce.Value || _conditions.ForcesWeather;
 
-        _rainFalls = _levelWeather.Falls(WeatherKind.Rain, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather);
-        _snowFalls = _levelWeather.Falls(WeatherKind.Snow, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather);
+        // This is a whole-level test, independent of the player's current roof or the time of day.
+        bool enclosed = _timeOfDay.Sunless;
+        _rainFalls = _levelWeather.Falls(WeatherKind.Rain, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather, enclosed);
+        _snowFalls = _levelWeather.Falls(WeatherKind.Snow, WeatherCVars.WeatherEnabled.Value, weatherKind, forceWeather, enclosed);
 
         if (_storm is { } storm)
         {
@@ -134,14 +136,11 @@ public sealed partial class GameHost
 
         // The snow leans into the wind's MEAN, not each gust: what has settled on a wall was driven there over
         // minutes, and a cover that flickered with every gust would read as the light changing.
-        Vector3f wind = blizzard.Wind;
-        float speed = MathF.Sqrt((wind.X * wind.X) + (wind.Y * wind.Y));
-        float mean = settings.WindNow().MeanMetresPerSecond;
-        float scale = speed > 1e-3f ? mean / speed : 0f;
+        Vector3f wind = settings.MeanWind();
         return SnowCoverSettings.ForDepth(
             _snowCover.DepthMetres,
-            wind.X * scale,
-            wind.Y * scale,
+            wind.X,
+            wind.Y,
             WeatherCVars.SnowGlimmer.Value) with
         {
             Built = IsSnowLayerDrawn,
@@ -196,8 +195,10 @@ public sealed partial class GameHost
         ReleaseShelterField();
 
         long started = _loop.TimeSource.Milliseconds;
+        // The global raster and all subsequent close-up tiles must see the same permanent roofs.
+        WorldPlacement[] shelter = [.. scene.Placements.Where(ShelterHeightField.IsStaticShelter)];
         _shelterField = ShelterHeightField.Build(
-            scene.Placements,
+            shelter,
             collision: _titleRuntime.Formats.Collision,
             models: name => loaded.TryGetModel(name, out MefModel? model) ? model : null);
         if (_shelterField.IsEmpty)
@@ -245,7 +246,7 @@ public sealed partial class GameHost
             string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"{_shelterField.Width}x{_shelterField.Depth} at {_shelterField.CellMetres:0.00} m, z {_shelterField.LowestZ:0.0}..{_shelterField.HighestZ:0.0}, built in {_loop.TimeSource.Milliseconds - started} ms"));
 
-        CollectShelterTriangles(scene, loaded);
+        CollectShelterTriangles(shelter, loaded);
     }
 
     /// <summary>Drops the level's shelter map, and tells the device there is none.</summary>

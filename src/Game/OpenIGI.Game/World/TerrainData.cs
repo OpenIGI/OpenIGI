@@ -20,6 +20,9 @@ namespace OpenIGI.Game.World;
 /// </remarks>
 public sealed class TerrainData : IGroundHeightField
 {
+    /// <summary>Relative path of the live loose override, absent for stock atlases.</summary>
+    public string? TileOverride { get; init; }
+
     /// <summary>Initializes a new instance of the <see cref="TerrainData"/> class.</summary>
     /// <param name="octree">The octree.</param>
     /// <param name="commands">The geometry blob.</param>

@@ -511,10 +511,14 @@ fn fragmentMain( _S16 : pixelInput_0, @builtin(position) position_2 : vec4<f32>)
     var normal_3 : vec3<f32> = normalize(_S16.normal_2);
     const toEye_1 : vec3<f32> = vec3<f32>(0.0f, 0.0f, -1.0f);
     var keyColour_0 : vec3<f32> = vec3<f32>(push_0.normalKey0_0.w, push_0.normalKey1_0.w, push_0.normalKey2_0.w);
-    var _S22 : vec3<f32> = vec3<f32>(max(dot(normal_3, keyDirection_0), 0.0f));
+    var ambientColour_0 : vec3<f32> = vec3<f32>(push_0.markerExposure_0.w, push_0.markerExposure_0.w, push_0.markerExposure_0.w);
+    var _S22 : vec3<f32> = vec3<f32>(0.34999999403953552f);
+    var specularColour_0 : vec3<f32> = mix(vec3<f32>(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), base_1, _S22);
+    var _S23 : vec3<f32> = vec3<f32>(max(dot(normal_3, keyDirection_0), 0.0f));
     var gloss_0 : f32 = exp2(7.05000019073486328f);
-    var _S23 : vec3<f32> = mix(vec3<f32>(0.03999999910593033f, 0.03999999910593033f, 0.03999999910593033f), base_1, vec3<f32>(0.34999999403953552f)) * keyColour_0;
-    var _S24 : pixelOutput_0 = pixelOutput_0( vec4<f32>((base_1 * vec3<f32>(0.64999997615814209f) * (vec3<f32>(push_0.markerExposure_0.w, push_0.markerExposure_0.w, push_0.markerExposure_0.w) + keyColour_0 * _S22 + keyColour_0 * vec3<f32>(0.25f) * vec3<f32>(max(dot(normal_3, normalize(vec3<f32>(0.55000001192092896f, -0.20000000298023224f, -0.55000001192092896f))), 0.0f))) + _S23 * vec3<f32>((pow(max(dot(normal_3, normalize(keyDirection_0 + toEye_1)), 0.0f), gloss_0) * (gloss_0 + 8.0f) / 25.0f)) * _S22 + _S23 * vec3<f32>(pow(1.0f - max(dot(normal_3, toEye_1), 0.0f), 4.0f)) * vec3<f32>(0.34999999403953552f) * vec3<f32>(0.60000002384185791f)) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
-    return _S24;
+    var rim_0 : f32 = pow(1.0f - saturate(abs(dot(normal_3, toEye_1))), 4.0f);
+    var _S24 : vec3<f32> = specularColour_0 * keyColour_0;
+    var _S25 : pixelOutput_0 = pixelOutput_0( vec4<f32>((base_1 * vec3<f32>(0.64999997615814209f) * (ambientColour_0 + keyColour_0 * _S23 + keyColour_0 * vec3<f32>(0.25f) * vec3<f32>(max(dot(normal_3, normalize(vec3<f32>(0.55000001192092896f, -0.20000000298023224f, -0.55000001192092896f))), 0.0f))) + min(ambientColour_0, _S22) * vec3<f32>(mix(0.55000001192092896f, 1.0f, saturate(0.5f + 0.5f * reflect((vec3<f32>(0) - toEye_1), normal_3).y))) * (max(specularColour_0, vec3<f32>(0.03999999910593033f)) + vec3<f32>((0.07500000298023224f * rim_0))) + _S24 * vec3<f32>((pow(max(dot(normal_3, normalize(keyDirection_0 + toEye_1)), 0.0f), gloss_0) * (gloss_0 + 8.0f) / 25.0f)) * _S23 + _S24 * vec3<f32>(rim_0) * vec3<f32>(0.34999999403953552f) * vec3<f32>(0.60000002384185791f)) * vec3<f32>(push_0.markerExposure_0.y), alpha_0) );
+    return _S25;
 }
 

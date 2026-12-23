@@ -79,7 +79,8 @@ public sealed class DeferredLighting : IDisposable
             ShaderModuleId.Shading,
             _layout,
             litFormat,
-            variant: Variant);
+            variant: Variant,
+            secondTargetFormat: SceneTargetSet.FormatOf(SceneTargetId.MeterDelta));
 
         _bindings = new ShaderBindings(device, Reflection, [_layout], RhiShaderStages.Fragment, "shading");
         _standIns = new StandInTextures(device, "shading.standin");

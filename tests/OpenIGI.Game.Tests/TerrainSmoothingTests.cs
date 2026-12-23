@@ -11,21 +11,25 @@ using Xunit.Abstractions;
 namespace OpenIGI.Game.Tests;
 
 /// <summary>
-/// The finest terrain refined onto <see cref="TerrainSmoothField"/>: it stays closed, stays near the
+/// Terrain refined onto <see cref="TerrainSmoothField"/>: it stays closed, stays near the
 /// ground the player stands on, keeps the material weights summing to one, and is actually smoother.
 /// </summary>
 /// <remarks>
-/// Level 1 at the Ultra view distance, from the camera <see cref="TerrainHeightSeamTests"/> uses, with
+/// Level 1 at Ultra and the level 11 valley at several draw distances, with
 /// the vertex stage's level-of-detail fade reproduced on the CPU as that test does.
 /// </remarks>
 public sealed class TerrainSmoothingTests(ITestOutputHelper output)
 {
     private const double Limit = 0.3 * WorldScene.UnitsPerMetre;
 
-    [RequiresGameDataFact]
-    public void RefinedGroundIsWatertightAfterTheFade()
+    [RequiresGameDataTheory]
+    [InlineData(1, 450, 4)]
+    [InlineData(11, 220, 2)]
+    [InlineData(11, 320, 4)]
+    [InlineData(11, 450, 4)]
+    public void RefinedGroundIsWatertightAfterTheFade(int level, int distance, int subdivisions)
     {
-        Scene scene = Scene.Build(smooth: true);
+        Scene scene = Scene.Build(smooth: true, level, distance, subdivisions);
         double fadeOffset = (long)((scene.View.ViewDistance + 64) * 0.375);
         double fadeSlope = 2.6666667 / (scene.View.ViewDistance - 64);
 
@@ -83,6 +87,56 @@ public sealed class TerrainSmoothingTests(ITestOutputHelper output)
         output.WriteLine($"{shared} shared columns, {refinedShared} touching refined ground, {cracks.Count} cracks");
         Assert.True(refinedShared > 1000, $"only {refinedShared} shared columns on refined ground");
         Assert.True(cracks.Count == 0, $"{cracks.Count} cracks:\n{string.Join("\n", cracks.Take(10))}");
+    }
+
+    [RequiresGameDataFact]
+    public void MissionElevenValleyRefinesDistantRidgesAndCarriesTheirTargetNormals()
+    {
+        Scene scene = Scene.Build(smooth: true, level: 11, distance: 320);
+        HashSet<int> levels = [];
+        int transitions = 0;
+        int matched = 0;
+        Dictionary<(int Lod, long X, long Y, long Z), (byte X, byte Y)> directions = [];
+        foreach ((TerrainChunk chunk, TerrainChunkGeometry geometry, bool refined) in scene.Built.OrderBy(e => e.Chunk.LodExponent))
+        {
+            int lod = chunk.LodExponent;
+            if (lod > TerrainTraversal.HeightmapExponent)
+            {
+                continue;
+            }
+
+            Assert.True(refined);
+            levels.Add(lod);
+            for (int i = 0; i < geometry.VerticesPerPass; i++)
+            {
+                Vertex3D v = geometry.Vertices[i];
+                Bgra32 packed = v.SurfaceNormal;
+                Assert.InRange(packed.A, 1, 253);
+                double x = chunk.Position.X + v.Position.X;
+                double y = chunk.Position.Y + v.Position.Y;
+                double z = chunk.Position.Z + v.Position.Z;
+                directions[(lod, Key(x), Key(y), Key(z))] = (packed.B, packed.G);
+
+                // At full fade the fine vertex must use the direction the coarse mesh starts with.
+                var target = (lod - 1, Key(x + v.Normal.X), Key(y + v.Normal.Y), Key(z + v.Normal.Z));
+                if (directions.TryGetValue(target, out var coarse) && coarse != (packed.B, packed.G))
+                {
+                    transitions++;
+                    if (coarse == (packed.R, packed.A))
+                    {
+                        matched++;
+                    }
+                }
+            }
+        }
+
+        output.WriteLine($"{levels.Count} levels, {matched} of {transitions} target normals match");
+        Assert.True(levels.Count >= 4);
+        Assert.True(transitions > 100);
+        // A cliff can use its triangle normal when the smooth height exceeds the displacement limit.
+        Assert.True(matched >= transitions * 0.95);
+
+        static long Key(double coordinate) => (long)Math.Round(coordinate / 16.0);
     }
 
     [RequiresGameDataFact]
@@ -240,7 +294,7 @@ public sealed class TerrainSmoothingTests(ITestOutputHelper output)
         static Vector3d P(Vector3f v) => new(v.X, v.Y, v.Z);
     }
 
-    /// <summary>The chunks one Ultra frame draws on level 1, built with or without smoothing.</summary>
+    /// <summary>The chunks drawn in one frame, built with or without smoothing.</summary>
     private sealed record Scene(
         TerrainData Terrain,
         Camera3D Camera,
@@ -249,17 +303,23 @@ public sealed class TerrainSmoothingTests(ITestOutputHelper output)
     {
         private static (TerrainData, TerrainSurface)? _level;
 
-        public static Scene Build(bool smooth)
+        public static Scene Build(bool smooth, int level = 1, int distance = 450, int subdivisions = 4)
         {
-            (TerrainData terrain, TerrainSurface surface) = _level ??= TerrainHeightSeamTests.Load(1);
-            Camera3D camera = new(
-                new Vector3d(5504.0 * WorldScene.UnitsPerMetre, -13696.0 * WorldScene.UnitsPerMetre, 42640.0 * WorldScene.UnitsPerMetre),
-                Camera3D.LookRotation(0.8f, -0.3f));
-            TerrainView view = TerrainView.FromPerspective(camera, 1.2f, 16f / 9f, 450);
+            (TerrainData terrain, TerrainSurface surface) = level == 11
+                ? TerrainHeightSeamTests.Load(11)
+                : _level ??= TerrainHeightSeamTests.Load(1);
+            Camera3D camera = level == 11
+                ? new Camera3D(
+                    new Vector3d(28131.092 * WorldScene.UnitsPerMetre, -14019.882 * WorldScene.UnitsPerMetre, 43016.303 * WorldScene.UnitsPerMetre),
+                    Camera3D.LookRotation(-1.30712f, 0f))
+                : new Camera3D(
+                    new Vector3d(5504.0 * WorldScene.UnitsPerMetre, -13696.0 * WorldScene.UnitsPerMetre, 42640.0 * WorldScene.UnitsPerMetre),
+                    Camera3D.LookRotation(0.8f, -0.3f));
+            TerrainView view = TerrainView.FromPerspective(camera, 1.2f, 16f / 9f, distance);
             List<TerrainChunk> chunks = [];
-            TerrainTraversal.Collect(terrain.Octree, view, chunks, surface.Discards, 65536);
+            TerrainTraversal.Collect(terrain.Octree, view, chunks, surface.Discards, 65536, balanceDiscards: smooth);
 
-            TerrainSmoothing? field = smooth ? new TerrainSmoothing(terrain, 4, 0.0, Limit) : null;
+            TerrainSmoothing? field = smooth ? new TerrainSmoothing(terrain, subdivisions, 0.0, Limit) : null;
             List<(TerrainChunk, TerrainChunkGeometry, bool)> built = [];
             foreach (TerrainChunk chunk in chunks)
             {

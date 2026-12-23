@@ -38,6 +38,20 @@ public sealed class LevelWeatherTests
     }
 
     [Fact]
+    public void Fully_enclosed_levels_stay_dry_when_weather_is_forced_or_authored()
+    {
+        foreach (WeatherKind kind in new[] { WeatherKind.Rain, WeatherKind.Snow })
+        {
+            LevelWeather weather = new(Authored: true, Rain: kind == WeatherKind.Rain);
+            Assert.False(default(LevelWeather).Falls(kind, true, kind, force: true, enclosed: true));
+            Assert.False(weather.Falls(kind, true, kind, force: true, enclosed: true));
+            Assert.False(weather.Falls(kind, true, kind, force: false, enclosed: true));
+            Assert.True(weather.Falls(kind, true, kind, force: false, enclosed: false));
+            Assert.True(default(LevelWeather).Falls(kind, true, kind, force: true, enclosed: false));
+        }
+    }
+
+    [Fact]
     public void The_players_settings_switch_the_snow_off_and_on()
     {
         LevelWeather weather = LevelWeather.Read(WeatherLevels.Build(WeatherLevels.RainEffect("FALSE", 50f, 20f, "TRUE", 0.06f)).Root);

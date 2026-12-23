@@ -39,6 +39,10 @@ public sealed partial class GraphicsDevice
     private ITracedWorld? TracedWorld => _tracedWorld;
 
     /// <inheritdoc/>
+    public int TracedAlbedoLayer(TextureHandle texture) =>
+        texture.IsValid ? TracedWorld?.AlbedoLayer(texture.Id) ?? -1 : -1;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// Not while a release waits for the next frame: until then the structure is still the level being left, whole and
     /// settled. A restart loads the same level in one call and asked here before any frame ran, so the surface cache
@@ -85,8 +89,18 @@ public sealed partial class GraphicsDevice
     {
         _worldReleasePending = TracedWorld is not null;
 
-        // The next level's sky is not this one's; its harmonics are asked for afresh.
+        // Ignore every copy from the outgoing level, including ones still in flight. A restart can
+        // have identical sky conditions, so force a new build or TryReadNewest will reject every
+        // subsequent copy and indirect lighting will stay on the flat ambient fallback.
         _skyIrradianceKnown = false;
+        _skyIrradianceBuild = _sky?.SkyViewBuilds ?? 0;
+        _sky?.InvalidateView();
+
+        // Terrain shading reads the previous resolve's exposure. A restart
+        // must start from the same neutral value as a fresh load.
+        _autoExposure?.Reset();
+        _sceneExposure = 1f;
+        _resolvedExposure = null;
     }
 
     /// <inheritdoc/>
@@ -165,7 +179,10 @@ public sealed partial class GraphicsDevice
             Traced(Resolve(mesh)),
             TracedWorldTransform.From(modelView, _viewToWorld, _cameraPosition),
             // A lamp's glow goes with it, so a reflection that stops on the tube can show it lit.
-            new TracedSurface(indexOffset, indexCount, diffuse.Id, Math.Max(material.Emissive, 0f)),
+            new TracedSurface(indexOffset, indexCount, diffuse.Id, Math.Max(material.Emissive, 0f))
+            {
+                EmissionBounds = material.AuthoredDetail ? material.EmissionBounds : default,
+            },
             firstPerson ? RayMask.ViewModel : RayMask.All);
     }
 

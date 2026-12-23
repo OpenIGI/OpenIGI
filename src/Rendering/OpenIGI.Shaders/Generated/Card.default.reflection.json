@@ -43,6 +43,36 @@
         "register": 0,
         "space": 0
       }
+    },
+    {
+      "name": "uDetail",
+      "group": 0,
+      "binding": 4,
+      "kind": "Texture",
+      "dimensions": 2,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "ShaderResource",
+        "register": 1,
+        "space": 0
+      }
+    },
+    {
+      "name": "uDetailSampler",
+      "group": 0,
+      "binding": 5,
+      "kind": "Sampler",
+      "dimensions": 0,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "Sampler",
+        "register": 1,
+        "space": 0
+      }
     }
   ],
   "pushBlock": {
@@ -82,6 +112,11 @@
       "texture": "uDiffuse",
       "sampler": "uDiffuseSampler",
       "unit": 0
+    },
+    {
+      "texture": "uDetail",
+      "sampler": "uDetailSampler",
+      "unit": 1
     }
   ]
 }

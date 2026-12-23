@@ -25,6 +25,9 @@ static const int kShadingModelDefaultLit = 1;
 // with no specular and full roughness; the flag is for the two passes that would otherwise put shine
 // back regardless, the wetness in the shading (a puddle on a level helmet) and the reflections.
 static const int kShadingFlagMatte = 16;
+// Terrain keeps its own bit. Bodies also have zero specular and full
+// roughness, and a flat roof can have exactly the same normal as a field.
+static const int kShadingFlagTerrain = 32;
 
 float4 EncodeGBufferNormal(float3 worldNormal, float flags)
 {
@@ -71,6 +74,11 @@ int DecodeShadingModel(float4 material)
 bool DecodeMatte(float4 material)
 {
     return (int((material.a * 255.0) + 0.5) & kShadingFlagMatte) != 0;
+}
+
+bool DecodeTerrain(float4 material)
+{
+    return (int((material.a * 255.0) + 0.5) & kShadingFlagTerrain) != 0;
 }
 
 // One over the packing above: the byte carries 128 plus sixteen times the strength, and anything at or

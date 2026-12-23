@@ -57,6 +57,7 @@ public static class TerrainTraversal
     /// <see cref="TerrainTraversalResult.Dropped"/>. Defaults to retail's
     /// <see cref="MaximumChunks"/>; a caller resolving further out must raise it or lose ground.
     /// </param>
+    /// <param name="balanceDiscards">Keep consecutive detail levels around holes so refined edges can meet.</param>
     /// <returns>What the descent did.</returns>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumChunks"/> is not positive.</exception>
@@ -70,7 +71,8 @@ public static class TerrainTraversal
         in TerrainView view,
         List<TerrainChunk> chunks,
         IReadOnlyList<TerrainDiscardRegion>? discards = null,
-        int maximumChunks = MaximumChunks)
+        int maximumChunks = MaximumChunks,
+        bool balanceDiscards = false)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(chunks);
@@ -114,7 +116,8 @@ public static class TerrainTraversal
             discardRegions,
             new Vector3i((int)cameraX, (int)cameraY, (int)cameraZ),
             octants,
-            maximumChunks);
+            maximumChunks,
+            balanceDiscards);
 
         Descend(ref state, TerrainOctree.RootIndex, TerrainOrientation.Identity, 0, world, view.SlackX, view.SlackY);
 
@@ -226,7 +229,8 @@ public static class TerrainTraversal
                     break;
                 }
 
-                if (childDepth < discard.Level && discard.IntersectsCube(childCentre, extent))
+                int margin = state.BalanceDiscards ? discard.RefinementMargin(childDepth) : 0;
+                if (childDepth < discard.Level && discard.IntersectsCube(childCentre, extent + margin))
                 {
                     refineForDiscard = true;
                 }
@@ -296,8 +300,10 @@ public static class TerrainTraversal
         TerrainDiscardRegion[] discards,
         Vector3i camera,
         Span<Octant> octants,
-        int maximumChunks)
+        int maximumChunks,
+        bool balanceDiscards)
     {
+        public readonly bool BalanceDiscards = balanceDiscards;
         public readonly TerrainOctree Tree = tree;
         public readonly TerrainView View = view;
         public readonly List<TerrainChunk> Chunks = chunks;

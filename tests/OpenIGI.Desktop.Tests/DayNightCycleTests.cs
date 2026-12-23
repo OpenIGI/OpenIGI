@@ -2,6 +2,10 @@ using OpenIGI.Presentation.Rendering;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
 using OpenIGI.Input;
+using OpenIGI.Host.Services;
+using OpenIGI.Presentation;
+using OpenIGI.Rendering;
+using OpenIGI.Rendering.Headless;
 using Xunit;
 
 namespace OpenIGI.Desktop.Tests;
@@ -13,6 +17,180 @@ namespace OpenIGI.Desktop.Tests;
 /// </summary>
 public sealed class DayNightCycleTests
 {
+    [Theory]
+    [InlineData(0.15f)]
+    [InlineData(0.31f)]
+    [InlineData(0.55f)]
+    public void TwilightFillsTheValleyOnBothSolarArcsAndLeavesMidnightAlone(float peak)
+    {
+        float At(float hour, float cover = 0f) =>
+            TimeOfDayLighting.TwilightRadiance(hour, -peak * MathF.Cos(hour * MathF.PI / 12f), cover);
+
+        Assert.Equal(0f, At(0));
+        Assert.Equal(0f, At(24));
+        Assert.InRange(At(12), 0f, 0.001f);
+        Assert.True(At(19.6f) > At(20.5f));
+        Assert.True(At(19.6f, 1f) > 0f);
+        Assert.True(At(19.6f, 1f) < At(19.6f));
+        Assert.Equal(At(19.6f), At(4.4f), 5);
+    }
+
+    [Fact]
+    public void RestartRestoresTheAuthoredNightAfterAChangedBriefingHourAndAnUnfinishedSweep()
+    {
+        using RecordingGraphicsDevice device = new();
+        TimeOfDayLighting lighting = new(device, default, new ClearWeather()) { Sun = AuthoredAt(12f) };
+        Vector3f nightFill = new(0.06f, 0.1f, 0.15f);
+        DeferredLighting level = new(nightFill, 1f, new AuthoredNight(24f, Vector3f.One, Vector3f.One));
+
+        lighting.ResetForLevel(level, 12f);
+        lighting.DayNight.SweepToHour(18f, 2f);
+        lighting.ResetForLevel(level, -1f);
+        lighting.DayNight.Update(new KeyboardState(), 1f);
+        Assert.Equal(0f, lighting.DayNight.TimeHours);
+        DirectionalLightSettings moon = lighting.DayNight.Apply(lighting.BoundSun!.Value);
+        Assert.Equal(nightFill.X, moon.Ambient.X, 5);
+        Assert.Equal(nightFill.Y, moon.Ambient.Y, 5);
+        Assert.Equal(nightFill.Z, moon.Ambient.Z, 5);
+
+        lighting.ResetForLevel(level, -1f);
+        Assert.Equal(moon, lighting.DayNight.Apply(lighting.BoundSun!.Value));
+    }
+
+    [Fact]
+    public void ALowAuthoredMoonDoesNotHoldTheNoonSunAtSunset()
+    {
+        DayNightCycle cycle = new();
+        DirectionalLightSettings bound = AuthoredAt(24f) with
+        {
+            Direction = new Vector3f(-MathF.Cos(0.17f), 0f, -MathF.Sin(0.17f)),
+        };
+        cycle.ResetForLevel(bound);
+        cycle.Apply(bound);
+        Assert.Equal(-bound.Direction.Z, cycle.MoonDirection.Z, 5);
+        cycle.SetHour(12f);
+        Assert.True(cycle.Apply(bound).Direction.Z > 0.55f);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(12f)]
+    public void TheDeckClosesInBothDayAndNightWithoutMovingWhenTheWindChanges(float hour)
+    {
+        using RecordingGraphicsDevice device = new();
+        ClearWeather weather = new() { DryCloudCover = 0.2f, CloudWind = Vector3f.UnitX };
+        TimeOfDayLighting lighting = new(device, default, weather) { Sun = AuthoredAt(12f) };
+        lighting.ResetForLevel(null, hour);
+        float clear = lighting.CycleSun().Colour.X;
+        var sky = lighting.FrameNightSky();
+        Assert.Equal(0.2f, sky.CloudCover, 5);
+        Assert.Equal(hour == 0f, sky.MoonHoldsLight);
+        weather.WeatherFalls = true;
+        weather.WeatherIntensity = 0.5f;
+        weather.Milliseconds = 500;
+        sky = lighting.FrameNightSky();
+        Assert.InRange(sky.CloudCover, 0.21f, 0.99f);
+        Assert.True(sky.CloudDrift.X > 0f);
+        weather.CloudWind = Vector3f.UnitY;
+        weather.WeatherIntensity = 1f;
+        Assert.Equal(sky.CloudDrift, lighting.FrameNightSky().CloudDrift);
+        Assert.Equal(1f, lighting.FrameNightSky().CloudCover);
+        Assert.True(lighting.CycleSun().Colour.X < clear);
+        weather.WeatherIntensity = 0f;
+        Assert.Equal(0.2f, lighting.FrameNightSky().CloudCover, 5);
+        lighting.ResetForLevel(null, hour);
+        Assert.Equal(Vector3f.Zero, lighting.FrameNightSky().CloudDrift);
+    }
+
+    [Fact]
+    public void CampaignTwilightLightsExteriorMissionsOnlyAndFadesByMidnight()
+    {
+        var presets = FogPresets.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "fog-presets.json"));
+        using RecordingGraphicsDevice device = new();
+        var weather = new ClearWeather();
+        var lighting = new TimeOfDayLighting(device, default, weather) { Sun = AuthoredAt(12f) };
+        for (int mission = 1; mission <= 14; mission++)
+        {
+            var look = presets.LookFor(mission);
+            weather.DryCloudCover = look.CloudCover ?? 0f;
+            lighting.Sunless = mission == 14;
+            lighting.ResetForLevel(null, 19.6f, look);
+            lighting.CycleSun();
+            float scale = look.TwilightScale ?? 1f;
+            float fill = lighting.FrameNightSky(look.DuskGlow ?? 0f, scale).TwilightRadiance;
+            Assert.Equal(!lighting.Sunless, fill > 0f);
+            if (lighting.Sunless)
+            {
+                Assert.True(look.SunlessBakeScale > 1f);
+            }
+
+            lighting.DayNight.SetHour(0);
+            lighting.CycleSun();
+            Assert.Equal(0f, lighting.FrameNightSky(look.DuskGlow ?? 0f, scale).TwilightRadiance);
+        }
+    }
+
+    [Fact]
+    public void NuclearInfiltrationOpensAtRedDuskWithTheGuardsStillOnNightLighting()
+    {
+        FogPresets presets = FogPresets.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "fog-presets.json"));
+        MissionLook look = presets.LookFor(13);
+        using RecordingGraphicsDevice device = new();
+        ClearWeather weather = new() { DryCloudCover = look.CloudCover ?? 0f };
+        TimeOfDayLighting lighting = new(device, default, weather)
+        {
+            // The station's authored light, 18 degrees above the horizon.
+            Sun = AuthoredAt(12f) with { Direction = new Vector3f(0.19773515f, -0.9302739f, 0.30901673f) },
+        };
+        DeferredLighting level = new(Vector3f.Zero, 1f, new AuthoredNight(24f, Vector3f.One, Vector3f.One));
+        lighting.ResetForLevel(level, -1f, look);
+        lighting.CycleSun();
+        Assert.True(lighting.DayNight.Nightfall >= 0.5f);
+        Assert.True(lighting.FrameNightSky(look.DuskGlow ?? 0f).DuskGlow > 0.9f);
+        // The last glow sits over the far roofs along the approach.
+        Vector3f sun = lighting.DayNight.SunDirection;
+        Assert.InRange(sun.X, 0.8f, 0.95f);
+        Assert.InRange(sun.Y, -0.6f, -0.35f);
+        lighting.ResetForLevel(level, -1f, look);
+        lighting.CycleSun();
+        Assert.Equal(sun, lighting.DayNight.SunDirection);
+        Assert.Null(presets.LookFor(13, "igi2").DuskGlow);
+        Assert.Null(presets.LookFor(13, "igi2").SunYawDegrees);
+    }
+
+    [Fact]
+    public void RedTwilightRequiresTheMissionLookALowSunAndGapsInTheClouds()
+    {
+        using RecordingGraphicsDevice device = new();
+        ClearWeather weather = new() { DryCloudCover = 0.52f };
+        TimeOfDayLighting lighting = new(device, default, weather) { Sun = AuthoredAt(12f) };
+        lighting.ResetForLevel(null, 18.4f);
+        lighting.CycleSun();
+        Assert.Equal(0f, lighting.FrameNightSky().DuskGlow);
+        Assert.True(lighting.FrameNightSky(1f).DuskGlow > 0.9f);
+        weather.WeatherFalls = true;
+        weather.WeatherIntensity = 1f;
+        Assert.Equal(0f, lighting.FrameNightSky(1f).DuskGlow);
+        weather.WeatherFalls = false;
+        lighting.ResetForLevel(null, 12f);
+        lighting.CycleSun();
+        Assert.Equal(0f, lighting.FrameNightSky(1f).DuskGlow);
+        lighting.ResetForLevel(null, 0f);
+        lighting.CycleSun();
+        Assert.Equal(0f, lighting.FrameNightSky(1f).DuskGlow);
+    }
+
+    private sealed class ClearWeather : ITimeOfDayHost
+    {
+        public bool TitleAuthorsAmbient => true;
+        public bool WeatherFalls { get; set; }
+        public float WeatherIntensity { get; set; }
+        public float DryCloudCover { get; set; }
+        public Vector3f CloudWind { get; set; }
+        public float BlizzardOvercast => 0f;
+        public int Milliseconds { get; set; }
+    }
+
     private static DirectionalLightSettings AuthoredAt(float hour)
     {
         // A mid-afternoon sun, low in the west, so noon and the authored hour disagree plainly.

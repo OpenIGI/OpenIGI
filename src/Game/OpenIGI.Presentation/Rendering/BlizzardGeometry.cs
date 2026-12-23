@@ -50,7 +50,7 @@ internal static class BlizzardGeometry
 
     // The longest a moving flake is drawn, in widths: barely drawn out at all. Any longer and the soft round
     // blot becomes a sliver, which reads as a scrap of paper rather than snow.
-    private const float LongestStreak = 1.35f;
+    private const float LongestStreak = 2.25f;
 
     // How opaque a flake is at its heart: lace, not a disc of paper.
     private const float NearOpacity = 1f;
@@ -180,6 +180,8 @@ internal static class BlizzardGeometry
 
         // Out of focus near the lens: larger and fainter, its light spread over the blur.
         float defocus = 1f + ((MostDefocus - 1f) * Math.Clamp((FocusMetres - distance) / (FocusMetres - LensGoneMetres), 0f, 1f));
+        // Blur widens the image of the flake, but cannot lengthen its flight.
+        float maxTravel = half * (LongestStreak - 1f);
         half *= defocus;
         opacity /= defocus * defocus;
 
@@ -194,7 +196,11 @@ internal static class BlizzardGeometry
         // Both unit and square to each other, so their cross is unit already.
         Vector3f side = Vector3f.Cross(toEye, along);
 
-        float halfLength = MathF.Min(half + (seenSpeed * ShutterSeconds * 0.5f), half * LongestStreak);
+        // Project a tumbling flake onto the view plane. Its area and the light it
+        // catches vary smoothly with orientation, even when travelling with the gale.
+        float tumble = MathF.Sin(flake.Spin) * Vector3f.Dot(flake.SpinAxis, toEye);
+        float breadth = 0.82f + (0.18f * tumble);
+        float halfLength = half + MathF.Min(seenSpeed * ShutterSeconds * 0.5f, maxTravel);
         opacity *= MathF.Max(0.5f, half / halfLength);
 
         // Half the haze's own reach: a flake is far brighter than the air it hangs in, and outlasts it a while.
@@ -205,7 +211,8 @@ internal static class BlizzardGeometry
             return;
         }
 
-        float shade = 0.9f + (0.15f * flake.Seed);
+        float backlight = MathF.Max(0f, -Vector3f.Dot(toEye, light.SunDirection));
+        float shade = 0.87f + (0.18f * flake.Seed) + (0.10f * tumble) + (0.12f * backlight * backlight);
         Bgra32 colour = new(
             DisplayByte(fill.Z * shade),
             DisplayByte(fill.Y * shade),
@@ -214,7 +221,7 @@ internal static class BlizzardGeometry
 
         (float u0, float v0, float u1, float v1) = BlizzardSprites.Cell(flake.Cell);
         Vector3f a = along * halfLength;
-        Vector3f b = side * half;
+        Vector3f b = side * (half * breadth);
         vertices[v] = new Vertex3D(at - a - b, toEye, u0, v1, colour: colour);
         vertices[v + 1] = new Vertex3D(at - a + b, toEye, u1, v1, colour: colour);
         vertices[v + 2] = new Vertex3D(at + a + b, toEye, u1, v0, colour: colour);
@@ -248,6 +255,7 @@ internal static class BlizzardGeometry
         float blend = Math.Clamp(interpolation, 0f, 1f);
         Vector3f fill = (light.Ambient + (light.SunColour * 0.35f)) * light.Exposure;
 
+        Vector3f wind = s.MeanWind();
         int quads = 0;
         for (int i = 0; i < active; i++)
         {
@@ -277,7 +285,10 @@ internal static class BlizzardGeometry
             Vector3f toEye = new(-at.X / flat, -at.Y / flat, 0f);
             float half = drift.Size * 0.5f;
             Vector3f across = new(-toEye.Y * half, toEye.X * half, 0f);
-            Vector3f up = new(0f, 0f, half * 0.45f);
+
+            // The faster air above the ground carries the top downwind.
+            float shear = Math.Clamp(Vector3f.Dot(across, wind) / (half * 14f), -1f, 1f);
+            Vector3f up = new Vector3f(0f, 0f, half * 0.35f) + (across * (shear * 0.32f));
             float shade = 0.92f + (0.16f * drift.Seed);
             Bgra32 colour = new(
                 DisplayByte(fill.Z * shade),
@@ -285,13 +296,12 @@ internal static class BlizzardGeometry
                 DisplayByte(fill.X * shade),
                 (byte)(alpha * 255f));
 
-            // Mirrored at random, so the same cloud never streams past twice the same way round.
-            (float left, float right) = drift.Seed < 0.5f ? (0f, 1f) : (1f, 0f);
+            (float left, float v0, float right, float v1) = BlizzardSprites.Cell((int)(drift.Seed * BlizzardSprites.FlakeCells));
             int v = quads * 4;
-            vertices[v] = new Vertex3D(at - across - up, toEye, left, 1f, colour: colour);
-            vertices[v + 1] = new Vertex3D(at + across - up, toEye, right, 1f, colour: colour);
-            vertices[v + 2] = new Vertex3D(at + across + up, toEye, right, 0f, colour: colour);
-            vertices[v + 3] = new Vertex3D(at - across + up, toEye, left, 0f, colour: colour);
+            vertices[v] = new Vertex3D(at - across - up, toEye, left, v1, colour: colour);
+            vertices[v + 1] = new Vertex3D(at + across - up, toEye, right, v1, colour: colour);
+            vertices[v + 2] = new Vertex3D(at + across + up, toEye, right, v0, colour: colour);
+            vertices[v + 3] = new Vertex3D(at - across + up, toEye, left, v0, colour: colour);
             quads++;
         }
 

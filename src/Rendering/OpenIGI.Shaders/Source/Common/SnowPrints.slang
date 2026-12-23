@@ -148,6 +148,11 @@ SnowTrackShade SnowTracks(float3 relative, float3 normal, float cover, float3 to
 
     float3 world = relative + gi.camera.xyz;
     float cell = gi.snow2.z;
+    float2 local = world.xy / cell - gi.snow2.xy;
+    if (any(local < -2.0) || any(local > gi.snow2.w + 2.0))
+    {
+        return shade;
+    }
 
     // What the shading draws of the prints. Where the snow is only shaded, all of it but what is deeper than it can
     // look. Where it is built, never the rims (the surface stands them up), and towards the eye less and less of the
@@ -160,7 +165,7 @@ SnowTrackShade SnowTracks(float3 relative, float3 normal, float cover, float3 to
     // Down into the print along the view: the march goes no further across than the deepest print could
     // hide, so at a grazing look it gives up rather than wandering off across the field.
     float2 at = world.xy;
-    float h = SnowTrackHeight(at, world.z, shaded);
+    float h = whole >= 1.0 ? 0.0 : SnowTrackHeight(at, world.z, shaded);
     if (h < -0.002)
     {
         float3 ray = normalize(relative);
@@ -215,8 +220,11 @@ SnowTrackShade SnowTracks(float3 relative, float3 normal, float cover, float3 to
     // The slope of the shading's own share. Where the surface takes the whole print it is shaded by its own shape
     // and nothing is laid over it: the track map's cells, a sixth the size of the surface's own, drew every edge
     // of a trench as a stair of them.
-    float2 slope;
-    SnowTrackSmooth(at, world.z, shaded, slope);
+    float2 slope = float2(0.0, 0.0);
+    if (whole < 1.0)
+    {
+        SnowTrackSmooth(at, world.z, shaded, slope);
+    }
     float2 unused;
     h = SnowTrackSmooth(at, world.z, TrackAll(), unused);
 

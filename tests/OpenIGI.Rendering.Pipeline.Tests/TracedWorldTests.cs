@@ -19,6 +19,30 @@ namespace OpenIGI.Rendering.Pipeline.Tests;
 public sealed class TracedWorldTests
 {
     [Fact]
+    public void Lamp_masks_keep_their_slot_when_the_glow_changes()
+    {
+        using RecordingRhiDevice rhi = new() { AccelerationStructures = new RecordingAccelerationStructures() };
+        using TracedWorld world = Open(rhi);
+        TracedMeshBuffers mesh = Mesh(rhi);
+        var fixture = new TracedSurface(0, 3, 0) { EmissionBounds = (0xA6A64A, 0xE0E0FF) };
+        world.Observe(1, mesh, Matrix4f.Identity, fixture, RayMask.All);
+        Update(rhi, world);
+        var bounds = Assert.Single(rhi.CommandsOf<RecordedRhiCommand.WriteBuffer>(),
+            w => w.Label == "traced world hit records" && w.SizeInBytes == 8);
+        Assert.Equal(HitRecordAllocator.BoundsOffset(0), bounds.Offset);
+        Assert.Equal(2097152UL, bounds.Offset);
+
+        world.Observe(1, mesh, Matrix4f.Identity, fixture with { Emissive = 2f }, RayMask.All);
+        Assert.Empty(Update(rhi, world).BottomLevel);
+        Assert.Single(rhi.CommandsOf<RecordedRhiCommand.WriteBuffer>(),
+            w => w.Label == "traced world hit records" && w.Offset == 28 && w.SizeInBytes == 4);
+        var run = new RayTracedSurface(0, 3, true, -1) { EmissionBounds = fixture.EmissionBounds };
+        Assert.Equal(2u, run.FlagWord);
+        Assert.Equal(0x2003u, (run with { Dynamic = true, Emissive = 2f }).FlagWord);
+        Assert.Equal(0u, (run with { EmissionBounds = default }).FlagWord);
+    }
+
+    [Fact]
     public void A_scene_every_ray_misses_is_built_at_once_and_bound_until_the_world_is_ready()
     {
         using RecordingRhiDevice rhi = new() { AccelerationStructures = new RecordingAccelerationStructures() };

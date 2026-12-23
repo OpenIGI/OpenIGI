@@ -11,6 +11,7 @@
 // The lit scene, read for its alpha alone: which pixels are the world. The same image as uScene unless the
 // picture metered is a reconstruction's output, which carries no such marker and may be larger.
 [[vk::binding(4, 0)]] Texture2D<float4> uMarker;
+[[vk::binding(5, 0)]] Texture2D<float> uMeterDelta;
 
 struct Params
 {
@@ -58,6 +59,11 @@ void computeMain(uint3 id : SV_DispatchThreadID, uint slot : SV_GroupIndex)
             // read a blue sky two or three times brighter than it is and every green or amber wall dimmer,
             // so an open sky darkened the ground under it.
             float raw = dot(lit.rgb, float3(0.2126, 0.7152, 0.0722));
+            // Invert EncodeMeterDelta in Shading. The shoulder should not
+            // persuade the eye to open further when the player looks down.
+            float delta = uMeterDelta.Load(int3(markerPx, 0));
+            float fraction = delta * delta;
+            raw += fraction / max(1.0 - fraction, 1e-4);
             float floored = max(raw, p.range.z);
 
             // Where the pixel sits in the log range, split linearly between the two buckets either side

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HD material close-ups</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#101416;color:#e9e9df;max-width:1800px;font:15px/1.5 system-ui,sans-serif;padding:26px 3vw}a{color:#abd8d2;text-underline-offset:.22em}
+header,nav,footer,.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}header{border-bottom:1px solid #384245;padding-bottom:18px;margin-bottom:24px}h1{font-size:23px;margin:0 auto 0 0;font-weight:580}h2{font-size:20px;margin:18px 0 5px}
+button,select{background:#1b2428;border:1px solid #3b474b;color:inherit;padding:9px 13px;border-radius:5px;font:inherit;max-width:100%;cursor:pointer}button[aria-pressed=true]{background:#e2bf84;border-color:#e2bf84;color:#101416}button:hover,select:hover{border-color:#e2bf84}
+#note,#info{margin:0 0 16px;color:#c0c9cd}#modes{gap:7px}#figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}figure{margin:0;min-width:0}img{display:block;width:100%;aspect-ratio:16/9;background:#080b0c}figcaption{font-size:14px;color:#e2bf84;padding:6px 0}#meta{color:#a7b3b7;overflow-wrap:anywhere;font:13px/1.7 monospace}footer{margin-top:22px;border-top:1px solid #384245;padding-top:16px}#count{margin-left:auto;color:#a7b3b7}
+@media(max-width:850px){#figures{grid-template-columns:1fr}#count{margin:0}h1{width:100%}}
+</style>
+<header><h1>Material close-ups</h1><a href="office.html">Office</a><a href="scenes.html">Mission views</a><a href="campaign.html">All bindings</a><a href="report.html">Map files</a><a href="focus-review.csv">Review log</a><a href="conditions.html">Weather</a><a href="cells.html">Isolated meshes</a></header>
+<nav><select id="mission" aria-label="Mission"></select><select id="key" aria-label="Surface"></select><select id="angle" aria-label="Camera"></select><span id="count"></span></nav>
+<h2 id="title"></h2><p id="note"></p>
+<nav id="modes"></nav>
+<section id="figures"></section>
+<p id="info"></p><div id="meta"></div>
+<footer><a id="blend">Editable Cycles scene</a><a id="art">HD artwork</a><a id="manifest">Map manifest</a><a href="Reflectors-v3.blend">Reflector studies</a><a href="focus-placed.csv">Game camera log</a></footer>
+<script>
+const data=/*ROWS*/[], $=id=>document.getElementById(id);
+let mode='Game';
+function show(){
+ const r=data[$('key').value],i=Number($('angle').value),f=r.frames[i];
+ if(!f.view[mode])mode=Object.keys(f.view)[0];
+ $('modes').replaceChildren();
+ for(const name of Object.keys(f.view)){
+  const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===mode));b.onclick=()=>{mode=name;show()};$('modes').append(b)
+ }
+ $('title').textContent=r.key+' · '+r.status+' · '+r.size;
+ $('note').textContent=r.note+' '+f.warning;
+ $('figures').replaceChildren();
+ const pair=f.view[mode];
+ for(let j=0;j<2;j++){
+  const fig=document.createElement('figure'),cap=document.createElement('figcaption'),a=document.createElement('a'),img=new Image();
+  a.href=img.src='../../artifacts/'+pair[j];img.alt=pair[j+2];cap.textContent=img.alt+' ↗';a.append(img);fig.append(cap,a);$('figures').append(fig)
+ }
+ const detail='Grid page '+r.page+' · Row '+(1+Math.floor(r.cell/6))+' · Column '+(1+r.cell%6);
+ const studio='Cycles isolates the mesh under studio lighting. Surrounding geometry, weather and light levels differ from the game.';
+ $('info').textContent=mode==='Grid'?detail:mode.includes('Cycles')||mode.endsWith('comparison')?studio:mode==='Game'?'Mean absolute RGB change in the central 96 × 96 pixels is '+f.delta+' out of 255. This includes lighting changes and WebP compression.':'Select a frame to inspect it at full resolution.';
+ $('meta').textContent='M'+r.m+' · '+f.model+' / slot '+f.slot+(f.pose?' · Instance '+f.instance+' · camgoto '+f.pose:'')+' · '+r.archive+' · '+r.source;
+ if(mode==='Studio fill')$('info').textContent='Both Cycles studies have the same inspection light near the camera. It reveals shaded surfaces without changing the game lighting.';
+ $('art').href='../../artifacts/material-audit/'+r.image;$('blend').href=mode==='Studio fill'?'Focus-fill.blend':f.blend;$('manifest').href='../../apps/OpenIGI.Composition/Assets/Pbr/'+r.key+'/variants.json';
+}
+function camera(){
+ const r=data[$('key').value];$('angle').replaceChildren();
+ r.frames.forEach((f,i)=>$('angle').add(new Option(f.pose?'View '+(i+1):'Studio',i)));
+ if(r.m===1&&r.key==='208_03_1')$('angle').value=1;
+ show()
+}
+function list(){
+ const sel=$('key'),m=Number($('mission').value);sel.replaceChildren();
+ data.forEach((r,i)=>{if(r.m===m)sel.add(new Option(r.key+' · '+r.status,i))});
+ if(m===1)sel.value=data.findIndex(r=>r.m===1&&r.key==='208_03_1');
+ $('count').textContent=sel.children.length+' of '+data.length+' checks';camera()
+}
+for(let m=1;m<=14;m++)$('mission').add(new Option('Mission '+m,m));
+$('mission').onchange=list;$('key').onchange=camera;$('angle').onchange=show;list()
+</script></html>

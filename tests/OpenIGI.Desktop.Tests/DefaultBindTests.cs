@@ -7,6 +7,7 @@ using Xunit;
 namespace OpenIGI.Desktop.Tests;
 
 /// <summary>Guards the one rule the default key bindings have to keep.</summary>
+[Collection(nameof(KeyLayoutCVars))]
 public sealed class DefaultBindTests
 {
     /// <summary>
@@ -88,6 +89,67 @@ public sealed class DefaultBindTests
         DefaultBinds.Apply(console);
         Assert.Equal("o", DefaultBinds.KeyOf(console.Binds, "toggle g_thirdperson"));
         Assert.False(console.Binds.ContainsKey("p"));
+    }
+
+    [Fact]
+    public void GroundCyclesIndependentlyAndRespectsAnExistingCommaBind()
+    {
+        ConsoleSystem console = new(new CVarRegistry());
+        BuiltInConsoleCommands.Register(console);
+        var ground = CVar.Int("r_ground", 1, 0, 2, registry: console.Variables);
+        DefaultBinds.Apply(console);
+        string key = Input.BindKeyNames.NameOf(Input.KeyCode.Comma);
+        foreach (int expected in new[] { 2, 0, 1 })
+        {
+            Assert.True(console.ExecuteBind(key));
+            Assert.Equal(expected, ground.Value);
+        }
+
+        console.SetBind(key, "inspect");
+        DefaultBinds.Apply(console);
+        Assert.Equal("inspect", console.Binds[key]);
+    }
+
+    [Fact]
+    public void BackslashTogglesPbrWithoutChangingHdOverrides()
+    {
+        ConsoleSystem console = new(new CVarRegistry());
+        BuiltInConsoleCommands.Register(console);
+        BoolCVar pbr = CVar.Bool("r_pbr", true, registry: console.Variables);
+        BoolCVar hd = CVar.Bool("r_overrides", true, registry: console.Variables);
+        DefaultBinds.Apply(console);
+        Assert.Contains(DefaultBinds.Listed, row => row.Statement == DefaultBinds.TogglePbr);
+        string key = Input.BindKeyNames.NameOf(Input.KeyCode.Backslash);
+        Assert.True(console.ExecuteBind(key));
+        Assert.False(pbr.Value);
+        Assert.True(hd.Value);
+        Assert.True(console.ExecuteBind(key));
+        Assert.True(pbr.Value);
+        Assert.True(hd.Value);
+    }
+
+    [Fact]
+    public void ExistingPbrProfilesKeepTheirKeysAndCanRebindInControls()
+    {
+        ConsoleSystem console = new(new CVarRegistry());
+        console.SetBind("scrolllock", DefaultBinds.TogglePbr);
+        KeyLayoutCVars.Revision.Value = 1;
+        DefaultBinds.Apply(console);
+        Assert.Equal(DefaultBinds.CurrentRevision, KeyLayoutCVars.Revision.Value);
+        Assert.Equal(DefaultBinds.TogglePbr, console.Binds["backslash"]);
+        Assert.Equal(DefaultBinds.TogglePbr, console.Binds["scrolllock"]);
+        DefaultBinds.Rebind(console, DefaultBinds.TogglePbr, "o");
+        DefaultBinds.Apply(console);
+        Assert.Equal("o", DefaultBinds.KeyOf(console.Binds, DefaultBinds.TogglePbr));
+        Assert.False(console.Binds.ContainsKey("backslash"));
+        Assert.False(console.Binds.ContainsKey("scrolllock"));
+
+        DefaultBinds.Rebind(console, DefaultBinds.TogglePbr, "scrolllock");
+        DefaultBinds.Apply(console);
+        Assert.False(console.Binds.ContainsKey("backslash"));
+        console.SetBind("backslash", "inspect");
+        DefaultBinds.Apply(console);
+        Assert.Equal("inspect", console.Binds["backslash"]);
     }
 
     [Fact]

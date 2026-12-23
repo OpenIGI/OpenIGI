@@ -12,7 +12,7 @@
          atmosphere, colour grades, weather textures. Data rather than code so a level can be re-tuned without
          a rebuild. Copied into every app that references this; the browser build puts them in its file
          system instead (apps/OpenIGI.Web). -->
-    <None Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\**\*" Exclude="Assets\Pbr\**\*;Assets\Ground\**\*;Assets\Vehicles\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

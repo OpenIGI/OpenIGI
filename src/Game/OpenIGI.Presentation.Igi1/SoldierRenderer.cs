@@ -492,7 +492,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
 
     // Every textured subset of a body's own mesh, opaque, through the material the caller set.
     internal void DrawSubsets(SoldierGroup group, SoldierMember member, in Matrix4f modelView) =>
-        _drawer.DrawSubsets(group, member, modelView);
+        _drawer.DrawSubsets(group, member, modelView, player: true);
 
     /// <inheritdoc/>
     public bool TryPick(
@@ -989,5 +989,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             image.Height);
 
     // The textures the models name, loaded on first use.
-    internal TexTextureCache Textures => _textureCache ??= new(_device, _resources, _logger, LogCategory) { Loaded = AttachDetail };
+    internal TexTextureCache Textures =>
+        (_textureCache ??= new(_device, _resources, _logger, LogCategory) { Loaded = AttachDetail, DetailMaps = DetailMaps }).Current();
 }

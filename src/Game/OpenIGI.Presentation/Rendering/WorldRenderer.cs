@@ -165,7 +165,8 @@ public sealed partial class WorldRenderer : IWorldPresenter
             options.GlassOnly,
             options.FromEye,
             options.BlendedOnly,
-            options.Mobility);
+            options.Mobility,
+            options.Labels);
 
     /// <inheritdoc/>
     bool IWorldPresenter.TakeStaticCasterChanges(WorldScene scene, List<WorldCasterBounds> changes)
@@ -207,6 +208,18 @@ public sealed partial class WorldRenderer : IWorldPresenter
     /// </remarks>
     public void BeginFrame(float tickFraction, bool smooth)
     {
+        if (_textures.LookChanged)
+        {
+            ReloadTextures();
+        }
+        else if (_textures.SwitchDetail())
+        {
+            // Placements remember the selected diffuse handle and its material.
+            _inspectionScene = null;
+            ReleaseModelCell();
+            _subsets.MeltResolvedSubsets();
+        }
+
         _transforms.FrameAlpha = Math.Clamp(tickFraction, 0f, 1f);
         _transforms.FrameSmooth = smooth;
         _frameState.Invalidate();
@@ -287,6 +300,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
     /// </param>
     /// <param name="blendedOnly">Draws only the face groups the original sorts and blends, over the opaque world.</param>
     /// <param name="mobility">Which placements by whether they move; see <see cref="WorldDrawOptions.Mobility"/>.</param>
+    /// <param name="labels">Optional material inspection grid.</param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     public void Draw(
         WorldScene scene,
@@ -298,10 +312,15 @@ public sealed partial class WorldRenderer : IWorldPresenter
         bool glassOnly = false,
         bool fromEye = false,
         bool blendedOnly = false,
-        WorldCasterMobility mobility = WorldCasterMobility.All)
+        WorldCasterMobility mobility = WorldCasterMobility.All,
+        MaterialLabelGrid? labels = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (labels is not null)
+        {
+            labels.Library = _subsets.Materials;
+        }
 
         _frameState.EnsurePrepared(scene);
         WorldFrameEntry[] frame = _frameState.Entries;
@@ -309,6 +328,43 @@ public sealed partial class WorldRenderer : IWorldPresenter
 
         _device.SetProjection(projection);
         _device.SetDepthState(rotorsOnly || glassOnly || blendedOnly ? DepthState.TestOnly : DepthState.TestAndWrite);
+
+        bool captureView = fromEye && !glassOnly && !rotorsOnly && !blendedOnly && labels is not null
+            && MaterialCVars.ModelInspection.Value == 2 && MaterialCVars.WorldInspection.Value == 0
+            && !OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook;
+        if (fromEye && !glassOnly && !rotorsOnly && !blendedOnly)
+        {
+            bool poses = labels is not null && MaterialCVars.ModelInspection.Value == 3;
+            if (poses && !_exportedPoses)
+            {
+                LogPoses();
+            }
+
+            _exportedPoses = MaterialCVars.ModelInspection.Value == 3 && (_exportedPoses || poses);
+            bool logged = _exportedView;
+            _exportedView = captureView;
+            captureView &= !logged;
+            if (captureView)
+            {
+                _logger.Information(LogCategory, FormattableString.Invariant(
+                    $"HDLens {projection.M11} {projection.M22} {camera.Position.X} {camera.Position.Y} {camera.Position.Z}"));
+            }
+        }
+
+        if (fromEye && MaterialCVars.WorldInspection.Value > 0
+            && !OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook)
+        {
+            if (!rotorsOnly && !glassOnly && MaterialCVars.ModelCell.Value > 0 && MaterialCVars.ModelInspection.Value != 0)
+            {
+                DrawModelCell(scene, camera, labels, blendedOnly);
+            }
+            else if (!rotorsOnly && !glassOnly && !blendedOnly)
+            {
+                DrawInspection(scene, camera, labels, MaterialCVars.WorldInspection.Value);
+            }
+
+            return;
+        }
 
         // The original's face group states, when they are asked for: no alpha test on an opaque group, alpha over 64 on an
         // alpha-tested one (Direct3DRender_SetBlendStateAlphaTest), and alpha over one on the groups the blended pass draws
@@ -666,6 +722,14 @@ public sealed partial class WorldRenderer : IWorldPresenter
                     BlendMode blend = blendedOnly
                         ? subset.Blend == SubsetBlend.Additive ? _additiveFaceGroups : BlendMode.AlphaBlend
                         : rotorsOnly || glassOnly ? BlendMode.AlphaBlend : BlendMode.Opaque;
+                    labels?.Add(model.Geometry.Vertices, model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount),
+                        modelView, subset.TextureName, material, _textures.UploadFor(subset.TextureName));
+                    if (captureView && subset.TextureName is { } key && material.AuthoredDetail && _textures.UploadFor(key).Replaced)
+                    {
+                        LogPatch(index, key, model.Geometry.Vertices,
+                            model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount), modelView);
+                    }
+
                     DrawSubset(model.Mesh, subset, modelView, blend, appliedCull);
 
                     draws++;
@@ -884,6 +948,12 @@ public sealed partial class WorldRenderer : IWorldPresenter
 
         _subsets.DestroyResolvedQueries();
         _subsets.DestroyMeshes();
+        ReleaseModelCell();
+        if (_inspectionMesh.IsValid)
+        {
+            _device.DestroyMesh(_inspectionMesh);
+        }
+
         _lightmapPages.Release();
         _textures.Release();
         _subsets.Clear();
@@ -1060,6 +1130,8 @@ public sealed partial class WorldRenderer : IWorldPresenter
     /// </remarks>
     public void ReloadTextures()
     {
+        _inspectionScene = null;
+        ReleaseModelCell();
         _textures.Reload();
         _subsets.MeltResolvedSubsets();
     }

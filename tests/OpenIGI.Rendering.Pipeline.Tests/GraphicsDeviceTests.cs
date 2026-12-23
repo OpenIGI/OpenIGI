@@ -19,6 +19,46 @@ public sealed class GraphicsDeviceTests
 {
     private static readonly Bgra32 White = new(255, 255, 255, 255);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restarting_under_the_same_sky_reacquires_only_the_new_worlds_irradiance(bool firstReadArrived)
+    {
+        using RecordingRhiDevice rhi = new() { HoldsReadbacks = true };
+        using GraphicsDevice device = Open(rhi);
+        Span<float> sky = stackalloc float[28];
+
+        void DrawSky()
+        {
+            Assert.True(device.BeginSceneCapture(new SceneTargetDescription(64, 64, Deferred: true)));
+            device.BeginPass(ScenePass.Geometry);
+            World(device);
+            device.EndPass();
+            device.EndSceneCapture();
+            device.SwapBuffers();
+        }
+
+        DrawSky();
+        if (firstReadArrived)
+        {
+            rhi.ReleaseReadbacks();
+            Assert.True(device.TryGetSkyIrradiance(sky));
+        }
+
+        for (int restart = 0; restart < 2; restart++)
+        {
+            device.ReleaseWorld();
+            rhi.ReleaseReadbacks();
+            Assert.False(device.TryGetSkyIrradiance(sky));
+            Assert.Null(device.LightingDiagnostics.IrradianceBuild);
+            DrawSky();
+            Assert.False(device.TryGetSkyIrradiance(sky));
+            rhi.ReleaseReadbacks();
+            Assert.True(device.TryGetSkyIrradiance(sky));
+            Assert.Equal(device.LightingDiagnostics.SkyBuild, device.LightingDiagnostics.IrradianceBuild);
+        }
+    }
+
     [Fact]
     public void It_offers_the_deferred_frame_and_names_what_it_does_not_do()
     {
@@ -431,6 +471,13 @@ public sealed class GraphicsDeviceTests
 
         List<string> passes = [.. rhi.CommandsOf<RecordedRhiCommand.BeginRenderPass>().Select(pass => pass.Label)];
         Assert.True(passes.IndexOf("shading") < passes.IndexOf("forward"), string.Join(", ", passes));
+
+        // Only the deferred pass supplies the terrain correction. Later
+        // translucent draws must neither clear it nor blend into it.
+        RecordedRhiCommand.BeginRenderPass shading = rhi.CommandsOf<RecordedRhiCommand.BeginRenderPass>()
+            .Single(pass => pass.Label == "shading");
+        Assert.Equal(["Lit", "MeterDelta"], shading.ColorAttachments);
+        Assert.Equal([true, true], shading.Clears);
 
         RecordedRhiCommand.BeginRenderPass forward = rhi.CommandsOf<RecordedRhiCommand.BeginRenderPass>()
             .Single(pass => pass.Label == "forward");

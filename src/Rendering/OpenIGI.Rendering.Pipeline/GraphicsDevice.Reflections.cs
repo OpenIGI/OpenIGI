@@ -31,8 +31,11 @@ namespace OpenIGI.Rendering.Pipeline;
 /// </remarks>
 public sealed partial class GraphicsDevice
 {
-    // mat4 + twenty-four vec4s, the trace's Params exactly; see Glazing/Reflect.slang.
-    private const int ReflectFloats = 16 + (24 * 4);
+    // Match Params in Glazing/Reflect.slang. The nearest fixtures are enough
+    // to light the room behind the viewer without walking the full light list per ray.
+    private const int GlassLamps = 8;
+    private const int GlassLampOffset = 16 + (24 * 4);
+    private const int ReflectFloats = GlassLampOffset + (GlassLamps * 16);
 
     // Where the roof map's transform starts in that block: past everything the trace and the field use.
     private const int ShelterOffset = 16 + (21 * 4);
@@ -294,6 +297,7 @@ public sealed partial class GraphicsDevice
         data[44] = _cameraPosition.X;
         data[45] = _cameraPosition.Y;
         data[46] = _cameraPosition.Z;
+        data[47] = _reflectionSettings.Skyless ? 1f : 0f;
 
         // The hit records' address as a bit pattern: a uniform block holds no 64-bit integer, so the two
         // halves ride across as floats and the shader reads them back as words.
@@ -304,6 +308,7 @@ public sealed partial class GraphicsDevice
         data[52] = sun.X;
         data[53] = sun.Y;
         data[54] = sun.Z;
+        data[55] = _lighting.Night.MoonHoldsLight || _reflectionSettings.Skyless ? 0f : 1f / MathF.Max(_sceneExposure, 1e-3f);
 
         Vector3f sunColour = _lighting.SunColour * _lighting.Scale;
         data[56] = sunColour.X;
@@ -342,6 +347,52 @@ public sealed partial class GraphicsDevice
         data[ShelterOffset + 7] = shelter.IsPresent ? 1f : 0f;
         data[ShelterOffset + 8] = shelter.Width;
         data[ShelterOffset + 9] = shelter.Height;
+        if (traces && _localLightCount > 0)
+        {
+            WriteGlassLamps(data);
+        }
+    }
+
+    private void WriteGlassLamps(Span<float> data)
+    {
+        Span<float> distances = stackalloc float[GlassLamps];
+        int count = 0;
+        foreach (ref readonly var light in LocalLights)
+        {
+            var pos = light.ViewPosition;
+            float distance = (pos.X * pos.X) + (pos.Y * pos.Y) + (pos.Z * pos.Z);
+            if (light.Radius <= 0f || light.Intensity <= 0f || (count == GlassLamps && distance >= distances[^1]))
+            {
+                continue;
+            }
+
+            int i = Math.Min(count, GlassLamps - 1);
+            while (i > 0 && distance < distances[i - 1])
+            {
+                distances[i] = distances[i - 1];
+                int previous = GlassLampOffset + ((i - 1) * 16);
+                data.Slice(previous, 16).CopyTo(data[(previous + 16)..]);
+                i--;
+            }
+
+            distances[i] = distance;
+            int offset = GlassLampOffset + (i * 16);
+            Write(data[offset..], pos, light.Radius);
+            Write(data[(offset + 4)..], light.Colour, light.Intensity);
+            Write(data[(offset + 8)..], light.ViewDirection, light.SourceRadius);
+            Write(data[(offset + 12)..], light.ViewAxis, light.HalfWidth);
+            count = Math.Min(GlassLamps, count + 1);
+        }
+
+        data[63] = count;
+
+        static void Write(Span<float> target, Vector3f xyz, float w)
+        {
+            target[0] = xyz.X;
+            target[1] = xyz.Y;
+            target[2] = xyz.Z;
+            target[3] = w;
+        }
     }
 
     /// <summary>Adds the reflection to the lit scene, or puts it there alone for a view that isolates it.</summary>

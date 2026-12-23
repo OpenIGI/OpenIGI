@@ -287,7 +287,7 @@ public sealed partial class GameHost
         _shadowPass = null;
 
         // Authored atmosphere. Levels with no entry fall back to what their own FlatSky task asks for.
-        state.FogPresets = FogPresets.Load(
+        _fogPresets = FogPresets.Load(
             Path.Combine(AppContext.BaseDirectory, "Assets", "fog-presets.json"),
             _logger);
     }
@@ -656,7 +656,7 @@ public sealed partial class GameHost
                     // up by the next level they load.
                     if (_menuFlow.OverShowcase)
                     {
-                        _timeOfDay.DayNight.ResetForLevel(_timeOfDay.Sun, ExposureCVars.TimeOfDay.Value);
+                        ResetMissionLighting(_menuBackdrop.MissionId ?? _options.StartMission, conditions.StartHour);
                     }
                 },
                 resumeMission: _resumeMission,
@@ -846,6 +846,14 @@ public sealed partial class GameHost
                 // Once its files can be read: on the desktop that is now, in a browser it is when the page
                 // has fetched them -- a level started before that opened with no terrain and no models.
                 ResumeConditions();
+                // A direct launch or renderer resume can pin this mission's clock
+                // without the campaign's Time of Day selector ever changing.
+                if (_options.Resume is not null || _options.StartupCommands.Any(
+                    command => command.StartsWith("r_time_of_day ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    _launchHour = ExposureCVars.TimeOfDay.Value;
+                }
+
                 StartMissionWhenReadable(_options.StartMission);
             }
             else

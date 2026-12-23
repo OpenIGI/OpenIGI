@@ -642,7 +642,9 @@ public sealed partial class GameHost
 
         try
         {
-            _terrain.ReloadTiles(TexAtlasFile.Read(bytes));
+            string path = mission.TerrainBasePath + ".tex";
+            _terrain.ReloadTiles(TexAtlasFile.Read(bytes),
+                _resources.IsOverridden(path) ? OpenIGI.Core.Resources.OverridePath.For(path) : null);
             return true;
         }
         catch (TextureFormatException error)

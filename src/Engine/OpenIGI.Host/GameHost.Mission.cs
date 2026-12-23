@@ -30,6 +30,9 @@ public sealed partial class GameHost
     // How many levels have been loaded, for the editor to know whether what it saved is in the level that is up.
     private int _levelLoads;
 
+    // The hour supplied for a directly launched mission, if any.
+    private float? _launchHour;
+
     private void StartMission(int id)
     {
         if (!_missions.TryGet(id, out MissionDescriptor? chosen))
@@ -540,6 +543,19 @@ public sealed partial class GameHost
     /// <param name="keepMap">Whether a community map being played stays laid over the game: a mission starting, not the game left.</param>
     private void ReleasePlayedMission(bool keepMap = false)
     {
+        // StartMission also calls this before the first load. Wait until a
+        // mission actually leaves, before the next menu backdrop is lit.
+        // Keep a later change made through the console or the settings page.
+        if (_launchHour is float hour && _session.Mission is not null)
+        {
+            if (ExposureCVars.TimeOfDay.Value == hour)
+            {
+                ExposureCVars.TimeOfDay.Value = _conditions.StartHour;
+            }
+
+            _launchHour = null;
+        }
+
         PlaybackLevelReleased();
         RaceLevelReleased();
         ReleaseTaskPresenters();
@@ -720,7 +736,7 @@ public sealed partial class GameHost
     /// until a mission has loaded, so it cannot be cached beside the provider.
     /// </remarks>
     private ViewModelPresentationRequest ViewModelRequest() =>
-        new(_device, _resources, _mission.MagicObjects, _logger, _work);
+        new(_device, _resources, _mission.MagicObjects, _logger, _work, _detailMaps);
 
     /// <summary>The mission's side of one pass of the loop: the world, the player and the level's state, ticked.</summary>
     /// <param name="state">The frame loop's state.</param>

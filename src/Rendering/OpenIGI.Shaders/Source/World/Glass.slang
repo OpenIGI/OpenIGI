@@ -5,6 +5,7 @@
 // world pipeline does not already bind.
 
 #include "../Common/GlassVertex.slang"
+#include "../Common/PaneOptics.slang"
 #include "../Common/SampledColour.slang"
 
 /// The vertex stage: the shared glazing transform.
@@ -20,6 +21,7 @@ float4 fragmentMain(GlassVaryings input) : SV_Target
 {
     float4 diffuse = uDiffuse.Sample(uDiffuseSampler, input.diffuseUv);
     float alpha = diffuse.a * input.color.a;
+    float3 normalW = GlassSurface(input);
 
     // THE INVERSE of the geometry pass's cut, and it must stay the exact inverse. That pass keeps a
     // glass texture's opaque texels -- the frame, the mullions, the putty -- and lights them properly
@@ -51,15 +53,12 @@ float4 fragmentMain(GlassVaryings input) : SV_Target
     // every pane looked the same by day and by night. The reflection pass now supplies the real
     // reflection, lit by the scene, so this draw only decides how much of the room behind gets through.
     //
-    // That is the pane's transmittance, which depends on the angle it is seen at and nothing else: what
-    // the two faces do not reflect (GlassPaneReflectance), less a little absorbed along the path through
-    // the sheet, which lengthens as the refracted ray leans (Snell, n = 1.5). Head-on that lets through
-    // about ninety per cent; at a glancing angle the pane closes into the mirror the reflection paints.
-    float3 normalW = normalize(input.worldNormal);
-    float cosine = abs(dot(normalW, normalize(input.fromEye)));
-    float sinRefracted = sqrt(saturate(1.0 - (cosine * cosine))) / 1.5;
-    float cosRefracted = sqrt(saturate(1.0 - (sinRefracted * sinRefracted)));
-    float through = (1.0 - GlassPaneReflectance(cosine)) * exp(-0.02 / max(cosRefracted, 0.05));
+    // The blend target has scalar opacity. Conserve the luminance of the
+    // reflected share, then apply path-dependent absorption to what remains.
+    float cosine = saturate(abs(dot(normalW, normalize(input.fromEye))));
+    float cosRefracted = PaneCosine(cosine);
+    float loss = dot(PaneReflectance(cosine), float3(0.2126, 0.7152, 0.0722));
+    float through = (1.0 - loss) * exp(-0.02 / cosRefracted);
 
     // A STAINED pane (materials.json's glassStains, GlassPush.glass.x) carries dirt rather than a painted reflection: its
     // colour is laid over what gets through, by its alpha, as the original blends a translucent face group (SRCALPHA,

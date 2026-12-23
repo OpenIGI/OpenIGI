@@ -14,6 +14,42 @@ namespace OpenIGI.Rendering.Tests;
 /// </remarks>
 public sealed class ForwardPushBlockTests
 {
+    [Fact]
+    public void EnclosedLevelLightsTheRigWithoutSunSkyOrNearbyLamps()
+    {
+        Vector3f ambient = new(0.2f, 0.22f, 0.2325f);
+        SceneLighting room = Rig.Lighting with
+        {
+            Skyless = true,
+            SkyColour = ambient,
+            SunColour = Vector3f.Zero,
+            AmbientColour = Vector3f.Zero,
+        };
+        Vector3f key = ForwardPushBlock.EnvironmentKey(room, Vector3f.Zero, 0f, 12f);
+        Assert.Equal(ambient * MathF.PI, key);
+        Assert.Equal(key, ForwardPushBlock.EnvironmentKey(room, Vector3f.One, 1f, 1f));
+        Assert.Equal(Vector3f.Zero, ForwardPushBlock.EnvironmentKey(room with { Skyless = false }, Vector3f.Zero, 0f, 12f));
+
+        Span<float> push = stackalloc float[ForwardPushBlock.Floats];
+        ForwardDrawState state = Rig with { Lighting = room, LampLight = key, SkyShare = 0f, SunShare = 0f };
+        ForwardPushBlock.Write(push, state, Matrix4f.Identity, BlendMode.Opaque, hasLightmap: false);
+        Assert.InRange(push[19], key.X, key.Z);
+        Assert.Equal(key, new Vector3f(push[23], push[27], push[31]));
+    }
+
+    [Fact]
+    public void The_rig_sees_diffuse_sky_without_direct_moonlight()
+    {
+        Vector3f sky = new(0.0125f, 0.01275f, 0.0132f);
+        Vector3f moon = new(0.039f, 0.047f, 0.063f);
+        Vector3f fill = ForwardPushBlock.SkyKey(sky, 1f, 6.3f, moon);
+        Assert.True(fill.X > 0f && fill.Z > fill.X);
+        Assert.Equal(fill * 0.5f, ForwardPushBlock.SkyKey(sky, 0.5f, 6.3f, moon));
+        Assert.Equal(Vector3f.Zero, ForwardPushBlock.SkyKey(sky, 0f, 6.3f, moon));
+        Assert.Equal(Vector3f.Zero, ForwardPushBlock.SkyKey(sky, 1f, 6.3f, Vector3f.One * 2f));
+        Assert.Equal(Vector3f.Zero, ForwardPushBlock.SkyKey(Vector3f.Zero, 1f, 6.3f, moon));
+    }
+
     /// <summary>Turning the model must preserve the complete sun direction independently of distance fog.</summary>
     [Theory]
     [InlineData(1f, 0f, 0f)]

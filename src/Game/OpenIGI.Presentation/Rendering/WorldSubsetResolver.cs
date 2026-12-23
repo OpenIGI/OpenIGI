@@ -401,15 +401,17 @@ internal sealed class WorldSubsetResolver
             TextureHandle diffuse = TextureHandle.None;
             SurfaceMaterial material = _materials.Default;
             bool lamp = false;
+            string? textureName = null;
 
             if (subset.HasMaterial
                 && displayed.Pack.TryGetTextureName(displayed.Instance, subset.MaterialSlot, out string texture))
             {
-                diffuse = _textures.GetTexture(texture);
+                diffuse = _textures.GetSurfaceTexture(texture, displayed.Instance.Name, model.Geometry, subset);
+                textureName = texture;
 
                 // What this surface is made of. A sub-mesh that names no texture takes the default
                 // rather than inheriting the previous draw's, exactly as the inline loop did.
-                material = _materials.For(texture);
+                material = _textures.ForUpload(diffuse, _materials.For(texture));
 
                 // ...and whether this particular sub-mesh is a lamp, which is not a property of the
                 // texture. A texture is shared -- the page that skins a ceiling tube also skins the panel
@@ -424,7 +426,8 @@ internal sealed class WorldSubsetResolver
                 // Never over an authored material. A materials.json entry saying a surface glows is
                 // somebody having looked at it, and nothing worked out here overrules that.
                 if (material.Emissive <= 0f
-                    && Lamps.TryGetStrength(displayed.Instance.Name, subset.MaterialSlot, out float glow))
+                    && Lamps.TryGetStrength(displayed.Instance.Name, subset.MaterialSlot, out float glow)
+                    && !_textures.IsHousing(diffuse, displayed.Instance.Name))
                 {
                     material = material with { Emissive = glow };
 
@@ -451,7 +454,8 @@ internal sealed class WorldSubsetResolver
                 lightmap,
                 lamp,
                 subset.SkinIndexCount,
-                subset.Blend);
+                subset.Blend,
+                textureName);
         }
 
         // Which of the level's lights this placement is the housing of, so that switching that light off
@@ -484,6 +488,11 @@ internal sealed class WorldSubsetResolver
     /// <summary>Drops every placement's resolved per-subset state, so the next draw resolves it again.</summary>
     internal void MeltResolvedSubsets()
     {
+        foreach (var model in _breached.Values)
+        {
+            model.Subsets = null;
+        }
+
         foreach (ResolvedWorldModel? model in _resolved.Values)
         {
             if (model is not null)
@@ -611,8 +620,8 @@ internal sealed class WorldSubsetResolver
                     if (subset.HasMaterial
                         && owner.Pack.TryGetTextureName(owner.Instance, subset.MaterialSlot, out string texture))
                     {
-                        diffuse = _textures.GetTexture(texture);
-                        material = _materials.For(texture);
+                        diffuse = _textures.GetSurfaceTexture(texture, owner.Instance.Name, geometry, subset);
+                        material = _textures.ForUpload(diffuse, _materials.For(texture));
                     }
 
                     // No lightmap. A card belongs to a model and a bake belongs to a placement, so

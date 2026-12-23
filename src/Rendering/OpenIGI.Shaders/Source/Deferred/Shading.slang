@@ -16,6 +16,7 @@
 #include "../Common/SkyAtmosphere.slang"
 #include "../Common/SkyView.slang"
 #include "../Common/NightSky.slang"
+#include "../Common/WeatherClouds.slang"
 #include "../Common/Wetness.slang"
 #include "../Common/Snow.slang"
 #include "../Common/Flashlight.slang"
@@ -102,7 +103,7 @@ struct Gi
     // metres per step, the headroom, the reach, _.
     float4 shelterMap1;
 
-    // texels across, texels down, _, _.
+    // Texels across, texels down, reflection roughness ceiling, skyless level.
     float4 shelterMap2;
 
     // the fog volume's slice distribution: B, O, S, 1/slices. S of 0 is off.
@@ -244,9 +245,12 @@ struct Light
     // xyz world direction towards the moon, w how bright its disc is drawn (nought: no moon).
     float4 moon;
 
-    // x how bright the brightest star is drawn (nought: no stars), y cloud cover, z seconds, w one when the painted sky
-    // is drawn clear of the fog, as Project I.G.I. draws its dome.
+    // x how bright the brightest star is drawn (nought: no stars), y cloud cover, z seconds, w dusk strength for
+    // the atmosphere or the bypass-fog flag when compositing a painted sky.
     float4 stars;
+
+    // xy integrated cloud drift, z sun elevation sine, w one when the moon holds the direct slot.
+    float4 clouds;
 };
 
 OPENIGI_PUSH_CONSTANT(Light, light);
@@ -313,11 +317,11 @@ float3 ViewPositionOf(float2 uv, float depth)
 
 // The volumetric fog's froxel for this pixel, already lit and integrated: a transmittance in alpha and
 // the light that scattered towards the eye in rgb.
-float3 ApplyFog(float3 colour, float2 uv, float viewZ)
+float4 FogAt(float2 uv, float viewZ)
 {
     if (gi.fog.z <= 0.0)
     {
-        return colour;
+        return float4(0.0, 0.0, 0.0, 1.0);
     }
 
     // Read a slice short of the surface. The cell a surface stands in reaches past it -- a slice is a
@@ -325,7 +329,12 @@ float3 ApplyFog(float3 colour, float2 uv, float viewZ)
     // there: the lamp in the room on the far side of a wall lit the air on the near side in a glowing
     // cloud. The air a surface is seen through is the air in front of it.
     float slice = (log2(max((viewZ * gi.fog.x) + gi.fog.y, 1e-6)) * gi.fog.z - 1.0) * gi.fog.w;
-    float4 fog = uFogVolume.SampleLevel(uFogVolumeSampler, float3(uv, clamp(slice, 0.0, 1.0)), 0.0);
+    return uFogVolume.SampleLevel(uFogVolumeSampler, float3(uv, clamp(slice, 0.0, 1.0)), 0.0);
+}
+
+float3 ApplyFog(float3 colour, float2 uv, float viewZ)
+{
+    float4 fog = FogAt(uv, viewZ);
     return (colour * fog.a) + fog.rgb;
 }
 
@@ -469,9 +478,26 @@ float3 FlashlightReaching(float3 viewPos, float3 normal, float4 position, out fl
     return irradiance * FlashlightShadowAt(position);
 }
 
-[shader("fragment")]
-float4 fragmentMain(Varyings input) : SV_Target
+#include "../Common/TerrainShoulder.slang"
+
+float TerrainDaylightScale(float3 reflected, float3 albedo, float sunHeight)
 {
+    float inverseExposure = light.sky.w > 0.0 ? light.sky.w : 1.0;
+    return TerrainShoulder(reflected, albedo, sunHeight, light.clouds.w > 0.5 ? 0.0 : inverseExposure);
+}
+
+// Meter the light before the terrain shoulder, accounting for the air
+// between the camera and the surface. Compress the positive HDR difference
+// into one byte, with exact zero for every unaffected pixel.
+float EncodeMeterDelta(float3 removed)
+{
+    float y = max(0.0, dot(removed, float3(0.2126, 0.7152, 0.0722)));
+    return sqrt(y / (1.0 + y));
+}
+
+float4 ShadePixel(Varyings input, out float meterDelta)
+{
+    meterDelta = 0.0;
     float2 vUv = input.uv;
 
     // One pixel's width in UV, taken before anything branches: a derivative is only defined where every
@@ -499,7 +525,7 @@ float4 fragmentMain(Varyings input) : SV_Target
         // leaves the hour it was painted at.
         float painted = saturate(light.sky.x);
         float3 paintedSky = albedo * (light.sky.w > 0.0 ? light.sky.w : DecodeEmissiveStrength(material));
-        if (light.stars.w < 0.5)
+        if (painted > 0.0 && light.stars.w < 0.5)
         {
             paintedSky = ApplyFog(paintedSky, vUv, gi.unproject.w);
         }
@@ -512,18 +538,34 @@ float4 fragmentMain(Varyings input) : SV_Target
         float2 ndc = (vUv * 2.0) - 1.0;
         float3 viewRay = normalize(float3(ndc.x / gi.unproject.x, -ndc.y / gi.unproject.y, 1.0));
         float3 worldRay = normalize(mul(gi.viewToWorld, float4(viewRay, 0.0)).xyz);
-        float3 background = SampleSkyBackground(uSkyView, uSkyViewSampler, worldRay, viewHeightKm);
+        float3 keyDir = normalize(mul(gi.viewToWorld, float4(light.sunDirectionModel.xyz, 0.0)).xyz);
+        float4 sky = SkyBackgroundWithDeck(uSkyView, uSkyViewSampler, worldRay, viewHeightKm);
+        float opacity;
+        float dusk = painted > 0.0 ? 0.0 : light.stars.w;
+        float3 background = WeatherClouds(sky, worldRay, keyDir, light.stars.y, light.clouds.xy,
+            light.clouds.z, dusk, light.clouds.w > 0.5 ? -keyDir.xy : keyDir.xy, opacity);
+
+        // Roll off the visible daytime sky before adding the solar disc. The
+        // lighting tables retain their full range for reflections and diffuse GI.
+        if (light.clouds.z > 0.0 && painted == 0.0)
+        {
+            float y = dot(background, float3(0.2126, 0.7152, 0.0722)) / max(light.sky.w, 1e-4);
+            float excess = max(y - 0.24, 0.0);
+            float retained = 1.0 - excess * (excess / (0.69 + excess)) / max(y, 1e-5);
+            background *= lerp(1.0, retained, smoothstep(0.0, 0.24, light.clouds.z));
+        }
 
         // The sun's own disc, which the sky's table is far too coarse to hold. Its radiance is the
         // sunlight spread over the little solid angle the disc subtends -- some ten thousand times the
         // sky round it -- so it is what glares, blooms, and throws rays through every gap in front of
         // it; without it the sun was a soft patch of haze and nothing in front of it cast a ray.
         float sunPixelAngle = (2.0 * uvPixelWidth) / max(gi.unproject.x, 1e-4);
-        background += SunDisc(
-            worldRay,
-            normalize(mul(gi.viewToWorld, float4(light.sunDirectionModel.xyz, 0.0)).xyz),
-            light.sunColourScale.rgb * light.sunColourScale.w,
-            sunPixelAngle);
+        if (light.clouds.w < 0.5 && opacity < 0.85)
+        {
+            float beam = 1.0 - smoothstep(0.0, 0.85, opacity);
+            background += SunDisc(worldRay, keyDir, light.sunColourScale.rgb * light.sunColourScale.w,
+                sunPixelAngle) * (beam * beam);
+        }
 
         // The stars and the moon over the air, dimmed by as much of it as their light crosses. A pixel's
         // angular width at the centre of the view keeps every star at least a pixel across.
@@ -535,7 +577,7 @@ float4 fragmentMain(Varyings input) : SV_Target
                 normalize(light.moon.xyz),
                 light.moon.w,
                 light.stars.x,
-                light.stars.y,
+                opacity,
                 light.stars.z,
                 pixelAngle,
                 SunTransmittance(worldRay, viewHeightKm));
@@ -615,14 +657,12 @@ float4 fragmentMain(Varyings input) : SV_Target
 
     if (snowCover > 0.0)
     {
-        // Deep cover smooths the ground's own grain; then the tracks pressed into it take their shape.
-        float3 under = SnowBuriedNormal(Snowfall(), normal, snowCover);
-        normal = normalize(lerp(normal, SnowNormal(Snowfall(), snowRelative, under), snowCover));
+        normal = normalize(lerp(normal, SnowNormal(Snowfall(), snowRelative, normal), snowCover));
         tracks = SnowTracks(snowRelative, normal, snowCover, sunDirection);
         normal = tracks.normal;
 
         // Packed snow at the bottom of a print is a shade greyer than the loose snow round it.
-        albedo = lerp(albedo, kSnowAlbedo * (1.0 - (0.05 * tracks.hollow)), snowCover);
+        albedo = lerp(albedo, kSnowAlbedo * (1.0 - (0.16 * tracks.hollow)), snowCover);
     }
 
     // The snow's cover, white; where the cover is trodden, the hollow takes the green out of it; and the blue goes
@@ -639,6 +679,12 @@ float4 fragmentMain(Varyings input) : SV_Target
     float3 flashIrradiance = FlashlightReaching(viewPos, normal, input.position, flashDir);
     float3 flashDiffuse = albedo * flashIrradiance * max(dot(normal, flashDir), 0.0);
 
+    bool terrain = DecodeTerrain(material);
+    if (debugView == 32 && (!terrain || model == 0))
+    {
+        return float4(0.0, 0.0, 0.0, 1.0);
+    }
+
     if (model == 0)
     {
         // Baked.
@@ -648,7 +694,7 @@ float4 fragmentMain(Varyings input) : SV_Target
     float ndotl = max(dot(normal, sunDirection), 0.0);
 
     float visibility = 1.0;
-    if (ndotl > 0.0 || debugView == 12)
+    if (ndotl > 0.0 || debugView == 12 || snowCover > 0.0)
     {
         if (gi.probeMisc.w > 0.5)
         {
@@ -677,7 +723,12 @@ float4 fragmentMain(Varyings input) : SV_Target
             : light.sunColourScale.rgb * ndotl * visibility;
 
         // Hybrid.
-        return float4(ApplyFog((albedo * (baked + sun) * scale) + flashDiffuse, vUv, viewPos.z), 1.0);
+        float3 reflected = albedo * (baked + sun) * scale;
+        float gain = terrain ? TerrainDaylightScale(reflected, albedo, sunDirection.z) : 1.0;
+        if (debugView == 32) { return float4(1.0 - gain, gain, 0.0, 1.0); }
+        float4 air = FogAt(vUv, viewPos.z);
+        meterDelta = EncodeMeterDelta(reflected * ((1.0 - gain) * air.a));
+        return float4((reflected * gain + flashDiffuse) * air.a + air.rgb, 1.0);
     }
 
     float metallic = material.r;
@@ -755,7 +806,7 @@ float4 fragmentMain(Varyings input) : SV_Target
     if (snowCover > 0.0 && visibility > 0.0)
     {
         sunLight += sunIlluminance * visibility * snowCover * (1.0 - saturate(tracks.hollow * 3.0))
-            * SnowGlimmer(Snowfall(), snowRelative, normal, sunDirection, input.position.xy);
+            * SnowGlimmer(Snowfall(), snowRelative, normal, sunDirection);
     }
 
     // What the sun sends on THROUGH snow: ice scatters light onward through itself, so a flake between the
@@ -830,7 +881,6 @@ float4 fragmentMain(Varyings input) : SV_Target
             continue;
         }
 
-        sunLight += lampTerm;
         lampLight += lampTerm;
     }
 
@@ -856,7 +906,6 @@ float4 fragmentMain(Varyings input) : SV_Target
             flashSpecularLobe);
 
         flashLight = (flashDiffuseLobe + flashSpecularLobe) * flashIrradiance * kPi;
-        sunLight += flashLight;
     }
 
     if (debugView == 27) { return float4(flashLight, 1.0); }
@@ -923,7 +972,7 @@ float4 fragmentMain(Varyings input) : SV_Target
     }
 
     // Snow fills the creases that darkened what it lies on.
-    ambientVisibility = saturate(ambientVisibility + SnowOcclusionLift(snowCover));
+    ambientVisibility = saturate(ambientVisibility + SnowOcclusionLift(snowCover) * (1.0 - tracks.hollow));
     ambientVisibility *= 1.0 - (0.2 * tracks.hollow);
 
     float3 environment = indirect;
@@ -968,29 +1017,42 @@ float4 fragmentMain(Varyings input) : SV_Target
     // interior light where the level has no outdoors for the computed light to come from.
     float3 bakedShare = albedo * baked * (light.sky.y * scale);
 
-    if (gathered)
-    {
-        float3 litDynamic = (diffuseColour * 0.3183098862 * indirect) + ambientSpecular + sunLight + bakedShare;
+    float3 diffuse = gathered
+        ? diffuseColour * 0.3183098862 * indirect
+        : albedo * indirect * scale + SkyDiffuseIrradiance(normal) * diffuseColour;
 
-        // Dynamic.
-        return float4(
-            ApplyFog(
-                AerialPerspective(
-                    litDynamic, worldRayToPixel, sunDirection, sunIlluminance, viewPos.z * kMetresToKm),
-                vUv,
-                viewPos.z),
-            1.0);
+    // Apply the shoulder once to the complete surface, after all terrain
+    // tiles and lighting paths have combined. Keep local lights and fog
+    // outside it so torches and lamps retain their contrast.
+    float3 daylight = diffuse + ambientSpecular + sunLight + bakedShare;
+    float gain = terrain ? TerrainDaylightScale(daylight, albedo, sunDirection.z) : 1.0;
+    if (debugView == 32) { return float4(1.0 - gain, gain, 0.0, 1.0); }
+    float3 lit = daylight * gain + lampLight + flashLight;
+    // A fully enclosed level has neither outdoor fog nor atmospheric extinction.
+    if (gi.shelterMap2.w > 0.5)
+    {
+        meterDelta = EncodeMeterDelta(daylight * (1.0 - gain));
+        return float4(lit, 1.0);
     }
 
-    float3 skyLight = SkyDiffuseIrradiance(normal) * diffuseColour;
-    float3 litLegacy = (albedo * indirect * scale) + skyLight + ambientSpecular + sunLight + bakedShare;
+    float3 transmission;
+    float3 distant = AerialPerspective(lit, worldRayToPixel, sunDirection, sunIlluminance,
+        viewPos.z * kMetresToKm, transmission);
+    float4 air = FogAt(vUv, viewPos.z);
+    meterDelta = EncodeMeterDelta(daylight * transmission * ((1.0 - gain) * air.a));
+    return float4(distant * air.a + air.rgb, 1.0);
+}
 
-    // Dynamic.
-    return float4(
-        ApplyFog(
-            AerialPerspective(
-                litLegacy, worldRayToPixel, sunDirection, sunIlluminance, viewPos.z * kMetresToKm),
-            vUv,
-            viewPos.z),
-        1.0);
+struct ShadingTargets
+{
+    float4 lit : SV_Target0;
+    float meterDelta : SV_Target1;
+};
+
+[shader("fragment")]
+ShadingTargets fragmentMain(Varyings input)
+{
+    ShadingTargets output;
+    output.lit = ShadePixel(input, output.meterDelta);
+    return output;
 }

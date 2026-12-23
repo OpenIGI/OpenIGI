@@ -75,6 +75,26 @@ internal interface IDebugOverlaysHost
 internal sealed class DebugOverlays(
     IGraphicsDevice device, IGameWindow window, HostOptions options, IOpenIgiLogger logger, IDebugOverlaysHost host) : IHostService
 {
+    private MaterialLabelGrid? _labels;
+    private bool? _lastPbr;
+    private int _lastGround;
+    private long _pbrNoticeUntil;
+
+    // Continue the opaque pass's depth selection when a translucent mesh is in front.
+    internal MaterialLabelGrid? ForwardLabels => MaterialCVars.MaterialLabels.Value == 0 ? null : _labels;
+
+    internal MaterialLabelGrid? BeginMaterialLabels(in Matrix4f projection)
+    {
+        if (MaterialCVars.MaterialLabels.Value == 0)
+        {
+            return null;
+        }
+
+        _labels ??= new MaterialLabelGrid();
+        _labels.Clear(projection, MaterialCVars.MaterialLabels.Value == 2);
+        return _labels;
+    }
+
     // The performance overlay's managed-allocation sampler. The GPU stage timers see none of this: a frame
     // that allocates megabytes churns Gen0 and, on the large-object heap, triggers the Gen2 collections that
     // stall the render thread -- a cost that shows only as a gap between the frame's wall time and the GPU's.
@@ -230,6 +250,13 @@ internal sealed class DebugOverlays(
         ISoldierBodies? soldiers = host.Soldiers;
 
         float debugPanelHeight = 0f;
+        if (MaterialCVars.MaterialLabels.Value != 0 && _labels is not null && host.Overlay is { IsReady: true } overlay)
+        {
+            device.Set2DProjection(host.SafeWindowWidth, host.SafeWindowHeight);
+            state.Batch.Begin();
+            overlay.DrawMaterialLabels(state.Batch, _labels, window.Width, window.Height);
+            state.Batch.End();
+        }
 
         if (GameplayCVars.RagdollDebug.Value > 0 && soldiers is not null && host.Overlay is { IsReady: true } boneOverlay)
         {
@@ -463,7 +490,7 @@ internal sealed class DebugOverlays(
                 // produced it, and the answer is two cvars deep -- r_rt_shadows does nothing
                 // while r_rt is off, and neither means anything with shadows turned off.
                 I($"shadow   {ShadowModeLabel()}"),
-                I($"texture  {TextureModeLabel()}"),
+                I($"texture  {TextureModeLabel(state)}"),
                 I($"fps {frame.FramesPerSecond:0.0}  frame {frame.AverageMilliseconds:0.00} ms  1% {frame.OnePercentLowFramesPerSecond:0.0}"),
 
                 // The whole GPU frame measured end to end, against the sum of the stages listed
@@ -545,6 +572,23 @@ internal sealed class DebugOverlays(
             device.EndStageTiming();
         }
 
+        bool pbr = MaterialCVars.MaterialDetailEnabled.Value;
+        if (_lastPbr is bool previous && (previous != pbr || _lastGround != MaterialCVars.GroundMode.Value))
+        {
+            _pbrNoticeUntil = Environment.TickCount64 + 1500;
+            logger.Information("Materials", MaterialStatus());
+        }
+
+        _lastPbr = pbr;
+        _lastGround = MaterialCVars.GroundMode.Value;
+        if (Environment.TickCount64 < _pbrNoticeUntil && host.Overlay is { IsReady: true } status)
+        {
+            device.Set2DProjection(host.SafeWindowWidth, host.SafeWindowHeight);
+            state.Batch.Begin();
+            status.DrawMaterialStatus(state.Batch, MaterialStatus(), window.Width, window.Height);
+            state.Batch.End();
+        }
+
         if (!state.ReportedWorld)
         {
             state.ReportedWorld = true;
@@ -590,7 +634,7 @@ internal sealed class DebugOverlays(
     /// Spelled out with the keys for the same reason <see cref="ShadowModeLabel"/> is: the answer is two
     /// variables deep, and "no overrides present" looks exactly like "overrides turned off" in the picture.
     /// </remarks>
-    private string TextureModeLabel()
+    private string TextureModeLabel(FrameLoopState state)
     {
         int layers = host.Overrides.Layers.Count(layer => layer.Enabled && layer.Wins > 0);
         string upscaled = host.Overrides.Count == 0
@@ -599,17 +643,17 @@ internal sealed class DebugOverlays(
                 ? $"{host.Resources.OverriddenCount} override(s) from {layers} layer(s) [F8 for the originals]"
                 : $"original [F8 for the {host.Overrides.Count} override(s)]";
 
-        // Zero at every preset but high, so "off" here is usually the authored answer rather than a key
-        // somebody pressed -- worth distinguishing, because the maps look identical to absent when the
-        // strength is nothing.
-        string detail = MaterialCVars.MaterialDetail.Value <= 0f
-            ? "no detail (r_material_detail is 0)"
-            : MaterialCVars.MaterialDetailEnabled.Value
-                ? $"detail {MaterialCVars.MaterialDetail.Value:0.##} [F9 off]"
-                : $"detail off [F9 back to {MaterialCVars.MaterialDetail.Value:0.##}]";
-
-        return $"{upscaled}, {detail}";
+        string key = DefaultBinds.KeyOf(state.Console.System.Binds, DefaultBinds.TogglePbr) ?? "unbound";
+        return $"{upscaled}, {MaterialStatus()} [{key}]";
     }
+
+    private static string MaterialStatus() =>
+        !MaterialCVars.MaterialDetailEnabled.Value ? "PBR OFF"
+        : GraphicsPresetRegistry.Default.Look is GraphicsPreset.Vanilla or GraphicsPreset.Enhanced
+            ? "PBR requires High or Ultra"
+        : !AuthoredSurface.Enabled ? "PBR requires HDR and deferred rendering"
+        : !MaterialCVars.OverridesEnabled.Value ? "PBR ON - HD overrides off"
+        : $"PBR ON - Ground {MaterialCVars.GroundLabel}";
 
     /// <summary>Names the shadow system actually drawing this frame, for the performance overlay.</summary>
     /// <returns>The mode, and the keys that move it.</returns>

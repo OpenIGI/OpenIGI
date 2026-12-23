@@ -24,7 +24,9 @@ internal sealed class HitRecordAllocator : IDisposable
 {
     // One per geometry of every live structure. A run a rebuild or an eviction leaves behind goes back
     // to be reused once no frame in flight can still read it; see Release.
-    private const int MaxRecords = 16384;
+    // A single instance can have several material ranges. Matching the 16K instance limit
+    // dropped meshes in missions 3, 6, 8, 11 and 12. Budget 2 MiB plus 512 KiB for emission bounds.
+    private const int MaxRecords = 65536;
 
     // How many frames a released run of records is held before it is handed out again: past the frames
     // in flight and the scene's own retirement slack, so no trace still running can read a record that
@@ -33,6 +35,11 @@ internal sealed class HitRecordAllocator : IDisposable
 
     // Two shader handles (vertices, indices), a first index, a mask layer, an albedo layer and the flags.
     private const int RecordSize = 32;
+
+    // A parallel array preserves the eight-word ABI used by all shadow and cutout passes.
+    // Only bounded lamp hits read it. Both arrays share allocation, retirement and reuse.
+    internal static ulong BoundsOffset(int record) =>
+        (ulong)((MaxRecords * RecordSize) + (record * 2 * sizeof(uint)));
 
     private readonly IRhiDevice _device;
     private readonly IOpenIgiLogger _logger;
@@ -66,7 +73,7 @@ internal sealed class HitRecordAllocator : IDisposable
         // built, and the alternative -- staging into device-local memory -- would need a transfer
         // recorded and fenced for what amounts to thirty-two bytes.
         _records = device.CreateBuffer(new RhiBufferDescriptor(
-            (ulong)(MaxRecords * RecordSize),
+            BoundsOffset(MaxRecords),
             RhiBufferUsage.RayTracingInput | RhiBufferUsage.MapWrite,
             "traced world hit records"));
     }
@@ -115,6 +122,7 @@ internal sealed class HitRecordAllocator : IDisposable
         }
 
         Span<uint> record = stackalloc uint[RecordSize / sizeof(uint)];
+        Span<uint> bounds = stackalloc uint[2];
 
         for (int i = 0; i < surfaces.Count; i++)
         {
@@ -130,6 +138,12 @@ internal sealed class HitRecordAllocator : IDisposable
             record[5] = unchecked((uint)s.MaskLayer);
             record[6] = unchecked((uint)s.AlbedoLayer);
             record[7] = s.FlagWord;
+            if (s.EmissionBounds.Upper > 0)
+            {
+                bounds[0] = (uint)s.EmissionBounds.Lower;
+                bounds[1] = (uint)s.EmissionBounds.Upper;
+                _device.WriteBuffer(_records, BoundsOffset(start + i), (ReadOnlySpan<uint>)bounds);
+            }
 
             _device.WriteBuffer(_records, (ulong)((start + i) * RecordSize), (ReadOnlySpan<uint>)record);
         }

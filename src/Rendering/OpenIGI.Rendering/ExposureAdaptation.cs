@@ -104,6 +104,9 @@ public sealed class ExposureAdaptation
     private bool _adapted;
     private int _debugCounter;
 
+    /// <summary>The next valid histogram starts a new exposure history.</summary>
+    public void Reset() => _adapted = false;
+
     /// <summary>Fills the histogram module's parameter block.</summary>
     /// <param name="data">The block, <see cref="ParameterFloats"/> long.</param>
     /// <param name="width">The lit colour's width.</param>

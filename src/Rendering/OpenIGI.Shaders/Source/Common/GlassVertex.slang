@@ -23,21 +23,18 @@ struct GlassPush
     float4 normal1;
     float4 normal2;
 
-    // spare.
+    // Positive X selects explicit stains. All clear panes share the same optics.
     float4 glass;
 };
 
 OPENIGI_PUSH_CONSTANT(GlassPush, push);
 
 // The same set the world and shadow pipelines bind, so a texture pairing built for one is bindable
-// here without being rebuilt. The detail map is declared and unread, for the reason it is declared
-// in those: the set is shared, so all of them must agree about its shape.
+// here without being rebuilt. The clear region needs only coverage.
 [[vk::binding(0, 0)]] Texture2D<float4> uDiffuse;
 [[vk::binding(1, 0)]] SamplerState uDiffuseSampler;
 [[vk::binding(2, 0)]] Texture2D<float4> uLightmap;
 [[vk::binding(3, 0)]] SamplerState uLightmapSampler;
-[[vk::binding(4, 0)]] Texture2D<float4> uDetail;
-[[vk::binding(5, 0)]] SamplerState uDetailSampler;
 
 // The scene's depth, read by texel and never sampled, so it needs no sampler of its own. The
 // transmission draw declares it unread because the set is shared with the front-layer pass. A depth
@@ -79,6 +76,14 @@ struct GlassVaryings
     [[vk::location(5)]] float3 fromEye : TEXCOORD5;
 };
 
+// The glass and its opaque frame can share a page. Frame relief, grain
+// and painted highlights must never steer the reflection of a clear pane.
+// Preserve the model normals, including smooth shading on curved canopies.
+float3 GlassSurface(GlassVaryings input)
+{
+    return normalize(input.worldNormal);
+}
+
 /// The alpha below which a glazing texel is a hole rather than glass: no pane there, nothing to see through
 /// or reflect. Both glazing draws make this cut, so the layer and the transmission agree about it.
 static const float GlassHoleAlpha = 0.02;
@@ -89,15 +94,6 @@ static const float GlassHoleAlpha = 0.02;
 /// neither -- a smudge above half alpha was, and I.G.I. 2's dirty windows came out crystal clear -- or by both.
 static const float GlassFrameAlpha = 250.0 / 255.0;
 
-/// Thin-pane reflectance: a sheet has two faces, and the light that crosses the first and is reflected
-/// back by the second partly escapes too. Summing every bounce, a pane reflects 2R/(1+R) of what reaches
-/// it, R being one face's Schlick reflectance with glass's 0.04 at normal incidence -- 7.7 per cent head-on,
-/// rising to a mirror at a glancing angle -- and lets through (1-R)/(1+R), the rest.
-float GlassPaneReflectance(float cosine)
-{
-    float face = 0.04 + (0.96 * pow(1.0 - saturate(cosine), 5.0));
-    return (2.0 * face) / (1.0 + face);
-}
 
 /// A pane to clip space, with its normal in world axes and its own distance carried on.
 GlassVaryings GlassTransform(GlassVertexInput input)

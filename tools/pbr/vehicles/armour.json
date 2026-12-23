@@ -1,0 +1,788 @@
+{
+  "103_11_1": {
+    "Roughness": 0.41,
+    "Metallic": 0.61,
+    "Relief": 0.006,
+    "Lift": 12.0
+  },
+  "107_02_1": {
+    "Roughness": 0.57,
+    "Metallic": 0.27,
+    "Relief": 0.005,
+    "Lift": 7.0
+  },
+  "123_04_1": {
+    "Roughness": 0.59,
+    "Metallic": 0.08,
+    "Relief": 0.008,
+    "Lift": 9.0
+  },
+  "123_06_1": {
+    "Roughness": 0.43,
+    "Metallic": 0.55,
+    "Relief": 0.005,
+    "Lift": 10.0
+  },
+  "123_07_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "123_12_1": {
+    "Roughness": 0.67,
+    "Metallic": 0.13,
+    "Relief": 0.006,
+    "Lift": 5.0
+  },
+  "125_03_1": {
+    "Roughness": 0.48,
+    "Metallic": 0.42,
+    "Relief": 0.004,
+    "Lift": 12.0
+  },
+  "136_03_1": {
+    "Roughness": 0.55,
+    "Metallic": 0.0,
+    "Relief": 0.009,
+    "Lift": 3.0
+  },
+  "200_01_1": {
+    "Roughness": 0.52,
+    "Metallic": 0.33,
+    "Relief": 0.007,
+    "Lift": 7.0
+  },
+  "201_01_1": {
+    "Roughness": 0.52,
+    "Metallic": 0.0,
+    "Relief": 0.008,
+    "Lift": 5.0
+  },
+  "218_01_1": {
+    "Roughness": 0.52,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 0.0
+  },
+  "302_02_1": {
+    "Roughness": 0.42,
+    "Metallic": 0.45,
+    "Relief": 0.006,
+    "Lift": 5.0
+  },
+  "454_03_1_argb8888": {
+    "Roughness": 0.72,
+    "Metallic": 0.0,
+    "Relief": 0.002,
+    "Lift": 11.0
+  },
+  "455_05_1": {
+    "Roughness": 0.55,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 14.0
+  },
+  "456_02_1": {
+    "Roughness": 0.69,
+    "Metallic": 0.0,
+    "Relief": 0.016,
+    "Lift": 8.0
+  },
+  "601_01_1": {
+    "Roughness": 0.56,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "601_02_1": {
+    "Roughness": 0.81,
+    "Metallic": 0.0,
+    "Relief": 0.023,
+    "Lift": 12.0
+  },
+  "601_03_1": {
+    "Roughness": 0.59,
+    "Metallic": 0.29,
+    "Relief": 0.012,
+    "Lift": 13.0
+  },
+  "601_04_1": {
+    "Roughness": 0.63,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 12.0
+  },
+  "601_05_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "601_06_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "601_07_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 13.0
+  },
+  "601_08_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 13.0
+  },
+  "601_09_1": {
+    "Roughness": 0.6,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "601_12_1": {
+    "Roughness": 0.55,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 13.0
+  },
+  "601_13_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.008,
+    "Lift": 13.0
+  },
+  "601_14_1": {
+    "Roughness": 0.59,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "601_15_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 10.0
+  },
+  "601_16_1": {
+    "Roughness": 0.63,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "601_17_1": {
+    "Roughness": 0.19,
+    "Metallic": 0.0,
+    "Relief": 0.001,
+    "Lift": 4.0
+  },
+  "601_18_1": {
+    "Roughness": 0.53,
+    "Metallic": 0.18,
+    "Relief": 0.009,
+    "Lift": 9.0
+  },
+  "601_19_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 10.0
+  },
+  "601_20_1": {
+    "Roughness": 0.51,
+    "Metallic": 0.28,
+    "Relief": 0.012,
+    "Lift": 7.0
+  },
+  "601_21_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 10.0
+  },
+  "601_22_1": {
+    "Roughness": 0.84,
+    "Metallic": 0.0,
+    "Relief": 0.021,
+    "Lift": 10.0
+  },
+  "601_23_1": {
+    "Roughness": 0.82,
+    "Metallic": 0.04,
+    "Relief": 0.019,
+    "Lift": 12.0
+  },
+  "601_24_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.023,
+    "Lift": 11.0
+  },
+  "601_25_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.021,
+    "Lift": 9.0
+  },
+  "601_26_1": {
+    "Roughness": 0.73,
+    "Metallic": 0.0,
+    "Relief": 0.012,
+    "Lift": 14.0
+  },
+  "605_08_1": {
+    "Roughness": 0.59,
+    "Metallic": 0.14,
+    "Relief": 0.012,
+    "Lift": 12.0
+  },
+  "614_01_1": {
+    "Roughness": 0.65,
+    "Metallic": 0.16,
+    "Relief": 0.022,
+    "Lift": 12.0
+  },
+  "614_02_1": {
+    "Roughness": 0.635,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 11.0
+  },
+  "614_03_1": {
+    "Roughness": 0.63,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 10.0
+  },
+  "614_04_1": {
+    "Roughness": 0.625,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "614_05_1": {
+    "Roughness": 0.64,
+    "Metallic": 0.0,
+    "Relief": 0.013,
+    "Lift": 10.0
+  },
+  "614_06_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 12.0
+  },
+  "614_07_1": {
+    "Roughness": 0.595,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 10.0
+  },
+  "614_08_1": {
+    "Roughness": 0.605,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 11.0
+  },
+  "614_09_1": {
+    "Roughness": 0.79,
+    "Metallic": 0.07,
+    "Relief": 0.022,
+    "Lift": 10.0
+  },
+  "614_10_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 12.0
+  },
+  "614_11_1": {
+    "Roughness": 0.85,
+    "Metallic": 0.0,
+    "Relief": 0.021,
+    "Lift": 10.0
+  },
+  "614_12_1": {
+    "Roughness": 0.84,
+    "Metallic": 0.0,
+    "Relief": 0.019,
+    "Lift": 11.0
+  },
+  "614_13_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.021,
+    "Lift": 10.0
+  },
+  "614_14_1": {
+    "Roughness": 0.85,
+    "Metallic": 0.0,
+    "Relief": 0.019,
+    "Lift": 12.0
+  },
+  "614_15_1": {
+    "Roughness": 0.78,
+    "Metallic": 0.08,
+    "Relief": 0.016,
+    "Lift": 11.0
+  },
+  "614_17_1": {
+    "Roughness": 0.81,
+    "Metallic": 0.04,
+    "Relief": 0.017,
+    "Lift": 12.0
+  },
+  "614_18_1": {
+    "Roughness": 0.84,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 13.0
+  },
+  "614_19_1": {
+    "Roughness": 0.84,
+    "Metallic": 0.025,
+    "Relief": 0.015,
+    "Lift": 11.0
+  },
+  "614_20_1": {
+    "Roughness": 0.8,
+    "Metallic": 0.05,
+    "Relief": 0.008,
+    "Lift": 12.0
+  },
+  "614_21_1": {
+    "Roughness": 0.74,
+    "Metallic": 0.0,
+    "Relief": 0.012,
+    "Lift": 15.0
+  },
+  "615_04_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.12,
+    "Relief": 0.008,
+    "Lift": 11.0
+  },
+  "615_09_1": {
+    "Roughness": 0.85,
+    "Metallic": 0.0,
+    "Relief": 0.017,
+    "Lift": 9.0
+  },
+  "621_01_1": {
+    "Roughness": 0.63,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 12.0
+  },
+  "621_02_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 9.0
+  },
+  "621_03_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 14.0
+  },
+  "621_04_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 12.0
+  },
+  "621_05_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 0.0
+  },
+  "621_06_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 14.0
+  },
+  "621_07_1": {
+    "Roughness": 0.63,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "621_08_1": {
+    "Roughness": 0.59,
+    "Metallic": 0.08,
+    "Relief": 0.006,
+    "Lift": 12.0
+  },
+  "621_09_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "621_10_1": {
+    "Roughness": 0.62,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "621_11_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 12.0
+  },
+  "700_01_1": {
+    "Roughness": 0.505,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 13.0
+  },
+  "700_03_1": {
+    "Roughness": 0.56,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 15.0
+  },
+  "700_04_1": {
+    "Roughness": 0.53,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 8.0
+  },
+  "700_05_1": {
+    "Roughness": 0.525,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 12.0
+  },
+  "700_06_1": {
+    "Roughness": 0.515,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 11.0
+  },
+  "700_07_1": {
+    "Roughness": 0.49,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 13.0
+  },
+  "700_08_1": {
+    "Roughness": 0.45,
+    "Metallic": 0.62,
+    "Relief": 0.006,
+    "Lift": 2.0
+  },
+  "700_09_1": {
+    "Roughness": 0.56,
+    "Metallic": 0.0,
+    "Relief": 0.007,
+    "Lift": 9.0
+  },
+  "700_10_1": {
+    "Roughness": 0.585,
+    "Metallic": 0.0,
+    "Relief": 0.008,
+    "Lift": 8.0
+  },
+  "700_13_1": {
+    "Roughness": 0.185,
+    "Metallic": 0.0,
+    "Relief": 0.001,
+    "Lift": 4.0
+  },
+  "700_14_1": {
+    "Roughness": 0.77,
+    "Metallic": 0.0,
+    "Relief": 0.012,
+    "Lift": 13.0
+  },
+  "700_15_1": {
+    "Roughness": 0.54,
+    "Metallic": 0.11,
+    "Relief": 0.005,
+    "Lift": 10.0
+  },
+  "700_16_1": {
+    "Roughness": 0.835,
+    "Metallic": 0.0,
+    "Relief": 0.029,
+    "Lift": 12.0
+  },
+  "700_17_1": {
+    "Roughness": 0.48,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 12.0
+  },
+  "700_18_1": {
+    "Roughness": 0.535,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 10.0
+  },
+  "700_19_1": {
+    "Roughness": 0.66,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 12.0
+  },
+  "700_20_1": {
+    "Roughness": 0.81,
+    "Metallic": 0.0,
+    "Relief": 0.01,
+    "Lift": 16.0
+  },
+  "700_21_1": {
+    "Roughness": 0.36,
+    "Metallic": 0.78,
+    "Relief": 0.003,
+    "Lift": 0.0
+  },
+  "700_22_1": {
+    "Roughness": 0.84,
+    "Metallic": 0.0,
+    "Relief": 0.019,
+    "Lift": 11.0
+  },
+  "700_23_1": {
+    "Roughness": 0.845,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 11.0
+  },
+  "700_24_1": {
+    "Roughness": 0.85,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 10.0
+  },
+  "700_25_1": {
+    "Roughness": 0.85,
+    "Metallic": 0.0,
+    "Relief": 0.022,
+    "Lift": 11.0
+  },
+  "700_26_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.024,
+    "Lift": 12.0
+  },
+  "700_27_1_argb8888": {
+    "Roughness": 0.445,
+    "Metallic": 0.48,
+    "Relief": 0.003,
+    "Lift": 9.0
+  },
+  "700_28_1_argb8888": {
+    "Roughness": 0.59,
+    "Metallic": 0.0,
+    "Relief": 0.003,
+    "Lift": 7.0
+  },
+  "702_01_1": {
+    "Roughness": 0.595,
+    "Metallic": 0.12,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "702_02_1": {
+    "Roughness": 0.34,
+    "Metallic": 0.82,
+    "Relief": 0.003,
+    "Lift": 3.0
+  },
+  "702_03_1": {
+    "Roughness": 0.39,
+    "Metallic": 0.0,
+    "Relief": 0.003,
+    "Lift": 12.0
+  },
+  "702_04_1": {
+    "Roughness": 0.445,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 4.0
+  },
+  "702_05_1": {
+    "Roughness": 0.455,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 4.0
+  },
+  "702_06_1": {
+    "Roughness": 0.455,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 4.0
+  },
+  "702_07_1": {
+    "Roughness": 0.45,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 4.0
+  },
+  "702_08_1": {
+    "Roughness": 0.465,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 6.0
+  },
+  "702_09_1": {
+    "Roughness": 0.425,
+    "Metallic": 0.65,
+    "Relief": 0.006,
+    "Lift": 10.0
+  },
+  "702_10_1": {
+    "Roughness": 0.5,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 10.0
+  },
+  "702_11_1": {
+    "Roughness": 0.48,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 6.0
+  },
+  "703_01_1": {
+    "Roughness": 0.49,
+    "Metallic": 0.21,
+    "Relief": 0.009,
+    "Lift": 10.0
+  },
+  "703_02_1_argb8888": {
+    "Roughness": 0.42,
+    "Metallic": 0.54,
+    "Relief": 0.004,
+    "Lift": 10.0
+  },
+  "709_01_1": {
+    "Roughness": 0.515,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 13.0
+  },
+  "709_02_1": {
+    "Roughness": 0.52,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 13.0
+  },
+  "709_06_1": {
+    "Roughness": 0.505,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 13.0
+  },
+  "709_07_1": {
+    "Roughness": 0.52,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 13.0
+  },
+  "709_09_1": {
+    "Roughness": 0.64,
+    "Metallic": 0.0,
+    "Relief": 0.006,
+    "Lift": 15.0
+  },
+  "709_10_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 11.0
+  },
+  "709_12_1": {
+    "Roughness": 0.56,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 12.0
+  },
+  "709_13_1": {
+    "Roughness": 0.155,
+    "Metallic": 0.0,
+    "Relief": 0.001,
+    "Lift": 11.0
+  },
+  "709_14_1": {
+    "Roughness": 0.635,
+    "Metallic": 0.09,
+    "Relief": 0.007,
+    "Lift": 12.0
+  },
+  "709_15_1": {
+    "Roughness": 0.61,
+    "Metallic": 0.08,
+    "Relief": 0.006,
+    "Lift": 11.0
+  },
+  "709_16_1": {
+    "Roughness": 0.15,
+    "Metallic": 0.0,
+    "Relief": 0.001,
+    "Lift": 11.0
+  },
+  "709_17_1": {
+    "Roughness": 0.545,
+    "Metallic": 0.0,
+    "Relief": 0.005,
+    "Lift": 12.0
+  },
+  "709_18_1": {
+    "Roughness": 0.625,
+    "Metallic": 0.065,
+    "Relief": 0.01,
+    "Lift": 14.0
+  },
+  "713_01_1": {
+    "Roughness": 0.845,
+    "Metallic": 0.0,
+    "Relief": 0.023,
+    "Lift": 10.0
+  },
+  "713_02_1": {
+    "Roughness": 0.86,
+    "Metallic": 0.0,
+    "Relief": 0.021,
+    "Lift": 10.0
+  },
+  "713_03_1": {
+    "Roughness": 0.825,
+    "Metallic": 0.0,
+    "Relief": 0.019,
+    "Lift": 9.0
+  },
+  "713_04_1": {
+    "Roughness": 0.87,
+    "Metallic": 0.0,
+    "Relief": 0.024,
+    "Lift": 10.0
+  },
+  "714_01_1": {
+    "Roughness": 0.495,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 6.0
+  },
+  "714_02_1": {
+    "Roughness": 0.475,
+    "Metallic": 0.0,
+    "Relief": 0.004,
+    "Lift": 6.0
+  },
+  "716_01_1_argb8888": {
+    "Roughness": 0.595,
+    "Metallic": 0.0,
+    "Relief": 0.002,
+    "Lift": 9.0
+  }
+}

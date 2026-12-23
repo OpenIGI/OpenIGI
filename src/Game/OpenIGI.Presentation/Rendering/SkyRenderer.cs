@@ -76,19 +76,7 @@ public sealed class SkyRenderer : ISkyPresenter
     private readonly IGraphicsDevice _device;
     private readonly IOpenIgiLogger _logger;
     private readonly List<CloudLayer> _layers = [];
-    private MeshHandle _dome = MeshHandle.None;
-
-    // The authored dome gradient, kept so the dome can be rebuilt with a sun tint. The sky an interior sees
-    // reddens as the sun sinks, and this dome is what a window shows and what the screen-space bounce reads
-    // off it -- so warming it at a low sun is what carries the horizon's colour into the room.
-    private readonly Vector3f _domeTop;
-    private readonly Vector3f _domeMiddle1;
-    private readonly Vector3f _domeMiddle2;
-    private readonly Vector3f _domeBottom1;
-    private readonly Vector3f _domeBottom2;
-    private readonly float _domeAngle;
-    private readonly float _domeRadius;
-    private Vector3f _sunTint = Vector3f.One;
+    private readonly MeshHandle _dome = MeshHandle.None;
 
     /// <summary>One mesh per cloud layer, created on first draw and updated in place after.</summary>
     /// <remarks>
@@ -152,14 +140,7 @@ public sealed class SkyRenderer : ISkyPresenter
             bottom1 = bottom2;
         }
 
-        _domeRadius = farPlane * DomeRadiusOfFar;
-        _domeAngle = angle;
-        _domeTop = top;
-        _domeMiddle1 = middle1;
-        _domeMiddle2 = middle2;
-        _domeBottom1 = bottom1;
-        _domeBottom2 = bottom2;
-        RebuildDome();
+        _dome = BuildDome(farPlane * DomeRadiusOfFar, angle, top, middle2, middle1, bottom2, bottom1);
 
         foreach (GameTask child in sky.Children)
         {
@@ -241,7 +222,7 @@ public sealed class SkyRenderer : ISkyPresenter
         _device.DrawMesh(_dome, 0, DomeIndexCount, modelView, TextureHandle.None, TextureHandle.None, BlendMode.Opaque);
 
         // One strip for every layer: they share the geometry and differ only in texture, tint and scroll.
-        if (!LayersApart && _layers.Count > 0 && TryBuildCloudGrid(camera, projection))
+        if (_layers.Count > 0 && TryBuildCloudGrid(camera, projection))
         {
             for (int i = 0; i < _layers.Count; i++)
             {
@@ -251,96 +232,6 @@ public sealed class SkyRenderer : ISkyPresenter
 
         _device.SetFog(fog);
         _device.SetModelAmbient(ambient);
-    }
-
-    /// <inheritdoc/>
-    public bool LayersApart { get; set; }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// The same strip, pushed out along its own rays to <see cref="LayerPushMetres"/> -- one scale for the
-    /// whole strip, so where it lands on the screen and how its texture runs across it are unchanged -- and
-    /// depth-tested there, so everything the world drew stays in front of it as the original's world drew
-    /// over its clouds.
-    /// </remarks>
-    public void DrawLayers(in SkyFrame frame, float share)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        if (!HasSky || share <= 0f || _layers.Count == 0 || !TryBuildCloudGrid(frame.Camera, frame.Projection))
-        {
-            return;
-        }
-
-        float farthest = 0f;
-        foreach (Vector3f position in _cloudPositions)
-        {
-            farthest = MathF.Max(farthest, position.Length);
-        }
-
-        _device.SetProjection(frame.Projection);
-        _device.SetCullMode(CullMode.None);
-        _device.SetDepthState(DepthState.TestOnly);
-        SceneFog fog = _device.Fog;
-        Vector3f ambient = _device.ModelAmbient;
-        _device.SetFog(SceneFog.None);
-        _device.SetModelAmbient(Vector3f.One);
-
-        Matrix4f modelView = frame.Camera.CreateModelView(frame.Camera.Position);
-        float push = farthest > 0f ? LayerPushMetres / farthest : 1f;
-        for (int i = 0; i < _layers.Count; i++)
-        {
-            DrawCloudLayer(_layers[i], i, frame.Camera, modelView, frame.Seconds, push, share);
-        }
-
-        _device.SetFog(fog);
-        _device.SetModelAmbient(ambient);
-    }
-
-    // How far out the forward pass draws the strip: beyond anything the fog leaves visible, well inside the far plane.
-    private const float LayerPushMetres = 50000f;
-
-    /// <summary>Tints the dome to the sun's warmth, rebuilding it when the tint moves enough to matter.</summary>
-    /// <param name="tint">A per-channel multiplier, one for the authored sky, warmer as the sun sinks.</param>
-    /// <remarks>
-    /// The dome's gradient is baked into its vertices, so a tint means rebuilding the mesh -- cheap for a
-    /// dome of a few hundred vertices, but not worth doing every frame as the sun creeps. A small dead-band
-    /// rebuilds only when the tint has shifted enough to see, so a still sun rebuilds once and a moving one a
-    /// handful of times across the day.
-    /// </remarks>
-    public void SetSunTint(Vector3f tint)
-    {
-        if (_disposed || !HasSky)
-        {
-            return;
-        }
-
-        Vector3f delta = tint - _sunTint;
-        if ((delta.X * delta.X) + (delta.Y * delta.Y) + (delta.Z * delta.Z) < 0.0004f)
-        {
-            return;
-        }
-
-        _sunTint = tint;
-        RebuildDome();
-    }
-
-    private void RebuildDome()
-    {
-        if (_dome.IsValid)
-        {
-            _device.DestroyMesh(_dome);
-            _dome = MeshHandle.None;
-        }
-
-        _dome = BuildDome(
-            _domeRadius,
-            _domeAngle,
-            _domeTop * _sunTint,
-            _domeMiddle2 * _sunTint,
-            _domeMiddle1 * _sunTint,
-            _domeBottom2 * _sunTint,
-            _domeBottom1 * _sunTint);
     }
 
     /// <inheritdoc/>
@@ -670,9 +561,7 @@ public sealed class SkyRenderer : ISkyPresenter
         int layerIndex,
         in Camera3D camera,
         in Matrix4f modelView,
-        float seconds,
-        float push = 1f,
-        float share = 1f)
+        float seconds)
     {
         // The fade window, in engine units: opaque out to nearDepth, gone by the task's Distance.
         float distanceUnits = Distance * (float)WorldScene.UnitsPerMetre;
@@ -710,13 +599,13 @@ public sealed class SkyRenderer : ISkyPresenter
             float v = (position.Y * (float)WorldScene.UnitsPerMetre * layer.Scale) + scrollY;
 
             vertices[i] = new Vertex3D(
-                position * push,
+                position,
                 Vector3f.Zero,
                 u,
                 v,
                 0f,
                 0f,
-                ToColour(layer.Colour, fade * layer.Alpha * share));
+                ToColour(layer.Colour, fade * layer.Alpha));
         }
 
         if (_cloudIndices.Length == 0)

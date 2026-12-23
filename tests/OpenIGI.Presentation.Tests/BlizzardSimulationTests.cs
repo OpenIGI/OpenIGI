@@ -1,5 +1,6 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.World;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 using Xunit;
@@ -71,6 +72,81 @@ public sealed class BlizzardSimulationTests
 
         static float Speed((float X, float Y, float Z) w) => MathF.Sqrt((w.X * w.X) + (w.Y * w.Y));
         Assert.True(Speed(storm.Wind) > Speed(light.Wind) * 2f, "the gale should grow with the dial");
+    }
+
+    [Fact]
+    public void WindChangesDoNotMoveTheEddiesRetroactively()
+    {
+        Vector3d travel = new(1234.5, 432.1, 0.0);
+        Vector3f calm = BlizzardSimulation.AirAt(default, Eye, 2f, 0.5f, 600f, travel);
+        Vector3f gust = BlizzardSimulation.AirAt((9f, -3f, 0f), Eye, 2f, 0.5f, 600f, travel);
+        Assert.Equal(calm.X + 9f, gust.X, 4);
+        Assert.Equal(calm.Y - 3f, gust.Y, 4);
+        Assert.Equal(calm.Z, gust.Z, 4);
+    }
+
+    [Fact]
+    public void FineGroundKeepsTheOpenSideOfADoorwayClearOfTheCoarseRoof()
+    {
+        BlizzardSimulation snow = new();
+        snow.SetShelter(ShelterHeightField.FromHeights(
+            Enumerable.Repeat(14f, 64).ToArray(), 8, 8, Eye.X - 4.0, Eye.Y - 4.0, 1.0));
+        snow.NearGround = ShelterHeightField.FromHeights(
+            Enumerable.Repeat(7f, 4096).ToArray(), 64, 64, Eye.X - 4.0, Eye.Y - 4.0, 0.125);
+        snow.Tick(Eye, new BlizzardSettings(), 0.0, null, 1.0);
+        Assert.All(snow.Near.Take(snow.NearActive), flake => Assert.False(flake.Hidden));
+    }
+
+    [Fact]
+    public void StillAirHasNoBlownSheets()
+    {
+        BlizzardSettings settings = new() { WindScale = 0f };
+        Assert.Equal(0, settings.DriftCountNow());
+        Assert.Equal(Vector3f.Zero, settings.MeanWind());
+        Assert.True(settings.NearFlakeCount() > 0);
+    }
+
+    [Fact]
+    public void AHighRoofNeverPushesFlakesOutOfTheirBox()
+    {
+        BlizzardSettings settings = new();
+        BlizzardSimulation snow = new()
+        {
+            NearGround = ShelterHeightField.FromHeights(
+                Enumerable.Repeat(18f, 64).ToArray(), 8, 8, Eye.X - 4.0, Eye.Y - 4.0, 1.0),
+        };
+        snow.Tick(Eye, settings, 0.0, null, 1.0);
+        BlizzardSimulation.Box box = BlizzardSimulation.NearBox(Eye, settings);
+        for (int i = 0; i < snow.NearActive; i++)
+        {
+            Assert.True(snow.Near[i].Hidden);
+            Assert.InRange(snow.Near[i].Position.Z, box.Bottom, box.Bottom + box.Height);
+        }
+    }
+
+    [Fact]
+    public void FlakesLandOnTheRaisedSurfaceAndDoNotCollectInACeilingBand()
+    {
+        BlizzardSettings settings = new() { WindScale = 0f, TurbulenceScale = 0f };
+        BlizzardSimulation snow = new() { CoverDepth = 0.3f };
+        Vector3d eye = new(0.0, 0.0, 1.6);
+        snow.Tick(eye, settings, 0.0, null, 1.0);
+        for (int i = 0; i < snow.NearActive; i++)
+        {
+            snow.Near[i].Position = new Vector3d(0.0, 0.0, 0.28);
+        }
+
+        snow.Tick(eye, settings, 0.0, null, 1.0);
+        int lower = 0;
+        for (int i = 0; i < snow.NearActive; i++)
+        {
+            ref BlizzardFlake flake = ref snow.Near[i];
+            Assert.InRange(flake.Position.Z, 0.3, 2.9);
+            Assert.Equal(flake.Position, flake.Previous);
+            lower += flake.Position.Z < 1.6 ? 1 : 0;
+        }
+
+        Assert.InRange(lower, snow.NearActive / 3, snow.NearActive * 2 / 3);
     }
 
     [Fact]

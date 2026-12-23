@@ -128,6 +128,18 @@ public readonly record struct SurfaceMaterial(
     /// </remarks>
     public bool AuthoredDetail { get; init; }
 
+    /// <summary>Stable XY origin for phase variation on seamless ground pages only, in metres.</summary>
+    public (float X, float Y)? GroundOrigin { get; init; }
+
+    /// <summary>World-space terrain repeats per 256 metres. Zero selects page UVs.</summary>
+    public int GroundRepeats { get; init; }
+
+    /// <summary>Two packed UV limits for the luminous inserts of a mapped lamp. Zero means unrestricted.</summary>
+    public (int Lower, int Upper) EmissionBounds { get; init; }
+
+    /// <summary>Linear reflectance multiplier for porous surfaces. These keep their grain and dry roughness.</summary>
+    public float? PorousAlbedoScale { get; init; }
+
     /// <summary>
     /// Gets a value indicating whether a <see cref="Glass"/> pane's texture is dirt on the glass rather than a painted reflection:
     /// its colour is laid over what the pane lets through, by its alpha, lit as the original lights a translucent face group --

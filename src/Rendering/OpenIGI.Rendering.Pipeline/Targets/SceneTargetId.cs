@@ -158,6 +158,9 @@ public enum SceneTargetId
     /// motion vectors.
     /// </remarks>
     SpecularHitDistance,
+
+    /// <summary>Light removed by the terrain shoulder, used only for metering.</summary>
+    MeterDelta,
 }
 
 /// <summary>How a target's size follows the frame's.</summary>

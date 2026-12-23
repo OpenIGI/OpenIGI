@@ -91,6 +91,7 @@ public sealed class SceneTargetSet : IDisposable
         // How far each reflected ray went, which the traced reflection writes every frame. A full float for
         // the reason the mask above is one.
         new(SceneTargetId.SpecularHitDistance, RhiTextureFormat.R32Float, SceneTargetScale.Full, Compute),
+        new(SceneTargetId.MeterDelta, RhiTextureFormat.R8Unorm, SceneTargetScale.Full, Attachment),
     ];
 
     private const RhiTextureUsage Attachment =

@@ -28,6 +28,7 @@ SnowParams Snowfall()
 {
     SnowParams s;
     s.camera = gi.camera.xy;
+    s.cameraZ = gi.camera.z;
     s.amount = max(gi.snow0.x, 0.0);
     s.depth = max(gi.snow0.y, 0.0);
     s.lean = gi.snow0.zw;
@@ -75,10 +76,15 @@ ShelterMap NearRoofs()
     return m;
 }
 
-bool UnderNearShelter(ShelterMap m, float3 relative)
+float SnowRoof(ShelterMap m, bool fine, int2 texel, float z)
 {
-    int2 at = ShelterTexel(m, relative.xy + gi.camera.xy);
-    return ShelterCovers(m, ShelterSurface(m, uNearShelter.Load(int3(at, 0))), relative.z + gi.camera.z);
+    if (!ShelterHolds(m, texel))
+    {
+        return 0.0;
+    }
+
+    float4 packed = fine ? uNearShelter.Load(int3(texel, 0)) : uShelterMap.Load(int3(texel, 0));
+    return ShelterCovers(m, ShelterSurface(m, packed), z) ? 1.0 : 0.0;
 }
 
 // How much of a point the roofs keep the snow off, nought to one.
@@ -104,37 +110,27 @@ float SnowShelter(SnowParams s, float3 relative, float3 normal)
         m = fine ? near : m;
     }
 
-    float cell = 1.0 / max(m.invCell, 1e-4);
-    // Three quarters of a metre out on either map, so a wall reads the same whichever map it falls in, and the
-    // snow the wind has thrown at it does not change as the fine map is drawn afresh round the eye.
-    float3 at = relative + float3(normal.xy * 0.75, 0.0);
-    float2 wander = (float2(SnowBreakup(s, at), SnowBreakup(s, at.yxz)) - 0.5) * cell;
-
-    // The cell middles round the point, camera-relative.
-    float2 g = ((at.xy + wander + gi.camera.xy - m.origin) * m.invCell) - 0.5;
-    float2 low = floor(g);
-    float2 f = g - low;
-    float2 middle = ((low + 0.5) * cell) + m.origin - gi.camera.xy;
-
-    float a;
-    float b;
-    float c;
-    float d;
-    if (fine)
+    if (m.present < 0.5)
     {
-        a = UnderNearShelter(m, float3(middle, at.z)) ? 1.0 : 0.0;
-        b = UnderNearShelter(m, float3(middle + float2(cell, 0.0), at.z)) ? 1.0 : 0.0;
-        c = UnderNearShelter(m, float3(middle + float2(0.0, cell), at.z)) ? 1.0 : 0.0;
-        d = UnderNearShelter(m, float3(middle + float2(cell, cell), at.z)) ? 1.0 : 0.0;
-    }
-    else
-    {
-        a = UnderShelter(float3(middle, at.z)) ? 1.0 : 0.0;
-        b = UnderShelter(float3(middle + float2(cell, 0.0), at.z)) ? 1.0 : 0.0;
-        c = UnderShelter(float3(middle + float2(0.0, cell), at.z)) ? 1.0 : 0.0;
-        d = UnderShelter(float3(middle + float2(cell, cell), at.z)) ? 1.0 : 0.0;
+        return 0.0;
     }
 
+    // Only walls need an outward bias. A fixed world offset moved the lookup six texels
+    // on the near map, projecting the roof onto adjacent ground and exposing interior ledges.
+    float2 bias = SnowRoofBias(normal);
+    float2 g = (gi.camera.xy - m.origin + relative.xy) * m.invCell + bias - 0.5;
+    int2 low = int2(floor(g));
+    float z = relative.z + gi.camera.z;
+    float a = SnowRoof(m, fine, low, z);
+    float b = SnowRoof(m, fine, low + int2(1, 0), z);
+    float c = SnowRoof(m, fine, low + int2(0, 1), z);
+    float d = SnowRoof(m, fine, low + int2(1, 1), z);
+    if (a == b && a == c && a == d)
+    {
+        return a;
+    }
+
+    float2 f = saturate(frac(g) + (SnowBreakup(s, relative) - 0.5) * 0.35);
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 

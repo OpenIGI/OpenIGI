@@ -400,6 +400,7 @@ public sealed partial class GraphicsDevice
         _flashlight = FlashlightLight.Off;
         _viewModelSunlight = 1f;
         _viewModelSkylight = 1f;
+        _viewModelSkyColour = default;
 
         // The next frame draws its own cascades, or has none.
         _shadowsDrawn = false;
@@ -435,7 +436,7 @@ public sealed partial class GraphicsDevice
 
         _meshes.DrawRanges(
             pass,
-            pipelines.ForState(_depthState, _cullMode, blend, _alphaReference),
+            pipelines.ForState(_depthState, _cullMode, blend, _alphaReference, _material.GroundRepeats > 0),
             Call(mesh, 0, 0, diffuse, lightmap, blend),
             ranges,
             MemoryMarshal.AsBytes(push),
@@ -474,7 +475,7 @@ public sealed partial class GraphicsDevice
 
         return _meshes.Draw(
             pass,
-            pipelines.ForState(_depthState, _cullMode, blend, _alphaReference),
+            pipelines.ForState(_depthState, _cullMode, blend, _alphaReference, _material.GroundRepeats > 0),
             call,
             MemoryMarshal.AsBytes(push),
             _frameCounter,
@@ -706,6 +707,11 @@ public sealed partial class GraphicsDevice
         _sceneResolve = null;
         _sky?.Dispose();
         _sky = null;
+        // A replacement atmosphere starts counting builds from zero.
+        _skyIrradianceKnown = false;
+        _skyIrradianceBuild = 0;
+        _skyRecordedSlot = -1;
+        _resolvedExposure = null;
         _bloom?.Dispose();
         _sunShafts?.Dispose();
         DisposeModPasses();

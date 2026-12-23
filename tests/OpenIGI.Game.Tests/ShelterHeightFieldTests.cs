@@ -36,6 +36,23 @@ public sealed class ShelterHeightFieldTests
     private const double Units = WorldScene.UnitsPerMetre;
 
     [RequiresGameDataFact]
+    public void MissionSevenVehiclesLeaveNoPermanentShelterBesideTheWreck()
+    {
+        WorldScene scene = Build(7);
+        WorldPlacement[] vehicles = [.. scene.Placements.Where(p => p.Owner.Id is 3354 or 1245 && p.Owner.Type.Name == "Car")];
+        Assert.Contains(vehicles, p => p.Owner.Id == 3354);
+        Assert.Contains(vehicles, p => p.Owner.Id == 1245);
+        Assert.All(vehicles, p => Assert.False(ShelterHeightField.IsStaticShelter(p)));
+
+        WorldPlacement wreck = scene.Placements.First(p => p.Owner.Id == 2222 && p.Instance.Name == "713_01_1");
+        Assert.True(ShelterHeightField.IsStaticShelter(wreck));
+        Assert.False(ShelterHeightField.Build([wreck]).IsEmpty);
+        Assert.True(ShelterHeightField.CollectTriangles([wreck]).Count > 0);
+        Assert.False(ShelterHeightField.IsStaticShelter(wreck with { IsSuppressed = true }));
+        Assert.False(ShelterHeightField.IsStaticShelter(wreck with { IsHiddenUntilDestroyed = true }));
+    }
+
+    [RequiresGameDataFact]
     public void HoldsTheHeightTheCollisionIndexTracesAtTheSamePlace()
     {
         WorldScene scene = Build(1);

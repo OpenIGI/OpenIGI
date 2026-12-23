@@ -20,6 +20,11 @@ public sealed partial class GraphicsDevice
 
     // Which march of the sky the held harmonics were copied after; see TryGetSkyIrradiance.
     private int _skyIrradianceBuild;
+    private float? _resolvedExposure;
+
+    /// <inheritdoc/>
+    public (int SkyBuild, int? IrradianceBuild, float? ResolvedExposure) LightingDiagnostics =>
+        (_sky?.SkyViewBuilds ?? 0, _skyIrradianceKnown ? _skyIrradianceBuild : null, _resolvedExposure);
 
     /// <summary>Records the shading: the whole G-buffer read back as textures, over one triangle.</summary>
     /// <remarks>Once a capture, whichever of the forward pass and the capture's end asks first.</remarks>
@@ -87,7 +92,10 @@ public sealed partial class GraphicsDevice
         BindSnowPrints();
 
         using IRhiRenderPassEncoder pass = Encoder().BeginRenderPass(new RhiRenderPassDescriptor(
-            [new RhiColorAttachment(scene.View(SceneTargetId.Lit), RhiLoadOp.Clear, RhiStoreOp.Store, RhiClearColor.Transparent)],
+            [
+                new RhiColorAttachment(scene.View(SceneTargetId.Lit), RhiLoadOp.Clear, RhiStoreOp.Store, RhiClearColor.Transparent),
+                new RhiColorAttachment(scene.View(SceneTargetId.MeterDelta), RhiLoadOp.Clear, RhiStoreOp.Store, RhiClearColor.Transparent),
+            ],
             Timestamps: _profiler.Time(RenderStage.Lighting, "lighting"),
             Label: "shading"));
 
@@ -170,5 +178,6 @@ public sealed partial class GraphicsDevice
         CameraPosition: _cameraPosition,
         OcclusionEnabled: _occlusionRan,
         ViewToWorld: _viewToWorld,
-        ViewHeightKm: SkyConditions.ViewHeightFor(altitudeMetres: 2f));
+        ViewHeightKm: SkyConditions.ViewHeightFor(altitudeMetres: 2f),
+        Skyless: _lighting.Skyless);
 }

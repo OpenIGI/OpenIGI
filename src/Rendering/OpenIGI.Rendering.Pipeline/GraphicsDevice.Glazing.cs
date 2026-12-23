@@ -208,6 +208,8 @@ public sealed partial class GraphicsDevice
     private void WriteGlassPush(Span<float> push, in Matrix4f modelView)
     {
         push.Clear();
+        // Clear panes use the same zeroed optics with and without authored frame maps.
+        // DrawGlass sets the positive stain flag for explicitly stained materials.
         (_projection * modelView).CopyColumnMajorTo(push[..16]);
 
         Matrix3f modelViewRotation = new(

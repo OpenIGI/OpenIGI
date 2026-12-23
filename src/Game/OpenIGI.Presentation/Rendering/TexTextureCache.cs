@@ -29,6 +29,85 @@ public sealed class TexTextureCache : IDisposable
     private readonly TextureAddressMode _addressMode;
     private readonly Func<string, IEnumerable<string>> _resourceNames;
     private readonly Dictionary<string, TextureHandle> _textures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<TextureHandle> _authored = [];
+    private readonly Dictionary<TextureHandle, TextureHandle> _finishes = [];
+    private bool _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
+    private bool _usingMaps;
+    private int _overrideGeneration;
+
+    /// <summary>Optional detail owner for model passes that support authored maps.</summary>
+    public MaterialDetailPack? DetailMaps { get; init; }
+
+    /// <summary>Invalidate a model's resolved subset handles before using a different look.</summary>
+    public TexTextureCache Current()
+    {
+        bool enabled = DetailMaps is not null && AuthoredSurface.Supported;
+        if (enabled != _usingMaps || (DetailMaps is not null && _overrideGeneration != _resources.OverrideGeneration))
+        {
+            Clear();
+            _usingMaps = enabled;
+            _overrideGeneration = _resources.OverrideGeneration;
+        }
+        else if (_showDetail != MaterialCVars.MaterialDetailEnabled.Value && _finishes.Count != 0)
+        {
+            // Refresh cached subset choices without destroying any textures.
+            Generation++;
+        }
+
+        _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
+        return this;
+    }
+
+    private TextureHandle Select(TextureHandle diffuse) =>
+        _showDetail && _finishes.TryGetValue(diffuse, out var finish) ? finish : diffuse;
+
+    /// <summary>Only select authored packing after both uploads succeed. Preserve the model's matte response.</summary>
+    public SurfaceMaterial ForUpload(TextureHandle texture, SurfaceMaterial original) =>
+        _authored.Contains(texture)
+            ? original with { AuthoredDetail = true, PorousAlbedoScale = null }
+            : original;
+
+    private TextureHandle UploadFinish(string name, TextureImage image)
+    {
+        if (!_usingMaps || DetailMaps is not { } maps)
+        {
+            return TextureHandle.None;
+        }
+
+        TextureHandle handle = TextureHandle.None;
+        try
+        {
+            if (AuthoredSurface.Resolve(_resources, name, image.Width, image.Height) is not { } surface)
+            {
+                return TextureHandle.None;
+            }
+
+            var colour = surface.Colour;
+            handle = _device.CreateTexture(
+                new TextureDescription(colour.Width, colour.Height, colour.MipLevels, TextureFilter.Linear, _addressMode),
+                colour.Pixels);
+            if (handle.IsValid && maps.TryAttachPacked(handle, surface.Detail, colour.Width, colour.Height))
+            {
+                _authored.Add(handle);
+                _logger.Information(_logCategory, $"Authored model surface {name} ({colour.Width}x{colour.Height}).");
+                return handle;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+            or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException
+            or FormatException or GraphicsDeviceException or TextureFormatException or OverflowException)
+        {
+            _logger.Warning(_logCategory, $"Skipping authored model surface {name}: {ex.Message}");
+        }
+
+        if (handle.IsValid)
+        {
+            maps.Release(handle);
+            _device.DestroyTexture(handle);
+        }
+
+        return TextureHandle.None;
+    }
 
     /// <summary>Initializes a new instance of the <see cref="TexTextureCache"/> class.</summary>
     /// <param name="device">The device the textures are uploaded to.</param>
@@ -73,7 +152,7 @@ public sealed class TexTextureCache : IDisposable
     {
         if (_textures.TryGetValue(name, out TextureHandle cached))
         {
-            return cached;
+            return Select(cached);
         }
 
         TextureHandle handle = TextureHandle.None;
@@ -88,10 +167,22 @@ public sealed class TexTextureCache : IDisposable
             found = true;
             try
             {
-                TextureImage image = TexFile.Load(bytes.Span);
+                TextureImage image = _usingMaps && _resources.IsOverridden(resource)
+                    ? SurfaceAssetReader.Read(bytes.Span).Diffuse
+                    : TexFile.Load(bytes.Span);
                 handle = _device.CreateTexture(
                     new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, _addressMode),
                     image.Pixels);
+                if (handle.IsValid && _usingMaps && resource.Equals(LoadedPack.TextureResourceName(name), StringComparison.OrdinalIgnoreCase))
+                {
+                    var finish = UploadFinish(name, image);
+                    if (finish.IsValid)
+                    {
+                        _finishes.Add(handle, finish);
+                        break;
+                    }
+                }
+
                 Loaded?.Invoke(name, handle, image);
                 break;
             }
@@ -107,25 +198,31 @@ public sealed class TexTextureCache : IDisposable
         }
 
         _textures[name] = handle;
-        return handle;
+        return Select(handle);
     }
 
-    /// <summary>Gets how many times the cache has been cleared, so a caller keeping its handles knows when they went.</summary>
+    /// <summary>Changes when a caller must resolve its cached texture and material choices again.</summary>
     public int Generation { get; private set; }
 
     /// <summary>Destroys every texture loaded so far and forgets them all.</summary>
     public void Clear()
     {
         Generation++;
-        foreach (TextureHandle texture in _textures.Values)
+        foreach (TextureHandle texture in _textures.Values.Concat(_finishes.Values))
         {
             if (texture.IsValid)
             {
+                if (_authored.Remove(texture))
+                {
+                    DetailMaps?.Release(texture);
+                }
+
                 _device.DestroyTexture(texture);
             }
         }
 
         _textures.Clear();
+        _finishes.Clear();
     }
 
     /// <inheritdoc/>

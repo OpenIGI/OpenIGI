@@ -23,8 +23,7 @@ namespace OpenIGI.Rendering;
 /// <param name="DepthMetres">How deep it lies on level ground, in metres.</param>
 /// <param name="LeanX">
 /// The world X of how far the snow's up axis leans into the wind: the direction the wind comes FROM, as long as
-/// <see cref="Lean(float, float)"/> makes it. Driven snow packs against a windward face, so the stronger the wind the more a
-/// wall facing into it holds snow as a level floor does.
+/// <see cref="Lean(float, float)"/> makes it. Windward walls can hold a thin crust even when too steep for powder.
 /// </param>
 /// <param name="LeanY">The world Y of that lean.</param>
 /// <param name="Sparkle">How strongly its crystals glimmer in the sun.</param>
