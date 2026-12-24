@@ -1,20 +1,20 @@
 {
   "400_02_1": {
-    "Roughness": 0.795,
-    "Pore relief": 0.82,
-    "Scan detail": 0.83,
-    "HD contrast": 0.8
+    "Roughness": 0.8,
+    "Pore relief": 0.71,
+    "Scan detail": 1.14,
+    "HD contrast": 0.81
   },
   "409_03_1": {
-    "Roughness": 0.823,
-    "Pore relief": 0.97,
-    "Scan detail": 0.72,
-    "HD contrast": 0.675
+    "Roughness": 0.825,
+    "Pore relief": 0.62,
+    "Scan detail": 1.1,
+    "HD contrast": 0.7
   },
   "409_16_1": {
-    "Roughness": 0.836,
-    "Pore relief": 0.89,
-    "Scan detail": 0.76,
-    "HD contrast": 0.62
+    "Roughness": 0.835,
+    "Pore relief": 0.6,
+    "Scan detail": 1.05,
+    "HD contrast": 0.64
   }
 }

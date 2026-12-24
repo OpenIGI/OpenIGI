@@ -105,6 +105,7 @@ r_gi_temporal_frames	8	archive
 r_glass_reflection	1	archive
 r_grain	0	archive
 r_ground	1	-
+r_ground_normal_strength	1	-
 r_hdr	1	archive
 r_hit_markers	1	archive
 r_hit_sounds	1	archive

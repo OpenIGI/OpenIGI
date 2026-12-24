@@ -181,7 +181,7 @@ public sealed partial class GraphicsDevice
             // A lamp's glow goes with it, so a reflection that stops on the tube can show it lit.
             new TracedSurface(indexOffset, indexCount, diffuse.Id, Math.Max(material.Emissive, 0f))
             {
-                EmissionBounds = material.AuthoredDetail ? material.EmissionBounds : default,
+                EmissionBounds = material.Emissive > 0f ? material.EmissionBounds : default,
             },
             firstPerson ? RayMask.ViewModel : RayMask.All);
     }

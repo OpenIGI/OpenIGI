@@ -5,7 +5,7 @@ using OpenIGI.Formats.Textures;
 
 namespace OpenIGI.Presentation.Rendering;
 
-/// <summary>Registered opaque bars on a clear HD sheet. Both sides of the PBR switch need the same silhouette.</summary>
+/// <summary>Opaque bars on HD glass or a cutout frame. Both sides of the PBR switch need the same silhouette.</summary>
 internal sealed class WindowFrame
 {
     private readonly string _source;
@@ -13,14 +13,17 @@ internal sealed class WindowFrame
     private readonly int _width;
     private readonly int _height;
 
+    internal bool IsCutout { get; }
+
     internal WindowFrame(JsonElement entry)
     {
         _source = entry.GetProperty("Source").GetString() ?? throw new InvalidDataException();
         _width = entry.GetProperty("Width").GetInt32();
         _height = entry.GetProperty("Height").GetInt32();
-        byte pane = entry.GetProperty("PaneAlpha").GetByte();
+        IsCutout = entry.TryGetProperty("Cutout", out var mode) && mode.GetBoolean();
+        byte pane = IsCutout ? (byte)0 : entry.GetProperty("PaneAlpha").GetByte();
         if (_width is < 1 or > 4096 || _height is < 1 or > 4096 ||
-            pane < 6 || pane >= WorldRenderer.GlassFrameAlphaReference)
+            (!IsCutout && (pane < 6 || pane >= WorldRenderer.GlassFrameAlphaReference)))
         {
             throw new InvalidDataException("Invalid window dimensions or pane coverage.");
         }
@@ -82,8 +85,9 @@ internal sealed class WindowFrame
             return image;
         }
 
-        // Rebuild from level zero. A single filtered 249 in an otherwise solid bar
-        // drops below the shared 250 cut and makes the reflection pass draw a hole.
+        // Rebuild from level zero. Glass bars must pass the 250 frame test. For the
+        // lamp's parallel rods, coverage rescaling drives even solid mip interiors
+        // down to the alpha cutoff. Keep ordinary area filtering on these masks.
         var pixels = image.GetLevel(0).ToArray();
         for (int i = 0; i < pixels.Length; i++)
         {

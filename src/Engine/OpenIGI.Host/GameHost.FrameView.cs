@@ -400,7 +400,10 @@ public sealed partial class GameHost
             reconstruction);
         _device.SetTextureLodBias(resolution.MipBias);
 
-        if (wantsTemporal)
+        // The raw SSGI diagnostic is displayed directly, outside the final temporal
+        // reconstruction. Keep its G-buffer on pixel centres so the projection itself
+        // does not move thin edges between samples. GI still traces and accumulates.
+        if (wantsTemporal && FrameCVars.Debug.Value != DebugView.Ssgi)
         {
             (jitterX, jitterY) = TemporalJitter.At(state.TemporalFrame, resolution.JitterPhases);
 

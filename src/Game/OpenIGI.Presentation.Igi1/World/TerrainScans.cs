@@ -78,6 +78,14 @@ internal sealed class TerrainScans
             throw new InvalidDataException("Terrain scale must wrap at both frequencies.");
         }
 
+        if (spec.TryGetProperty("Blocks", out var digest))
+        {
+            var scan = AuthoredSurface.ReadBlocks(layers, $"Ground/Surfaces/{name}.tex", digest.GetString(), Size, Size);
+            var texture = scan.Upload(device, maps, TextureAddressMode.Repeat);
+            return texture.IsValid ? new Surface(name, texture, repeats)
+                : throw new InvalidDataException($"Could not upload {name}.");
+        }
+
         TextureImage Read(string channel)
         {
             if (!AuthoredSurface.TryMaterialFile(layers, $"Ground/Surfaces/{name}-{channel}.jpg", out var data)

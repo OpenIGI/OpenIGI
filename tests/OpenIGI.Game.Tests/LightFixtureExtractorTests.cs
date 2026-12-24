@@ -25,6 +25,46 @@ namespace OpenIGI.Game.Tests;
 /// </remarks>
 public sealed class LightFixtureExtractorTests
 {
+    [Fact]
+    public void AdjacentElevatorsAndLandingKeepSeparateLampsThroughCacheReload()
+    {
+        var lamp = Mesh("lamp", Quad(default, 0.1f));
+        var fixtures = LightFixtureExtractor.Propose(
+            [lamp, lamp with { ElevatorName = "car1" }, lamp with { ElevatorName = "car2" }], ["lamp"]);
+        Assert.Equal(3, fixtures.Count);
+        string path = Path.GetTempFileName();
+        try
+        {
+            LightFixtureStore.Save(path, fixtures);
+            Assert.True(LightFixtureStore.TryLoad(path, out var saved, out _));
+            Assert.Equal(fixtures, saved);
+            Assert.Single(saved, f => f.ElevatorName is null);
+            Assert.Single(saved, f => f.ElevatorName == "car1");
+            Assert.Single(saved, f => f.ElevatorName == "car2");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CeilingFixtureFollowsDrawInterpolationAndReturnsWithoutDrift()
+    {
+        Vector3d start = new Vector3d(5000, -13000, 42000) * WorldScene.UnitsPerMetre;
+        Vector3d travel = new(0, 0, -6);
+        Vector3d end = start + travel * WorldScene.UnitsPerMetre;
+        ElevatorState state = new(start, [new ElevatorFloor(10, start), new ElevatorFloor(11, end)], 30, 30);
+        PlacedElevator car = new(new OpenIGI.Engine.Tasks.LevelTask(), state, Matrix3f.RotationZ(1.57f), "lift", "", "", "");
+        var lamp = Assert.Single(LightFixtureExtractor.Propose([Mesh("lamp", Quad(default, 0.2f))], ["lamp"]));
+        lamp = lamp with { Position = start / WorldScene.UnitsPerMetre + new Vector3d(0, 1, 3) };
+        state.Restore(new ElevatorMotion(end, 1, null, 0));
+        Assert.Equal(lamp.Position + travel * .25, lamp.OnElevator(car, .25f, true).Position);
+        Assert.Equal(lamp.Position + travel, lamp.OnElevator(car, .25f, false).Position);
+        state.ResetToLevelStart();
+        Assert.Equal(lamp, lamp.OnElevator(car, 1f, true));
+    }
+
     /// <summary>Nothing to walk proposes nothing, rather than a fixture at the world origin.</summary>
     [Fact]
     public void AnEmptyInputProposesNoFixtures() =>
@@ -290,6 +330,40 @@ public sealed class LightFixtureExtractorTests
             () => LightFixtureExtractor.Propose([], null!));
         Assert.Throws<ArgumentOutOfRangeException>(
             () => LightFixtureExtractor.Propose([], ["lamp"], clusterDistance: 0f));
+    }
+
+    [Theory]
+    [InlineData(0.15f, -1f)]
+    [InlineData(-0.15f, 1f)]
+    public void VerticalTubeFacesIntoTheRoomAndKeepsItsRectangle(float wallX, float expectedX)
+    {
+        var tube = Mesh("lamp", WallAtX(0, 2));
+        LightFixture original = Assert.Single(LightFixtureExtractor.Propose([tube], ["lamp"]));
+        LightFixture mounted = Assert.Single(LightFixtureExtractor.Propose(
+            [tube, Mesh("concrete", WallAtX(wallX, 2))], ["lamp"]));
+
+        Assert.True(mounted.HasRect);
+        Assert.Equal(expectedX, mounted.Direction.X, 4);
+        Assert.Equal(original, mounted with { Direction = original.Direction });
+    }
+
+    [Fact]
+    public void TiltedPanelKeepsItsDownwardAimNearAnotherSurface()
+    {
+        var panel = Mesh("lamp", WallAtX(0, 2), orientation: Matrix3f.RotationY(0.04f));
+        LightFixture original = Assert.Single(LightFixtureExtractor.Propose([panel], ["lamp"]));
+        var wall = Mesh("concrete", WallAtX(MathF.CopySign(0.15f, original.Direction.X), 2));
+        Assert.True(original.Direction.Z < 0f);
+        Assert.Equal(original, Assert.Single(LightFixtureExtractor.Propose([panel, wall], ["lamp"])));
+    }
+
+    [Fact]
+    public void RoundingAboveHorizontalDoesNotReverseAnUnmountedPanel()
+    {
+        var tube = Mesh("lamp", WallAtX(0, 2), orientation: Matrix3f.RotationY(1e-8f));
+        var other = Mesh("lamp", WallAtX(0, 2), orientation: Matrix3f.RotationY(-1e-8f));
+        Assert.Equal(1f, Assert.Single(LightFixtureExtractor.Propose([tube], ["lamp"])).Direction.X, 4);
+        Assert.Equal(1f, Assert.Single(LightFixtureExtractor.Propose([other], ["lamp"])).Direction.X, 4);
     }
 
     /// <summary>A lamp with no facing of its own, bolted to a wall, faces away from the wall.</summary>

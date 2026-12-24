@@ -418,27 +418,44 @@ public sealed class MaterialDetailPack : IDisposable
     public void AttachCompressed(
         TextureHandle diffuse, BlockFormat format, int width, int height, int mipLevels, ReadOnlySpan<byte> chain)
     {
-        if (_disposed || !diffuse.IsValid || !Enabled)
+        if (Enabled)
         {
-            return;
+            TryAttachCompressed(diffuse, format, width, height, mipLevels, chain, TextureAddressMode.Repeat);
+        }
+    }
+
+    /// <summary>Bind authored linear blocks independently of the generated-detail slider, including on Ultra.</summary>
+    public bool TryAttachCompressed(TextureHandle diffuse, BlockFormat format, int width, int height,
+        int mipLevels, ReadOnlySpan<byte> chain, TextureAddressMode addressMode)
+    {
+        if (_disposed || !diffuse.IsValid)
+        {
+            return false;
         }
 
         try
         {
-            TextureDescription description = new(width, height, mipLevels, TextureFilter.Linear, TextureAddressMode.Repeat)
+            TextureDescription description = new(width, height, mipLevels, TextureFilter.Linear, addressMode)
             {
                 HoldsData = true,
             };
 
             TextureHandle map = _device.CreateCompressedTexture(description, format, chain, default, 0, 0);
+            if (!map.IsValid)
+            {
+                return false;
+            }
 
             Release(diffuse);
             _owned[diffuse.Id] = map;
             _device.SetTextureDetail(diffuse, map);
+            return true;
         }
         catch (Exception error) when (error is ArgumentException or GraphicsDeviceException or NotSupportedException)
         {
+            Release(diffuse);
             _logger.Warning(LogCategory, $"Could not attach a compressed detail map to {diffuse}: {error.Message}");
+            return false;
         }
     }
 

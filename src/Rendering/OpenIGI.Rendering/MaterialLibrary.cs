@@ -37,6 +37,7 @@ public sealed class MaterialLibrary
     private readonly Dictionary<string, SurfaceMaterial> _byName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TerrainMaterial> _terrain = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _labels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _housingOn = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Suffix, SurfaceMaterial Material)> _bySuffix = [];
     // The memo of what every texture name resolved to. CONCURRENT because this is read from more than
     // one thread: the world renderer asks for a material per sub-mesh while a mission worker is building
@@ -127,6 +128,12 @@ public sealed class MaterialLibrary
                     {
                         library._byName[entry.Name] = ReadMaterial(entry.Value, library._default);
                         if (entry.Value.ValueKind == JsonValueKind.Object &&
+                            entry.Value.TryGetProperty("housingOn", out var model) && model.ValueKind == JsonValueKind.String)
+                        {
+                            library._housingOn[entry.Name] = model.GetString()!;
+                        }
+
+                        if (entry.Value.ValueKind == JsonValueKind.Object &&
                             entry.Value.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String)
                         {
                             library._labels[entry.Name] = label.GetString()!;
@@ -182,6 +189,14 @@ public sealed class MaterialLibrary
         return _resolved.GetOrAdd(textureName, static (name, self) => self.Resolve(name), this);
     }
 
+    /// <summary>Checks whether this texture is the non-luminous casing of a particular fitting.</summary>
+    /// <param name="textureName">The texture page, which may be luminous on other fittings.</param>
+    /// <param name="model">The model using the page.</param>
+    /// <returns>Whether this pairing should suppress inferred lamp emission.</returns>
+    public bool IsHousing(string textureName, string model) =>
+        _housingOn.TryGetValue(textureName, out string? housing)
+        && string.Equals(housing, model, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Show the authored material label or matching rule in the developer overlay.</summary>
     public string LabelFor(string? textureName)
     {
@@ -228,6 +243,16 @@ public sealed class MaterialLibrary
             return fallback;
         }
 
+        (int Lower, int Upper) bounds = default;
+        if (element.TryGetProperty("emissionBounds", out var region)
+            && TryReadEmissionBounds(region, out bounds) && Flag(element, "verticalTubes") == true)
+        {
+            // FixtureEmits recognises a reversed common span. The validated
+            // endpoints are distinct, so the orientation needs no extra bits.
+            bounds = ((bounds.Lower & ~255) | (bounds.Upper & 255),
+                      (bounds.Upper & ~255) | (bounds.Lower & 255));
+        }
+
         return new SurfaceMaterial(
             Number(element, "roughness") ?? fallback.Roughness,
             Number(element, "metallic") ?? fallback.Metallic,
@@ -244,8 +269,39 @@ public sealed class MaterialLibrary
         {
             // Never inherited either, for the same reason: it says what one pane's texture is.
             GlassStains = Flag(element, "glassStains") ?? false,
+            EmissionBounds = bounds,
             PorousAlbedoScale = Number(element, "porousAlbedoScale") is float scale ? Math.Clamp(scale, 0.05f, 1f) : null,
         };
+    }
+
+    /// <summary>Reads one horizontal span and two vertical spans for a fixture's luminous inserts.</summary>
+    /// <param name="region">Six UNORM8 coordinates. A single insert repeats its vertical span.</param>
+    /// <param name="bounds">Packed lower and upper coordinates for the raster and tracing passes.</param>
+    /// <returns>Whether all three spans are well-formed.</returns>
+    public static bool TryReadEmissionBounds(JsonElement region, out (int Lower, int Upper) bounds)
+    {
+        bounds = default;
+        if (region.ValueKind != JsonValueKind.Array || region.GetArrayLength() != 6)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            JsonElement lo = region[2 * i];
+            JsonElement hi = region[(2 * i) + 1];
+            if (lo.ValueKind != JsonValueKind.Number || hi.ValueKind != JsonValueKind.Number
+                || !lo.TryGetByte(out byte lower) || !hi.TryGetByte(out byte upper) || lower >= upper)
+            {
+                bounds = default;
+                return false;
+            }
+
+            bounds.Lower |= lower << (8 * i);
+            bounds.Upper |= upper << (8 * i);
+        }
+
+        return true;
     }
 
     private static bool? Flag(JsonElement element, string name) =>

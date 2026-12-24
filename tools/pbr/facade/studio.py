@@ -1,4 +1,4 @@
-"""Blender MCP. Export controls before baking, then set preview=True. Use perimeter=True for batch 10."""
+"""Blender MCP. Export both perimeter modes before batch 11, then set preview=True."""
 from pathlib import Path
 import bpy,csv,json,hashlib
 import numpy as np
@@ -9,16 +9,16 @@ assets=repo/'apps/OpenIGI.Composition/Assets/Pbr'
 art=repo/'artifacts'
 perimeter=globals().get('perimeter',False)
 model='312_01_1' if perimeter else '400_20_1'
-revision=35 if perimeter else 34
-review=art/('perimeter-live' if perimeter else 'facade-live')
+revision=36
+review=art/('perimeter-cast' if perimeter else 'facade-cast')
 review.mkdir(exist_ok=True)
 controls=here/('perimeter.json' if perimeter else 'controls.json')
 design={
-    '400_02_1':('Formed panels',.795,.82,.83,.8),
-    '409_03_1':('Exposed fascia',.823,.97,.72,.675),
-    '409_16_1':('Horizontal return',.836,.89,.76,.62)}
+    '400_02_1':('Formed panels',.80,.71,1.14,.81),
+    '409_03_1':('Exposed fascia',.825,.62,1.10,.70),
+    '409_16_1':('Horizontal return',.835,.60,1.05,.64)}
 if perimeter:
-    design={'311_01_1':('Weathered perimeter concrete',.824,.69,.76,.86)}
+    design={'311_01_1':('Weathered perimeter concrete',.815,.65,1.08,.88)}
 mats={}
 settings={}
 for key,(name,*values) in design.items():
@@ -32,6 +32,7 @@ for key,(name,*values) in design.items():
             n.name=n.label=tag
             n.outputs[0].default_value=value
             n.location=(-1400,350-i*162)
+    m['Detail']='Poly Haven · Concrete Wall 007 + Granular Concrete · CC0'
     mats[key]=m
     settings[key]={n.name:round(n.outputs[0].default_value,5) for n in m.node_tree.nodes if n.type=='VALUE'}
 result=dict(controls=settings)
@@ -109,7 +110,7 @@ else:
     scene.cycles.samples=10
     scene.render.resolution_x,scene.render.resolution_y,scene.render.resolution_percentage=1280,720,100
     scene.render.filepath=f'//../../../artifacts/{review.name}/studio.png'
-    project=here/('Perimeter.blend' if perimeter else 'SecurityBuilding.blend')
+    project=here/('PerimeterCast.blend' if perimeter else 'SecurityCast.blend')
     bpy.data.libraries.write(str(project),{scene},fake_user=True,compress=True,path_remap='RELATIVE_ALL')
     scene.render.filepath=str(review/'studio.png')
     result.update(triangles=triangles)

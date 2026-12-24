@@ -378,7 +378,7 @@ fn ResolveDisplay_0( input_0 : FullscreenVaryings_0) -> vec4<f32>
 {
     if((resolve_0.params_0.w) > 0.5f)
     {
-        return vec4<f32>(EncodeSrgb_0(clamp((textureSample((uScene_0), (uSceneSampler_0), (input_0.uv_0))).xyz, vec3<f32>(0.0f), vec3<f32>(1.0f))), 1.0f);
+        return vec4<f32>(EncodeSrgb_0(clamp((textureSample((uScene_0), (uSceneSampler_0), (input_0.uv_0))).xyz * vec3<f32>(resolve_0.params_0.x), vec3<f32>(0.0f), vec3<f32>(1.0f))), 1.0f);
     }
     var colour_5 : vec3<f32> = SceneColour_0(input_0.uv_0) * vec3<f32>(resolve_0.params_0.x);
     var op_0 : i32 = i32(resolve_0.params_0.y + 0.5f);

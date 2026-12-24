@@ -145,6 +145,10 @@ public sealed partial class GameHost
         int id = b.Id;
         bool promoted = b.Promoted;
         WorldScene scene = b.Scene!;
+        if (promoted)
+        {
+            _terrain?.PrepareForPlay();
+        }
 
         // Everything from here to the free camera is what makes the level a PICTURE, and a promoted
         // backdrop is already that picture -- AdoptPreview built the terrain (with its ground detail

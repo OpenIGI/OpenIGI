@@ -166,8 +166,6 @@ public sealed partial class GameHost
                 AdoptPreview(readyPreview);
                 changed = true;
 
-                // Under the held frame, where the pause is not seen: the outgoing level and the
-                // incoming one's decoding have just been through the heap.
                 _memory.TrimAfterLoad();
 
                 // A soak reports where memory stands every tenth swap, so growth shows as a trend.

@@ -537,6 +537,15 @@ GBufferTargets fragmentMain(Varyings input)
 
     float roughness = push.material.x;
     float metallic = push.material.y;
+    // Both material paths use the same UV mask. A plain fixture still needs
+    // its scalar finish outside the tubes, carried in the mesh mode lane.
+    bool maskedFixture = !authoredTerrain && push.material.x < 0.0 && push.material.z > 0.0;
+    if (maskedFixture && !authored)
+    {
+        uint finish = uint(push.normal0.w * 131072.0);
+        roughness = float(finish & 255u) / 255.0;
+        metallic = float((finish >> 8u) & 255u) / 255.0;
+    }
 
     // Fully open until a detail map says otherwise, which is both the neutral value and what a
     // surface with no map has to read as.
@@ -587,12 +596,6 @@ GBufferTargets fragmentMain(Varyings input)
         // NORMAL_MAP_USED).
         float3 tangentNormal = float3((detail.xy * 2.0) - 1.0, 0.0);
         tangentNormal.z = sqrt(max(1.0 - dot(tangentNormal.xy, tangentNormal.xy), 0.0));
-        if (hdLandscape && !worldScan)
-        {
-            // Restore slope after mixing independent grains. Scale only
-            // after reconstructing Z so steep texels never turn sideways.
-            tangentNormal = normalize(float3(tangentNormal.xy * 2.8, tangentNormal.z));
-        }
 
         float3 tangentAxis;
         float3 bitangentAxis;
@@ -610,9 +613,16 @@ GBufferTargets fragmentMain(Varyings input)
             tangentAxis *= scale.x;
             bitangentAxis *= scale.y;
         }
-        float3 mapped = (tangentAxis * tangentNormal.x)
-            + (bitangentAxis * tangentNormal.y)
-            + (normal * tangentNormal.z);
+        float3 lateral = tangentAxis * tangentNormal.x + bitangentAxis * tangentNormal.y;
+        float3 mapped = lateral + normal * tangentNormal.z;
+        if (groundTile)
+        {
+            // Near-horizontal scan normals turn individual gravel texels away
+            // from the sun. Roll off the slope smoothly towards 1:3 (18.4
+            // degrees), keeping shallow detail and the terrain's own incline.
+            float slopeScale = rsqrt(max(tangentNormal.z * tangentNormal.z + 9.0 * dot(lateral, lateral), 1e-6));
+            mapped = normal + lateral * (slopeScale * push.material.y);
+        }
         normal = normalize(lerp(normal, mapped, detailStrength));
 
         // The map's roughness is a MULTIPLIER on whatever the material said, not a replacement for it:
@@ -709,7 +719,7 @@ GBufferTargets fragmentMain(Varyings input)
     // than with a separate channel -- so the flag the material carries becomes an unlit shading model
     // here, and the lighting pass reads it from the same place it reads everything else.
     bool emits = push.material.z > 0.0;
-    if (emits && authored && !authoredTerrain && push.material.x < 0.0)
+    if (maskedFixture)
     {
         // One horizontal span and either of two vertical spans. Leave lamp housings lit.
         uint lo = uint(-push.material.x - 1.0);

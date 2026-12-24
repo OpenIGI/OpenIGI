@@ -1,9 +1,9 @@
 """Preserve registered IGI formwork and use scanned fine detail without its panel layout."""
 from pathlib import Path
-import hashlib,json
+import json
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from .cast import concrete
 
 here=Path(__file__).resolve().parent
 PROFILE='cast security concrete'
@@ -22,12 +22,14 @@ def profile(row):
 def byte(a):return np.clip(np.rint(a),0,255).astype('uint8')
 
 def weld(a,axis,span):
-    # Join both sides using the same edge average over a short cosine falloff.
+    # Correct only the HD edge mismatch. Pulling every sample toward a single
+    # edge texel stretched that texel into a stripe across the new grain.
     b=np.moveaxis(a,axis,0)
-    avg=(b[0]+b[-1])*.5
+    delta=(b[-1]-b[0])*.5
     for i in range(span):
         weight=.5+.5*np.cos(np.pi*i/span)
-        for j in (i,-1-i):b[j]+=weight*(avg-b[j])
+        b[i]+=weight*delta
+        b[-1-i]-=weight*delta
 
 def finish(key,hd,prior_orm):
     scale=parts[key][2]
@@ -37,36 +39,10 @@ def finish(key,hd,prior_orm):
     cfg=json.loads(controls.read_text())[key]
     assert hd[:,:,3].min()==255 and not prior_orm[:,:,2].any()
     wall=key=='400_02_1'
-    def scan(name,md5):
-        path=here/'concrete_wall_009'/(name+'.jpg')
-        assert hashlib.md5(path.read_bytes()).hexdigest()==md5
-        a=np.array(Image.open(path),dtype='f')
-        # Replace the scan's own slab boundaries with a neighbouring strip
-        # of concrete. Use identical coordinates in all three channels.
-        def patch(axis,center,radius,shift):
-            b=np.moveaxis(a,axis,0)
-            dx=np.arange(-radius,radius+1)
-            w=np.clip(2-2*np.abs(dx)/radius,0,1)
-            w=(w*w*(3-2*w)).reshape((-1,)+(1,)*(a.ndim-1))
-            ix=(center+dx)%1024
-            b[ix]+=w*(b[(ix+shift)%1024]-b[ix])
-        patch(1,0,58,92)
-        patch(0,0,52,84)
-        for center in (341,683):patch(0,center,26,72)
-        if not wall:
-            # Avoid repeating rows of tie bolts on narrow extruded trims.
-            for cx in (157,507,851):patch(1,cx,48,75)
-        return a
+    detail,slope,rough=concrete(key,h,w,cfg['Pore relief'])
     def resize(a):
         if a.ndim==3:return np.stack([resize(ch) for ch in a.transpose(2,0,1)],axis=-1)
         return np.asarray(Image.fromarray(a).resize((w,h),Image.Resampling.BICUBIC),dtype='f').copy()
-    pigment=scan('Diffuse','183930f83ca9b70797b1226833d64bf3')
-    slope=(scan('nor_gl','68c543079c71fd14e9f0b38b126eb116')[:,:,:2]-127.5)/127.5
-    rough=scan('Rough','4b5da97ce2a223738a67457ff9b75081')/255
-    # In tangent space only the fine slope comes from the survey. Broad panel
-    # relief is drawn explicitly at the HD joints. No height from pigment.
-    slope-=gaussian_filter(slope,(9,9,0),mode='wrap')
-    slope=resize(.19*np.tanh(slope/.19))*cfg['Pore relief']
     if wall or perimeter:
         x=(np.arange(w,dtype='f')+.5)/scale
         y=(np.arange(h,dtype='f')+.5)/scale
@@ -97,20 +73,17 @@ def finish(key,hd,prior_orm):
             slope[:,:,1]+=(.225 if main else .049)*groove(y,center,1.55 if main else .94)[:,None]
     else:
         slope[:,:,1]*=.77
-    fine=pigment-gaussian_filter(pigment,(12,12,0),mode='wrap')
-    detail=resize(36*np.tanh(fine/36))
     src=resize(hd[:,:,:3].astype('f'))
+    weld(src,1,14)
+    if not (wall or perimeter):weld(src,0,14)
     average=src.mean((0,1))
-    # Keep the weathering and the cool grey cast. Desaturate just the tan scan.
-    color=average+(src-average)*cfg['HD contrast']+cfg['Scan detail']*detail
+    # Keep the weathering and the cool grey cast. Add only the scan's luminance variation.
+    color=average+(src-average)*cfg['HD contrast']+cfg['Scan detail']*detail[:,:,None]
     color+=np.array([1,3,5] if perimeter else [2,4,4] if wall else [3,8,11],dtype='f')
-    rough=cfg['Roughness']+.72*(resize(rough)-rough.mean())
+    rough=cfg['Roughness']+1.18*rough
     if perimeter:
         # Exposed cap is smoother than the weathered strip in its lee.
         rough+=.047*segment(y,86,184)[:,None]-.055*segment(y,0,65)[:,None]
-    for a in (slope,color,rough):
-        weld(a,1,14)
-        if not (wall or perimeter):weld(a,0,14)
     n=np.dstack((slope,np.ones((h,w),dtype='f')))
     n/=np.linalg.norm(n,axis=2,keepdims=True)
     normal=byte((1+n)*127.5)

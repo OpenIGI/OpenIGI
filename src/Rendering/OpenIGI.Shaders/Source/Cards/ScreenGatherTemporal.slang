@@ -129,52 +129,21 @@ OPENIGI_COMPUTE_GLOBALS cbuffer Globals
 // Screen hits are read from last frame's picture where they stood last frame; see ScreenTraceRadiance.
 #define OPENIGI_SCREEN_HIT_REPROJECT 1
 #include "../Common/ScreenGather.slang"
+#include "../Common/ScreenProbeLayout.slang"
 
 // How squarely two probes must face the same way to be pooled. Below this they are two surfaces meeting,
 // and averaging them carries a floor's light onto the wall beside it.
 static const float kSameFacing = 0.8;
 
-// Van der Corput in base two, which is the second axis of the Hammersley sequence the jitter walks.
-float RadicalInverseBits(uint bits)
-{
-    bits = (bits << 16u) | (bits >> 16u);
-    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-    return float(bits) * 2.3283064365386963e-10;
-}
-
-// Where in its stratum each frame's rays fall. Rotated per probe as well as advanced per frame, so that
-// neighbouring probes are not sampling the same directions as each other while they converge.
+// Low-discrepancy spatial rotation with complementary pairs over a short cycle.
+// Each group of four traces samples every quarter of both strata, even at rest.
 float2 FrameJitter(int2 probeCoord, int frame)
 {
-    if (frame <= 0)
-    {
-        return float2(0.5, 0.5);
-    }
-
-    uint seed = (uint(probeCoord.x) * 73856093u) ^ (uint(probeCoord.y) * 19349663u);
-    float rotation = float(seed & 0xffffu) / 65536.0;
-    uint n = uint(frame & 0xffff);
-    float2 point = float2(frac(float(n) * 0.61803398875), RadicalInverseBits(n));
-    return frac(point + float2(rotation, frac(rotation * 1.61803398875)));
-}
-
-// Where a probe stands and which way its surface faces, from this frame's depth and normals.
-
-// Where in its tile a frame places each probe: one offset shared by the whole screen, walking eight positions
-// spread over the tile (a stratified pattern, the second axis bit-reversed). A probe fixed at its tile's
-// centre sampled the same surface points every frame, so the grid's own pattern -- a staircase of cells
-// along every thin edge, a fitting, a sill -- was printed into the light and no amount of accumulation could
-// average it out. Moved every frame, the pattern differs frame to frame and the per-pixel history averages
-// it away. Every pass that finds a probe from a pixel asks this for the frame the probe was traced in.
-int2 ProbeTileOffset(int frame, int step)
-{
-    uint i = uint(frame) & 7u;
-    uint reversed = ((i & 1u) << 2) | (i & 2u) | ((i >> 2) & 1u);
-    float2 at = (float2(float(i), float(reversed)) + 0.5) / 8.0;
-    return min(int2(floor(at * float(step))), int2(step - 1, step - 1));
+    float2 p = float2(probeCoord);
+    float2 rotation = float2(dot(p, float2(0.754877666, 0.569840296)),
+        dot(p, float2(-0.569840296, 0.754877666)));
+    uint phase = uint(frame) & 3u;
+    return frac(rotation + 0.125 + float2(float(phase), float((phase * 3u) & 3u)) * 0.25);
 }
 
 bool ProbeSurface(int2 probe, out float3 world, out float3 viewPosition, out float3 worldNormal)
@@ -502,7 +471,12 @@ void computeMain(uint3 id : SV_DispatchThreadID, uint3 localId : SV_GroupThreadI
                         windowCentre - (2.0 * windowHalf),
                         windowCentre + (2.0 * windowHalf));
 
-                    frames = min((frameSum / weightSum) + 1.0, float(uMaxAccumulated));
+                    // A long average of repeatedly resampled probes spreads a highlight
+                    // across the wall on a pan. Shorten it by the motion in probe cells.
+                    float2 travel = tc - float2(probe);
+                    float moving = smoothstep(0.25, 1.5, length(travel));
+                    float limit = lerp(float(uMaxAccumulated), min(2.0, float(uMaxAccumulated)), moving);
+                    frames = min((frameSum / weightSum) + 1.0, limit);
                     float alpha = 1.0 / (1.0 + frames);
                     accumulated = lerp(clampedHistory, est, alpha);
                 }

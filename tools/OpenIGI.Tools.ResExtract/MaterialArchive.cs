@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OpenIGI.Formats.Ilff;
 
 namespace OpenIGI.Tools.ResExtract;
@@ -9,9 +10,9 @@ internal static class MaterialArchive
 {
     internal static int Run(ToolContext ctx)
     {
-        if (ctx.Arguments.Count != 3)
+        if (ctx.Arguments.Count != 3 && (ctx.Arguments.Count != 5 || ctx.Arguments[3] != "--ispc"))
         {
-            return ctx.Usage("usage: ResExtract pack-materials <composition-assets> <hd-pack-dir>");
+            return ctx.Usage("usage: ResExtract pack-materials <composition-assets> <hd-pack-dir> [--ispc <library>]");
         }
 
         string root = Path.GetFullPath(ctx.Arguments[1]);
@@ -24,12 +25,14 @@ internal static class MaterialArchive
         Directory.CreateDirectory(output);
         try
         {
+            using var encoder = ctx.Arguments.Count == 5 ? new IspcEncoder(ctx.Arguments[4]) : null;
             foreach (string group in new[] { "Pbr", "Ground", "Vehicles" })
             {
-                Build(root, output, group, ctx);
+                Build(root, output, group, ctx, encoder);
             }
         }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (ex is AggregateException or InvalidDataException or JsonException or KeyNotFoundException
+            or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return ctx.Fail(ex.Message, ex);
         }
@@ -37,94 +40,92 @@ internal static class MaterialArchive
         return ToolExitCode.Ok;
     }
 
-    private static void Build(string root, string output, string group, ToolContext ctx)
+    private static void Build(string root, string output, string group, ToolContext ctx, IspcEncoder? encoder)
     {
-        var files = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        string folder = Path.Combine(root, group);
-        string manifest = group == "Vehicles" ? "finish.json" : "variants.json";
+        var manifests = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
+        var jobs = new SortedDictionary<string, (MaterialBake Bake, List<JsonNode> Bindings)>(StringComparer.Ordinal);
         HashSet<string> pages = new(StringComparer.Ordinal);
 
-        void Add(string name, string? digest = null)
+        JsonNode Manifest(string name)
         {
-            if (name.Contains("..", StringComparison.Ordinal) || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('/' or '_' or '-' or '.')))
+            var json = JsonNode.Parse(File.ReadAllBytes(Path.Combine(root, name))) ?? throw new InvalidDataException(name);
+            manifests.Add(name, json);
+            return json;
+        }
+
+        void Include(MaterialBake bake, JsonNode spec)
+        {
+            string key = bake.Path + (bake.Scan ? ".tex" : "/surface.tex");
+            if (!jobs.TryGetValue(key, out var job))
             {
-                throw new InvalidDataException($"Invalid material name {name}.");
+                job = (bake, []);
+                jobs.Add(key, job);
             }
 
-            if (!files.TryAdd(name, digest) && files[name] != digest)
+            if (job.Bake != bake)
             {
-                throw new InvalidDataException($"Conflicting material hashes for {name}.");
+                throw new InvalidDataException($"Conflicting material maps for {key}.");
             }
+
+            job.Bindings.Add(spec);
         }
 
         if (group == "Ground")
         {
-            const string Library = "Ground/Surfaces/library.json";
-            Add(Library);
-            Add("Ground/Surfaces/README.md");
-            using var scans = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, Library)));
-            var surfaces = scans.RootElement.GetProperty("Surfaces");
-            foreach (var page in scans.RootElement.GetProperty("Pages").EnumerateObject())
+            var scans = Manifest("Ground/Surfaces/library.json");
+            var surfaces = scans["Surfaces"]?.AsObject() ?? throw new InvalidDataException("Missing terrain surfaces.");
+            var bindings = scans["Pages"]?.AsObject() ?? throw new InvalidDataException("Missing terrain pages.");
+            foreach (var page in bindings)
             {
-                if (!surfaces.TryGetProperty(page.Value.GetString()!, out _))
+                if (page.Value is null || !surfaces.ContainsKey(page.Value.GetValue<string>()))
                 {
-                    throw new InvalidDataException($"Missing scan for {page.Name}.");
+                    throw new InvalidDataException($"Missing scan for {page.Key}.");
                 }
 
-                pages.Add(page.Name);
+                pages.Add(page.Key);
             }
 
-            foreach (var scan in surfaces.EnumerateObject())
+            foreach (var (name, spec) in surfaces)
             {
-                foreach (string channel in new[] { "Base", "Normal", "ARH" })
+                if (spec is null)
                 {
-                    Add($"Ground/Surfaces/{scan.Name}-{channel}.jpg",
-                        scan.Value.GetProperty(channel).GetString() ?? throw new InvalidDataException(scan.Name));
+                    throw new InvalidDataException($"Missing terrain scan {name}.");
                 }
+
+                Include(MaterialBake.Create($"Ground/Surfaces/{name}", spec, scan: true), spec);
             }
         }
 
-        foreach (string sub in Directory.EnumerateDirectories(folder))
+        foreach (string sub in Directory.EnumerateDirectories(Path.Combine(root, group)))
         {
             string key = Path.GetFileName(sub);
-            // The complete world-space scan set replaces the two earlier page bakes.
             if (group == "Ground" && (key == "Surfaces" || pages.Contains(key)))
             {
                 continue;
             }
 
-            Add($"{group}/{key}/{manifest}");
-            using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(sub, manifest)));
-            void Include(JsonElement entry)
+            string manifest = group == "Vehicles" ? "finish.json" : "variants.json";
+            var document = Manifest($"{group}/{key}/{manifest}");
+            IEnumerable<JsonNode?> entries = group == "Vehicles" ? [document] : document.AsArray();
+            foreach (var entry in entries)
             {
+                if (entry is null || entry["Source"]?.GetValue<string>() is not { Length: 64 } source
+                    || !source.All(char.IsAsciiHexDigitUpper))
+                {
+                    throw new InvalidDataException($"Invalid source digest in {group}/{key}/{manifest}.");
+                }
+
                 string prefix = group == "Ground" ? group : $"{group}/{key}";
-                string path = $"{prefix}/{entry.GetProperty("Source").GetString()}";
-                if (entry.TryGetProperty("Revision", out var revision))
+                string path = $"{prefix}/{source}";
+                if (entry["Revision"] is { } revision)
                 {
-                    path += FormattableString.Invariant($"/v{revision.GetInt32()}");
+                    path += FormattableString.Invariant($"/v{revision.GetValue<int>()}");
                 }
 
-                foreach (string channel in new[] { "Base", "Normal", "ORM" })
-                {
-                    string hash = entry.GetProperty(channel).GetString() ?? throw new InvalidDataException(path);
-                    Add($"{path}/{channel}.png", hash);
-                }
-            }
-
-            if (group == "Vehicles")
-            {
-                Include(document.RootElement);
-            }
-            else
-            {
-                foreach (var entry in document.RootElement.EnumerateArray())
-                {
-                    Include(entry);
-                }
+                Include(MaterialBake.Create(path, entry), entry);
             }
         }
 
-        // Stable ordering and bounded archives keep memory use low and preserve chunk reuse on updates.
         List<IresWriter.Entry> batch = [];
         int part = 0;
         int size = 0;
@@ -162,15 +163,8 @@ internal static class MaterialArchive
             size = 0;
         }
 
-        foreach (var (name, digest) in files)
+        void Store(string name, byte[] data)
         {
-            byte[] data = File.ReadAllBytes(Path.Combine(root, name));
-            if (digest is not null && Convert.ToHexString(SHA256.HashData(data)) != digest)
-            {
-                throw new InvalidDataException($"Stale material map {name}.");
-            }
-
-            // OverridePath uses the basename of a BODY. Preserve its whole logical key.
             batch.Add(new IresWriter.Entry("LOCAL:" + name.Replace('/', '~'), IresEntryKind.Body, data));
             size += data.Length;
             if (size >= 64 * 1024 * 1024)
@@ -179,11 +173,44 @@ internal static class MaterialArchive
             }
         }
 
+        // Encode independent images in parallel, but sign the manifests and write
+        // archives in ordinal order so scheduling cannot change the shipped bytes.
+        int done = 0;
+        foreach (var chunk in jobs.Chunk(64))
+        {
+            byte[][] results = new byte[chunk.Length][];
+            Parallel.For(0, chunk.Length, i => results[i] = chunk[i].Value.Bake.Encode(root, encoder));
+            for (int i = 0; i < chunk.Length; i++)
+            {
+                string digest = Convert.ToHexString(SHA256.HashData(results[i]));
+                foreach (var spec in chunk[i].Value.Bindings)
+                {
+                    spec["Blocks"] = digest;
+                }
+
+                Store(chunk[i].Key, results[i]);
+            }
+
+            done += chunk.Length;
+            ctx.Out.WriteLine($"{group}: encoded {done}/{jobs.Count} surfaces.");
+        }
+
+        foreach (var (name, json) in manifests)
+        {
+            Store(name, JsonSerializer.SerializeToUtf8Bytes(json));
+        }
+
+        if (group == "Ground")
+        {
+            const string Credits = "Ground/Surfaces/README.md";
+            Store(Credits, File.ReadAllBytes(Path.Combine(root, Credits)));
+        }
+
         if (batch.Count > 0)
         {
             Flush();
         }
 
-        ctx.Out.WriteLine($"{group}: {files.Count} files in {part} archives.");
+        ctx.Out.WriteLine($"{group}: {jobs.Count} compressed surfaces in {part} archives.");
     }
 }

@@ -48,6 +48,13 @@ public sealed partial class GraphicsDevice
         colour = RecordGhost(scene, colour, post.Exposure * adapted) ?? colour;
         IRhiTextureView? bloom = RecordBloom(scene, colour, post);
 
+        float maskScale = 1f;
+        if (_debugView == DebugView.Ssgi && _screenIndirectStrength > 0f && ViewOf(_screenIndirect) is { } indirect)
+        {
+            colour = indirect;
+            maskScale = _screenIndirectStrength;
+        }
+
         Span<float> push = stackalloc float[ResolvePushBlock.Floats];
 
         ResolvePushBlock.Write(push, post, new ResolveFrameState(
@@ -56,6 +63,7 @@ public sealed partial class GraphicsDevice
             PresentWidth: CurrentMode.Width,
             PresentHeight: CurrentMode.Height,
             MaskView: _debugView.IsMask(),
+            MaskScale: maskScale,
             BloomRan: bloom is not null,
             AdaptedExposure: adapted,
             GradeSize: GradeSize(post)));

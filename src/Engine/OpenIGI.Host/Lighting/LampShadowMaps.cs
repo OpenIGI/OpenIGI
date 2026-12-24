@@ -177,11 +177,7 @@ internal sealed class LampShadowMaps
             int held = _lampMapFixture[slot];
             if (held >= 0 && !_lampMapWanted.Contains(held))
             {
-                _lampMapFixture[slot] = -1;
-                _lampMapPending[slot] = false;
-                _lampMapStaticValid[slot] = false;
-                _lampMapLiveDue[slot] = false;
-                _lampMapHadMovers[slot] = false;
+                FreeSlot(slot);
             }
         }
 
@@ -334,6 +330,33 @@ internal sealed class LampShadowMaps
         }
 
         return -1;
+    }
+
+    private void FreeSlot(int slot)
+    {
+        _lampMapFixture[slot] = -1;
+        _lampMapPending[slot] = false;
+        _lampMapStaticValid[slot] = false;
+        _lampMapLiveDue[slot] = false;
+        _lampMapHadMovers[slot] = false;
+    }
+
+    /// <summary>Discard both shadow cubes when their origin moves. Never sample the previous landing.</summary>
+    public void InvalidateFixture(int fixture)
+    {
+        for (int slot = 0; slot < _lampMapFixture.Length; slot++)
+        {
+            if (_lampMapFixture[slot] == fixture)
+            {
+                FreeSlot(slot);
+            }
+        }
+
+        if ((uint)fixture < (uint)_lampBounceEntries.Length)
+        {
+            _lampBounceFaces[fixture] = 0;
+            _lampBounceEntries[fixture] = -1;
+        }
     }
 
     private void PlaceLampMap(

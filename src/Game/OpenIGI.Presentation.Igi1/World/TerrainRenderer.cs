@@ -140,6 +140,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// </param>
     /// <param name="materials">Optional profiles for the decoded ground tiles.</param>
     /// <param name="overrides">Content layers for the HD material archives.</param>
+    /// <param name="deferAuthored">Delay HD material uploads until the preview becomes playable.</param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The terrain is not drawable.</exception>
     public TerrainRenderer(
@@ -150,7 +151,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         IReadOnlyList<Bgra32[]>? derivedDetail = null,
         Core.Threading.IWorkScheduler? work = null,
         MaterialLibrary? materials = null,
-        Engine.Resources.ResourceOverrides? overrides = null)
+        Engine.Resources.ResourceOverrides? overrides = null,
+        bool deferAuthored = false)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(surface);
@@ -169,10 +171,13 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         DetailMaps = detailMaps;
         _batcher = new TerrainBatcher(device, _cache, _geometryPool);
         _tiles = new TerrainTileTextures(device, _logger, detailMaps, surface.Terrain.Tiles, derivedDetail, materials,
-            surface.Terrain.TileOverride, overrides);
+            surface.Terrain.TileOverride, overrides, work, deferAuthored);
 
         // On the GPU now; the level's terrain data need not hold the pictures as well.
-        surface.Terrain.Tiles?.ReleasePixels();
+        if (!deferAuthored)
+        {
+            _terrain.Tiles?.ReleasePixels();
+        }
         _caster = new TerrainShadowCaster(device, work);
         _work = work;
     }
@@ -1115,6 +1120,16 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// </para>
     /// </remarks>
     public void ReloadTiles(TexAtlasFile? tiles, string? tileOverride = null) => _tiles.Reload(tiles, tileOverride);
+
+    /// <inheritdoc/>
+    public void PrepareForPlay()
+    {
+        if (_terrain.Tiles is { Tiles.Count: > 0 } atlas)
+        {
+            _tiles.PrepareMaterials(atlas, _terrain.TileOverride);
+            atlas.ReleasePixels();
+        }
+    }
 
     /// <summary>The record for a chunk the descent emitted, building and uploading it if it is new.</summary>
     /// <remarks>

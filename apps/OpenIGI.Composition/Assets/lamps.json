@@ -45,14 +45,16 @@
   ],
 
   "lamps": [
+    { "model": "200_01_1", "textures": ["200_12_1"], "radiance": 3.0, "note": "ELEVATOR - recessed ceiling tubes" },
+    { "model": "200_01_2", "textures": ["200_12_1"], "radiance": 3.0, "note": "ELEVATOR - recessed ceiling tubes" },
     { "model": "207_01_1", "textures": ["316_04_1"], "radiance": 3.0, "note": "LIGHTS_FLAT - flat ceiling panel" },
     { "model": "208_01_1", "textures": ["208_03_1", "208_02_1"], "radiance": 3.0, "note": "LAMP_CIELING - ceiling batten" },
     { "model": "209_01_1", "textures": ["316_04_1"], "radiance": 3.0, "note": "MEDIUM_LIGHTS - ceiling fitting" },
     { "model": "210_01_1", "textures": ["316_04_1"], "radiance": 3.0, "note": "LARGE_LIGHTS - ceiling fitting" },
-    { "model": "216_01_1", "textures": ["216_03_1", "216_04_1", "216_05_1"], "radiance": 3.0, "note": "LAMP - desk lamp" },
-    { "model": "226_01_1", "textures": ["206_04_1", "208_02_1"], "radiance": 3.0, "note": "LAMP_CIELING - ceiling batten" },
+    { "model": "216_01_1", "textures": ["216_03_1"], "radiance": 3.0, "note": "LAMP - desk lamp tubes, excluding both steel pivots" },
+    { "model": "226_01_1", "textures": ["208_02_1"], "radiance": 3.0, "note": "LAMP_CIELING - ceiling batten" },
     { "model": "236_01_1", "textures": ["236_01_1"], "radiance": 3.0, "note": "LIGHTS_ROUND - round wall lamp" },
-    { "model": "316_01_1", "textures": ["316_01_1", "316_02_1", "316_04_1", "316_03_1"], "radiance": 3.0, "note": "LIGHT - wall/ceiling fitting" },
+    { "model": "316_01_1", "textures": ["316_04_1", "316_03_1"], "radiance": 3.0, "note": "LIGHT - wall/ceiling tubes and diffuser" },
     { "model": "324_01_1", "textures": ["324_01_1"], "radiance": 3.0, "note": "LIGHT - outdoor lamp over doors" },
     { "model": "346_01_1", "textures": ["316_04_1"], "radiance": 3.0, "note": "HANGER_LIGHTS - hangar roof fitting" },
 

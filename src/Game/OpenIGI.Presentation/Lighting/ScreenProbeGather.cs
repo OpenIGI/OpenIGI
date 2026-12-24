@@ -609,7 +609,9 @@ internal sealed class ScreenProbeGather
     /// <param name="filtered">The atlas to write the denoised result into, read by the deferred fill.</param>
     /// <param name="gridWidth">The probe grid's width.</param>
     /// <param name="gridHeight">The probe grid's height.</param>
-    /// <param name="radius">How many probes each way the blur reaches.</param>
+    /// <param name="radius">How many taps to take in each direction.</param>
+    /// <param name="probeStep">Spacing of the probe grid in render pixels.</param>
+    /// <param name="probeFrame">Index of the gather that placed the probes.</param>
     /// <remarks>
     /// L6c's spatial half of the denoise: the per-frame gather is noisy and the temporal accumulation
     /// resets along every depth edge, so the probes freshest near a wall carry the raw estimate, which
@@ -625,7 +627,9 @@ internal sealed class ScreenProbeGather
         TextureHandle filtered,
         int gridWidth,
         int gridHeight,
-        int radius)
+        int radius,
+        int probeStep,
+        int probeFrame)
     {
         if (gridWidth <= 0 || gridHeight <= 0 || radius <= 0)
         {
@@ -649,6 +653,8 @@ internal sealed class ScreenProbeGather
         _device.SetComputeUniform(_screenGatherFilter, "uWidth", gridWidth);
         _device.SetComputeUniform(_screenGatherFilter, "uHeight", gridHeight);
         _device.SetComputeUniform(_screenGatherFilter, "uRadius", radius);
+        _device.SetComputeUniform(_screenGatherFilter, "uProbeStep", Math.Max(1, probeStep));
+        _device.SetComputeUniform(_screenGatherFilter, "uProbeFrame", probeFrame);
 
         _device.Dispatch(_screenGatherFilter, (gridWidth + 7) / 8, (gridHeight + 7) / 8);
         _device.MemoryBarrier(MemoryBarrierScope.Image | MemoryBarrierScope.TextureFetch);

@@ -1,4 +1,4 @@
-"""Run in Blender MCP first to export controls, then with preview=True after batch 7."""
+"""Run in Blender MCP first to export controls, then with preview=True after batch 11 (concrete) or 7 (steel)."""
 import bpy, hashlib, json
 from pathlib import Path
 import numpy as np
@@ -11,14 +11,14 @@ controls = here/'tank-source/controls.json'
 params = {'Enamel roughness': .635, 'Paint retention': .90, 'Pit strength': .045,
           'Weld crown': .24, 'Oxide coverage': .45, 'Rain wash': .32}
 concrete = globals().get('concrete', False)
-revision = 33 if concrete else 32
-project = 'ConcreteTank' if concrete else 'FuelTank'
-render = 'concrete-studio.png' if concrete else 'studio.png'
+revision = 36 if concrete else 32
+project = 'CastTank' if concrete else 'FuelTank'
+render = 'cast-studio.png' if concrete else 'studio.png'
 if concrete:
-    title = '438_01_1 • Brushed concrete'
+    title = '438_01_1 • Cast concrete'
     controls = controls.parent/'concrete/controls.json'
-    params = {'Concrete roughness': .79, 'Pale wash': .84, 'Pore strength': .68,
-              'Trowel relief': .115, 'Rain wash': .44}
+    params = {'Concrete roughness': .805, 'Pale wash': .925, 'Pore strength': .80,
+              'Trowel relief': .08, 'Rain wash': .48}
 mat = bpy.data.materials.get(title)
 if not mat:
     mat = bpy.data.materials.new(title)
@@ -67,7 +67,7 @@ else:
     asset = json.loads((root/'variants.json').read_text())[0]
     assert asset['Revision'] == revision and asset['MapScale'] == 4
     mat['Source'] = asset['Png']
-    mat['Detail'] = 'Poly Haven • Brushed Concrete 2 • CC0' if concrete else 'Poly Haven • Rusty Metal 02 • CC0'
+    mat['Detail'] = 'Poly Haven • Concrete Wall 007 + Granular Concrete • CC0' if concrete else 'Poly Haven • Rusty Metal 02 • CC0'
     tree = mat.node_tree
     for node in list(tree.nodes):
         if node.type not in ('VALUE', 'BSDF_PRINCIPLED', 'OUTPUT_MATERIAL'):

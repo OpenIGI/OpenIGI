@@ -163,22 +163,34 @@
         "hlslOffset": 8
       },
       {
-        "name": "uAccum",
+        "name": "uProbeStep",
         "offset": 12,
         "size": 4,
         "hlslOffset": 12
       },
       {
-        "name": "uPosition",
+        "name": "uProbeFrame",
         "offset": 16,
         "size": 4,
         "hlslOffset": 16
       },
       {
-        "name": "uSceneNormal",
+        "name": "uAccum",
         "offset": 20,
         "size": 4,
         "hlslOffset": 20
+      },
+      {
+        "name": "uPosition",
+        "offset": 24,
+        "size": 4,
+        "hlslOffset": 24
+      },
+      {
+        "name": "uSceneNormal",
+        "offset": 28,
+        "size": 4,
+        "hlslOffset": 28
       }
     ],
     "hlslSize": 32
@@ -194,8 +206,12 @@
     },
     {
       "texture": "uSceneNormal",
-      "sampler": "uSceneNormalSampler",
       "unit": 2
+    },
+    {
+      "texture": "uSceneNormal",
+      "sampler": "uSceneNormalSampler",
+      "unit": 3
     }
   ]
 }

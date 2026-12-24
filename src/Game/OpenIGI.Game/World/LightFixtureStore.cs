@@ -48,10 +48,13 @@ public static partial class LightFixtureStore
     /// emitting rectangle (long axis and half-extents) the lamp's shadow rays are aimed at. 8 faces a
     /// fitting with no facing of its own away from the wall or ceiling it is mounted on. 9 adds the
     /// lamps a level's models declare with their own glows, beside the ones inferred — which is every
-    /// level of the sequel and none of Project I.G.I.'s.
+    /// level of the sequel and none of Project I.G.I.'s. 10 picks up the named elevator
+    /// ceiling strips and the corrected desk lamp texture selection. 11 keeps the
+    /// car's task name so its lamps can follow it between floors. 12 corrects the
+    /// emitting side of wall-mounted panels.
     /// </para>
     /// </remarks>
-    public const int Version = 9;
+    public const int Version = 12;
 
     /// <summary>Writes a mission's fixtures and emitters to a file, creating the directory if needed.</summary>
     /// <param name="path">Where to write.</param>
@@ -200,6 +203,9 @@ public static partial class LightFixtureStore
     {
         public string Texture { get; init; } = string.Empty;
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ElevatorName { get; init; }
+
         public double PositionX { get; init; }
 
         public double PositionY { get; init; }
@@ -239,6 +245,7 @@ public static partial class LightFixtureStore
         public static Record From(LightFixture fixture) => new()
         {
             Texture = fixture.Texture,
+            ElevatorName = fixture.ElevatorName,
             PositionX = fixture.Position.X,
             PositionY = fixture.Position.Y,
             PositionZ = fixture.Position.Z,
@@ -270,7 +277,7 @@ public static partial class LightFixtureStore
             new Vector3f(DirectionX, DirectionY, DirectionZ),
             new Vector3f(AxisX, AxisY, AxisZ),
             HalfLength,
-            HalfWidth);
+            HalfWidth) { ElevatorName = ElevatorName };
     }
 
     [JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]

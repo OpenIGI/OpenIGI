@@ -113,55 +113,70 @@ fn SampledLinear_0( sampled_0 : vec3<f32>) -> vec3<f32>
 
 fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
 {
-    var _S6 : f32 = f32((((lo_0 >> (u32(8)))) & (u32(255))));
-    var _S7 : f32 = f32((lo_0 >> (u32(16))));
-    var _S8 : f32 = f32((hi_0 & (u32(255))));
-    var _S9 : f32 = f32((((hi_0 >> (u32(8)))) & (u32(255))));
-    var _S10 : f32 = f32((hi_0 >> (u32(16))));
-    var uv_1 : vec3<f32> = fract(diffuseUv_2).xyy * vec3<f32>(255.0f);
-    var _S11 : f32 = uv_1.x;
-    var _S12 : bool;
-    if(_S11 >= f32((lo_0 & (u32(255)))))
+    var _S6 : f32 = f32((lo_0 & (u32(255))));
+    var lower_0 : vec3<f32> = vec3<f32>(_S6, f32((((lo_0 >> (u32(8)))) & (u32(255)))), f32((lo_0 >> (u32(16)))));
+    var _S7 : f32 = f32((hi_0 & (u32(255))));
+    var upper_0 : vec3<f32> = vec3<f32>(_S7, f32((((hi_0 >> (u32(8)))) & (u32(255)))), f32((hi_0 >> (u32(16)))));
+    var vertical_0 : bool = _S6 > _S7;
+    if(vertical_0)
     {
-        _S12 = _S11 <= _S8;
+        var commonEnd_0 : f32 = lower_0.x;
+        lower_0[i32(0)] = upper_0.x;
+        upper_0[i32(0)] = commonEnd_0;
+    }
+    var _S8 : vec3<f32>;
+    if(vertical_0)
+    {
+        _S8 = diffuseUv_2.yxx;
     }
     else
     {
-        _S12 = false;
+        _S8 = diffuseUv_2.xyy;
     }
-    if(_S12)
+    var uv_1 : vec3<f32> = fract(_S8) * vec3<f32>(255.0f);
+    var _S9 : f32 = uv_1.x;
+    var _S10 : bool;
+    if(_S9 >= (lower_0.x))
     {
-        var _S13 : f32 = uv_1.y;
-        if(_S13 >= _S6)
+        _S10 = _S9 <= (upper_0.x);
+    }
+    else
+    {
+        _S10 = false;
+    }
+    if(_S10)
+    {
+        var _S11 : f32 = uv_1.y;
+        if(_S11 >= (lower_0.y))
         {
-            _S12 = _S13 <= _S9;
+            _S10 = _S11 <= (upper_0.y);
         }
         else
         {
-            _S12 = false;
+            _S10 = false;
         }
-        if(_S12)
+        if(_S10)
         {
-            _S12 = true;
+            _S10 = true;
         }
         else
         {
-            var _S14 : f32 = uv_1.z;
-            if(_S14 >= _S7)
+            var _S12 : f32 = uv_1.z;
+            if(_S12 >= (lower_0.z))
             {
-                _S12 = _S14 <= _S10;
+                _S10 = _S12 <= (upper_0.z);
             }
             else
             {
-                _S12 = false;
+                _S10 = false;
             }
         }
     }
     else
     {
-        _S12 = false;
+        _S10 = false;
     }
-    return _S12;
+    return _S10;
 }
 
 struct CardTargets_0
@@ -181,20 +196,20 @@ struct pixelInput_0
 };
 
 @fragment
-fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> CardTargets_0
+fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> CardTargets_0
 {
-    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S15.diffuseUv_3)));
-    var normal_3 : vec3<f32> = normalize(_S15.modelNormal_1);
-    var _S16 : vec2<f32> = push_0.material_0.xy;
+    var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S13.diffuseUv_3)));
+    var normal_3 : vec3<f32> = normalize(_S13.modelNormal_1);
+    var _S14 : vec2<f32> = push_0.material_0.xy;
     var normal_4 : vec3<f32>;
     var finish_0 : vec2<f32>;
     if((push_0.normal0_0.w) > 0.5f)
     {
-        var detail_0 : vec4<f32> = (textureSample((uDetail_0), (uDetailSampler_0), (_S15.diffuseUv_3)));
+        var detail_0 : vec4<f32> = (textureSample((uDetail_0), (uDetailSampler_0), (_S13.diffuseUv_3)));
         var xy_0 : vec2<f32> = detail_0.xy * vec2<f32>(2.0f) - vec2<f32>(1.0f);
         var t_0 : vec3<f32>;
         var b_0 : vec3<f32>;
-        CotangentFrame_0(normal_3, _S15.modelPosition_1, _S15.diffuseUv_3, &(t_0), &(b_0));
+        CotangentFrame_0(normal_3, _S13.modelPosition_1, _S13.diffuseUv_3, &(t_0), &(b_0));
         var mapped_0 : vec3<f32> = t_0 * vec3<f32>(xy_0.x) + b_0 * vec3<f32>(xy_0.y) + normal_3 * vec3<f32>(sqrt(saturate(1.0f - dot(xy_0, xy_0))));
         if((dot(mapped_0, mapped_0)) > 9.99999993922529029e-09f)
         {
@@ -209,36 +224,36 @@ fn fragmentMain( _S15 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     else
     {
         normal_4 = normal_3;
-        finish_0 = _S16;
+        finish_0 = _S14;
     }
     if((diffuse_0.w) < 0.5f)
     {
         discard;
     }
     var output_1 : CardTargets_0;
-    output_1.albedo_0 = vec4<f32>(SampledLinear_0(diffuse_0.xyz) * DecodeSrgb_0(_S15.color_1.xyz) * vec3<f32>((1.0f - push_0.material_0.w)), 1.0f);
-    var _S17 : vec3<f32> = vec3<f32>(0.5f);
-    output_1.normal_2 = vec4<f32>(normal_4 * _S17 + _S17, 1.0f);
+    output_1.albedo_0 = vec4<f32>(SampledLinear_0(diffuse_0.xyz) * DecodeSrgb_0(_S13.color_1.xyz) * vec3<f32>((1.0f - push_0.material_0.w)), 1.0f);
+    var _S15 : vec3<f32> = vec3<f32>(0.5f);
+    output_1.normal_2 = vec4<f32>(normal_4 * _S15 + _S15, 1.0f);
     var emission_0 : f32 = push_0.material_0.z;
-    var _S18 : bool;
+    var _S16 : bool;
     if(emission_0 > 0.0f)
     {
-        _S18 = (push_0.normal0_0.y) > 0.0f;
+        _S16 = (push_0.normal0_0.y) > 0.0f;
     }
     else
     {
-        _S18 = false;
+        _S16 = false;
     }
-    if(_S18)
+    if(_S16)
     {
-        _S18 = !FixtureEmits_0(_S15.diffuseUv_3, u32(push_0.normal0_0.x), u32(push_0.normal0_0.y));
+        _S16 = !FixtureEmits_0(_S13.diffuseUv_3, u32(push_0.normal0_0.x), u32(push_0.normal0_0.y));
     }
     else
     {
-        _S18 = false;
+        _S16 = false;
     }
     var emission_1 : f32;
-    if(_S18)
+    if(_S16)
     {
         emission_1 = 0.0f;
     }

@@ -17,6 +17,7 @@ repo=here.parents[1]
 assets=repo/'apps/OpenIGI.Composition/Assets/Pbr'
 profiles=json.loads((here/'clear-profiles.json').read_text())
 channels=('Base','Normal','ORM')
+concrete_profiles=(facade.PERIMETER,facade.PROFILE,fuel_tank.CONCRETE)
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest().upper()
 def data(p):
     with p.open(encoding='utf-8-sig') as f:return list(csv.DictReader(f))
@@ -25,15 +26,13 @@ def write(path,rows):
         out=csv.DictWriter(f,fieldnames=rows[0]);out.writeheader();out.writerows(rows)
 def sub(v):
     return v['Source']+('/v'+str(v['Revision']) if v.get('Revision') else '')
-def profile(row,rev=35):
-    if row and rev in (34,35) and (kind:=facade.profile(row)):return kind
+def profile(row,rev=36):
+    if row and rev in (34,35,36) and (kind:=facade.profile(row)):return kind
     if row and fuel_tank.matches(row):return fuel_tank.PROFILE if rev==32 else fuel_tank.CONCRETE
     if row and green_door.matches(row):return green_door.PROFILE
     return family(row) if row else None
 def revision(v,kind):
-    if kind==facade.PERIMETER:return 35
-    if kind==facade.PROFILE:return 34
-    if kind==fuel_tank.CONCRETE:return 33
+    if kind in concrete_profiles:return 36
     if kind==fuel_tank.PROFILE:return 32
     return 31 if kind==green_door.PROFILE else 30+v.get('Revision',0)
 def image(path,mode):
@@ -98,7 +97,7 @@ def main(original,batch):
             assert all(current[t]==v[t] for t in ('Source','Archive','Entry','Png')),key
             path=key+'/'+sub(v)
             row=route.get(path)
-            kind=profile(row,32 if batch==7 else 35)
+            kind=profile(row,32 if batch==7 else 36)
             if row is None:assert key=='208_03_1',key
             index=int(row['Mission']) if row else 1
             group=1 if index in (1,14) else 2 if index in (2,7,8,12) else 3
@@ -106,6 +105,7 @@ def main(original,batch):
                          (batch==5 and row['Name']=='Two tone cabin lining') or
                          (batch==6 and kind==green_door.PROFILE) or
                          (batch==7 and kind==fuel_tank.PROFILE) or
+                         (batch==11 and kind in concrete_profiles) or
                          (batch==8 and kind==fuel_tank.CONCRETE) or
                          (batch==9 and kind==facade.PROFILE) or
                          (batch==10 and kind==facade.PERIMETER)) and path not in jobs:
@@ -145,7 +145,7 @@ def main(original,batch):
             if dst.parent.name=='Terrain':
                 slot='M'+re.search(r'level(\d+)/',v['Archive'])[1]+'.'+str(v['Entry'])
             name='Enamelled fuel tank' if category==fuel_tank.PROFILE else row['Name'] if row else 'Earlier lamp backing'
-            if category==fuel_tank.CONCRETE:name='Brushed concrete tank'
+            if category==fuel_tank.CONCRETE:name='Cast concrete tank' if current.get('Revision')==36 else 'Brushed concrete tank'
             records.append(dict(Key=slot,Name=name,
                 Profile=category or 'Retained',Archive=v['Archive'],Entry=v['Entry'],Source=v['Source'],Png=v['Png'],
                 Prior=path,Current=active.relative_to(assets).as_posix(),LiveRevision=current.get('Revision',0),

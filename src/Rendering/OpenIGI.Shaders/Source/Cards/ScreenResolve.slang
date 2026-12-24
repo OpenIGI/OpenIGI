@@ -7,6 +7,7 @@
 
 #include "../Common/ComputeBindings.slang"
 #include "../Common/DepthFilter.slang"
+#include "../Common/ScreenProbeLayout.slang"
 
 OPENIGI_COMPUTE_IMAGE(0) [[vk::image_format("rgba16f")]] WTexture2D<float4> uAccum;
 OPENIGI_COMPUTE_IMAGE(1) [[vk::image_format("rgba16f")]] WTexture2D<float4> uAccumPosition;
@@ -143,20 +144,6 @@ static const float kPlaneSharpnessLoose = 20000.0;
 // lit and swung the weights with every small move of the camera; and with the gather skipping frames it
 // laid the probes of the frame before over this frame's picture, four probes out of place during a turn.
 // The probes are found by projecting the pixel into the frame they were traced in.
-// Where in its tile a frame places each probe: one offset shared by the whole screen, walking eight positions
-// spread over the tile (a stratified pattern, the second axis bit-reversed). A probe fixed at its tile's
-// centre sampled the same surface points every frame, so the grid's own pattern -- a staircase of cells
-// along every thin edge, a fitting, a sill -- was printed into the light and no amount of accumulation could
-// average it out. Moved every frame, the pattern differs frame to frame and the per-pixel history averages
-// it away. Every pass that finds a probe from a pixel asks this for the frame the probe was traced in.
-int2 ProbeTileOffset(int frame, int step)
-{
-    uint i = uint(frame) & 7u;
-    uint reversed = ((i & 1u) << 2) | (i & 2u) | ((i >> 2) & 1u);
-    float2 at = (float2(float(i), float(reversed)) + 0.5) / 8.0;
-    return min(int2(floor(at * float(step))), int2(step - 1, step - 1));
-}
-
 float3 UpsampleProbe(float2 uv, float3 pixelWorld, float pixelViewZ, float3 pixelNormal)
 {
     uint width;
@@ -379,8 +366,11 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     float3 mean = m1 / samples;
     float3 sigma = sqrt(max((m2 / samples) - (mean * mean), float3(0.0, 0.0, 0.0)));
-    float3 clampLo = mean - (1.5 * sigma);
-    float3 clampHi = mean + (1.5 * sigma);
+    // A flat pool has small spatial variance even when every probe fluctuates
+    // together. Give its converged estimate room to survive that sampling noise.
+    float3 radius = max(1.5 * sigma, 0.12 * mean);
+    float3 clampLo = mean - radius;
+    float3 clampHi = mean + radius;
 
     float3 accumulated = current;
     float frames = 0.0;
@@ -465,7 +455,10 @@ void computeMain(uint3 id : SV_DispatchThreadID)
                 {
                     float4 history = float4(historySum / weightSum, frameSum / weightSum);
                     float3 clamped = clamp(history.rgb, clampLo, clampHi);
-                    frames = min(history.w + 1.0, float(g.uMaxFrames));
+                    float travel = length((prevUv - uv) * sizeF);
+                    float moving = smoothstep(0.5, probeSpan, travel);
+                    float limit = lerp(float(g.uMaxFrames), min(3.0, float(g.uMaxFrames)), moving);
+                    frames = min(history.w + 1.0, limit);
                     float alpha = 1.0 / (1.0 + frames);
                     accumulated = lerp(clamped, current, alpha);
                 }

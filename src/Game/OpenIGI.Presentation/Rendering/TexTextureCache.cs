@@ -82,14 +82,11 @@ public sealed class TexTextureCache : IDisposable
                 return TextureHandle.None;
             }
 
-            var colour = surface.Colour;
-            handle = _device.CreateTexture(
-                new TextureDescription(colour.Width, colour.Height, colour.MipLevels, TextureFilter.Linear, _addressMode),
-                colour.Pixels);
-            if (handle.IsValid && maps.TryAttachPacked(handle, surface.Detail, colour.Width, colour.Height))
+            handle = surface.Upload(_device, maps, _addressMode);
+            if (handle.IsValid)
             {
                 _authored.Add(handle);
-                _logger.Information(_logCategory, $"Authored model surface {name} ({colour.Width}x{colour.Height}).");
+                _logger.Information(_logCategory, $"Authored model surface {name} ({surface.Width}x{surface.Height}).");
                 return handle;
             }
         }

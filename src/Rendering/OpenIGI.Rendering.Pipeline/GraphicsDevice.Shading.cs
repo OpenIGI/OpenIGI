@@ -73,7 +73,9 @@ public sealed partial class GraphicsDevice
             _lighting.SunColour,
             _lighting.Scale,
             _lighting.AmbientColour,
-            (int)_debugView,
+            // Screen hits read Lit on the next frame. Keep the actual lighting here and
+            // present the SSGI buffer at resolve, or the diagnostic feeds back into itself.
+            (int)(_debugView == DebugView.Ssgi && _screenIndirectStrength > 0f ? DebugView.None : _debugView),
             _frameHasPaintedSky ? _paintedSkyWeight : 0f,
             _lighting.CompleteBake,
             _lighting.Night,

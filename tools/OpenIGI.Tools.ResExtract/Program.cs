@@ -575,7 +575,7 @@ internal static partial class Program
           ResExtract extract <archive> <outdir>
           ResExtract images  <archive|dir> <outdir>
           ResExtract pack    <png-dir> <overrides-dir> [--png] [--quality fast|balanced|best]
-          ResExtract pack-materials <composition-assets> <hd-pack-dir>
+          ResExtract pack-materials <composition-assets> <hd-pack-dir> [--ispc <library>]
           ResExtract compress <overrides-dir> <new-overrides-dir> [--quality fast|balanced|best]
           ResExtract sounds  <archive|file|dir> <outdir>
           ResExtract kit     <igi2-pc-dir> <outdir> [--models a,b] [--anims a,b] [--sounds a,b] [--sprites a,b]

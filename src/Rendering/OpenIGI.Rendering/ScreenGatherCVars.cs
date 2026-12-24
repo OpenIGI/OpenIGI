@@ -146,27 +146,11 @@ public static class ScreenGatherCVars
         high: "1",
         ultra: "1");
 
-    /// <summary>How many frames apart the screen probe gather re-traces. One is every frame.</summary>
+    /// <summary>Frames between screen probe traces while the camera is stationary.</summary>
     /// <remarks>
-    /// <para>
-    /// The gather is the single most expensive pass in a real-time-GI frame -- it traces sixteen rays from
-    /// each probe of a grid covering the screen, and at 1440p that is nearly a million rays. This runs it
-    /// every N frames instead of every one, carrying the atlas forward in between.
-    /// </para>
-    /// <para>
-    /// What makes that sound is that a probe's value is a running average over <see cref="ScreenGather"/>'s
-    /// own accumulation -- dozens of frames -- so a probe is already a slow-moving estimate and re-tracing
-    /// it twice as often does not make it twice as right. What genuinely has to happen every frame is the
-    /// FULL-RESOLUTION RESOLVE, which reprojects the result against each pixel's own world position: that
-    /// is what pins the indirect to the world while the camera moves, and it keeps running at frame rate
-    /// here. So the indirect still tracks the view every frame; only the rate at which new light is traced
-    /// into it drops. The cost is how quickly newly revealed geometry fills in -- a frame or two longer.
-    /// </para>
-    /// <para>
-    /// Reducing the RAY COUNT instead was measured and is a worse trade: it makes every probe's estimate
-    /// noisier, which the spatial filter then spreads, where this leaves each estimate exactly as good and
-    /// only arrives less often.
-    /// </para>
+    /// A stationary view can share one grid across several frames. A change of viewpoint or
+    /// projection needs a fresh grid to cover the newly visible edges. The full-resolution
+    /// resolve runs every frame in either case.
     /// </remarks>
     public static readonly NumericCVar<int> ScreenGatherCadence = Presets.Define(
         CVar.Int(
@@ -175,27 +159,14 @@ public static class ScreenGatherCVars
             1,
             4,
             CVarOptions.Archive,
-            "Frames between screen probe gather re-traces. 1 is every frame; higher is cheaper, fills in slower."),
+            "Frames between screen probe traces at rest. Camera motion always retraces."),
         vanilla: "1",
         enhanced: "2",
         high: "2",
-
-        // TWO at high as well, since 2026-12-09: high's gather traced every frame and was its largest pass (2.44 of
-        // 12.44 ms at 1440p), and halving it measured 1.15 ms -- the step that matters on a card a seventh of the
-        // size of the one measured. TWO at ultra, which since the far-refresh idle is the
-        // tier where the gather is the largest single pass (2.7 of ~15.4 ms at 1440p) and halving it measured
-        // about a millisecond. It is not free: the probe grid is anchored to the SCREEN, so an atlas
-        // carried over from the previous frame is misaligned with the depth buffer the resolve upsamples it
-        // against, and the resolve accumulates that misalignment into its per-pixel history every frame.
-        // Measured against the same three still-camera scenes the corner fix was validated on, it moved the
-        // whole image by a mean of 1.7/255 with visible structure across every surface -- a systematic bias
-        // rather than noise, though still inside this project's own 2/255 acceptance.
-        //
-        // Every tier above vanilla takes that trade. Set it to 1 by hand for the unbiased indirect.
         ultra: "2",
         formerly: [new(GraphicsPreset.High, "1")]);
 
-    /// <summary>How far the screen probe gather's spatial denoise blur reaches, in probes. Zero is off.</summary>
+    /// <summary>How many filter taps the screen probe denoiser takes each way. Zero is off.</summary>
     /// <remarks>
     /// The spatial half of the gather's denoise, paired with its temporal accumulation. The per-frame
     /// estimate is noisy and the temporal pass resets along depth edges, so the probes freshest near a
@@ -210,7 +181,7 @@ public static class ScreenGatherCVars
             0,
             4,
             CVarOptions.Archive,
-            "Radius, in probes, of the screen probe gather's spatial denoise. 0 is off."),
+            "Spatial denoise taps per side of the screen probe gather. 0 is off."),
         vanilla: "2",
         enhanced: "1",
         high: "2",

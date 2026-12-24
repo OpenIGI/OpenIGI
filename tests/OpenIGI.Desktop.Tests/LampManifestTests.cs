@@ -1,4 +1,5 @@
 using OpenIGI.Game.World;
+using OpenIGI.Rendering;
 using Xunit;
 
 namespace OpenIGI.Desktop.Tests;
@@ -20,6 +21,50 @@ public sealed class LampManifestTests
     public void TheShippedListLoads()
     {
         Assert.NotEmpty(Shipped().Entries);
+    }
+
+    [Theory]
+    [InlineData("200_01_1")]
+    [InlineData("200_01_2")]
+    public void ElevatorLightsOnlyTheVerticalTubePair(string model)
+    {
+        var lamp = Assert.Single(Shipped().Entries, e => e.Model == model);
+        Assert.True(lamp.IsLamp);
+        Assert.Equal(3f, lamp.Radiance);
+        Assert.Equal("200_12_1", Assert.Single(lamp.Textures));
+        var materials = MaterialLibrary.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "materials.json"));
+        var tubes = materials.For("200_12_1");
+        Assert.Equal((0xAF38F7, 0xCE5708), tubes.EmissionBounds);
+        Assert.Equal(0f, tubes.Emissive);
+    }
+
+    [Fact]
+    public void DeskLampEmitsOnlyFromTheTwoTubes()
+    {
+        var lamp = Assert.Single(Shipped().Entries, e => e.Model == "216_01_1");
+        Assert.Equal("216_03_1", Assert.Single(lamp.Textures));
+        var materials = MaterialLibrary.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "materials.json"));
+        var insert = materials.For("216_03_1");
+        Assert.Equal((0x9B3D09, 0xC96CF6), insert.EmissionBounds);
+        Assert.Equal(0f, insert.Emissive);
+        Assert.Equal(1f, materials.For("216_04_1").Metallic);
+        Assert.Equal(1f, materials.For("216_05_1").Metallic);
+    }
+
+    [Theory]
+    [InlineData("216_01_1", "216_04_1")]
+    [InlineData("216_01_1", "216_05_1")]
+    [InlineData("226_01_1", "206_04_1")]
+    [InlineData("316_01_1", "316_01_1")]
+    [InlineData("316_01_1", "316_02_1")]
+    public void LampHousingsAreExcludedPerModel(string model, string texture)
+    {
+        var lamps = Shipped().Entries;
+        var materials = MaterialLibrary.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "materials.json"));
+        Assert.True(materials.IsHousing(texture, model));
+        Assert.False(materials.IsHousing(texture, "410_02_1"));
+        Assert.DoesNotContain(texture, Assert.Single(lamps, e => e.Model == model).Textures);
+        Assert.Contains("316_01_1", Assert.Single(lamps, e => e.Model == "410_02_1").Textures);
     }
 
     /// <summary>Every fitting the game's own catalogue names is in the list.</summary>

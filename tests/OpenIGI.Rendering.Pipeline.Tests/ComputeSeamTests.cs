@@ -64,6 +64,8 @@ public sealed class ComputeSeamTests
 
         device.SetComputeUniform(filter, "uWidth", 16);
         device.SetComputeUniform(filter, "uRadius", 2.5f);
+        device.SetComputeUniform(filter, "uProbeStep", 8);
+        device.SetComputeUniform(filter, "uProbeFrame", 37);
         device.Dispatch(filter, 2, 2);
 
         Assert.Equal(new RecordedRhiCommand.Dispatch(2, 2, 1), Assert.Single(rhi.CommandsOf<RecordedRhiCommand.Dispatch>()));
@@ -78,7 +80,9 @@ public sealed class ComputeSeamTests
         RecordedBuffer globals = Assert.Single(rhi.Resources.OfType<RecordedBuffer>(), buffer => buffer.Label.EndsWith(".globals", StringComparison.Ordinal));
         Assert.Equal(16, BitConverter.ToInt32(globals.Contents, 0));
         Assert.Equal(2.5f, BitConverter.ToSingle(globals.Contents, 8));
-        Assert.Equal(0, BitConverter.ToInt32(globals.Contents, 12));
+        Assert.Equal(8, BitConverter.ToInt32(globals.Contents, 12));
+        Assert.Equal(37, BitConverter.ToInt32(globals.Contents, 16));
+        Assert.Equal(0, BitConverter.ToInt32(globals.Contents, 20));
 
         GC.KeepAlive((filtered, accumulated));
     }

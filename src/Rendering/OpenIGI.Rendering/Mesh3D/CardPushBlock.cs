@@ -41,7 +41,7 @@ public static class CardPushBlock
 
         modelViewProjection.CopyColumnMajorTo(block[..16]);
         block[16..MaterialOffset].Clear();
-        if (material.AuthoredDetail && material.Emissive > 0f)
+        if (material.Emissive > 0f)
         {
             // Card normals are model-space. The unused normal matrix lanes
             // can hold the two exact 24-bit values used by the visible pass.

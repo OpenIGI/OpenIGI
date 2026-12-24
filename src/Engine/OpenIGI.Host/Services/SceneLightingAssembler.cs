@@ -295,11 +295,9 @@ internal sealed class SceneLightingAssembler(
                 (float)(eye.Position.Y - liveGiCards.Origin.Y),
                 (float)(eye.Position.Z - liveGiCards.Origin.Z));
 
-            // The gather's cadence: it re-traces every Nth frame and the atlas stands in between.
-            // See r_screen_gi_cadence for why that is sound and why it beats cutting the ray count.
             int giFilterRadius = ScreenGatherCVars.ScreenGatherFilter.Value;
-            int giCadence = Math.Max(ScreenGatherCVars.ScreenGatherCadence.Value, 1);
-            bool giTraceThisFrame = !state.ScreenGi.HasHistory || (state.ScreenGi.CadenceCursor % giCadence) == 0;
+            bool giTraceThisFrame = state.ScreenGi.NeedsTrace(
+                eye.Orientation, giCameraToCache, giUnprojection, ScreenGatherCVars.ScreenGatherCadence.Value);
             state.ScreenGi.CadenceCursor++;
 
             int write = state.ScreenGi.Frame & 1;
@@ -363,7 +361,9 @@ internal sealed class SceneLightingAssembler(
                         state.ScreenGi.Filtered,
                         state.ScreenGi.IndirectWidth,
                         state.ScreenGi.IndirectHeight,
-                        giFilterRadius);
+                        giFilterRadius,
+                        giStep,
+                        state.ScreenGi.Frame);
                 }
 
                 // What this frame becomes to the NEXT GATHER: only a frame that actually traced moves
@@ -460,6 +460,11 @@ internal sealed class SceneLightingAssembler(
         }
         else
         {
+            if (!giPixelsRan)
+            {
+                _device.SetScreenIndirect(TextureHandle.None, 0f);
+            }
+
             // The gather did not run this frame, so next frame has nothing coherent to reproject onto.
             state.ScreenGi.HasHistory = false;
             state.ScreenGi.ResolveHasHistory = false;

@@ -8,7 +8,7 @@ from capture import root,poses,perimeter_poses
 stage=Path(sys.argv[1])
 perimeter=sys.argv[2:3]==['perimeter']
 if perimeter:poses=perimeter_poses
-dest=root/'artifacts'/('perimeter-live' if perimeter else 'facade-live')
+dest=root/'artifacts'/('perimeter-cast' if perimeter else 'facade-cast')
 dest.mkdir(exist_ok=True)
 assets=root/'apps/OpenIGI.Composition/Assets/Pbr'
 records=[]
@@ -23,7 +23,7 @@ for preset in ('vanilla','high'):
     for i,(before,after) in enumerate(zip(a,b)):
         t=before['frame']
         assert t==after['frame'] and before['camera']==after['camera']
-        changed=np.count_nonzero(np.any(pixels('old',preset,t)!=pixels('final',preset,t),axis=2))
+        changed=np.count_nonzero(np.any(pixels('old',preset,t)!=pixels(final,preset,t),axis=2))
         if preset=='vanilla':
             assert not changed,(i,changed)
             continue
@@ -31,7 +31,7 @@ for preset in ('vanilla','high'):
         assert key==before['hits'][0].split()[0] and flags[:2]==['True','True']
         assert changed>500
         v=next(r for r in json.loads((assets/key/'variants.json').read_text()) if '/level1/' in r['Archive'])
-        assert v['Revision']==(35 if perimeter else 34) and (int(w),int(h))==(v['Width']*v['MapScale'],v['Height']*v['MapScale'])
+        assert v['Revision']==36 and (int(w),int(h))==(v['Width']*v['MapScale'],v['Height']*v['MapScale'])
         record=dict(**after,previous=before['hits'][0],changed=int(changed),vanillaChanged=0)
         for tag,phase,offset in [('before','old',0),('after',final,0),('label',final,3),('normal',final,8),('roughness',final,12)]:
             file=dest/f'{i}-{tag}.webp'

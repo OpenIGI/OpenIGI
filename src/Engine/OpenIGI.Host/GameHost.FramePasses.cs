@@ -240,6 +240,7 @@ public sealed partial class GameHost
             // a backdrop swapped under a departure would be a different place from the one the card
             // is over.
             bool changeWanted = !_menuFlow.PauseMenu
+                && !WaitingForBackdropUploads
                 && !_loadSequence.IsActive
                 && (state.PreviewLoader is { HasResult: true }
                     || _showcaseCamera is { IsCutDue: true }
@@ -253,7 +254,7 @@ public sealed partial class GameHost
             // the dissolve reveals is the settled backdrop rather than one still lighting up. A field
             // that is still baking is not waited for -- that is seconds, and it crosses over under its
             // own hold when it lands.
-            if (_menuFlow.DissolveRevealPending && !_gi.IsConverging)
+            if (_menuFlow.DissolveRevealPending && !WaitingForBackdropUploads && !_gi.IsConverging)
             {
                 _menuFlow.DissolveRevealPending = false;
                 _menuFlow.Dissolve.Retarget(0f);
@@ -514,6 +515,11 @@ public sealed partial class GameHost
         _lamps.Update(_loop.TimeSource.Milliseconds, audible: !_menuFlow.MenuMode && _session.Mission is not null);
     }
 
+    // Keep drawing the shell over the outgoing picture while the new scene uploads in small batches.
+    // Drawing it even once behind the opaque dissolve would synchronously load every visible texture.
+    private bool WaitingForBackdropUploads => _menuFlow.OverShowcase && _menuFlow.DissolveRevealPending
+        && _menuFlow.HeldFrame.IsValid && !EnteringMission && BackdropLite && _arming is { IsArmed: false };
+
     /// <summary>Draws what goes over the world: the shell, the warm-up, the title card and the console.</summary>
     private void DrawPresentation(FrameLoopState state)
     {
@@ -528,7 +534,7 @@ public sealed partial class GameHost
             state.FramePerformance.NoteFrame();
         }
 
-        if (_scene is not null && _world is not null && _camera is not null)
+        if (_scene is not null && _world is not null && _camera is not null && !WaitingForBackdropUploads)
         {
             RenderWorld(state, state.Console);
         }

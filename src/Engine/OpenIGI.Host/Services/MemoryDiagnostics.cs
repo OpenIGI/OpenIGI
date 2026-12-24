@@ -64,23 +64,14 @@ internal sealed class MemoryDiagnostics(IGraphicsDevice device, IOpenIgiLogger l
         return text.ToString().TrimEnd('\n');
     }
 
-    /// <summary>Gives back what a finished load leaves idle: upload staging, and the large-object heap's holes.</summary>
-    /// <remarks>
-    /// Called under the held frame of a backdrop swap, where a collection's pause is not seen. A level's
-    /// worth of decoded pictures has just gone through the large-object heap, which the collector does
-    /// not compact unless asked -- the holes they leave are memory the process keeps. The browser's runtime
-    /// (Mono) has no such heap and throws PlatformNotSupportedException for any mode but Default, so there
-    /// the collection runs without it.
-    /// </remarks>
+    /// <summary>Release staging after a preview swap without forcing a full heap compaction on the UI thread.</summary>
     public void TrimAfterLoad()
     {
         device.TrimMemory();
         if (!OperatingSystem.IsBrowser())
         {
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
         }
-
-        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
     }
 
     /// <summary>Drops what a level's load kept for its uploads, once they are done.</summary>

@@ -51,6 +51,12 @@ internal sealed class ScreenGiHistory
     public int LastWrite { get; set; }
     public int CadenceCursor { get; set; }
 
+    // A turn exposes pixels outside the old grid. The velocity buffer can only
+    // reproject a single frame of motion, so only a stationary grid can be reused.
+    public bool NeedsTrace(Matrix3f rotation, Vector3f camera, DepthUnprojection projection, int cadence) =>
+        !HasHistory || rotation != PrevWorldToView || camera != PrevCameraToCache
+        || projection != PrevUnprojection || CadenceCursor % Math.Max(1, cadence) == 0;
+
     // The full-resolution temporal resolve's atlases: the sparse probe atlas upsampled and accumulated
     // per pixel so the indirect is pinned to the world rather than sliding with the sparse reprojection.
     // Ping-ponged like the probe atlases, sized to the full render, and read directly by the deferred fill.

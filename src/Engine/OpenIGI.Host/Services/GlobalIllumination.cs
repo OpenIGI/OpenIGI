@@ -126,7 +126,41 @@ internal sealed class GlobalIllumination : IHostService
     // interior the screen gather cannot reach. Also bounced through the surface cache. Empty until a
     // mission loads one; see EmissiveLightProposer.
     /// <summary>Gets the level's lamps, as fixtures.</summary>
-    public IReadOnlyList<LightFixture> LightFixtures { get; private set; } = [];
+    public IReadOnlyList<LightFixture> LightFixtures => _liveFixtures;
+
+    private LightFixture[] _liveFixtures = [];
+    private readonly List<(int Index, LightFixture Mount)> _liftLights = [];
+    private readonly List<int> _movedLights = [];
+
+    /// <summary>Move the shared switchboard and lighting inputs before selecting lights or drawing shadows.</summary>
+    public void PresentElevatorLights(IReadOnlyList<PlacedElevator>? cars, float blend, bool smooth, LampShadowMaps shadows)
+    {
+        _movedLights.Clear();
+        foreach ((int index, LightFixture mount) in _liftLights)
+        {
+            LightFixture pose = mount;
+            for (int i = 0; cars is not null && i < cars.Count; i++)
+            {
+                if (cars[i].Task.Name == mount.ElevatorName)
+                {
+                    pose = mount.OnElevator(cars[i], blend, smooth);
+                    break;
+                }
+            }
+
+            if (pose != _liveFixtures[index])
+            {
+                _liveFixtures[index] = pose;
+                shadows.InvalidateFixture(index);
+                _movedLights.Add(index);
+            }
+        }
+
+        if (_movedLights.Count > 0)
+        {
+            CardLighting?.RefreshLightPoses(_movedLights);
+        }
+    }
 
     // Which of those lamps are actually lit at this moment, and how far through switching on or out they
     // are. Built with the fixtures, and read by all three of the things a lamp is -- the punctual light
@@ -296,12 +330,21 @@ internal sealed class GlobalIllumination : IHostService
     public void ApplyLamps(EmissiveLightProposer.Proposal lamps, int missionId)
     {
         LampsMissionId = missionId;
-        LightFixtures = lamps.Fixtures;
+        // Keep the proposal immutable, including when a backdrop is promoted or a mission restarts.
+        _liveFixtures = [.. lamps.Fixtures];
+        _liftLights.Clear();
+        for (int i = 0; i < _liveFixtures.Length; i++)
+        {
+            if (_liveFixtures[i].ElevatorName is not null)
+            {
+                _liftLights.Add((i, _liveFixtures[i]));
+            }
+        }
 
         // One switchboard per set of fixtures, seeded by the mission so two levels' broken tubes do not
         // stutter in step. Everything that reads a lamp's output reads it from here, and everything that
         // holds one is handed the same instance rather than a copy of its state.
-        LampSwitchboard = new LampSwitchboard(lamps.Fixtures, missionId);
+        LampSwitchboard = new LampSwitchboard(LightFixtures, missionId);
         LampBounceRevision = LampSwitchboard.Revision;
 
         // Which sub-meshes glow and how brightly. Per sub-mesh rather than per texture, because one

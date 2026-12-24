@@ -5,6 +5,7 @@
 // face the same way, so a probe on the floor does not take light from one on the wall beside it.
 
 #include "../Common/ComputeBindings.slang"
+#include "../Common/ScreenProbeLayout.slang"
 
 OPENIGI_COMPUTE_IMAGE(0) [[vk::image_format("rgba16f")]] WTexture2D<float4> uFiltered;
 
@@ -25,6 +26,8 @@ struct Globals
     int uWidth;
     int uHeight;
     int uRadius;
+    int uProbeStep;
+    int uProbeFrame;
 
     // The texture units the three samplers above are bound through.
     int uAccum;
@@ -45,7 +48,14 @@ float FacingWeight(float cosine)
 
 float3 ProbeNormal(int2 probe)
 {
-    float2 uv = (float2(probe) + 0.5) / float2(float(g.uWidth), float(g.uHeight));
+    // Sample the surface the probe traced. Normalising by the rounded-up grid
+    // reads the far side of thin edges when the final tile is only partly full.
+    uint width;
+    uint height;
+    uSceneNormal.GetDimensions(width, height);
+    int2 size = int2(int(width), int(height));
+    int2 pixel = min(probe * g.uProbeStep + ProbeTileOffset(g.uProbeFrame, g.uProbeStep), size - 1);
+    float2 uv = (float2(pixel) + 0.5) / float2(size);
     float3 n = (ComputeSample(uSceneNormal, uSceneNormalSampler, uv).xyz * 2.0) - 1.0;
     float len = length(n);
     return len > 0.001 ? (n / len) : float3(0.0, 0.0, 0.0);
@@ -91,7 +101,10 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     }
 
     spacing = spacingCount > 0.0 ? spacing / spacingCount : 1.0;
-    float denom = (2.0 * spacing * spacing) + 1e-6;
+    // The gather has already pooled adjacent probes. Sample every other probe
+    // here to average independent pools at the same tap count. Keep the narrow
+    // falloff perpendicular to the surface to separate parallel layers.
+    float denom = (8.0 * spacing * spacing) + 1e-6;
 
     float3 sum = float3(0.0, 0.0, 0.0);
     float weight = 0.0;
@@ -99,7 +112,11 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     {
         for (int x = -g.uRadius; x <= g.uRadius; x++)
         {
-            int2 n = clamp(probe + int2(x, y), int2(0, 0), int2(g.uWidth - 1, g.uHeight - 1));
+            int2 n = probe + 2 * int2(x, y);
+            if (any(n < int2(0, 0)) || any(n >= int2(g.uWidth, g.uHeight)))
+            {
+                continue;
+            }
             float4 np = uPosition.Load(int3(n, 0));
             if (np.w <= 0.0)
             {
@@ -118,7 +135,8 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
             // Weighted by how long each neighbour has been accumulating, so a probe with a dozen frames
             // behind it counts for more than one that has just started.
-            float w = exp(-dot(delta, delta) / denom) * (na.a + 1.0) * facing;
+            float plane = dot(delta, cn);
+            float w = exp(-(dot(delta, delta) + 12.0 * plane * plane) / denom) * (na.a + 1.0) * facing;
             sum += na.rgb * w;
             weight += w;
         }

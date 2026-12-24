@@ -12,5 +12,8 @@ public sealed class MissionPreviewLoaderTests
     [InlineData(0.0001f, true)]
     [InlineData(0.25f, true)]
     public void GroundDetailIsOnlyDerivedWhenTheRendererCanUseIt(float strength, bool expected)
-        => Assert.Equal(expected, MissionPreviewLoader.ShouldDeriveGroundDetail(strength));
+    {
+        Assert.Equal(expected, MissionPreviewLoader.ShouldDeriveGroundDetail(strength));
+        Assert.False(MissionPreviewLoader.ShouldDeriveGroundDetail(strength, lite: true));
+    }
 }

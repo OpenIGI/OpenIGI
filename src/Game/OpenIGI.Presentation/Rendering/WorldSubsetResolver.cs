@@ -427,6 +427,9 @@ internal sealed class WorldSubsetResolver
                 // somebody having looked at it, and nothing worked out here overrules that.
                 if (material.Emissive <= 0f
                     && Lamps.TryGetStrength(displayed.Instance.Name, subset.MaterialSlot, out float glow)
+                    // Older mission lists include the steel joints. Respect the shared casing
+                    // classification even when no authored texture pack is active.
+                    && !_materials.IsHousing(texture, displayed.Instance.Name)
                     && !_textures.IsHousing(diffuse, displayed.Instance.Name))
                 {
                     material = material with { Emissive = glow };

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.Textures;
@@ -31,9 +32,11 @@ internal sealed class WorldTextureCache
     private readonly HashSet<TextureHandle> _vary = [];
     private int _groundMode = MaterialCVars.GroundMode.Value;
     private bool _useAuthored = AuthoredSurface.Supported;
+    private bool _repairCutouts = GraphicsPresetRegistry.Default.Look != GraphicsPreset.Vanilla;
     private bool _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
 
-    internal bool LookChanged => _useAuthored != AuthoredSurface.Supported;
+    internal bool LookChanged => _useAuthored != AuthoredSurface.Supported
+        || _repairCutouts != (GraphicsPresetRegistry.Default.Look != GraphicsPreset.Vanilla);
 
     internal bool SwitchDetail()
     {
@@ -68,7 +71,8 @@ internal sealed class WorldTextureCache
         _authored.TryGetValue(texture, out var surface)
             ? original with
             {
-                AuthoredDetail = true, Matte = false, PorousAlbedoScale = null, EmissionBounds = surface.Bounds,
+                AuthoredDetail = true, Matte = false, PorousAlbedoScale = null,
+                EmissionBounds = surface.Bounds.Upper > 0 ? surface.Bounds : original.EmissionBounds,
                 GroundOrigin = _vary.Contains(texture) ? (0f, 0f) : null,
             }
             : original;
@@ -133,6 +137,7 @@ internal sealed class WorldTextureCache
     {
         Release();
         _useAuthored = AuthoredSurface.Supported;
+        _repairCutouts = GraphicsPresetRegistry.Default.Look != GraphicsPreset.Vanilla;
         _showDetail = MaterialCVars.MaterialDetailEnabled.Value;
 
         // A name that had no texture before may well have one now, and the other way round.
@@ -276,7 +281,7 @@ internal sealed class WorldTextureCache
 
     private WindowFrame? FindFrame(string name, int width, int height)
     {
-        if (!_useAuthored || !_windowFrames.TryGetValue(name, out var frame))
+        if (!_windowFrames.TryGetValue(name, out var frame) || !(frame.IsCutout ? _repairCutouts : _useAuthored))
         {
             return null;
         }
@@ -289,11 +294,11 @@ internal sealed class WorldTextureCache
 
         if (!frame.Matches(entry.Data.Span, width, height))
         {
-            _logger.Warning(LogCategory, $"Skipping window frame {name}: HD image changed.");
+            _logger.Warning(LogCategory, $"Skipping frame mask {name}: HD image changed.");
             return null;
         }
 
-        _logger.Information(LogCategory, $"HD window frame {name} ({width}x{height}).");
+        _logger.Information(LogCategory, $"HD frame mask {name} ({width}x{height}).");
         return frame;
     }
 
@@ -402,11 +407,8 @@ internal sealed class WorldTextureCache
                 return false;
             }
 
-            var image = frame?.Apply(surface.Colour) ?? surface.Colour;
-            handle = _device.CreateTexture(
-                new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, TextureAddressMode.Repeat),
-                image.Pixels);
-            if (maps.TryAttachPacked(handle, surface.Detail, image.Width, image.Height))
+            handle = surface.Upload(_device, maps, TextureAddressMode.Repeat, frame);
+            if (handle.IsValid)
             {
                 _authored.Add(handle, (surface.EmissionBounds, surface.HousingOn));
                 if (VehicleFinish.TryUpload(name, surface, _device, maps, _logger) is { } vehicle)
@@ -428,18 +430,13 @@ internal sealed class WorldTextureCache
                 }
 
                 RecordUpload(name, width, height, true);
-                if (image.Width != width || image.Height != height)
+                if (surface.Width != width || surface.Height != height)
                 {
-                    _scaledUploads[name] = new(image.Width, image.Height, true, true);
+                    _scaledUploads[name] = new(surface.Width, surface.Height, true, true);
                 }
 
-                _logger.Information(LogCategory, $"Authored surface {name} ({image.Width}x{image.Height}).");
+                _logger.Information(LogCategory, $"Authored surface {name} ({surface.Width}x{surface.Height}){(surface.IsCompressed ? " BC" : "")}.");
                 return true;
-            }
-
-            if (handle.IsValid)
-            {
-                _device.DestroyTexture(handle);
             }
 
             _logger.Warning(LogCategory, $"No authored detail bound for {name}. Using original surface.");

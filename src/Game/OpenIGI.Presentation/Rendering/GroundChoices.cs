@@ -79,14 +79,14 @@ public sealed class GroundChoices
             || entry.GetProperty("Source").GetString() != fingerprint
             || entry.GetProperty("Png").GetString() != source.HdDigest
             || !entry.GetProperty("PriorBases").EnumerateArray().Any(v => v.GetString() == source.BaseDigest)
-            || entry.GetProperty("Width").GetInt32() != source.Colour.Width
-            || entry.GetProperty("Height").GetInt32() != source.Colour.Height
+            || entry.GetProperty("Width").GetInt32() != source.Width
+            || entry.GetProperty("Height").GetInt32() != source.Height
             || entry.GetProperty("Revision").GetInt32() != mode || entry.TryGetProperty("MapScale", out _))
         {
             throw new InvalidDataException("Stale ground material.");
         }
 
-        return AuthoredSurface.ReadMaps(directory, entry, fingerprint, source.Colour.Width, source.Colour.Height,
+        return AuthoredSurface.ReadMaps(directory, entry, fingerprint, source.Width, source.Height,
             terrainOcclusion: terrain && mode == 1, layers: source.Layers);
     }
 
@@ -140,10 +140,8 @@ public sealed class GroundChoices
 
         void Upload(AuthoredSurface surface, ref TextureHandle handle)
         {
-            var image = surface.Colour;
-            handle = device.CreateTexture(new TextureDescription(image.Width, image.Height, image.MipLevels,
-                TextureFilter.Linear, address), image.Pixels);
-            if (!handle.IsValid || !maps.TryAttachPacked(handle, surface.Detail, image.Width, image.Height, address))
+            handle = surface.Upload(device, maps, address);
+            if (!handle.IsValid)
             {
                 throw new InvalidDataException("Ground detail upload failed.");
             }

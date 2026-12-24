@@ -36,20 +36,20 @@ void main()
     vec4 _28 = vec4(input_position, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
     vec4 clip = _28;
     float _33 = _28.y;
-    float _475;
+    float _517;
     if (_45)
     {
-        _475 = -_33;
+        _517 = -_33;
     }
     else
     {
-        _475 = _33;
+        _517 = _33;
     }
-    vec4 _627 = clip;
-    _627.y = _475;
-    _627.z = (_627.z + _627.w) * 0.5;
-    clip = _627;
-    gl_Position = _627;
+    vec4 _700 = clip;
+    _700.y = _517;
+    _700.z = (_700.z + _700.w) * 0.5;
+    clip = _700;
+    gl_Position = _700;
     entryPointParam_vertexMain_diffuseUv = input_diffuseUv;
     entryPointParam_vertexMain_color = input_colorBgra.zyxw;
     entryPointParam_vertexMain_modelNormal = input_normal;

@@ -97,6 +97,30 @@ public readonly record struct LightFixture(
     float HalfLength = 0f,
     float HalfWidth = 0f)
 {
+    /// <summary>Owning elevator task, when the surveyed position is relative to a moving car.</summary>
+    public string? ElevatorName { get; init; }
+
+    /// <summary>Moves an authored fixture with the car, using the same presentation pose as its mesh.</summary>
+    public LightFixture OnElevator(PlacedElevator elevator, float tickBlend, bool smooth)
+    {
+        ArgumentNullException.ThrowIfNull(elevator);
+        Vector3d start = elevator.State.StartPosition / WorldScene.UnitsPerMetre;
+        Vector3d current = elevator.DrawPositionAt(tickBlend, smooth);
+        Matrix3f orientation = elevator.Orientation;
+        if (orientation == elevator.AuthoredOrientation)
+        {
+            return this with { Position = Position + (current - start) };
+        }
+
+        Matrix3f rotation = orientation.Transposed() * elevator.AuthoredOrientation;
+        return this with
+        {
+            Position = current + rotation.Transform(Position - start),
+            Direction = rotation.Transform(Direction),
+            Axis = rotation.Transform(Axis),
+        };
+    }
+
     /// <summary>Gets a value indicating whether this fixture throws its light one way.</summary>
     /// <remarks>
     /// A direction of no length is the extractor saying it could not tell, which is a normal outcome;

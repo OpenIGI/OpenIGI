@@ -15,6 +15,7 @@ root=here.parent.parent
 mission=globals().get('mission',1)
 source=root/'artifacts/pbr-audit'/str(mission)
 out=root/'apps/OpenIGI.Composition/Assets/Pbr'
+materials=json.loads((out.parent/'materials.json').read_text(encoding='utf-8-sig'))['textures']
 cliffs=globals().get('cliffs',False)
 atlas=globals().get('atlas',False)
 ground=atlas or globals().get('ground',False)
@@ -257,15 +258,11 @@ def material(row,title):
         bs.inputs['Emission Strength'].default_value=2.8
     # Match the lamp's casing to the model. The same image on a different
     # fitting (e.g. the garage ceiling strip) may itself be the light source.
-    housings={'216_04_1':'216_01_1','216_05_1':'216_01_1','206_04_1':'226_01_1',
-              '316_01_1':'316_01_1','316_02_1':'316_01_1'}
-    if key in housings:
-        spec['HousingOn']=housings[key]
-    if key in ('236_01_1','316_04_1','216_03_1'):
-        # UNORM8 U interval followed by up to two V intervals. Outside these the fitting is lit.
-        spec['EmissionBounds']={'236_01_1':[74,255,166,224,166,224],
-                                '316_04_1':[0,255,44,100,174,225],
-                                '216_03_1':[9,246,61,108,155,201]}[key]
+    shared=materials.get(key,{})
+    if 'housingOn' in shared:
+        spec['HousingOn']=shared['housingOn']
+    if 'emissionBounds' in shared:
+        spec['EmissionBounds']=shared['emissionBounds']
         bs.inputs['Emission Color'].default_value=(1,.883,.57,1)
         strength=node('Math',(-310,-465),'Luminous insert only')
         strength.operation='MULTIPLY'

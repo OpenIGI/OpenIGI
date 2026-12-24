@@ -41,8 +41,11 @@ internal static class PackCompression
     /// <summary>Compresses one world texture's frame.</summary>
     /// <param name="frame">The frame, its image a single uncompressed level.</param>
     /// <param name="quality">How hard the encoder searches.</param>
+    /// <param name="heightMask">Optional linear terrain height chain in blue. Applied after colour filtering.</param>
+    /// <param name="encoder">Optional offline ISPC encoder.</param>
     /// <returns>The same frame, carrying the stored chains and a small proxy as its image.</returns>
-    public static PackPicture.Frame Compress(in PackPicture.Frame frame, BlockQuality quality)
+    public static PackPicture.Frame Compress(in PackPicture.Frame frame, BlockQuality quality, Bgra32[]? heightMask = null,
+        IspcEncoder? encoder = null)
     {
         TextureImage image = frame.Image;
 
@@ -51,13 +54,13 @@ internal static class PackCompression
         image = cutout ? image.RebuildMipChain() : image.WithMipChain();
         image.PreserveAlphaCoverage(AlphaTestCutoff);
 
-        BlockFormat format = !cutout && IsOpaque(image.Pixels) ? BlockFormat.Bc1 : BlockFormat.Bc7;
+        BlockFormat format = heightMask is null && !cutout && IsOpaque(image.Pixels) ? BlockFormat.Bc1 : BlockFormat.Bc7;
         CompressedTextureImage picture = new(
             format,
             image.Width,
             image.Height,
             image.MipLevels,
-            EncodeChain(image, format, quality),
+            EncodeChain(image, format, quality, heightMask, encoder),
             cutout,
             Proxy(image));
 
@@ -70,7 +73,7 @@ internal static class PackCompression
                 map.Width,
                 map.Height,
                 levels,
-                EncodeLinearChain(pixels, map.Width, map.Height, levels, quality),
+                EncodeLinearChain(pixels, map.Width, map.Height, levels, quality, encoder),
                 isCutout: false,
                 proxy: null);
         }
@@ -97,19 +100,35 @@ internal static class PackCompression
         return true;
     }
 
-    private static byte[] EncodeChain(TextureImage image, BlockFormat format, BlockQuality quality)
+    private static byte[] EncodeChain(TextureImage image, BlockFormat format, BlockQuality quality, Bgra32[]? heightMask,
+        IspcEncoder? encoder)
     {
         using MemoryStream chain = new();
+        int at = 0;
         for (int level = 0; level < image.MipLevels; level++)
         {
             (int width, int height) = image.GetLevelSize(level);
-            chain.Write(BlockCodec.Encode(image.GetLevel(level), width, height, format, quality));
+            ReadOnlySpan<Bgra32> pixels = image.GetLevel(level);
+            if (heightMask is not null)
+            {
+                Bgra32[] scan = pixels.ToArray();
+                for (int i = 0; i < scan.Length; i++)
+                {
+                    scan[i] = scan[i].WithAlpha(heightMask[at++].B);
+                }
+
+                pixels = scan;
+            }
+
+            chain.Write(encoder?.Encode(pixels, width, height, format)
+                ?? BlockCodec.Encode(pixels, width, height, format, quality));
         }
 
         return chain.ToArray();
     }
 
-    private static byte[] EncodeLinearChain(Bgra32[] pixels, int width, int height, int levels, BlockQuality quality)
+    private static byte[] EncodeLinearChain(Bgra32[] pixels, int width, int height, int levels, BlockQuality quality,
+        IspcEncoder? encoder)
     {
         using MemoryStream chain = new();
         int at = 0;
@@ -118,7 +137,9 @@ internal static class PackCompression
             int levelWidth = Math.Max(1, width >> level);
             int levelHeight = Math.Max(1, height >> level);
             int count = levelWidth * levelHeight;
-            chain.Write(BlockCodec.Encode(pixels.AsSpan(at, count), levelWidth, levelHeight, BlockFormat.Bc7, quality));
+            var input = pixels.AsSpan(at, count);
+            chain.Write(encoder?.Encode(input, levelWidth, levelHeight, BlockFormat.Bc7)
+                ?? BlockCodec.Encode(input, levelWidth, levelHeight, BlockFormat.Bc7, quality));
             at += count;
         }
 

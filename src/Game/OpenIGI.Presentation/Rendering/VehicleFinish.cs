@@ -39,16 +39,14 @@ internal sealed class VehicleFinish
             using var manifest = JsonDocument.Parse(file);
             var entry = manifest.RootElement;
             var finish = source.ReadVehicle(root, entry);
-            var image = finish.Colour;
-            handle = device.CreateTexture(new TextureDescription(image.Width, image.Height, image.MipLevels,
-                TextureFilter.Linear, TextureAddressMode.Repeat), image.Pixels);
-            if (!handle.IsValid || !maps.TryAttachPacked(handle, finish.Detail, image.Width, image.Height))
+            handle = finish.Upload(device, maps, TextureAddressMode.Repeat);
+            if (!handle.IsValid)
             {
                 throw new InvalidDataException("Cannot attach vehicle detail.");
             }
 
             var result = new VehicleFinish(handle, entry.GetProperty("Bindings"));
-            logger.Information("Materials", $"Vehicle finish {name} ({image.Width}x{image.Height}).");
+            logger.Information("Materials", $"Vehicle finish {name} ({finish.Width}x{finish.Height}).");
             return result;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException

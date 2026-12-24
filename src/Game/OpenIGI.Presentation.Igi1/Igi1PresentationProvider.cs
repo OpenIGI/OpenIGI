@@ -298,5 +298,6 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
             request.DerivedDetail,
             request.Work,
             request.Materials,
-            request.Overrides);
+            request.Overrides,
+            request.DeferAuthored);
 }

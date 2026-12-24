@@ -68,27 +68,13 @@ internal sealed class SurfaceCacheLocalLights
             LightFixture fixture = fixtures[i];
             int at = i * FloatsPerLight;
 
-            packed[at] = (float)(fixture.Position.X - _origin.X);
-            packed[at + 1] = (float)(fixture.Position.Y - _origin.Y);
-            packed[at + 2] = (float)(fixture.Position.Z - _origin.Z);
+            PackPose(packed, at, fixture);
             packed[at + 3] = fixture.Radius;
 
             packed[at + 4] = fixture.Colour.X;
             packed[at + 5] = fixture.Colour.Y;
             packed[at + 6] = fixture.Colour.Z;
             packed[at + 7] = MathF.Min(fixture.Intensity, SurfaceCacheLighting.MaximumLampIntensity);
-
-            // Zero unless the fixture's own geometry agreed on a facing, which the shader reads as a
-            // source that shines every way rather than as one aimed at a guess.
-            if (fixture.IsDirectional)
-            {
-                packed[at + 8] = fixture.Direction.X;
-                packed[at + 9] = fixture.Direction.Y;
-                packed[at + 10] = fixture.Direction.Z;
-            }
-
-            // No shadow map until SetLampMapEntries says otherwise.
-            packed[at + 11] = BitConverter.Int32BitsToSingle(-1);
         }
 
         _packed = packed;
@@ -96,6 +82,34 @@ internal sealed class SurfaceCacheLocalLights
         _device.UpdateStorageBuffer<float>(_lights, packed);
 
         _logger.Information(LogCategory, $"Card lighting: {fixtures.Count} local light(s).");
+    }
+
+    private void PackPose(float[] packed, int at, in LightFixture fixture)
+    {
+        packed[at] = (float)(fixture.Position.X - _origin.X);
+        packed[at + 1] = (float)(fixture.Position.Y - _origin.Y);
+        packed[at + 2] = (float)(fixture.Position.Z - _origin.Z);
+        packed[at + 8] = fixture.IsDirectional ? fixture.Direction.X : 0f;
+        packed[at + 9] = fixture.IsDirectional ? fixture.Direction.Y : 0f;
+        packed[at + 10] = fixture.IsDirectional ? fixture.Direction.Z : 0f;
+        // No shadow map until SetLampMapEntries supplies one at this pose.
+        packed[at + 11] = BitConverter.Int32BitsToSingle(-1);
+    }
+
+    internal void RefreshLightPoses(IReadOnlyList<int> moved)
+    {
+        if (_packed is not { } packed || _fixtures is not { } fixtures || !_lights.IsValid)
+        {
+            return;
+        }
+
+        for (int j = 0; j < moved.Count; j++)
+        {
+            int i = moved[j];
+            PackPose(packed, i * FloatsPerLight, fixtures[i]);
+        }
+
+        _device.UpdateStorageBuffer<float>(_lights, packed);
     }
 
     /// <summary>Records which lamps hold coarse maps, re-sending only what changed.</summary>

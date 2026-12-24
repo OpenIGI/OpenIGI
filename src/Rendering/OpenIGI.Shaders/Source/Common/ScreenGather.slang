@@ -343,11 +343,9 @@ bool ScreenTraceRadiance(float3 viewOrigin, float3 viewNormal, float3 viewDir, o
     int used = int(clamp(pixels, 1.0, float(uScreenTraceSteps)));
     float stride = 1.0 / float(used);
 #if OPENIGI_SCREEN_HIT_REPROJECT == 1
-    // Interleaved gradient noise on the start pixel, advanced every frame, to seed the
-    // march: a hash of the position alone gave a still camera the same step offsets for ever, and any
-    // sub-pixel move scrambled them, flipping thin hits in and out under a hand on the mouse.
+    // Keep the march in phase with the probe's sampling cycle.
     float2 noisePixel = (startUv * float2(float(uScreenWidth), float(uScreenHeight)))
-        + (5.588238 * float(uFrameIndex & 63));
+        + (5.588238 * float(uFrameIndex & 3));
     float jitter = frac(52.9829189 * frac(dot(noisePixel, float2(0.06711056, 0.00583715)))) * stride;
 #elif OPENIGI_GATHER_PIXEL
     // White noise on the start pixel and the frame, as every other number the pixel gather draws.
@@ -643,9 +641,14 @@ GatherRay GatherOneRay(GatherProbe probe, float3 world, float3 normal, float3 vi
 
     // A stratified cosine hemisphere: the sixteen rays cover a four-by-four grid of the square the
     // mapping comes from, so no two land in the same place however the jitter falls.
-    float2 probeUv =
-        (float2(float(ray % kHemisphereResolution), float(ray / kHemisphereResolution)) + jitter)
-        / float(kHemisphereResolution);
+    float2 cell = float2(float(ray % kHemisphereResolution), float(ray / kHemisphereResolution));
+#if OPENIGI_SCREEN_HIT_REPROJECT == 1
+    // Interleave the rows within each column and vice versa. A single shared
+    // offset puts all sixteen rays on four rings, moving together across a
+    // bright window. This spreads both azimuth and elevation over sixteen bins.
+    jitter = frac(jitter + cell.yx / float(kHemisphereResolution));
+#endif
+    float2 probeUv = (cell + jitter) / float(kHemisphereResolution);
     float phi = 6.28318530718 * probeUv.x;
     float cosTheta = sqrt(probeUv.y);
     float sinTheta = sqrt(max(0.0, 1.0 - (cosTheta * cosTheta)));

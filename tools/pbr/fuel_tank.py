@@ -1,12 +1,13 @@
-"""438_01_1, pale enamel on welded steel. See tank-source/SOURCE.txt for detail credits."""
+"""438_01_1, cast cement and the earlier steel alternative. See facade/README.md and tank-source/SOURCE.txt."""
 import hashlib
+from facade.cast import concrete as cast_concrete
 from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
 
 PROFILE = 'painted fuel tank'
-CONCRETE = 'brushed concrete tank'
+CONCRETE = 'cast concrete tank'
 SCALE = 4
 controls = Path(__file__).with_name('tank-source')/'controls.json'
 
@@ -24,10 +25,8 @@ def finish(base, values):
     def noise(rows, cols):
         return zoom(rng.standard_normal((rows, cols), dtype='f'), (h/rows, w/cols),
                     order=3, mode='grid-wrap', grid_mode=True)
-    concrete = 'Concrete roughness' in values
     def scan(name, digest, mode):
-        source = controls.parent/'concrete' if concrete else controls.parent
-        path = source/(name+'.jpg')
+        path = controls.parent/(name+'.jpg')
         assert hashlib.md5(path.read_bytes()).hexdigest() == digest
         with Image.open(path) as im:
             assert im.size == (1024, 1024)
@@ -35,16 +34,7 @@ def finish(base, values):
             strip = Image.new(mode, (w, 3*w))
             for i in range(3):
                 strip.paste(im.convert(mode), (0, i*w))
-            if not concrete:
-                return np.asarray(strip.resize((w, h), Image.Resampling.LANCZOS), dtype='f')
-            # Use identical offsets and masks in every channel. Each scale and the
-            # weights wrap over the whole page, including at the mesh's seven-U jump.
-            samples = []
-            for count, offset in [(1, (0, 0)), (2, (579, 163)), (2, (-215, 308))]:
-                a = np.asarray(strip.resize((w//count, h//count), Image.Resampling.LANCZOS), dtype='f')
-                a = np.roll(a, offset, axis=(0, 1))
-                samples.append(np.tile(a, (count, count)+(1,)*(a.ndim-2)))
-            return sum(a*(mask[:,:,None] if a.ndim==3 else mask) for a,mask in zip(samples, weights))
+            return np.asarray(strip.resize((w, h), Image.Resampling.LANCZOS), dtype='f')
     def bell(d, radius):
         return np.exp(-np.square(d/radius))
     def unit(a):
@@ -55,47 +45,22 @@ def finish(base, values):
     hd = np.asarray(Image.fromarray(base).resize((w, h), Image.Resampling.LANCZOS), dtype='f')
     # Preserve the HD paint variation, feather the two edges where U repeats around the shell.
     u = unit(np.minimum(x, w-x)/44)
-    if concrete:
-        # Cross-fade uneven patches so no single stain prints down the barrel.
-        blend = unit(.5+.32*noise(17, 5)+.1*noise(41, 12))
-        coarse = unit(.27+.18*noise(12, 4))
-        weights = [coarse, (1-coarse)*blend, (1-coarse)*(1-blend)]
-        # A continuous field of fine pores over broad trowel marks. The displacement
-        # scan drives only the long slopes, leaving the high frequencies to nor_gl.
-        rgb = scan('Diffuse', 'a8dcaf190900eff56de4571eef76cb7d', 'RGB')
-        relief = scan('Displacement', '36e5df76221ca74609692dfaa683231c', 'L')
-        normal = scan('nor_gl', '83544a8457287355d3c854791b7e7915', 'RGB')
-        rough = scan('Rough', 'c77b5b219f98aa5e458d183c9700fde2', 'L')
-        # Preserve the hue of the HD coating. Suppress the scan's repeated brown
-        # stains while keeping individual stones visible on both sides of the tank.
-        wash = values['Pale wash']
-        tint = 193 + .38*gaussian_filter(hd[:,:,:3]-193, (16,12,0), mode='wrap')
-        pigment = wash*tint + (1-wash)*rgb
-        grain = rgb[:,:,1]
-        micro = grain-gaussian_filter(grain, 14, mode='wrap')
-        pigment += (29*np.tanh(micro/23)+.31*(grain-105))[:,:,None]
-        # Continuous cement wash. No explicit course or plate lines in any channel.
-        dirt = unit(.22+.24*noise(17, 256)+.19*noise(11, 55))
-        rim = bell(np.minimum(y,h-y), 405)
-        washout = dirt*(.24+.76*rim)*values['Rain wash']
-        footing = rim*unit(.58+.12*noise(23, 36))
-        variation = (2.4*noise(16, 11) + 1.55*noise(14, 215) - 41*washout - 18*footing)
-        hd[:,:,:3] = pigment + variation[:,:,None]
-        height = (gaussian_filter(relief, 5, mode='wrap')-128)/32*values['Trowel relief']
-        dy, dx = [(.5*np.roll(height,-1,i)-.5*np.roll(height,1,i)) for i in (0,1)]
-        xy = normal[:,:,:2]-128
-        xy -= .65*gaussian_filter(xy, (4,4,0), mode='wrap')
-        xy *= values['Pore strength']/127.5
-        xy[:,:,0] -= dx
-        xy[:,:,1] += dy
-        # Limit the steepest pore slopes so they cannot recreate the broken terminator.
-        xy *= (.105/np.sqrt(.105**2+np.sum(xy*xy, axis=2, keepdims=True)))
-        normal[:,:,:2] = xy
-        normal[:,:,2] = np.sqrt(1-np.sum(xy*xy, axis=2))
+    if 'Concrete roughness' in values:
+        detail, slope, rough = cast_concrete('438_01_1', h, w, values['Pore strength'], values['Trowel relief'])
+        # Soft mineral wash with gentle rain streaks at the rim and footing.
+        # The tank UV changes direction at its cap. No painted joints or bolts.
+        tone = gaussian_filter(hd[:,:,:3], (9, 7, 0), mode='wrap')
+        tone = (tone - tone.mean(axis=(0,1))) * (.26 * u[:,:,None])
+        rim = bell(np.minimum(y,h-y), 365)
+        runoff = unit(.26+.17*noise(13, 61)+.14*noise(16, 215))
+        wear = 10*rim + values['Rain wash']*42*runoff*(.28+.72*rim)
+        colour = np.array([188,189,186],dtype='f') * values['Pale wash']
+        hd[:,:,:3] = colour + tone + (1.24*detail - wear)[:,:,None]
+        normal = np.dstack((slope, np.ones((h,w),dtype='f')))
+        normal /= np.linalg.norm(normal,axis=2,keepdims=True)
         orm = np.zeros_like(normal, dtype='uint8')
         orm[:,:,0] = 255
-        orm[:,:,1] = byte(255*np.clip(values['Concrete roughness']+(rough-213)/178
-                                      +.05*footing, .57, .95))
+        orm[:,:,1] = byte(255*np.clip(values['Concrete roughness']+1.24*rough+.022*rim, .64, .94))
         return byte(hd), byte(127.5*(1+normal)), orm
 
     pigment = (hd[:,:,:3]-193)*(.48*u[:,:,None]) + 193*values['Paint retention']

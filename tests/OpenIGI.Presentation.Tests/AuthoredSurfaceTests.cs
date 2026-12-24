@@ -2,10 +2,13 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
+using OpenIGI.Core.Threading;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.Ilff;
+using OpenIGI.Formats.Textures;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
+using OpenIGI.Rendering.Headless;
 using Xunit;
 
 namespace OpenIGI.Presentation.Tests;
@@ -13,6 +16,67 @@ namespace OpenIGI.Presentation.Tests;
 public sealed class AuthoredSurfaceTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("openigi-pbr").FullName;
+
+    [Theory]
+    [InlineData(BlockFormat.Bc1)]
+    [InlineData(BlockFormat.Bc7)]
+    public void BlockPairKeepsFullSizeAndFallsBackOnDevicesWithoutBlocks(BlockFormat format)
+    {
+        byte[] source = [33, 87];
+        string id = Convert.ToHexString(SHA256.HashData(source));
+        var proxy = TextureImage.FromPixels(1, 1, [Bgra32.White]);
+        var white = Bgra32.White;
+        var packed = Bgra32.FromRgba(140, 80, 175, 45);
+        var colour = Chain(format, white, proxy);
+        var data = Chain(BlockFormat.Bc7, packed, null);
+        var frame = new PackPicture.Frame(proxy, 4, 4, Compressed: colour, CompressedSurface: data);
+        var bytes = PackPicture.Write(new PackPicture.Content([frame], 4, 4, 0, 0, default));
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "openigi", "materials")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "pbr-00.res"), IresWriter.Write([
+            new($"LOCAL:Pbr~test~{id}~v2~surface.tex", IresEntryKind.Body, bytes),
+        ]));
+        ResourceOverrides layers = new(_root);
+        layers.Rescan();
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        var spec = JsonSerializer.SerializeToElement(new
+        {
+            Source = id, Width = 2, Height = 2, Revision = 2, MapScale = 2, Base = "source-base", Blocks = hash,
+        });
+        var surface = AuthoredSurface.Read("Pbr/test", spec, source, 2, 2, layers);
+        Assert.True(surface.IsCompressed);
+        Assert.Equal(4, surface.Width);
+        Assert.Equal(4, surface.Height);
+        Assert.Equal(3, surface.Colour.MipLevels);
+        Assert.Equal(16, surface.Detail.Length);
+        Assert.InRange(surface.Detail[0].G, 76, 84);
+        Assert.InRange(surface.Detail[0].A, 41, 49);
+
+        using var device = new RecordingGraphicsDevice();
+        using MaterialDetailPack maps = new(device, InlineWorkScheduler.Instance) { Enabled = false };
+        var handle = surface.Upload(device, maps, TextureAddressMode.Clamp);
+        Assert.True(handle.IsValid);
+        Assert.Equal(handle, Assert.Single(device.TextureDetails).Diffuse);
+        Assert.Equal(2, device.Textures.Count);
+        Assert.All(device.Textures, texture =>
+        {
+            Assert.Equal(3, texture.MipLevels);
+            Assert.Equal(TextureAddressMode.Clamp, texture.AddressMode);
+        });
+        Assert.True(device.Textures[1].HoldsData);
+
+        string key = $"Pbr/test/{id}/v2/surface.tex";
+        Assert.Throws<InvalidDataException>(() => AuthoredSurface.ReadBlocks(layers, key, "wrong", 4, 4));
+        Assert.Throws<InvalidDataException>(() => AuthoredSurface.ReadBlocks(layers, key, hash, 2, 4));
+        layers.Bypassed = true;
+        Assert.Throws<InvalidDataException>(() => AuthoredSurface.Read("Pbr/test", spec, source, 2, 2, layers));
+
+        static CompressedTextureImage Chain(BlockFormat kind, Bgra32 pixel, TextureImage? preview)
+        {
+            byte[] block = BlockCodec.Encode(Enumerable.Repeat(pixel, 16).ToArray(), 4, 4, kind, BlockQuality.Fast);
+            byte[] levels = [.. block, .. block, .. block];
+            return new CompressedTextureImage(kind, 4, 4, 3, levels, false, preview);
+        }
+    }
 
     [Fact]
     public void MaterialArchiveFollowsLayerSwitchesAndOriginalTextureBypass()

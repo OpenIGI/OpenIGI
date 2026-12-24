@@ -13,6 +13,11 @@ public static class MaterialCVars
         "r_ground", 1, 0, 2, CVarOptions.None,
         "Ground PBR. 0 original HD, 1 HD blended with scans, 2 scans only. Not saved.");
 
+    /// <summary>Scale the relief of ground scans independently of their colour and finish.</summary>
+    public static readonly NumericCVar<float> GroundNormalStrength = CVar.Float(
+        "r_ground_normal_strength", 1f, 0f, 1f, CVarOptions.None,
+        "Ground scan normals. 0 keeps the terrain geometry alone, 1 uses full relief. Not saved.");
+
     /// <summary>Short label shared by the inspector and live comparison notice.</summary>
     public static string GroundLabel => GroundMode.Value switch
     {

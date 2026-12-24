@@ -93,6 +93,7 @@ public sealed class GBufferPushBlockTests
         Assert.Equal(35.5f, block[25]);
         Assert.Equal(1f, block[26]);
         Assert.Equal(-2f, block[28]);
+        Assert.Equal(MaterialCVars.GroundNormalStrength.Value, block[29]);
         var scanned = blend with { Material = blend.Material with { GroundRepeats = 92 } };
         GBufferPushBlock.Write(block, scanned, Matrix4f.Identity, BlendMode.Additive);
         Assert.Equal(mode, block[19]);
@@ -100,17 +101,24 @@ public sealed class GBufferPushBlockTests
         Assert.Equal(35.5f, block[25]);
         Assert.Equal(92f, block[26]);
         Assert.Equal(-2f, block[28]);
+        Assert.Equal(MaterialCVars.GroundNormalStrength.Value, block[29]);
         GBufferPushBlock.Write(block, mapped, Matrix4f.Identity, BlendMode.Opaque);
         Assert.Equal(0f, block[24]);
         Assert.Equal(0f, block[25]);
         Assert.Equal(0f, block[26]);
         Assert.Equal(-1f, block[28]);
+        Assert.Equal(mapped.Material.Metallic, block[29]);
     }
 
-    [Fact]
-    public void LampBoundsOnlyReplaceScalarsForAnEmittingAuthoredDraw()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LampBoundsFollowEmissionWithAndWithoutAuthoredDetail(bool authored)
     {
-        var fixture = SurfaceMaterial.Default with { AuthoredDetail = true, EmissionBounds = (0xA6A64A, 0xE0E0FF) };
+        var fixture = SurfaceMaterial.Default with
+        {
+            AuthoredDetail = authored, Roughness = 0.6f, Metallic = 1f, EmissionBounds = (0xA6A64A, 0xE0E0FF),
+        };
         var state = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, fixture);
         Span<float> block = stackalloc float[GBufferPushBlock.Floats];
         GBufferPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque);
@@ -120,6 +128,7 @@ public sealed class GBufferPushBlockTests
         Assert.Equal(-1f - 0xA6A64A, block[28]);
         Assert.Equal((float)0xE0E0FF, block[29]);
         Assert.Equal(2f, block[30]);
+        Assert.Equal(authored ? GBufferPushBlock.AuthoredDetailMode : 0xFF99 / 131072f, block[19]);
         CardPushBlock.Write(block, Matrix4f.Identity, on.Material);
         Assert.Equal((float)0xA6A64A, block[16]);
         Assert.Equal((float)0xE0E0FF, block[17]);
@@ -127,8 +136,10 @@ public sealed class GBufferPushBlockTests
         CardPushBlock.Write(block, Matrix4f.Identity, fixture);
         Assert.Equal(0f, block[16]);
         Assert.Equal(0f, block[17]);
-        CardPushBlock.Write(block, Matrix4f.Identity, on.Material with { AuthoredDetail = false });
-        Assert.Equal(0f, block[17]);
+        GBufferPushBlock.Write(block, on with { Material = on.Material with { EmissionBounds = default } },
+            Matrix4f.Identity, BlendMode.Opaque);
+        Assert.Equal(fixture.Roughness, block[28]);
+        Assert.Equal(fixture.Metallic, block[29]);
     }
 
     private static float Mode(in GBufferDrawState state, BlendMode blend)

@@ -166,14 +166,26 @@ public static class GBufferPushBlock
         // glass; applied to what is left here it makes painted metal read as polished chrome.
         // Terrain still needs its morph mode in word 19. Its authored roughness is in the map,
         // leaving the unused scalar available as a tag without changing the vertex layout.
-        block[28] = state.Material.AuthoredDetail && state.DetailFade.Active && IsIdentity(normalMatrix)
+        bool authoredTerrain = state.Material.AuthoredDetail && state.DetailFade.Active && IsIdentity(normalMatrix);
+        block[28] = authoredTerrain
             ? (state.Material.GroundOrigin.HasValue ? -2f : -1f)
             : state.Material.Glass ? SurfaceMaterial.Default.Roughness : state.Material.Roughness;
-        block[29] = block[19] == AuthoredDetailMode && state.Material.GroundOrigin.HasValue ? -1f : state.Material.Metallic;
-        if (block[19] is AuthoredDetailMode or AuthoredMatteMode && state.Material.Emissive > 0f && state.Material.EmissionBounds.Upper > 0)
+        // Ground tiles resolve metal from the detail texture or force it to zero.
+        // Their spare scalar controls normal relief in both scan modes.
+        block[29] = authoredTerrain && state.Material.GroundOrigin.HasValue ? MaterialCVars.GroundNormalStrength.Value
+            : block[19] == AuthoredDetailMode && state.Material.GroundOrigin.HasValue ? -1f : state.Material.Metallic;
+        if (block[19] is 0f or AuthoredDetailMode or AuthoredMatteMode && state.Material.Emissive > 0f && state.Material.EmissionBounds.Upper > 0)
         {
-            // Authored draws replace both scalars from the detail texture. Each spare float can
-            // carry three exact 8-bit coordinates. Negative X distinguishes a masked emitter.
+            if (block[19] == 0f)
+            {
+                // Plain meshes have a free mode lane below terrain's 0.5 threshold.
+                // Preserve both finish channels at G-buffer precision in that interval.
+                int roughness = (int)MathF.Round(Math.Clamp(block[28], 0f, 1f) * 255f);
+                int metallic = (int)MathF.Round(Math.Clamp(block[29], 0f, 1f) * 255f);
+                block[19] = (roughness | (metallic << 8)) / 131072f;
+            }
+
+            // Each float carries three exact UV bytes. Negative X marks a masked emitter.
             block[28] = -1f - state.Material.EmissionBounds.Lower;
             block[29] = state.Material.EmissionBounds.Upper;
         }

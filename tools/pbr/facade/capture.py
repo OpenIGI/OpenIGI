@@ -18,7 +18,7 @@ perimeter_poses=[
  '6033.86 -13732.54 42582.97 .67 .04',
  '6033.34 -13726.42 42582.97 2.455 -.18',
  '6031.73 -13734.33 42582.97 1.5708 -.018']
-def run(stage,phase,preset,group='building'):
+def run(stage,phase,preset,group='building',overlay=None):
     cameras={'building':poses,'perimeter':perimeter_poses}[group]
     stage.mkdir(exist_ok=True,parents=True)
     file=stage/phase
@@ -26,6 +26,7 @@ def run(stage,phase,preset,group='building'):
           '-lockstep','-skipcutscene','-freecam','-size','1600x900','-novsync','-nostreamline','-screenshot',file.with_suffix('.bmp'),
           '+gfx_preset',preset,'+r_overrides',1,'+con_log_verbosity','verbose','+r_model_inspection',3,
           '+r_weather_enabled',0,'+r_weather_force',0,'+r_time_of_day',11]
+    if overlay:args+=['-content',str(Path(overlay).resolve(strict=True))]
     if preset!='vanilla':args+=['+r_pbr',1]
     t=56
     for v in cameras:

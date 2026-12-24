@@ -705,6 +705,14 @@ public sealed class SurfaceCacheLighting : IDisposable
         _localLights.SetLocalLightLevels(board);
     }
 
+    /// <summary>Upload the current poses of fixtures carried by elevators.</summary>
+    public void RefreshLightPoses(IReadOnlyList<int> moved)
+    {
+        ArgumentNullException.ThrowIfNull(moved);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _localLights.RefreshLightPoses(moved);
+    }
+
     /// <summary>Recompiles the tracing passes when the trace mode has been switched live.</summary>
     /// <remarks>
     /// The trace tier is baked into each pass's source — <c>VisibilityAt</c> is either a ray query or a
@@ -854,11 +862,13 @@ public sealed class SurfaceCacheLighting : IDisposable
         TextureHandle filtered,
         int gridWidth,
         int gridHeight,
-        int radius)
+        int radius,
+        int probeStep = 8,
+        int probeFrame = 0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _screen.FilterScreen(
-            accumulated, positions, normals, filtered, gridWidth, gridHeight, radius);
+            accumulated, positions, normals, filtered, gridWidth, gridHeight, radius, probeStep, probeFrame);
     }
 
     /// <summary>Gets whether the radiance cache has been allocated and can be updated and sampled.</summary>

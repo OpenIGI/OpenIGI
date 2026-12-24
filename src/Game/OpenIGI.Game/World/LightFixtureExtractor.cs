@@ -99,6 +99,9 @@ public static class LightFixtureExtractor
 
     private const string LogCategory = "Emissive";
 
+    // Allow for rotation and summation noise while leaving intentionally tilted fixtures alone.
+    private const float HorizontalTolerance = 1e-6f;
+
     /// <summary>One drawable mesh and where in the world it stands.</summary>
     /// <remarks>
     /// <b>Plain geometry and a transform, rather than a <see cref="WorldPlacement"/>.</b> A placement
@@ -120,7 +123,11 @@ public static class LightFixtureExtractor
         MeshGeometry Geometry,
         Vector3d Position,
         Matrix3f Orientation,
-        Func<int, string?> TextureForSlot);
+        Func<int, string?> TextureForSlot)
+    {
+        /// <summary>Task that carries the emitting triangles, if this mesh is a lift car.</summary>
+        public string? ElevatorName { get; init; }
+    }
 
     /// <summary>Proposes a light for every cluster of emitter triangles among the given meshes.</summary>
     /// <param name="meshes">The drawable meshes and where each one stands.</param>
@@ -174,12 +181,25 @@ public static class LightFixtureExtractor
         List<LightFixture> fixtures = [];
         MountFinder mounts = new(placed);
 
-        foreach (List<int> cluster in Cluster(triangles, clusterDistance))
+        foreach (List<int> cluster in Cluster(triangles, clusterDistance, placed))
         {
-            LightFixture fixture = Describe(triangles, cluster, colour, radiusScale);
-            if (!fixture.IsDirectional && mounts.Facing(fixture, triangles, cluster) is { } away)
+            LightFixture fixture = Describe(triangles, cluster, colour, radiusScale) with
             {
-                fixture = fixture with { Direction = away };
+                ElevatorName = placed[triangles[cluster[0]].Mesh].ElevatorName,
+            };
+            // Winding gives a vertical panel's plane but can put the emitting side
+            // inside its wall. Use a nearby, aligned mount to choose the sign only.
+            if (MathF.Abs(fixture.Direction.Z) <= HorizontalTolerance
+                && mounts.Facing(fixture, triangles, cluster) is { } away)
+            {
+                if (!fixture.IsDirectional)
+                {
+                    fixture = fixture with { Direction = away };
+                }
+                else if (Vector3f.Dot(fixture.Direction, away) < -0.95f)
+                {
+                    fixture = fixture with { Direction = -fixture.Direction };
+                }
             }
 
             fixtures.Add(fixture);
@@ -295,7 +315,10 @@ public static class LightFixtureExtractor
                 slot => (!known || lamps.Contains(drawn.Instance.Name, slot))
                     && drawn.Pack.TryGetTextureName(drawn.Instance, slot, out string name)
                         ? name
-                        : null));
+                        : null)
+            {
+                ElevatorName = placement.Owner is ElevatorTask car ? car.Name : null,
+            });
         }
 
         IReadOnlyList<LightFixture> fixtures =
@@ -390,7 +413,7 @@ public static class LightFixtureExtractor
     /// the distance, provided it has no hole in it that big.
     /// </para>
     /// </remarks>
-    private static List<List<int>> Cluster(List<Triangle> triangles, float clusterDistance)
+    private static List<List<int>> Cluster(List<Triangle> triangles, float clusterDistance, List<PlacedMesh> placed)
     {
         int count = triangles.Count;
         int[] parent = new int[count];
@@ -424,7 +447,9 @@ public static class LightFixtureExtractor
 
                         foreach (int other in bucket)
                         {
-                            if (Vector3d.DistanceSquared(at, centroids[other]) <= limit)
+                            // A landing light can sit directly beside a car at level load.
+                            if (Vector3d.DistanceSquared(at, centroids[other]) <= limit
+                                && placed[triangles[i].Mesh].ElevatorName == placed[triangles[other].Mesh].ElevatorName)
                             {
                                 Union(parent, i, other);
                             }
@@ -646,9 +671,8 @@ public static class LightFixtureExtractor
     /// Turned downward where it points up, because a fixture is mounted on something. The winding this
     /// is derived from is not consistently outward in this game's models — the ceiling lamp and the
     /// ceiling it hangs from can disagree — so the sign carries no information and the mounting does:
-    /// a lamp lights the room, never the slab it is bolted to. For a fixture whose normal is near
-    /// horizontal, a wall bracket, the flip barely moves it, which is the right amount of opinion to
-    /// have about a case this evidence cannot settle.
+    /// a lamp lights the room, never the slab it is bolted to. A vertical panel can have
+    /// a tiny positive Z from rounding alone. Preserve its winding here and check its wall in Propose.
     /// </para>
     /// </remarks>
     private static Vector3f Facing(Vector3d summed, double totalArea)
@@ -667,7 +691,7 @@ public static class LightFixtureExtractor
         Vector3d unit = summed * (1.0 / length);
 
         // Z is up in this game's world. A fixture facing up is facing its own mounting.
-        if (unit.Z > 0.0)
+        if (unit.Z > HorizontalTolerance)
         {
             unit = new Vector3d(-unit.X, -unit.Y, -unit.Z);
         }
@@ -788,7 +812,7 @@ public static class LightFixtureExtractor
         public double Area => 0.5 * Vector3d.Cross(B - A, C - A).Length;
     }
 
-    /// <summary>Finds what a fixture with no facing of its own is mounted on, and faces it away from that.</summary>
+    /// <summary>Finds the direction away from a fixture's mounting surface.</summary>
     /// <remarks>
     /// <para>
     /// A round wall lamp is a dome, its faces as much one way as another, so <see cref="Facing"/> rightly

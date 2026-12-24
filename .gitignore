@@ -119,6 +119,7 @@ gamedata/
 # What someone running a co-op relay for the project reads.
 !tools/turn/OPERATORS.md
 !tools/pbr/PACKAGING.md
+!tools/pbr/facade/README.md
 
 # Debug captures written next to the executable by the terrain/birdseye dumps.
 /out_*.bmp

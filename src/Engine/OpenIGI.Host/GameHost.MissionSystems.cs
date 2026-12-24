@@ -129,6 +129,13 @@ public sealed partial class GameHost
                 "A promoted mission must arrive with the backdrop's world renderer already built.");
             scene = _scene ?? throw new InvalidOperationException(
                 "A promoted mission must arrive with the backdrop's scene already walked.");
+            // Restore the materials before any gameplay pass captures the world.
+            // Check what was actually built, even if r_menu_lite changed since then.
+            if (world.DetailMaps is null)
+            {
+                world.ReloadTextures();
+                world.DetailMaps = _detailMaps;
+            }
         }
         else
         {

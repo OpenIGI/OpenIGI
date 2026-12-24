@@ -108,6 +108,11 @@ public interface ITerrainPresenter : IDisposable
     /// <summary>Gets the ground as height grids an editor can change while it is drawn, or nothing when it cannot be.</summary>
     /// <remarks>Defaulted to nothing, for a ground whose shape is not a grid of heights.</remarks>
     Game.World.IEditableTerrain? Editable => null;
+
+    /// <summary>Finish any material uploads deferred while browsing the mission list.</summary>
+    void PrepareForPlay()
+    {
+    }
 }
 
 /// <summary>What a title needs in order to build an <see cref="ITerrainPresenter"/>.</summary>
@@ -125,6 +130,7 @@ public interface ITerrainPresenter : IDisposable
 /// </param>
 /// <param name="Materials">Optional material profiles for the decoded terrain tiles.</param>
 /// <param name="Overrides">The enabled content layers that supplied the terrain.</param>
+/// <param name="DeferAuthored">Keep the HD atlas for a lite preview until the mission starts.</param>
 /// <remarks>
 /// <see cref="Surface"/> is the shared <see cref="TerrainSurface"/> rather than anything title-shaped,
 /// which is what lets this request be common. When I.G.I. 2's ground arrives it will need its own
@@ -139,7 +145,8 @@ public readonly record struct TerrainPresentationRequest(
     IReadOnlyList<Core.Graphics.Bgra32[]>? DerivedDetail,
     Core.Threading.IWorkScheduler? Work = null,
     MaterialLibrary? Materials = null,
-    ResourceOverrides? Overrides = null);
+    ResourceOverrides? Overrides = null,
+    bool DeferAuthored = false);
 
 /// <summary>Builds the renderers one title draws with.</summary>
 /// <remarks>

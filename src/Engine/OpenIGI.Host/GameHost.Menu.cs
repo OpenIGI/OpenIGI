@@ -90,7 +90,9 @@ public sealed partial class GameHost
         if (_world is not null)
         {
             _world.Materials = _materials;
-            _world.DetailMaps = _detailMaps;
+            // A lite backdrop only needs the HD picture. Binding the pack here also
+            // decodes every PBR variant synchronously on the first visible frame.
+            _world.DetailMaps = FrameCVars.MenuBackdropLite.Value ? null : _detailMaps;
 
             // The backdrop turns its fans too, and a promoted mission keeps this very renderer, so
             // setting it here is what makes the mission behave the same whichever way it was entered.
@@ -127,7 +129,8 @@ public sealed partial class GameHost
 
         _terrain ??= preview.TerrainSurface is { } surface
             ? _presentation.Presenters.Create<TerrainPresentationRequest, ITerrainPresenter>(new TerrainPresentationRequest(
-                _device, surface, _logger, _detailMaps, preview.GroundDetail, _work, _materials, preview.Resources.Overrides))
+                _device, surface, _logger, _detailMaps, preview.GroundDetail, _work, _materials, preview.Resources.Overrides,
+                DeferAuthored: BackdropLite))
             : null;
 
         // Uploaded with the tiles; the preview held a full-size map per tile for as long as it lived.

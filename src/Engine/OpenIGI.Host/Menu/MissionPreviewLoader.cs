@@ -318,7 +318,7 @@ public sealed class MissionPreviewLoader(
         // not merely unused work: on the affected machine the eighteen ground tiles held this worker for
         // 211-284 seconds and saturated enough CPU to make the live game appear frozen. Cold mission loads
         // share the same policy through MaterialDetailPack.AttachDerived.
-        Task<Bgra32[][]> groundDetail = ShouldDeriveGroundDetail(MaterialCVars.MaterialDetail.Value)
+        Task<Bgra32[][]> groundDetail = ShouldDeriveGroundDetail(MaterialCVars.MaterialDetail.Value, FrameCVars.MenuBackdropLite.Value)
             ? DeriveGroundDetailAsync(loaded.Terrain)
             : Task.FromResult<Bgra32[][]>([]);
 
@@ -396,7 +396,7 @@ public sealed class MissionPreviewLoader(
             resources,
             TextureDecodeCache.AlphaTestCutoff,
             work,
-            context.DetailMaps,
+            FrameCVars.MenuBackdropLite.Value ? null : context.DetailMaps,
             TextureDecodeCache.TexturesUsedBy(scene),
             context.BlockCompressionSupported);
 
@@ -445,8 +445,9 @@ public sealed class MissionPreviewLoader(
 
     /// <summary>Gets whether the selected render preset can consume derived ground detail.</summary>
     /// <param name="materialDetail">The current <c>r_material_detail</c> strength.</param>
+    /// <param name="lite">Whether the preview binds only the atlas colour textures.</param>
     /// <returns><see langword="true"/> only when deriving and uploading the maps can affect the picture.</returns>
-    internal static bool ShouldDeriveGroundDetail(float materialDetail) => materialDetail > 0f;
+    internal static bool ShouldDeriveGroundDetail(float materialDetail, bool lite = false) => !lite && materialDetail > 0f;
 
     /// <summary>Derives every ground tile's detail map, the tiles in parallel with one another.</summary>
     /// <param name="terrain">The level's terrain, or <see langword="null"/> when it has none to speak of.</param>

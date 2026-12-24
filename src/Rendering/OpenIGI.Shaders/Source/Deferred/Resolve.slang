@@ -229,10 +229,10 @@ float4 ResolveDisplay(Varyings input)
 {
     float2 vUv = input.uv;
 
-    // The mask view: the target shown as it stands, with nothing applied to it at all.
+    // In a mask view the exposure slot carries the displayed channel's gain.
     if (resolve.params.w > 0.5)
     {
-        return float4(EncodeSrgb(clamp(uScene.Sample(uSceneSampler, vUv).rgb, 0.0, 1.0)), 1.0);
+        return float4(EncodeSrgb(clamp(uScene.Sample(uSceneSampler, vUv).rgb * resolve.params.x, 0.0, 1.0)), 1.0);
     }
 
     float3 colour = SceneColour(vUv) * resolve.params.x;

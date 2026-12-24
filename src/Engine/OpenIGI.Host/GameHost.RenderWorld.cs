@@ -27,6 +27,8 @@ public sealed partial class GameHost
         // view, the picture's settings, the projection and its jitter, and then the eye.
         FrameView view = default;
         ResolveFrameLens(console, ref view);
+        _gi.PresentElevatorLights(
+            (_mission as IInspectableMission)?.Elevators, view.TickBlend, view.SmoothPresentation, _lampMaps);
         ResolveMapScene(ref view);
         int fogMission = ResolveMissionLook(_session.Mission?.Id ?? _menuBackdrop.MissionId ?? _options.StartMission);
         ResolvePostProcess(ref view);

@@ -12,8 +12,101 @@ using OpenIGI.Rendering;
 namespace OpenIGI.Presentation.Rendering;
 
 /// <summary>One opt-in set. Base colour is already calibrated. ORM red is reserved for separate AO.</summary>
-public sealed record AuthoredSurface(TextureImage Colour, Bgra32[] Detail)
+public sealed record AuthoredSurface
 {
+    private readonly TextureImage? _colour;
+    private readonly Bgra32[]? _detail;
+    private readonly CompressedTextureImage? _picture;
+    private readonly CompressedTextureImage? _data;
+
+    /// <summary>Creates a surface from uncompressed authoring inputs or a legacy HD pack.</summary>
+    public AuthoredSurface(TextureImage colour, Bgra32[] detail) => (_colour, _detail) = (colour, detail);
+
+    private AuthoredSurface(CompressedTextureImage picture, CompressedTextureImage data) =>
+        (_picture, _data) = (picture, data);
+
+    /// <summary>Full colour pixels for CPU readers and devices without block support.</summary>
+    public TextureImage Colour => _colour ?? _picture!.Decode();
+
+    /// <summary>Linear detail pixels for CPU readers and devices without block support.</summary>
+    public Bgra32[] Detail => _detail ?? _data!.Decode().GetLevel(0).ToArray();
+
+    /// <summary>Width of the actual texture, independent of the small CPU proxy.</summary>
+    public int Width => _picture?.Width ?? _colour!.Width;
+
+    /// <summary>Height of the actual texture.</summary>
+    public int Height => _picture?.Height ?? _colour!.Height;
+
+    internal bool IsCompressed => _picture is not null;
+
+    /// <summary>Read the hash-verified pair of full mip chains.</summary>
+    public static AuthoredSurface ReadBlocks(ResourceOverrides? layers, string path, string? digest, int width, int height)
+    {
+        ReadOnlyMemory<byte> bytes = layers is null ? File.ReadAllBytes(path)
+            : TryMaterialFile(layers, path, out var map) ? map
+            : throw new InvalidDataException($"Missing material blocks {path}.");
+        if (Convert.ToHexString(SHA256.HashData(bytes.Span)) != digest)
+        {
+            throw new InvalidDataException($"Stale material blocks {path}.");
+        }
+
+        var frame = PackPicture.ReadFirstFrame(bytes);
+        if (frame.Compressed is not { } picture || frame.CompressedSurface is not { Format: BlockFormat.Bc7 } data
+            || picture.Width != width || picture.Height != height || data.Width != width || data.Height != height
+            || picture.MipLevels != MipChainBuilder.LevelCount(width, height) || data.MipLevels != picture.MipLevels)
+        {
+            throw new InvalidDataException($"Invalid material chains for {path}.");
+        }
+
+        return new(picture, data);
+    }
+
+    /// <summary>Upload the paired colour and data textures with the same addressing.</summary>
+    public TextureHandle Upload(IGraphicsDevice device, MaterialDetailPack maps, TextureAddressMode address) =>
+        Upload(device, maps, address, null);
+
+    internal TextureHandle Upload(IGraphicsDevice device, MaterialDetailPack maps, TextureAddressMode address, WindowFrame? frame)
+    {
+        bool blocks = device.Capabilities.SupportsBlockCompression;
+        TextureHandle handle;
+        if (blocks && frame is null && _picture is { } picture)
+        {
+            var proxy = picture.Proxy;
+            handle = device.CreateCompressedTexture(new TextureDescription(Width, Height, picture.MipLevels,
+                TextureFilter.Linear, address), picture.Format, picture.Levels.Span,
+                proxy is null ? default : proxy.GetLevel(0), proxy?.Width ?? 0, proxy?.Height ?? 0);
+        }
+        else
+        {
+            // A repaired cutout needs writable alpha. Its detail chain can still stay compressed.
+            var image = frame?.Apply(Colour) ?? Colour;
+            handle = device.CreateTexture(new TextureDescription(Width, Height, image.MipLevels,
+                TextureFilter.Linear, address), image.Pixels);
+        }
+
+        if (!handle.IsValid)
+        {
+            return TextureHandle.None;
+        }
+
+        bool attached = false;
+        try
+        {
+            attached = blocks && _data is { } data
+                ? maps.TryAttachCompressed(handle, data.Format, Width, Height, data.MipLevels, data.Levels.Span, address)
+                : maps.TryAttachPacked(handle, Detail, Width, Height, address);
+            return attached ? handle : TextureHandle.None;
+        }
+        finally
+        {
+            if (!attached)
+            {
+                maps.Release(handle);
+                device.DestroyTexture(handle);
+            }
+        }
+    }
+
     internal ResourceOverrides? Layers { get; init; }
 
     /// <summary>Reads a named BODY from the optional HD overlay, respecting the content profile and F8.</summary>
@@ -107,7 +200,7 @@ public sealed record AuthoredSurface(TextureImage Colour, Bgra32[] Detail)
         // Hash the winning container entry, before decompression, alpha widening or mip generation.
         string fingerprint = Convert.ToHexString(SHA256.HashData(source));
         if (fingerprint != variant.GetProperty("Source").GetString()
-            || width != variant.GetProperty("Width").GetInt32() || height != variant.GetProperty("Height").GetInt32())
+            || width != variant.GetProperty(nameof(Width)).GetInt32() || height != variant.GetProperty(nameof(Height)).GetInt32())
         {
             throw new InvalidDataException("HD entry or dimensions changed.");
         }
@@ -129,14 +222,14 @@ public sealed record AuthoredSurface(TextureImage Colour, Bgra32[] Detail)
             || entry.GetProperty("Source").GetString() != fingerprint
             || entry.GetProperty("Png").GetString() != HdDigest
             || entry.GetProperty("PriorBase").GetString() != BaseDigest
-            || entry.GetProperty("Width").GetInt32() != Colour.Width
-            || entry.GetProperty("Height").GetInt32() != Colour.Height
+            || entry.GetProperty(nameof(Width)).GetInt32() != Width
+            || entry.GetProperty(nameof(Height)).GetInt32() != Height
             || entry.TryGetProperty("MapScale", out _))
         {
             throw new InvalidDataException("Stale vehicle finish.");
         }
 
-        return ReadMaps(directory, entry, fingerprint, Colour.Width, Colour.Height, layers: Layers);
+        return ReadMaps(directory, entry, fingerprint, Width, Height, layers: Layers);
     }
 
     internal static AuthoredSurface ReadMaps(string directory, JsonElement variant, string fingerprint, int width, int height,
@@ -189,6 +282,23 @@ public sealed record AuthoredSurface(TextureImage Colour, Bgra32[] Detail)
             return pixels;
         }
 
+        (int Lower, int Upper) bounds = default;
+        if (variant.TryGetProperty(nameof(EmissionBounds), out var region)
+            && !MaterialLibrary.TryReadEmissionBounds(region, out bounds))
+        {
+            throw new InvalidDataException("Invalid lamp emission bounds.");
+        }
+
+        // A fitting may use several pages. Only suppress lamp detection on the
+        // named housing. Another model may use this very same page for a light.
+        string? housing = variant.TryGetProperty(nameof(HousingOn), out var model) ? model.GetString() : null;
+
+        if (variant.TryGetProperty("Blocks", out var digest))
+        {
+            return ReadBlocks(layers, Path.Combine(folder, "surface.tex"), digest.GetString(), width, height)
+                with { EmissionBounds = bounds, HousingOn = housing };
+        }
+
         TextureImage colour = TextureImage.FromPixels(width, height, Map("Base"));
         Bgra32[] packed = new Bgra32[width * height];
         // OpenGL (+Y) in Blender. The existing glTF packer performs the only Y inversion.
@@ -208,27 +318,6 @@ public sealed record AuthoredSurface(TextureImage Colour, Bgra32[] Detail)
         colour.WidenCutoutAlpha(TextureDecodeCache.AlphaTestCutoff);
         colour = colour.WithMipChain();
         colour.PreserveAlphaCoverage(TextureDecodeCache.AlphaTestCutoff);
-        (int Lower, int Upper) bounds = default;
-        if (variant.TryGetProperty(nameof(EmissionBounds), out var region))
-        {
-            // One U interval and two V intervals in UNORM8. A single insert repeats its V interval.
-            if (region.GetArrayLength() != 6)
-            {
-                throw new InvalidDataException("Expected six lamp bounds.");
-            }
-
-            var b = region.EnumerateArray().Select(v => v.GetByte()).ToArray();
-            if (b[0] >= b[1] || b[2] >= b[3] || b[4] >= b[5])
-            {
-                throw new InvalidDataException("Empty lamp bounds.");
-            }
-
-            bounds = (b[0] | (b[2] << 8) | (b[4] << 16), b[1] | (b[3] << 8) | (b[5] << 16));
-        }
-
-        // A fitting may use several pages. Only suppress lamp detection on the
-        // named housing. Another model may use this very same page for a light.
-        string? housing = variant.TryGetProperty(nameof(HousingOn), out var model) ? model.GetString() : null;
         return new(colour, packed) { EmissionBounds = bounds, HousingOn = housing };
     }
 }

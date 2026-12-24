@@ -3,8 +3,10 @@ struct Globals_std140_0
     @align(16) uWidth_0 : i32,
     @align(4) uHeight_0 : i32,
     @align(8) uRadius_0 : i32,
+    @align(4) uProbeStep_0 : i32,
+    @align(16) uProbeFrame_0 : i32,
     @align(4) uAccum_0 : i32,
-    @align(16) uPosition_0 : i32,
+    @align(8) uPosition_0 : i32,
     @align(4) uSceneNormal_0 : i32,
 };
 
@@ -19,6 +21,11 @@ struct Globals_std140_0
 
 @binding(66) @group(0) var uSceneNormalSampler_0 : sampler;
 
+fn ProbeTileOffset_0( frame_0 : i32,  step_0 : i32) -> vec2<i32>
+{
+    return max(vec2<i32>(i32(0), i32(0)), vec2<i32>(step_0 / i32(2), step_0 / i32(2)) - vec2<i32>((frame_0 & (i32(1))), (((frame_0 >> (u32(1)))) & (i32(1)))));
+}
+
 fn ComputeSample_0( texture_0 : texture_2d<f32>,  sampler_0 : sampler,  uv_0 : vec2<f32>) -> vec4<f32>
 {
     return (textureSampleLevel((texture_0), (sampler_0), (uv_0), (0.0f)));
@@ -26,7 +33,11 @@ fn ComputeSample_0( texture_0 : texture_2d<f32>,  sampler_0 : sampler,  uv_0 : v
 
 fn ProbeNormal_0( probe_0 : vec2<i32>) -> vec3<f32>
 {
-    var n_0 : vec3<f32> = ComputeSample_0(uSceneNormal_1, uSceneNormalSampler_0, (vec2<f32>(probe_0) + vec2<f32>(0.5f)) / vec2<f32>(f32(g_0.uWidth_0), f32(g_0.uHeight_0))).xyz * vec3<f32>(2.0f) - vec3<f32>(1.0f);
+    var width_0 : u32;
+    var height_0 : u32;
+    {var dim = textureDimensions((uSceneNormal_1));((width_0)) = dim.x;((height_0)) = dim.y;};
+    var size_0 : vec2<i32> = vec2<i32>(i32(width_0), i32(height_0));
+    var n_0 : vec3<f32> = ComputeSample_0(uSceneNormal_1, uSceneNormalSampler_0, (vec2<f32>(min(probe_0 * vec2<i32>(g_0.uProbeStep_0) + ProbeTileOffset_0(g_0.uProbeFrame_0, g_0.uProbeStep_0), size_0 - vec2<i32>(i32(1)))) + vec2<f32>(0.5f)) / vec2<f32>(size_0)).xyz * vec3<f32>(2.0f) - vec3<f32>(1.0f);
     var len_0 : f32 = length(n_0);
     var _S1 : vec3<f32>;
     if(len_0 > 0.00100000004749745f)
@@ -107,7 +118,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     {
         spacing_0 = 1.0f;
     }
-    var _S10 : f32 = 2.0f * spacing_0 * spacing_0 + 9.99999997475242708e-07f;
+    var _S10 : f32 = 8.0f * spacing_0 * spacing_0 + 9.99999997475242708e-07f;
     const _S11 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
     var y_0 : i32 = - g_0.uRadius_0;
     var sum_1 : vec3<f32> = _S11;
@@ -133,7 +144,20 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             {
                 break;
             }
-            var n_1 : vec2<i32> = clamp(_S3 + vec2<i32>(x_0, y_0), vec2<i32>(i32(0), i32(0)), vec2<i32>(g_0.uWidth_0 - i32(1), g_0.uHeight_0 - i32(1)));
+            var n_1 : vec2<i32> = _S3 + vec2<i32>(i32(2)) * vec2<i32>(x_0, y_0);
+            if((any((n_1 < vec2<i32>(i32(0), i32(0))))))
+            {
+                _S4 = true;
+            }
+            else
+            {
+                _S4 = (any((n_1 >= vec2<i32>(g_0.uWidth_0, g_0.uHeight_0))));
+            }
+            if(_S4)
+            {
+                x_0 = x_0 + i32(1);
+                continue;
+            }
             var _S12 : vec3<i32> = vec3<i32>(n_1, i32(0));
             var np_1 : vec4<f32> = (textureLoad((uPosition_1), ((_S12)).xy, ((_S12)).z));
             if((np_1.w) <= 0.0f)
@@ -144,16 +168,17 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             var na_0 : vec4<f32> = (textureLoad((uAccum_1), ((_S12)).xy, ((_S12)).z));
             var delta_0 : vec3<f32> = np_1.xyz - _S6;
             var nn_0 : vec3<f32> = ProbeNormal_0(n_1);
+            var _S13 : bool;
             if((dot(_S7, _S7)) < 0.5f)
             {
-                _S4 = true;
+                _S13 = true;
             }
             else
             {
-                _S4 = (dot(nn_0, nn_0)) < 0.5f;
+                _S13 = (dot(nn_0, nn_0)) < 0.5f;
             }
             var facing_0 : f32;
-            if(_S4)
+            if(_S13)
             {
                 facing_0 = 1.0f;
             }
@@ -161,7 +186,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
             {
                 facing_0 = FacingWeight_0(dot(_S7, nn_0));
             }
-            var w_0 : f32 = exp(- dot(delta_0, delta_0) / _S10) * (na_0.w + 1.0f) * facing_0;
+            var plane_0 : f32 = dot(delta_0, _S7);
+            var w_0 : f32 = exp(- (dot(delta_0, delta_0) + 12.0f * plane_0 * plane_0) / _S10) * (na_0.w + 1.0f) * facing_0;
             var weight_2 : f32 = weight_1 + w_0;
             sum_0 = sum_0 + na_0.xyz * vec3<f32>(w_0);
             weight_1 = weight_2;

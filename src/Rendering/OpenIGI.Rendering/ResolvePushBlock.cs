@@ -13,6 +13,7 @@ namespace OpenIGI.Rendering;
 /// view keeps neither the curve, the film, the grade nor the lens — every one of those assumes radiance,
 /// and what a mask holds is a code value.
 /// </param>
+/// <param name="MaskScale">Gain for a raw diagnostic texture, normally one.</param>
 public readonly record struct ResolveFrameState(
     float AdaptedExposure = 1f,
     float Aspect = 1f,
@@ -21,7 +22,8 @@ public readonly record struct ResolveFrameState(
     float GradeSize = 0f,
     int PresentWidth = 1,
     int PresentHeight = 1,
-    bool MaskView = false);
+    bool MaskView = false,
+    float MaskScale = 1f);
 
 /// <summary>The eighty bytes the resolve is handed: the curve, the film, the grade and the lens.</summary>
 /// <remarks>
@@ -71,7 +73,7 @@ public static class ResolvePushBlock
 
         bool mask = state.MaskView;
 
-        block[0] = post.Exposure * state.AdaptedExposure;
+        block[0] = mask ? state.MaskScale : post.Exposure * state.AdaptedExposure;
         block[1] = (int)post.ToneMap;
         block[2] = post.WhitePoint;
         block[3] = mask ? 1f : 0f;
