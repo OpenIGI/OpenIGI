@@ -3,6 +3,7 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Ilff;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.World;
+using OpenIGI.Presentation.Rendering;
 using OpenIGI.TestSupport;
 using Xunit;
 
@@ -61,12 +62,34 @@ public sealed class WorldModelWindingTests
         Assert.Equal(normalsPointIn ? 0 : built.Count, facingNormals);
     }
 
+    [RequiresGameDataTheory]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    public void Tunnel_door_lamp_rays_start_outside_both_faces(int mission)
+    {
+        const string name = "506_01_1";
+        MefModel model = Model(name, mission);
+        MeshGeometry original = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre))!;
+        MeshGeometry door = WorldSubsetResolver.BuildGeometry(name, model)!;
+        Assert.Equal(original.Indices, door.Indices);
+        Assert.NotEmpty(door.Indices);
+        for (int i = 0; i < door.Indices.Length; i += 3)
+        {
+            Vertex3D a = door.Vertices[door.Indices[i]];
+            Vertex3D b = door.Vertices[door.Indices[i + 1]];
+            Vertex3D c = door.Vertices[door.Indices[i + 2]];
+            Vector3f face = Vector3f.Cross(b.Position - a.Position, c.Position - a.Position);
+            Assert.True(Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f);
+        }
+    }
+
     private static (int, int, int) Canonical(int a, int b, int c) =>
         a <= b && a <= c ? (a, b, c) : b <= c ? (b, c, a) : (c, a, b);
 
-    private static MefModel Model(string name)
+    private static MefModel Model(string name, int mission = 1)
     {
-        string path = Path.Combine(GameData.RequireRoot(), "missions", "location0", "level1", "models", "level1.res");
+        string path = Path.Combine(GameData.RequireRoot(), "missions", "location0", $"level{mission}", "models", $"level{mission}.res");
         IresArchive archive = IresArchive.Read(File.ReadAllBytes(path));
         IresEntry entry = archive.Entries.Single(e => Path.GetFileNameWithoutExtension(e.Name.Replace('\\', '/')) == name);
         return MefModel.Read(entry.Data);

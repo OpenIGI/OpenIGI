@@ -1,4 +1,7 @@
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Core.Graphics;
+using OpenIGI.Core.Numerics;
+using OpenIGI.Formats.World;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Lighting;
 using OpenIGI.Rendering;
@@ -540,9 +543,45 @@ internal sealed class WorldSubsetResolver
             return cached;
         }
 
-        MeshGeometry? built = MefMeshBuilder.Build(placement.Model, (float)(1.0 / WorldScene.UnitsPerMetre));
+        MeshGeometry? built = BuildGeometry(placement.Instance.Name, placement.Model);
         _geometry[placement.Instance.Name] = built;
         return built;
+    }
+
+    /// <summary>Builds the mesh used by the world renderer and its lighting passes.</summary>
+    internal static MeshGeometry? BuildGeometry(string name, MefModel model)
+    {
+        MeshGeometry? mesh = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre));
+        if (mesh is null || mesh.HasDerivedNormals || !name.Equals("506_01_1", StringComparison.OrdinalIgnoreCase))
+        {
+            return mesh;
+        }
+
+        // The sliding tunnel door's normals point into the leaf on both sides. Lamp/Shadow.slang
+        // starts its rays 8 cm plus 0.5 mm per metre along the normal, crossing the 8.2 cm leaf
+        // as the eye moves. Keep the smoothing and winding. Leave replacement meshes alone if
+        // any face already agrees with its normals.
+        Vertex3D[] vertices = mesh.Vertices;
+        ushort[] indices = mesh.Indices;
+        for (int i = 0; i + 2 < indices.Length; i += 3)
+        {
+            Vertex3D a = vertices[indices[i]];
+            Vertex3D b = vertices[indices[i + 1]];
+            Vertex3D c = vertices[indices[i + 2]];
+            Vector3f face = Vector3f.Cross(b.Position - a.Position, c.Position - a.Position);
+            if (Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f)
+            {
+                return mesh;
+            }
+        }
+
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            Vertex3D v = vertices[i];
+            vertices[i] = new Vertex3D(v.Position, -v.Normal, v.DiffuseU, v.DiffuseV, v.LightmapU, v.LightmapV, v.Colour, v.SurfaceNormal);
+        }
+
+        return mesh;
     }
 
     /// <summary>Uploads a model's mesh, once per name.</summary>
