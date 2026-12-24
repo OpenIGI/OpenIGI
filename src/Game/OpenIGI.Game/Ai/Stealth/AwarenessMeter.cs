@@ -51,8 +51,12 @@ public sealed class AwarenessMeter
     /// <summary>Gets the tick a sweep of his eyes last saw the human on, or -1: not moved by what he only hears or feels.</summary>
     public int SightedTick { get; private set; } = -1;
 
+    /// <summary>Gets when the guard should be ready for the present close sighting, including recognition time.</summary>
+    public int? ReadyTick { get; private set; }
+
     // The tick of the last sweep.
     private int _lastSweepTick = -1;
+    private bool _beganUnwatched;
 
     /// <summary>Gets how long a guard takes to be sure of a human he keeps in sight as a sighting has him.</summary>
     /// <param name="sighting">The sighting.</param>
@@ -95,19 +99,67 @@ public sealed class AwarenessMeter
     /// <param name="state">The frame of mind he watches in.</param>
     /// <param name="baseAlert">Whether the base is on alert.</param>
     /// <param name="timeScale">How many times longer than his eye alone would take he takes, more than nought: one for no longer.</param>
+    /// <param name="closeTicks">Total response to a clear frontal threat, or zero to use the ordinary detection curve alone.</param>
     /// <returns>Whether the sweep saw him at all.</returns>
-    public bool Observe(in StealthSighting sighting, int tick, StealthTuning tuning, SightState state, bool baseAlert, float timeScale = 1f)
+    public bool Observe(in StealthSighting sighting, int tick, StealthTuning tuning, SightState state, bool baseAlert, float timeScale = 1f, int closeTicks = 0)
     {
         ArgumentNullException.ThrowIfNull(tuning);
         int gap = _lastSweepTick < 0 ? FirstSweepTicks : Math.Clamp(tick - _lastSweepTick, 1, LongestSweepTicks);
         _lastSweepTick = tick;
-        float seconds = SecondsToDetect(sighting, tuning, state, baseAlert) * timeScale;
+        float seconds = SecondsToDetect(sighting, tuning, state, baseAlert);
         if (seconds <= 0f)
         {
             SeenNow = false;
+            ReadyTick = null;
             return false;
         }
 
+        // Keep the ordinary detection curve for a calm guard first seen only
+        // by the camera turning around mid-sighting. The turn itself already
+        // removes the unwatched penalty. A hit or an alert can still hurry him.
+        if (!SeenNow)
+        {
+            _beganUnwatched = sighting.Unwatched;
+        }
+
+        // Bring the weapon up while identifying a close threat. Blend back into
+        // the ordinary curve between ten and fifteen metres.
+        if (closeTicks > 0 && (!_beganUnwatched || closeTicks != tuning.CloseResponse.Calm)
+            && sighting.Zone == SightZone.Primary && sighting.Stance != TargetStance.Crouched
+            && sighting.Visibility > 0.30f && sighting.Distance < 15 * StealthTuning.Metre)
+        {
+            // The eye and sight mark can be at slightly different heights even on level ground.
+            double blend = Math.Clamp(((sighting.Distance / StealthTuning.Metre) - 10.1) / 4.9, 0, 1);
+            // Ordinary daylight in the first mission measures about 0.42 visibility.
+            // Below that, shade gradually restores the longer identification time.
+            blend = Math.Max(blend, (0.40 - sighting.Visibility) / 0.10);
+            float recognition = Math.Max(FirstSweepTicks, (closeTicks - FirstSweepTicks) / 2f) / StealthTuning.TicksPerSecond;
+            if (seconds > recognition)
+            {
+                seconds = recognition + ((seconds - recognition) * (float)blend);
+            }
+
+            // Reserve up to three ticks for the sweep and one for the transition
+            // from trigger pull to the first firing callback. Carry this
+            // deadline across recognition so entering combat cannot restart it.
+            if (!SeenNow || ReadyTick is null)
+            {
+                // Give an unalerted guard less credit for a single glimpse.
+                if (closeTicks == tuning.CloseResponse.Calm)
+                {
+                    gap = Math.Min(gap, FirstSweepTicks - 1);
+                }
+
+                int extra = (int)Math.Round(blend * (tuning.ReactionTicks + (seconds * StealthTuning.TicksPerSecond)));
+                ReadyTick = tick + Math.Max(1, closeTicks - FirstSweepTicks) + extra;
+            }
+        }
+        else
+        {
+            ReadyTick = null;
+        }
+
+        seconds *= timeScale;
         Value = Math.Min(1f, Value + (gap / (seconds * StealthTuning.TicksPerSecond)));
         SeenNow = true;
         SightedTick = tick;
@@ -115,6 +167,16 @@ public sealed class AwarenessMeter
         LastSeenAt = sighting.Feet;
         Alive = sighting.Alive;
         return true;
+    }
+
+    // A hit from someone already being identified can speed a response, never
+    // supply sight of a hidden shooter or postpone a shot already due.
+    internal void HitBy(int tick, int delay)
+    {
+        if (SeenNow && ReadyTick is { } ready)
+        {
+            ReadyTick = Math.Min(ready, tick + delay);
+        }
     }
 
     /// <summary>Raises the meter to at least a value, as something heard or felt does: he is that sure without having seen.</summary>
@@ -145,6 +207,7 @@ public sealed class AwarenessMeter
         if (SeenNow && tick - LastSeenTick > LongestSweepTicks)
         {
             SeenNow = false;
+            ReadyTick = null;
         }
 
         if (Value <= 0f || (LastSeenTick >= 0 && tick - LastSeenTick <= tuning.HoldTicks))
@@ -165,5 +228,6 @@ public sealed class AwarenessMeter
         LastSeenAt = at;
         LastSeenTick = tick;
         SeenNow = false;
+        ReadyTick = null;
     }
 }

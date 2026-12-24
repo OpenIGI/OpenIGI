@@ -208,9 +208,29 @@ public sealed partial class StealthDirector : IStealthBodyEvents
     /// <param name="spread">How far from there he may be, in world units: nought for a sighting.</param>
     public void Inform(int humanId, Vector3d at, int tick, double spread)
     {
-        if (!_lastKnown.TryGetValue(humanId, out Knowledge known) || tick > known.Tick || (tick == known.Tick && spread <= known.Spread))
+        bool previous = _lastKnown.TryGetValue(humanId, out Knowledge known);
+        if (!previous || tick > known.Tick || (tick == known.Tick && spread <= known.Spread))
         {
-            _lastKnown[humanId] = new Knowledge(at, tick, spread);
+            // Only infer a direction from consecutive, precise reports. Several witnesses
+            // reporting the same sighting on one tick must not erase the measured motion.
+            Vector3d heading = default;
+            if (previous && !known.Lost && known.Spread == 0 && spread == 0 && tick - known.Tick <= StealthTuning.TicksPerSecond)
+            {
+                int elapsed = tick - known.Tick;
+                Vector3d delta = new(at.X - known.At.X, at.Y - known.At.Y, 0);
+                double length = Math.Sqrt(Vector3d.Dot(delta, delta));
+                double seconds = elapsed / (double)StealthTuning.TicksPerSecond;
+                if (elapsed == 0 && known.At == at)
+                {
+                    heading = known.Heading;
+                }
+                else if (length > seconds * StealthTuning.Metre && length <= seconds * 10 * StealthTuning.Metre)
+                {
+                    heading = delta * (1.0 / length);
+                }
+            }
+
+            _lastKnown[humanId] = new Knowledge(at, tick, spread, Heading: heading);
         }
 
         LastIntruder = humanId;
@@ -337,12 +357,15 @@ public sealed partial class StealthDirector : IStealthBodyEvents
     /// <param name="from">Where the round leaves, in world units.</param>
     /// <param name="to">Where it goes, in world units.</param>
     /// <returns>Whether someone is in the way.</returns>
-    public bool FriendInLine(IStealthAgent shooter, Vector3d from, Vector3d to)
+    public bool FriendInLine(IStealthAgent shooter, Vector3d from, Vector3d to) =>
+        FriendInLine(shooter, from, to, Tuning.FriendlyLineRadius);
+
+    private bool FriendInLine(IStealthAgent shooter, Vector3d from, Vector3d to, double radius)
     {
         foreach (GuardMind mind in _minds)
         {
             IStealthAgent friend = mind.Agent;
-            if (!ReferenceEquals(friend, shooter) && friend.Alive && LineOfFire.Blocks(from, to, friend.Feet, Tuning.FriendlyLineRadius))
+            if (!ReferenceEquals(friend, shooter) && friend.Alive && LineOfFire.Blocks(from, to, friend.Feet, radius))
             {
                 return true;
             }
@@ -387,7 +410,7 @@ public sealed partial class StealthDirector : IStealthBodyEvents
         if (known.Lost && (known.Tick > map.SeedTick || !map.AfterFight))
         {
             // A fight lost him: the ring stands for the time he has had to get clear of the place.
-            map.SeedAfterFight(known.At, Tuning.SearchRingInner, Tuning.SearchRingInner + Tuning.SearchRingWidth, radius, known.Tick, Tuning.ExhaustedBelief);
+            map.SeedAfterFight(known.At, Tuning.SearchRingInner, Tuning.SearchRingInner + Tuning.SearchRingWidth, radius, known.Tick, Tuning.ExhaustedBelief, known.Heading);
         }
         else if (known.Tick > map.SeedTick)
         {
@@ -523,7 +546,8 @@ public sealed partial class StealthDirector : IStealthBodyEvents
             Tuning.SearchClaimRadius,
             Tuning.SearchLeastGoalShare,
             map.AfterFight ? searcher.WhereIs(map.Subject) : null,
-            Tuning.SearchKeepOffIntruder);
+            Tuning.SearchKeepOffIntruder,
+            PathsOf(map.Graph).DistancesFrom(map.Graph.Nearest(searcher.Feet)));
     }
 
     private readonly record struct AccurateClaim(int Guard, int Human, int Tick);
@@ -533,9 +557,8 @@ public sealed partial class StealthDirector : IStealthBodyEvents
     /// <returns>Whether it is.</returns>
     internal bool KnownOnlyAbout(int humanId) => _lastKnown.TryGetValue(humanId, out Knowledge known) && known.Spread > 0.0;
 
-    // What the base knows of an intruder: where, when, and how far from there he may be.
     // What the base knows of an intruder: where, when, how far off that he may be, and whether a fight has since lost him there.
-    private readonly record struct Knowledge(Vector3d At, int Tick, double Spread, bool Lost = false);
+    private readonly record struct Knowledge(Vector3d At, int Tick, double Spread, bool Lost = false, Vector3d Heading = default);
 
     // A fight has lost whom it fought where the base last knew him: the search for him is laid out for that.
     private void LostInFight(int humanId)

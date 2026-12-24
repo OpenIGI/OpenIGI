@@ -25,12 +25,17 @@ internal static class ModernGuardScenario
         StartMission(support, device, 1, saves);
 
     /// <summary>Brings a mission up under the modern mind and plays its first second.</summary>
-    public static (GameHost Host, SoldierSimulation Soldiers, Igi1Stealth Stealth) StartMission(AiScenarioSupport support, RecordingGraphicsDevice device, int mission, bool saves)
+    public static (GameHost Host, SoldierSimulation Soldiers, Igi1Stealth Stealth) StartMission(AiScenarioSupport support, RecordingGraphicsDevice device, int mission, bool saves, string? difficulty = null)
     {
         string number = mission.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string[] arguments = saves
             ? ["-mission", number, "-skipcutscene", "-lockstep", "-frames", "1000000"]
             : ["-mission", number, "-skipcutscene", "-lockstep", "-nosave", "-frames", "1000000"];
+        if (difficulty is not null)
+        {
+            arguments = [.. arguments, "-difficulty", difficulty];
+        }
+
         GameHost host = support.Host(device, new HeadlessGameWindow(), arguments);
         host.Start();
         host.ScriptedViewInput = new InputState();

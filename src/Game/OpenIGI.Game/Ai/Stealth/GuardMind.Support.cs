@@ -13,6 +13,8 @@ public sealed partial class GuardMind
     // How long a guard seized from behind counts as held: long enough for any hold to end in his going down.
     private const int HeldTicks = 10 * StealthTuning.TicksPerSecond;
 
+    private (int Subject, Vector3d At, int Tick)? _pendingCheck;
+
     // The friend he helps look into something, how far along his help is, and when that friend went quiet (-1: he has not).
     private GuardMind? _friend;
     private AssistStage _stage;
@@ -265,11 +267,28 @@ public sealed partial class GuardMind
     /// <param name="tick">The tick.</param>
     internal void SendToCheck(int subject, Vector3d at, int tick)
     {
-        if (Tier == StealthTier.Combat)
+        // The guard giving the order may act after this one has already moved and turned.
+        // Change the recipient's action and posture together on his own turn.
+        _pendingCheck = (subject, at, tick);
+    }
+
+    /// <summary>Gets whether a check is waiting for his next turn in the current or following tick.</summary>
+    internal bool CheckPending => _pendingCheck is { } order && _director.Tick - order.Tick <= 1;
+
+    private void AcceptCheck(int tick)
+    {
+        if (_pendingCheck is not { } order)
         {
-            _searchSubject = subject;
+            return;
+        }
+
+        _pendingCheck = null;
+        if (Tier == StealthTier.Combat && FocusHuman == order.Subject && tick - order.Tick <= 1
+            && Find(FocusHuman) is not { SeenNow: true })
+        {
+            _searchSubject = order.Subject;
             WeighFightSighting();
-            Enter(StealthTier.Searching, StealthStep.Approach, at, tick, "sent to check where he was");
+            Enter(StealthTier.Searching, StealthStep.Approach, order.At, tick, "sent to check where he was");
             _charging = true;
             StartAfter(SearchStart.Second, tick);
         }

@@ -18,7 +18,8 @@ public enum PeekStance : byte
 /// <param name="Reloading">Whether he is reloading.</param>
 /// <param name="LastShotTick">When he last fired a round, or a negative number for never.</param>
 /// <param name="FacingCosine">The cosine of the turn between where he faces and the enemy.</param>
-public readonly record struct PeekSituation(int Tick, float ClipShare, bool Reloading, int LastShotTick, float FacingCosine);
+/// <param name="TargetSeen">Whether he has a target to stay out and aim at.</param>
+public readonly record struct PeekSituation(int Tick, float ClipShare, bool Reloading, int LastShotTick, float FacingCosine, bool TargetSeen = false);
 
 /// <summary>
 /// A guard's fight from cover: behind it a moment, then out to look and fire, and back -- the body showing it (<see cref="Pose"/>,
@@ -31,8 +32,8 @@ public readonly record struct PeekSituation(int Tick, float ClipShare, bool Relo
 /// <see cref="StealthTuning.ReloadWhenUnseenShare"/> of his clip or less he stays behind it to reload; then he looks out.
 /// </para>
 /// <para>
-/// <b>Out</b>, he stays <see cref="StealthTuning.PeekOutTicks"/> at least, and as long as he fired within
-/// <see cref="StealthTuning.PeekFiringTicks"/>; then he gets back behind it. He reloads behind it, not out.
+/// <b>Out</b>, he stays <see cref="StealthTuning.PeekOutTicks"/> at least, and while he sees the target or fired within
+/// <see cref="StealthTuning.PeekFiringTicks"/>. He gets back behind cover to reload.
 /// </para>
 /// <para>
 /// A friend can order him in or out for a while (<see cref="Hold"/>), as one pinned down is covered.
@@ -104,10 +105,11 @@ public sealed class CoverPeek
     /// <returns>Whether it is.</returns>
     public bool Hidden(int tick) => Kind != PeekKind.None && (_stance == PeekStance.In || AmountAt(tick) < 1f);
 
-    /// <summary>Starts his fight from cover he has reached: he gets behind it first.</summary>
+    /// <summary>Starts his fight from cover he has reached.</summary>
     /// <param name="kind">How he peeks from it; <see cref="PeekKind.None"/> to leave it.</param>
     /// <param name="tick">The tick.</param>
-    public void Take(PeekKind kind, int tick)
+    /// <param name="keepAim">Whether to stay out for a shot he already has.</param>
+    public void Take(PeekKind kind, int tick, bool keepAim = false)
     {
         if (kind == PeekKind.None)
         {
@@ -126,7 +128,14 @@ public sealed class CoverPeek
         _leaving = false;
         _ducking = false;
         _heldUntil = -1;
-        GoIn(tick, _tuning.PeekWaitTicks);
+        if (keepAim)
+        {
+            Set(PeekStance.Out, tick);
+        }
+        else
+        {
+            GoIn(tick, _tuning.PeekWaitTicks);
+        }
     }
 
     /// <summary>Leaves his cover: he stands up, or straightens, out of it.</summary>
@@ -229,7 +238,7 @@ public sealed class CoverPeek
         }
 
         bool fired = situation.LastShotTick >= 0 && tick - situation.LastShotTick <= _tuning.PeekFiringTicks;
-        if (situation.Reloading || (tick - _since > _tuning.PeekOutTicks && !fired))
+        if (situation.Reloading || (!situation.TargetSeen && tick - _since > _tuning.PeekOutTicks && !fired))
         {
             GoIn(tick, WaitFor(situation.FacingCosine));
         }

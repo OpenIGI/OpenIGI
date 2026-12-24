@@ -4,6 +4,7 @@ using OpenIGI.Game.Ai.Stealth;
 using OpenIGI.Game.Animation;
 using OpenIGI.Game.Animation.Ik;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Weapons;
 
 namespace OpenIGI.Game.Igi1.Ai.Stealth;
 
@@ -262,6 +263,21 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
     public bool Moving => _following && _control.HasRoute;
 
     /// <inheritdoc/>
+    public bool BetweenBursts => _fire.BurstsFired > 0 && LastFire.Why == FireHold.Pausing;
+
+    /// <inheritdoc/>
+    public bool FireBlocked =>
+        (LastFire.Why == FireHold.Friend || Moving) && _lastSeenTick >= 0
+        && _stealth.Director.FriendInLine(this, _control.Guard.ViewPosition(), _lastSeenAim);
+
+    /// <inheritdoc/>
+    public void StopPath()
+    {
+        _control.StopRoute();
+        _following = false;
+    }
+
+    /// <inheritdoc/>
     public bool FollowPath(ReadOnlySpan<int> nodeIds)
     {
         _following = _control.FollowNodes(nodeIds);
@@ -298,6 +314,17 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
         }
 
         Mind.Think(tick);
+
+        // Shoulder the gun while identifying a close threat. Only the fight
+        // can aim and fire, after checking sight, facing and the line of fire.
+        Igi1HumanAi guard = _control.Guard;
+        if (Mind.RaiseWeaponBy >= tick && CanBeTakenOver && !guard.WalksForward && !guard.IsMovingInCombat
+            && guard.Body is HumanSoldierBodyMachine
+            && guard.CombatState is HumanSoldierStates.StandState or HumanSoldierStates.RackState or HumanSoldierStates.ReadyState
+            && _control.Weapon is { AmmoInClip: > 0, Category: WeaponCategory.Gun or WeaponCategory.Pistol or WeaponCategory.Shotgun })
+        {
+            guard.RaiseWeapon();
+        }
     }
 
     // How often a guard the player has never had in view is asked whether he is in it now: twice a second, each guard on his
@@ -518,8 +545,7 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
     public void Halt()
     {
         _control.ClearActions();
-        _control.StopRoute();
-        _following = false;
+        StopPath();
     }
 
     /// <inheritdoc/>
@@ -543,7 +569,7 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
     /// <summary>
     /// Runs his fight's gun in place of the game's: he stands, turns onto the target and fires once he has reacted, in
     /// bursts, at whoever he sees or where he saw them a moment ago. From cover he fires only looked out of it, and reloads behind
-    /// it (<see cref="CoverPeek"/>). With nothing to fire at, out of cover, the game's own fight moves him.
+    /// it (<see cref="CoverPeek"/>). Without a shot he watches the last report or the approach he was sent to cover.
     /// </summary>
     /// <param name="enemy">Where the fight believes the enemy is, in world units.</param>
     /// <returns>Whether this tick's fight was his.</returns>
@@ -568,7 +594,7 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
         LastFire = order;
         CoverPeek peek = Mind.Peek;
         float clip = weapon.ClipSize > 0 ? weapon.AmmoInClip / (float)weapon.ClipSize : 1f;
-        peek.Update(new PeekSituation(tick, clip, order.Action == FireAction.Reload, _fire.LastShotTick, FacingCosine(_lastSeenAim)));
+        peek.Update(new PeekSituation(tick, clip, order.Action == FireAction.Reload, _fire.LastShotTick, FacingCosine(_lastSeenAim), seen));
 
         if (_following && _control.HasRoute)
         {
@@ -622,7 +648,9 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
             // Kept down by fire, his aim is off: he is none of the few who shoot straight.
             AccurateSlot: seen && !Mind.SuppressedAt(tick) && _stealth.Director.ClaimAccurate(Id, target, tick),
             _stealth.AccuracyAgainst(target),
-            seen && _fire.WeighsExposure(tick) ? ExposureOf(target, eye, _lastSeenAim) : default);
+            seen && _fire.WeighsExposure(tick) ? ExposureOf(target, eye, _lastSeenAim) : default,
+            BehindCover: Mind.Peek.InCover && Mind.Peek.Stance == PeekStance.In,
+            ReactByTick: seen ? Mind.Find(target)?.ReadyTick : null);
     }
 
     // Walking the way his part in the squad gave him: he runs it, and fires as he goes when he faces his target.
@@ -649,10 +677,14 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
 
         switch (order.Action)
         {
-            case FireAction.Hold when Mind.Role != SquadRole.None || peek.InCover:
-                // Where his part put him he stays, facing where he last saw them, not where the game's fight would take him.
+            case FireAction.Hold when Mind.Tier == StealthTier.Combat:
+                // Recognition can precede the next visibility sweep. Keep aiming during that gap so the
+                // patrol combat arm cannot start an unrelated chase or roll before the first shot.
                 Own(keepRoute: false);
-                _control.TurnToward(order.Point, HoldTolerance, level: true);
+                Vector3d watch = order.Why == FireHold.NoTarget && Mind.FlankWatch is { } approach
+                    && Vector3d.Distance(Feet, Mind.MoveGoal) <= 2 * StealthTuning.Metre
+                    ? approach : order.Point;
+                _control.TurnToward(watch, HoldTolerance, level: true);
                 _control.KeepPosture();
                 return true;
             case FireAction.Hold:
@@ -726,6 +758,8 @@ public sealed class Igi1StealthGuard : IGuardLife, IGuardSenses, IGuardCombat, I
     public void CombatEnded()
     {
         _fire.Reset();
+        _following = false;
+        LastFire = default;
         _ownsFight = false;
         _lastSeenTick = -1;
     }

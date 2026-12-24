@@ -168,16 +168,19 @@ public sealed class ModernGuardLevelTests : IDisposable
                 frozen++;
                 roundsFrozen = rounds;
                 toldFrozen += guard.SeesTarget ? 1 : 0;
-                if (view.Reaction.Amount > most)
-                {
-                    most = view.Reaction.Amount;
-                    kind = view.Reaction.Kind;
-                    hips = Laid() - stood;
-                }
             }
             else if (mind.Tier == StealthTier.Combat)
             {
                 fought = soldiers.TickCount;
+            }
+
+            // On Hard the short freeze ends as the startle reaches its peak.
+            // Sample the handoff to combat too, keeping the no-fire checks above.
+            if (frozen > 0 && view.Reaction.Amount > most)
+            {
+                most = view.Reaction.Amount;
+                kind = view.Reaction.Kind;
+                hips = Laid() - stood;
             }
         }
 

@@ -30,7 +30,7 @@ public sealed partial class GuardMind
         {
             ReactionKind.Small => Tuning.SmallReactionTicks,
             ReactionKind.Big => Tuning.BigReactionTicks,
-            ReactionKind.Surprise => Tuning.SurpriseTicks,
+            ReactionKind.Surprise => Tuning.SurprisePoseTicks,
             ReactionKind.Flinch => Tuning.FlinchTicks,
             ReactionKind.Cower => Tuning.CowerTicks,
             _ => 0,
@@ -101,7 +101,7 @@ public sealed partial class GuardMind
     // moment first, the base none the wiser till he comes to.
     private void Detect(AwarenessMeter seen, int tick, string why)
     {
-        if (!RightBy(seen))
+        if (Tier != StealthTier.Unaware || !RightBy(seen))
         {
             Fight(seen.HumanId, seen.LastSeenAt, tick, why);
             return;

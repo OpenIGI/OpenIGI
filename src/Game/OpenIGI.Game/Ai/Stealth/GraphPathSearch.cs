@@ -120,7 +120,19 @@ public sealed class GraphPathSearch
     /// <param name="distance">How far across the ground from it is clear, in world units.</param>
     /// <param name="path">Receives the way's nodes, by index.</param>
     /// <returns>How many nodes the way has; nought when no node within reach is clear, or the way does not fit <paramref name="path"/>.</returns>
-    public int NearestBeyond(int from, Vector3d point, double distance, Span<int> path)
+    public int NearestBeyond(int from, Vector3d point, double distance, Span<int> path) =>
+        WalkOut(from, point, distance, path);
+
+    // Reuse the same Dijkstra walk and scratch space for a whole set of candidates.
+    // The span is valid until the next search on this graph.
+    internal ReadOnlySpan<double> DistancesFrom(int from, double limit = double.PositiveInfinity)
+    {
+        Array.Fill(_cost, double.PositiveInfinity);
+        WalkOut(from, default, double.PositiveInfinity, [], limit);
+        return _cost;
+    }
+
+    private int WalkOut(int from, Vector3d point, double distance, Span<int> path, double limit = double.PositiveInfinity)
     {
         int n = _graph.Count;
         if ((uint)from >= (uint)n)
@@ -159,7 +171,7 @@ public sealed class GraphPathSearch
                 }
 
                 double through = _cost[at] + Math.Max(Vector3d.Distance(here, _graph.Position(next)), ShortestLink);
-                if (_seen[next] != _search || through < _cost[next])
+                if (through <= limit && (_seen[next] != _search || through < _cost[next]))
                 {
                     Open(next, at, through, through);
                 }

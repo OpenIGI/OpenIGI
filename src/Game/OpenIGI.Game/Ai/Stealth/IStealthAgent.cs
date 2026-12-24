@@ -126,6 +126,17 @@ public interface IStealthAgent
     /// <returns>Whether he is on his way.</returns>
     bool FollowPath(ReadOnlySpan<int> nodeIds) => false;
 
+    /// <summary>Stops a squad route while keeping the current combat action and aim.</summary>
+    void StopPath()
+    {
+    }
+
+    /// <summary>Gets whether the weapon allows a voluntary move, after the opening burst and between subsequent bursts.</summary>
+    bool BetweenBursts => true;
+
+    /// <summary>Gets whether a friendly in the line of fire is holding up the shot.</summary>
+    bool FireBlocked => false;
+
     /// <summary>Gets a value indicating whether he has a grenade to throw.</summary>
     bool CanThrowGrenade => false;
 

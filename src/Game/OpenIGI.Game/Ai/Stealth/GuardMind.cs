@@ -146,6 +146,9 @@ public sealed partial class GuardMind
         return null;
     }
 
+    /// <summary>Gets when the weapon should be raised for the most apparent close threat.</summary>
+    public int? RaiseWeaponBy { get; private set; }
+
     /// <summary>Weighs one sweep of his eyes over a living enemy.</summary>
     /// <param name="sighting">What the sweep made of them.</param>
     /// <param name="tick">The tick.</param>
@@ -153,7 +156,17 @@ public sealed partial class GuardMind
     public bool Observe(in StealthSighting sighting, int tick)
     {
         AwarenessMeter meter = MeterOf(sighting.HumanId);
-        bool seen = meter.Observe(sighting, tick, Tuning, SightNow, _director.Heightened, sighting.Unwatched ? Tuning.UnwatchedTimeScale : 1f);
+        var response = Tuning.CloseResponse;
+        int ticks = HurtBy == sighting.HumanId && HurtWithin(tick, StealthTuning.TicksPerSecond)
+            ? response.Hit
+            : Tier switch
+            {
+                StealthTier.Unaware => response.Calm,
+                StealthTier.Combat => response.Combat,
+                _ => response.Suspicious,
+            };
+        bool seen = meter.Observe(sighting, tick, Tuning, SightNow, _director.Heightened,
+            sighting.Unwatched ? Tuning.UnwatchedTimeScale : 1f, ticks);
         if (seen && Tier == StealthTier.Combat && sighting.HumanId == FocusHuman && !KeepsItToHimself)
         {
             _director.ReportSighting(sighting.HumanId, sighting.Feet, tick);
@@ -213,17 +226,20 @@ public sealed partial class GuardMind
             }
         }
 
+        AcceptCheck(tick);
         bool searching = Tier == StealthTier.Searching;
         AwarenessMeter? top = null;
         foreach (AwarenessMeter meter in _meters)
         {
             meter.Fade(tick, Tuning, searching);
-            if (meter.Alive && (top is null || meter.Value > top.Value))
+            if (meter.Alive && (top is null || meter.Value > top.Value
+                || (meter.Value == top.Value && meter.SeenNow && !top.SeenNow)))
             {
                 top = meter;
             }
         }
 
+        RaiseWeaponBy = top is { SeenNow: true } ? top.ReadyTick : null;
         WeighSight(top);
         Carry(tick);
         CarryTorch(tick);
@@ -247,7 +263,10 @@ public sealed partial class GuardMind
                 else if (SawSomething(top, tick))
                 {
                     React(ReactionKind.Small, top!.LastSeenAt, tick);
-                    Notice(top.LastSeenAt, tick, "saw something there", top.HumanId, spread: 0.0);
+                    // Give a glimpse time to reappear between sight sweeps before
+                    // the first waypoint takes the guard's eyes off the place.
+                    Notice(top.LastSeenAt, tick, "saw something there", top.HumanId, spread: 0.0,
+                        CalmErrand with { NoticeTicks = Math.Max(Tuning.NoticeTicks, Tuning.HoldTicks) });
                 }
 
                 break;
@@ -269,14 +288,23 @@ public sealed partial class GuardMind
                 {
                     AssistFriend(tick);
                 }
-                else
+                else if (top is { SeenNow: true } && top.Value >= Tuning.HalfSeenThreshold)
                 {
-                    if (top is { SeenNow: true } && top.Value >= Tuning.HalfSeenThreshold)
+                    // Finish identifying the person in view. Starting an approach or a
+                    // random glance now can turn the eyes away just before recognition.
+                    if (Step != StealthStep.Notice || SearchGraph.Spread(_focus, top.LastSeenAt) > Tuning.RefocusDistance)
                     {
-                        // Half sure of them and still seeing them: what he goes to see moves with them.
-                        _focus = top.LastSeenAt;
+                        _agent.Halt();
+                        SetStep(StealthStep.Notice, tick);
+                        _leadTick = _leadUntil = int.MinValue;
                     }
 
+                    _focus = top.LastSeenAt;
+                    _stepTick = tick;
+                    Investigate(tick, run: false);
+                }
+                else
+                {
                     Investigate(tick, run: false);
                 }
 
@@ -667,6 +695,12 @@ public sealed partial class GuardMind
             return;
         }
 
+        SetRole(SquadRole.None, tick);
+        _coverWeighed = false;
+        _blockedSince = -1;
+        _relocated = false;
+        _blindSince = tick;
+        _leadUntil = int.MinValue;
         FocusHuman = humanId;
         _lastContactTick = tick;
         _sawFoeTick = -1;
@@ -691,13 +725,13 @@ public sealed partial class GuardMind
 
     private void Enter(StealthTier tier, StealthStep step, Vector3d focus, int tick, string why)
     {
-        // Taking him from his script, from a fight he is leaving for a search, or off his run to the alarm -- shot or seeing the
-        // enemy on the way, he turns on him rather than run on: whatever he was doing is dropped.
-        if (Tier == StealthTier.Unaware
-            || (Tier == StealthTier.Combat && tier != StealthTier.Combat)
+        // Entering combat cancels an investigation or a previous target's route and burst. Leaving
+        // combat, his script or an alarm run also drops the old orders.
+        if (Tier is StealthTier.Unaware or StealthTier.Combat || tier == StealthTier.Combat
             || (Step == StealthStep.RaiseAlarm && step != StealthStep.RaiseAlarm))
         {
             _agent.TakeOver();
+            HasMoveGoal = false;
         }
 
         Tier = tier;

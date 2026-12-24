@@ -429,6 +429,9 @@ public sealed partial class Igi1HumanAi
         ? AiCombatBurst.Begin(parameters, weapon.Category, weapon.ClipSize, weapon.BurstSize, distanceInUnits, Vision.Primary.Length, _random.NextDouble())
         : new AiCombatBurst(1, 0.5f);
 
+    // The pose channel alone never writes the trigger or assigns a target.
+    internal void RaiseWeapon() => WriteChannel(AiCombatChannel.Fire, 1f);
+
     /// <summary>
     /// Holds his gun up at a point this tick, turning onto it, and pulls the trigger when asked and his facing is within the
     /// tolerance. Only the yaw is judged: the round flies to the point whatever his pitch (<see cref="AiCombatCommand.TurnTo"/>),
@@ -441,7 +444,7 @@ public sealed partial class Igi1HumanAi
     /// <returns>Whether his facing was within the tolerance.</returns>
     internal bool AimAndFire(Vector3d point, bool pull, float hitProbability, float yawTolerance)
     {
-        WriteChannel(AiCombatChannel.Fire, 1f);
+        RaiseWeapon();
         TurnTowards(point, yawTolerance);
         bool settled = Math.Abs(_lastYawError) <= yawTolerance;
         bool firing = pull && settled;

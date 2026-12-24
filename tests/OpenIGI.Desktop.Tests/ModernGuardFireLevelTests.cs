@@ -23,7 +23,56 @@ public sealed class ModernGuardFireLevelTests : IDisposable
     private readonly AiScenarioSupport _support = new();
     private readonly AiModel _model = GameplayCVars.AiModel.Value;
 
-    public ModernGuardFireLevelTests() => GameplayCVars.AiModel.Value = AiModel.Modern;
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+    public ModernGuardFireLevelTests(Xunit.Abstractions.ITestOutputHelper output)
+    {
+        _output = output;
+        GameplayCVars.AiModel.Value = AiModel.Modern;
+    }
+
+    [RequiresGameDataTheory]
+    [InlineData("easy", 27)]
+    [InlineData("normal", 18)]
+    [InlineData("hard", 12)]
+    public void CloseRangeOpeningShot(string difficulty, int limit)
+    {
+        using RecordingGraphicsDevice device = new();
+        (GameHost host, SoldierSimulation soldiers, Igi1Stealth stealth) = ModernGuardScenario.StartMission(_support, device, 1, saves: false, difficulty);
+        Assert.Equal(limit, stealth.Director.Tuning.CloseResponse.Calm);
+        PlayerCamera player = host.Player()!;
+        (SoldierView watcher, Igi1HumanAi guard, GuardMind mind) = ModernGuardScenario.ActiveGuards(soldiers, stealth)[0];
+        Vector3d place = ModernGuardScenario.SpotSeenBy(guard, 10);
+        int start = soldiers.TickCount, trigger = -1, shot = -1;
+        SoldierSimulation.SoldierRound? before = soldiers.RoundHandler;
+        soldiers.SetRoundHandler((origin, aim, hit, weapon, shooter) =>
+        {
+            if (ReferenceEquals(shooter, watcher) && shot < 0)
+            {
+                shot = soldiers.TickCount - start;
+            }
+
+            before?.Invoke(origin, aim, hit, weapon, shooter);
+        });
+
+        for (int step = 0; step < 1000 && soldiers.TickCount - start < 90 && shot < 0; step++)
+        {
+            player.Body.Position = place;
+            player.Body.Yaw = (float)Math.Atan2(guard.Position.X - place.X, guard.Position.Y - place.Y);
+            player.Body.Health.Reset();
+            Assert.True(host.Step());
+            if (guard.Combat.PullTrigger && trigger < 0)
+            {
+                trigger = soldiers.TickCount - start;
+            }
+
+            Assert.False(mind.HasMoveGoal);
+        }
+
+        _output.WriteLine($"Trigger {trigger}, round {shot}, range {AiScenarioSupport.Horizontal(place, guard.Position) / Metre:F2} m, ready {mind.Find(-1)?.ReadyTick - start}");
+        Assert.InRange(trigger, 1, limit);
+        Assert.InRange(shot, trigger, limit);
+    }
 
     public void Dispose()
     {
@@ -193,14 +242,19 @@ public sealed class ModernGuardFireLevelTests : IDisposable
         using RecordingGraphicsDevice device = new();
         (GameHost host, SoldierSimulation soldiers, Igi1Stealth stealth) = ModernGuardScenario.StartMissionOne(_support, device, saves: false);
         PlayerCamera player = host.Player() ?? throw new InvalidOperationException("no player");
-        (_, Igi1HumanAi guard, GuardMind mind) = ModernGuardScenario.ActiveGuards(soldiers, stealth)[0];
+        (SoldierView watcher, Igi1HumanAi guard, GuardMind mind) = ModernGuardScenario.ActiveGuards(soldiers, stealth)[0];
         Vector3d place = ModernGuardScenario.SpotSeenBy(guard, 12.0);
 
-        int rounds = 0;
+        int rounds = 0, engaged = -1, firstShot = -1;
         SoldierSimulation.SoldierRound? before = soldiers.RoundHandler;
         soldiers.SetRoundHandler((origin, aim, hit, weapon, shooter) =>
         {
             rounds += shooter is null ? 0 : 1;
+            if (ReferenceEquals(shooter, watcher) && firstShot < 0)
+            {
+                firstShot = soldiers.TickCount;
+            }
+
             before?.Invoke(origin, aim, hit, weapon, shooter);
         });
 
@@ -219,6 +273,12 @@ public sealed class ModernGuardFireLevelTests : IDisposable
             }
 
             last = soldiers.TickCount;
+            if (mind.Tier == StealthTier.Combat && firstShot < 0)
+            {
+                engaged = engaged < 0 ? last : engaged;
+                Assert.False(mind.HasMoveGoal, $"watcher moved before firing on tick {last}: {mind.Reason}");
+            }
+
             foreach ((_, Igi1HumanAi brain, GuardMind fighter) in ModernGuardScenario.ActiveGuards(soldiers, stealth))
             {
                 if (fighter.Tier != StealthTier.Combat || !brain.SeesTarget)
@@ -238,6 +298,8 @@ public sealed class ModernGuardFireLevelTests : IDisposable
 
         string state = $"{mind.Tier} {mind.Step} ({mind.Reason}); first seen at {seen - start}, could hit at {canHit - start}, hurt at {hurt - start}";
         Assert.True(seen >= 0, $"nobody fought the player in sight: {state}");
+        Assert.True(engaged >= 0 && firstShot >= engaged, $"watcher never fired after engaging: {state}");
+        Assert.InRange(firstShot - engaged, 0, 2 * StealthTuning.TicksPerSecond);
         Assert.True(canHit >= 0, $"no guard's rounds could ever hit: {state}");
         Assert.InRange(canHit - seen, 35, 45 + 45);
         Assert.True(wide >= 3, $"only {wide} rounds were fired wide before any could hit: {state}");

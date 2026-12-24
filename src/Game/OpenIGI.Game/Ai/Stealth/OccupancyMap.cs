@@ -102,9 +102,8 @@ public sealed class OccupancyMap
     }
 
     /// <summary>
-    /// Lays the belief afresh for the search a fight turns into once it has lost him: evenly over the nodes in a ring about where
-    /// he was lost. He has had the time to get clear of the place, and the place is checked for itself. With no node in the ring
-    /// it is laid about the place, as <see cref="Seed"/> lays it.
+    /// Spreads belief around the last sighting, favouring the direction of travel when known.
+    /// With no node in the ring it is laid about the place, as <see cref="Seed"/> lays it.
     /// </summary>
     /// <param name="at">Where he was lost, in world units.</param>
     /// <param name="inner">How far from there the ring begins, in world units.</param>
@@ -112,7 +111,8 @@ public sealed class OccupancyMap
     /// <param name="radius">How far about the place the belief is laid with no node in the ring, in world units.</param>
     /// <param name="tick">The tick of that knowledge.</param>
     /// <param name="exhaustedBelief">The belief below which the map is searched out.</param>
-    public void SeedAfterFight(Vector3d at, double inner, double outer, double radius, int tick, float exhaustedBelief)
+    /// <param name="heading">Last observed horizontal direction of travel, or zero with no reliable heading.</param>
+    public void SeedAfterFight(Vector3d at, double inner, double outer, double radius, int tick, float exhaustedBelief, Vector3d heading = default)
     {
         Array.Clear(_belief);
         double total = 0.0;
@@ -121,8 +121,10 @@ public sealed class OccupancyMap
             double distance = SearchGraph.Spread(at, Graph.Position(i));
             if (distance >= inner && distance <= outer)
             {
-                _belief[i] = 1f;
-                total += 1.0;
+                // Favour continuing along the observed heading, but leave weight for a double back.
+                double along = Vector3d.Dot(Graph.Position(i) - at, heading) / Math.Max(1, distance);
+                _belief[i] = 1f + (0.5f * (float)Math.Clamp(along, -1, 1));
+                total += _belief[i];
             }
         }
 
@@ -225,6 +227,7 @@ public sealed class OccupancyMap
     /// <param name="keepOff">A place no node may be near, in world units; <see langword="null"/> for none.</param>
     /// <param name="keepOffRadius">How near that place a node may not be.</param>
     /// <returns>The node, or -1 for none worth it.</returns>
+    /// <param name="walk">Route costs from the searcher, infinity for unreachable nodes. Empty uses straight-line distance.</param>
     public int BestGoal(
         Vector3d from,
         double halfCost,
@@ -232,7 +235,8 @@ public sealed class OccupancyMap
         double takenRadius,
         float least,
         Vector3d? keepOff = null,
-        double keepOffRadius = 0.0)
+        double keepOffRadius = 0.0,
+        ReadOnlySpan<double> walk = default)
     {
         int best = -1;
         double bestScore = 0.0;
@@ -261,7 +265,8 @@ public sealed class OccupancyMap
                 continue;
             }
 
-            double score = belief / (1.0 + (SearchGraph.Spread(from, at) / halfCost));
+            double distance = walk.IsEmpty ? SearchGraph.Spread(from, at) : walk[i];
+            double score = belief / (1.0 + (distance / halfCost));
             if (score > bestScore)
             {
                 bestScore = score;

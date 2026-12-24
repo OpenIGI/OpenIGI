@@ -348,6 +348,30 @@ public sealed class FireControllerTests
         Assert.True(director.ClaimAccurate(3, -1, 40));
     }
 
+    /// <summary>A flicker in the sight line cannot skip the opening reaction or keep restarting it.</summary>
+    [Fact]
+    public void IntermittentSightStillAllowsAReactionAndReturnFire()
+    {
+        Gun gun = new(clip: 30);
+        FireController fire = Controller(new StealthTuning(), gun);
+        fire.Update(Seen(0, gun));
+        int ready = fire.ReadyTick;
+        bool firedInSight = false;
+        for (int tick = 1; tick <= ready + 10; tick++)
+        {
+            bool visible = tick % 5 != 1;
+            FireOrder order = fire.Update(visible ? Seen(tick, gun) : Unseen(tick, tick - 1, gun));
+            if (tick < ready)
+            {
+                Assert.NotEqual(FireAction.Fire, order.Action);
+            }
+
+            firedInSight |= visible && order.Action == FireAction.Fire;
+        }
+
+        Assert.True(firedInSight);
+    }
+
     private static FireController Controller(StealthTuning tuning, Gun gun) => new(tuning, gun, bound => bound / 2);
 
     private static FireSituation Seen(int tick, Gun gun) => new(

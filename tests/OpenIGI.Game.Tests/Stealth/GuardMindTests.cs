@@ -43,6 +43,47 @@ public sealed class GuardMindTests
         Assert.False(mind.HoldsScript);
     }
 
+    [Fact]
+    public void ABriefOcclusionLeavesTimeForAnotherSightSweep()
+    {
+        (GuardMind mind, Recorder guard) = Make();
+        int tick = Glimpse(mind, 40);
+        for (int end = tick + 38; tick < end;)
+        {
+            mind.Think(++tick);
+        }
+
+        Assert.Equal(StealthStep.Notice, mind.Step);
+        Assert.Equal(0, guard.Moves);
+        Assert.True(guard.Looks > 0);
+    }
+
+    [Fact]
+    public void ReacquiringAGlimpseStopsAnApproachBeforeItTurnsHimAway()
+    {
+        (GuardMind mind, Recorder guard) = Make();
+        int tick = Glimpse(mind, 40);
+        while (tick < 120 && mind.Step != StealthStep.Approach)
+        {
+            mind.Think(++tick);
+        }
+
+        Assert.Equal(StealthStep.Approach, mind.Step);
+        for (int end = tick + 80; tick < end && mind.Tier != StealthTier.Combat;)
+        {
+            tick++;
+            if (tick % 4 == 0 || mind.Step == StealthStep.Approach)
+            {
+                mind.Observe(Seen(15, 0.6f), tick);
+            }
+
+            mind.Think(tick);
+            Assert.Equal(0, guard.Moves);
+        }
+
+        Assert.Equal(StealthTier.Combat, mind.Tier);
+    }
+
     /// <summary>Someone less than half made out and then lost is nothing to him.</summary>
     [Fact]
     public void LessThanHalfSeenIsNothing()
@@ -190,8 +231,7 @@ public sealed class GuardMindTests
     }
 
     /// <summary>
-    /// An enemy he is suddenly sure of right by him catches him off his guard: he stands frozen two seconds, recoiled, the game none
-    /// the wiser and nothing ordered of him, and only then fights.
+    /// A sudden encounter briefly freezes a calm guard. The startle can still be visible as he starts fighting.
     /// </summary>
     [Fact]
     public void AnEnemyFoundRightByHimFreezesHimBeforeHeFights()
@@ -504,6 +544,47 @@ public sealed class GuardMindTests
         Assert.Equal(Other, mind.FocusHuman);
         Assert.Equal(StealthTier.Combat, mind.Tier);
         Assert.Equal(Other, guard.Engaged);
+    }
+
+    [Fact]
+    public void AHitShortensOnlyTheShootersPendingReaction()
+    {
+        (GuardMind mind, _) = Make();
+        StealthSighting player = Seen(8, 1f);
+        mind.Observe(player, 4);
+        mind.Observe(player with { HumanId = 7 }, 4);
+        int? original = mind.Find(Player)!.ReadyTick;
+        StealthStimulus hit = new(StealthStimulusKind.Damage, player.Feet, Player);
+        mind.Hear(hit, 5);
+        int accelerated = 5 + new StealthTuning().CloseResponse.Hit;
+        Assert.True(accelerated < original);
+        Assert.Equal(accelerated, mind.Find(Player)!.ReadyTick);
+        Assert.Equal(original, mind.Find(7)!.ReadyTick);
+        mind.Hear(hit, 6);
+        Assert.Equal(accelerated, mind.Find(Player)!.ReadyTick);
+
+        mind.Observe(player with { Zone = SightZone.None }, 8);
+        mind.Hear(hit, 9);
+        Assert.Null(mind.Find(Player)!.ReadyTick);
+    }
+
+    /// <summary>A searching guard sees a second enemy while still sure of one who disappeared.</summary>
+    [Fact]
+    public void AVisibleEnemyWinsATieWithALostOne()
+    {
+        (GuardMind mind, Recorder guard) = Make();
+        StealthSighting first = Seen(10, 1f);
+        StealthSighting second = Seen(12, 1f) with { HumanId = 7 };
+        mind.Hear(new StealthStimulus(StealthStimulusKind.Gunshot, first.Feet, Player), 1);
+        mind.Observe(first, 2);
+        mind.Find(Player)!.Raise(1f, first.Feet, 2);
+        mind.Observe(first with { Zone = SightZone.None }, 3);
+        mind.Observe(second, 3);
+        mind.Find(second.HumanId)!.Raise(1f, second.Feet, 3);
+        mind.Think(3);
+
+        Assert.Equal(StealthTier.Combat, mind.Tier);
+        Assert.Equal(second.HumanId, guard.Engaged);
     }
 
     private static (GuardMind Mind, Recorder Guard) Make()

@@ -217,6 +217,34 @@ public sealed class TeamworkTests
         Assert.Equal(StealthTier.Searching, leader.Tier);
     }
 
+    /// <summary>A late squad order takes effect on the recipient's own tick unless he has regained sight.</summary>
+    /// <param name="regained">Whether he sees his opponent again before he can act on the order.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALateSearchOrderWaitsForTheGuardsOwnTurn(bool regained)
+    {
+        StealthDirector director = new(new StealthTuning());
+        (GuardMind mind, Mate guard) = Enlist(director, 1, At(0, 0));
+        Vector3d enemy = At(0, 15);
+        mind.Hear(new StealthStimulus(StealthStimulusKind.Damage, enemy, Player), 1);
+        Run(director, 1, 3);
+
+        mind.SendToCheck(Player, enemy, 2);
+        Assert.True(guard.Fighting);
+        Assert.Equal(StealthTier.Combat, mind.Tier);
+
+        director.BeginTick(3);
+        if (regained)
+        {
+            mind.Observe(new StealthSighting(Player, enemy, 15 * Metre, SightZone.Primary, 40 * Metre, 1f, Alive: true), 3);
+        }
+
+        mind.Think(3);
+        Assert.Equal(regained, guard.Fighting);
+        Assert.Equal(!regained, mind.Charging);
+    }
+
     /// <summary>Hit on the move, a guard makes for the cover near him: the low wall between him and whoever shot him.</summary>
     [Fact]
     public void Hit_on_the_move_he_makes_for_cover()
@@ -249,10 +277,61 @@ public sealed class TeamworkTests
         Assert.NotEqual("taking cover", mind.Reason);
     }
 
-    /// <summary>
-    /// Fighting an enemy he sees with nothing between them, a guard goes first to the nearest cover from him he can still fire
-    /// from: the low wall ten metres east, over which he shoots.
-    /// </summary>
+    /// <summary>Under fire with a clear shot, he finishes his opening burst before breaking for the wall.</summary>
+    [Fact]
+    public void ReturnFirePrecedesAnOptionalCoverRun()
+    {
+        (StealthDirector director, GuardMind mind, Mate guard) = Covered(At(0, 0), Wall(8, 12, 1, 1.2));
+        guard.BetweenBursts = false;
+        Engage(director, mind, At(0, 15), ticks: 40);
+        Assert.False(mind.HasMoveGoal);
+        Assert.Empty(guard.Path);
+
+        guard.BetweenBursts = true;
+        Run(director, 43, 44);
+        Assert.True(mind.HasMoveGoal);
+        Assert.Equal(At(10, 0), mind.MoveGoal);
+    }
+
+    /// <summary>A teammate crossing his sights gets time to pass. If blocked he takes one step to a clear line and stops as soon as it clears.</summary>
+    [Fact]
+    public void ABlockedShooterLooksForAClearLineAndStopsWhenItOpens()
+    {
+        (StealthDirector director, GuardMind mind, Mate guard) = Covered(At(0, 0), static (_, _) => true);
+        (_, Mate friend) = Enlist(director, 2, At(0, 5));
+        guard.FireBlocked = true;
+        guard.BetweenBursts = false;
+        Engage(director, mind, At(0, 15), director.Tuning.BlockedShotTicks);
+        Assert.False(guard.Moving);
+
+        int tick = 3 + director.Tuning.BlockedShotTicks;
+        Run(director, tick, tick + 1);
+        Assert.True(mind.HasMoveGoal);
+        Assert.Equal(At(5, 0), mind.MoveGoal);
+
+        friend.Feet = At(10, 5);
+        guard.FireBlocked = false;
+        Run(director, tick + 1, tick + 2);
+        Assert.False(guard.Moving);
+        Assert.False(mind.HasMoveGoal);
+        Assert.True(guard.Fighting);
+    }
+
+    /// <summary>A blocked route cannot keep a lost enemy in combat forever.</summary>
+    [Fact]
+    public void AStalledCombatRouteGivesWayToSearch()
+    {
+        (StealthDirector director, GuardMind mind, Mate guard) = Covered(At(0, 0), Wall(8, 12, 1, 1.2));
+        Engage(director, mind, At(0, 15), ticks: 4);
+        Assert.True(guard.Moving);
+        int tick = Run(director, 7, 7 + director.Tuning.RouteStallTicks);
+        Assert.False(guard.Moving);
+        Assert.False(mind.HasMoveGoal);
+        Run(director, tick, tick + director.Tuning.LostContactTicks + director.Tuning.RouteStallTicks + 10);
+        Assert.Equal(StealthTier.Searching, mind.Tier);
+    }
+
+    /// <summary>After taking fire in the open, a guard can take the low wall ten metres east and shoot over it.</summary>
     [Fact]
     public void Fighting_in_the_open_he_goes_to_cover_he_can_fire_from()
     {
@@ -619,6 +698,12 @@ public sealed class TeamworkTests
         public int[] Path { get; private set; } = [];
 
         public bool Moving { get; set; }
+
+        public bool BetweenBursts { get; set; } = true;
+
+        public bool FireBlocked { get; set; }
+
+        public void StopPath() => Moving = false;
 
         public bool CanSee(Vector3d eye, Vector3d target) => sight?.Invoke(eye, target) ?? true;
 

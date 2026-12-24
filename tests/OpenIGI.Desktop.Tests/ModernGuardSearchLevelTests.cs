@@ -322,13 +322,18 @@ public sealed class ModernGuardSearchLevelTests : IDisposable
             int tick = soldiers.TickCount;
             left = left < 0 && fought >= 0 && (tick - fought >= 1200 || (two >= 0 && tick - two >= 60)) ? tick : left;
 
-            // Twenty seconds into the search he steps out in front of a searcher who fought him.
+            // Give the searcher room for a clear shot as he turns. A teammate walking into the line
+            // during recognition must prevent even a wild shot.
             if (back is null && lost >= 0 && tick - lost >= 600)
             {
                 foreach ((_, Igi1HumanAi brain, GuardMind other) in ModernGuardScenario.ActiveGuards(soldiers, stealth))
                 {
                     if (other.Tier == StealthTier.Searching && fighters.Contains(other) && !other.WaitsToStartAt(tick)
-                        && ModernGuardScenario.SpotInSightOf(brain, 10.0) is { } seen)
+                        && ModernGuardScenario.SpotInSightOf(brain, 10.0) is { } seen
+                        && !stealth.Director.Minds.Any(m => m != other && m.Agent.Alive
+                            && (Vector3d.Distance(m.Agent.Feet, brain.Position) < 3 * Metre
+                                || LineOfFire.Blocks(brain.ViewPosition(), seen + new Vector3d(0, 0, Metre),
+                                    m.Agent.Feet, tuning.FriendlyLineRadius + Metre))))
                     {
                         back = seen;
                         break;
@@ -388,7 +393,7 @@ public sealed class ModernGuardSearchLevelTests : IDisposable
         int after = finderView is null ? 0 : rounds.GetValueOrDefault(finderView) - roundsThen - wildRounds;
         string told = $"{mind.Tier} {mind.Step} ({mind.Reason}); fought at {fought - start}, left at {left - start}, lost at {lost - start}, "
             + $"back {(back is null ? "never" : "yes")}, found at {found - start}, first round {firstRound - found} ticks on, "
-            + $"sprayed {sprayed} ticks, {wildRounds} wild rounds, {meant} meant, {after} rounds after; finder {finderMind?.Tier} {finderMind?.Reason}";
+            + $"sprayed {sprayed} ticks, {wildRounds} wild rounds, {meant} meant, {after} rounds after; finder {finderMind?.Tier} {finderMind?.Reason}, {finder?.LastFire}";
         Assert.True(lost >= 0 && back is not null, $"the player was never fought, lost and brought back: {told}");
         Assert.True(finder is not null, $"no searcher found him again: {told}");
 

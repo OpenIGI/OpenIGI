@@ -46,6 +46,7 @@ public sealed partial class GuardMind
     {
         bool tell = !HurtWithin(tick, StealthTuning.TicksPerSecond);
         (HurtBy, HurtFrom, _hurtTick) = (stimulus.Source, stimulus.Position, tick);
+        Find(stimulus.Source)?.HitBy(tick, Tuning.CloseResponse.Hit);
         if (tell)
         {
             _director.FriendHit(this, tick);

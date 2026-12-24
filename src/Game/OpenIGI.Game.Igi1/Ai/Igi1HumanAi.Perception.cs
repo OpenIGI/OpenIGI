@@ -919,6 +919,16 @@ public sealed partial class Igi1HumanAi
 
             // The unseen cheat (a play-test's) keeps the player out of every cone; what he hears is left to him.
             bool unseen = human.Candidate.IsPlayer && Game.Player.PlayerCheatOptions.Current.Unseen;
+            double distance = Vector3d.Distance(eye, mark);
+            // A cached result can be twelve ticks old, longer than the entire close
+            // reaction on Hard. Refresh both tests on each staggered modern sweep.
+            if (judge is not null && human.Candidate.Alive && distance <= 11 * WorldUnits.PerMetre
+                && BehaviourOf<Stealth.Igi1StealthGuard>() is not null)
+            {
+                human.Slot.ConeCooldown = 0;
+                human.Slot.RayCooldown = 0;
+            }
+
             bool rayRan = _schedule.Sweep(
                 human.Slot,
                 () => !unseen && snapshot.IsVisible(mark),
@@ -927,7 +937,7 @@ public sealed partial class Igi1HumanAi
                     SightCast?.Invoke(eye, mark, looked);
                     return _sight is null || _sight(eye, mark, looked);
                 },
-                Vector3d.Distance(eye, mark));
+                distance);
 
             if (judge is not null)
             {

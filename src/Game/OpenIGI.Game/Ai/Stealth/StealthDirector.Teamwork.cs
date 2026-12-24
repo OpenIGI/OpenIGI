@@ -155,7 +155,7 @@ public sealed partial class StealthDirector
     // The check of a place a subject was lost at, if one is under way.
     private LostCheck? CheckOf(int subject, Vector3d at)
     {
-        _checks.RemoveAll(static check => !check.Checker.Agent.Alive || !check.Checker.Rallying);
+        _checks.RemoveAll(static check => !check.Checker.Agent.Alive || !(check.Checker.Rallying || check.Checker.CheckPending));
         foreach (LostCheck check in _checks)
         {
             if (check.Subject == subject && SearchGraph.Spread(check.At, at) < Tuning.SearchClaimRadius)

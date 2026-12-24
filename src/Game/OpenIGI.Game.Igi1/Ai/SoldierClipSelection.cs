@@ -114,6 +114,16 @@ internal static class SoldierClipSelection
             if (placed)
             {
                 combatClipMissing.Remove(view);
+                // Fit the initial lift into the remaining reaction time, leaving
+                // one tick to go from ready to firing. Keep the whole clip and
+                // never speed up a reload, flinch, or the firing cycle itself.
+                if (soldierGaits && combatBodyState == HumanSoldierStates.RackState && brain.CombatStateChangedThisTick
+                    && brain.BehaviourOf<Stealth.Igi1StealthGuard>()?.Mind.RaiseWeaponBy is { } ready
+                    && ready >= brain.LastTick && view.Bones.SourceOf(0) is { } lift)
+                {
+                    int ticks = Math.Max(1, ready - brain.LastTick - 1);
+                    lift.Rate = Math.Clamp(MathF.Ceiling(lift.Animation.Duration / ticks), lift.Rate, 2.5f * lift.Rate);
+                }
             }
             else
             {

@@ -61,7 +61,7 @@ public sealed class ModernGuardTurnLevelTests : IDisposable
 
         Dictionary<SoldierView, Seen> seen = [];
         int start = soldiers.TickCount, last = start, fought = -1;
-        int wrongManner = 0, held = 0, upperOnly = 0, bigTurns = 0, bigDone = 0, slowest = 0, starts = 0, leaned = 0, stops = 0, setBack = 0, eyeTicks = 0;
+        int held = 0, upperOnly = 0, bigTurns = 0, bigDone = 0, slowest = 0, starts = 0, leaned = 0, stops = 0, setBack = 0, eyeTicks = 0;
         double hipsFight = 0, hipsCalm = 0, hipsHeld = 0, upperCalm = 0, mostLean = 0, leastLean = 0, offEye = 0, mostCarry = 0;
         for (int step = 0; step < 60000 && soldiers.TickCount - start < 2400; step++)
         {
@@ -92,7 +92,11 @@ public sealed class ModernGuardTurnLevelTests : IDisposable
                 double hips = yaw + view.DrawnHipsTurn, upper = yaw + view.DrawnTurn, head = upper + view.DrawnHeadCarry;
                 double pace = was.Any ? AiScenarioSupport.Horizontal(brain.Position, was.At) / Metre / Tick : 0.0;
                 bool fights = other.Tier == StealthTier.Combat;
-                wrongManner += view.Turn == tuning.TurnOf(other.Tier) ? 0 : 1;
+                if (view.Turn != tuning.TurnOf(other.Tier))
+                {
+                    Assert.Fail($"guard {brain.RuntimeId} at tick {last}: {other.Tier} {other.Step} ({other.Reason}), hips {view.Turn.HipsSpeed}");
+                }
+
                 if (was.Any && pace < 20.0 && !view.IsDead)
                 {
                     double hipsStep = Math.Abs(Wrapped(hips - was.Hips)), upperStep = Math.Abs(Wrapped(upper - was.Upper));
@@ -183,13 +187,12 @@ public sealed class ModernGuardTurnLevelTests : IDisposable
             }
         }
 
-        string told = $"{mind.Tier} {mind.Step} ({mind.Reason}); fought at {fought - start}; {seen.Count} guards; wrong manner {wrongManner}; "
+        string told = $"{mind.Tier} {mind.Step} ({mind.Reason}); fought at {fought - start}; {seen.Count} guards; "
             + $"legs held {held} ticks (moved {hipsHeld / Degree:F2} deg), upper body round over them {upperOnly}; big turns {bigTurns}, done {bigDone}, slowest {slowest} ticks; "
             + $"legs a tick: fight {hipsFight / Degree:F1}, calm {hipsCalm / Degree:F1} deg; trunk a tick calm {upperCalm / Degree:F1} deg; head ahead {mostCarry / Degree:F1} deg; "
             + $"starts {starts} leaned {leaned}, stops {stops} set back {setBack}, lean {leastLean / Degree:F1}..{mostLean / Degree:F1} deg; "
             + $"eye off {offEye:F4} rad over {eyeTicks} ticks";
         Assert.True(fought >= 0, $"nobody fought the player: {told}");
-        Assert.True(wrongManner == 0, $"a guard turned in a manner not his state of mind's: {told}");
 
         // A small turn standing is the upper body's: the legs do not move at all, and the upper body comes round over them.
         Assert.True(held > 100 && hipsHeld < 0.05 * Degree, $"no legs were left standing under a small turn: {told}");

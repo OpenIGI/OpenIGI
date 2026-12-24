@@ -101,6 +101,46 @@ public sealed class AwarenessMeterTests
         Assert.InRange(unwatched, (watched * 3) - 6, (watched * 3) + 6);
     }
 
+    [Fact]
+    public void CloseResponseRequiresAVisibleExposedThreatAhead()
+    {
+        StealthSighting clear = Seen(5, SightZone.Primary, 1f);
+        foreach (StealthSighting other in new[]
+        {
+            clear with { Zone = SightZone.None },
+            clear with { Stance = TargetStance.Crouched },
+            Seen(5, SightZone.Peripheral, 1f),
+            Seen(5, SightZone.Primary, 0.3f),
+            Seen(20, SightZone.Primary, 1f),
+        })
+        {
+            AwarenessMeter meter = new(-1), ordinary = new(-1);
+            meter.Observe(clear, 0, Tuning, SightState.Calm, false, closeTicks: Tuning.CloseResponse.Calm);
+            Assert.NotNull(meter.ReadyTick);
+            ordinary.Observe(clear, 0, Tuning, SightState.Calm, false, closeTicks: Tuning.CloseResponse.Calm);
+            meter.Observe(other, 4, Tuning, SightState.Calm, false, closeTicks: Tuning.CloseResponse.Calm);
+            ordinary.Observe(other, 4, Tuning, SightState.Calm, false);
+            Assert.Null(meter.ReadyTick);
+            Assert.Equal(ordinary.Value, meter.Value);
+        }
+    }
+
+    [Fact]
+    public void TurningAroundMidGlimpseOnlyRemovesTheUnwatchedPenalty()
+    {
+        AwarenessMeter meter = new(-1);
+        StealthSighting clear = Seen(8, SightZone.Primary, 1f);
+        meter.Observe(clear with { Unwatched = true }, 0, Tuning, SightState.Calm, false,
+            Tuning.UnwatchedTimeScale, Tuning.CloseResponse.Calm);
+        float initial = meter.Value;
+        meter.Observe(clear, 4, Tuning, SightState.Calm, false, closeTicks: Tuning.CloseResponse.Calm);
+        Assert.Equal(Tuning.UnwatchedTimeScale, (meter.Value - initial) / initial, 3);
+        Assert.Null(meter.ReadyTick);
+        meter.Observe(clear with { Zone = SightZone.None }, 8, Tuning, SightState.Calm, false);
+        meter.Observe(clear, 12, Tuning, SightState.Calm, false, closeTicks: Tuning.CloseResponse.Calm);
+        Assert.NotNull(meter.ReadyTick);
+    }
+
     /// <summary>Out of sight, the meter holds a while, then falls, more slowly for a searcher.</summary>
     [Fact]
     public void TheMeterHoldsThenFades()

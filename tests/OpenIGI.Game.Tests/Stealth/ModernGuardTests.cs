@@ -17,9 +17,73 @@ public sealed class ModernGuardTests
     private const double Metre = 4096.0;
     private static readonly AiDetectionCandidate[] Nobody = [];
 
-    /// <summary>A player standing in the open at ten metres is made out in about a second, and only then fought.</summary>
+    [Theory]
+    [InlineData(AiDifficulty.Easy, 27, 18, 11, 9)]
+    [InlineData(AiDifficulty.Normal, 18, 12, 8, 6)]
+    [InlineData(AiDifficulty.Hard, 12, 9, 6, 5)]
+    public void FirstTriggerFromExposure(AiDifficulty difficulty, int calm, int suspicious, int combat, int hit)
+    {
+        foreach (int metres in (ReadOnlySpan<int>)[10, 5, 2])
+        {
+            for (int phase = 0; phase < 4; phase++)
+            {
+                foreach ((string state, int limit) in new[] { ("calm", calm), ("suspicious", suspicious), ("combat", combat), ("hit", hit) })
+                {
+                    (Igi1HumanAi brain, GuardMind mind) = Guard(1f, difficulty: difficulty, phase: phase);
+                    brain.SetCombat(AiType.GuardAk, Parameters(), static () => new AiCombatWeaponState(30, 30, 30, WeaponCategory.Gun));
+                    Vector3d feet = new(0, metres * Metre, 0);
+                    AiDetectionCandidate target = PlayerAt(feet, false) with
+                    {
+                        Mark = feet + new Vector3d(0, 0, Igi1HumanAi.DetectionMarkAboveFeet(false)),
+                    };
+                    const int Start = 60;
+                    // Spawn runs CREATE only. Have a live guard before presenting the target.
+                    brain.TickAmong(0, Nobody, 0);
+                    StealthStimulus damage = new(StealthStimulusKind.Damage, feet, target.Id);
+                    if (state == "combat")
+                    {
+                        mind.Hear(damage, 0);
+                        for (int tick = 1; tick < Start; tick++)
+                        {
+                            brain.TickAmong(tick, Nobody, 0);
+                            Assert.False(brain.Combat.PullTrigger);
+                        }
+
+                        Assert.Equal(StealthTier.Combat, mind.Tier);
+                    }
+                    else if (state == "hit")
+                    {
+                        mind.Hear(damage, Start);
+                    }
+                    else if (state == "suspicious")
+                    {
+                        mind.Hear(new StealthStimulus(StealthStimulusKind.Noise, feet, target.Id), Start);
+                        Assert.Equal(StealthTier.Suspicious, mind.Tier);
+                    }
+
+                    int first = -1;
+                    for (int elapsed = 0; elapsed <= 120; elapsed++)
+                    {
+                        brain.TickAmong(Start + elapsed, [target], 0);
+                        if (brain.Combat.PullTrigger)
+                        {
+                            first = elapsed;
+                            Assert.True(brain.SeesTarget);
+                            Assert.Equal(0f, brain.HitProbability);
+                            break;
+                        }
+                    }
+
+                    Assert.True(first >= Math.Max(1, limit - 4) && first <= limit,
+                        $"{difficulty} {state} {metres}m phase {phase}, trigger at {first}, expected by {limit}, {mind.Step} {mind.Reason}");
+                }
+            }
+        }
+    }
+
+    /// <summary>A player standing in the open at ten metres must be identified before the trigger is pulled.</summary>
     [Fact]
-    public void AnExposedPlayerIsDetectedInAboutASecond()
+    public void AnExposedPlayerIsRecognisedBeforeTheFirstShot()
     {
         (Igi1HumanAi brain, GuardMind mind) = Guard(light: 1f);
         AiDetectionCandidate player = Player(metresAhead: 10, crouching: false);
@@ -31,7 +95,7 @@ public sealed class ModernGuardTests
         }
 
         Assert.Equal(StealthTier.Combat, mind.Tier);
-        Assert.InRange(tick, 20, 50);
+        Assert.InRange(tick, 1, 18);
         Assert.True(brain.HasCombatRecord);
         Assert.True(brain.TargetIsPlayer);
     }
@@ -362,10 +426,171 @@ public sealed class ModernGuardTests
         Assert.Equal(past, mind.SuppressedAt(brain.LastTick + 1));
     }
 
-    private static (Igi1HumanAi Brain, GuardMind Mind) Guard(float light)
+    /// <summary>A low wall off to the side is useful under fire, but an unopposed guard shoots from his post.</summary>
+    /// <param name="type">The guard or patrol combat arm.</param>
+    [Theory]
+    [InlineData(AiType.GuardAk)]
+    [InlineData(AiType.PatrolAk)]
+    public void AGuardWithAClearShotDoesNotRunToTheWall(AiType type)
     {
-        Igi1Stealth stealth = new(new StealthDirector(new StealthTuning()), new FixedLight(light));
-        Igi1HumanAi brain = new(graph: null, Vector3d.Zero, facing: 0f, phase: 0, seed: 1) { RuntimeId = 400 };
+        (Igi1HumanAi brain, GuardMind mind) = Guard(1f, GraphWithSideStep());
+        brain.SetLineOfSight(static (from, to, _) => from.X < 4 * Metre || from.Z > 1.2 * Metre || to.Y < Metre);
+        int ammo = 30;
+        brain.SetCombat(type, Parameters(), () => new AiCombatWeaponState(ammo, 30, 30, WeaponCategory.Gun));
+        AiDetectionCandidate player = Player(15, crouching: false);
+        Igi1StealthGuard guard = (Igi1StealthGuard)mind.Agent;
+        int engaged = -1, first = -1;
+        for (int tick = 0; tick < 240 && guard.Fire.BurstsFired < 2; tick++)
+        {
+            brain.TickAmong(tick, [player], 0);
+            if (mind.Tier == StealthTier.Combat)
+            {
+                engaged = engaged < 0 ? tick : engaged;
+                Assert.False(mind.HasMoveGoal, $"tick {tick}, ammo {ammo}, {mind.Reason}");
+                Assert.False(brain.HasRoute);
+            }
+
+            if (brain.Combat.PullTrigger)
+            {
+                first = first < 0 ? tick : first;
+                ammo--;
+            }
+        }
+
+        Assert.True(engaged >= 0);
+        Assert.InRange(first - engaged, 0, StealthTuning.TicksPerSecond);
+        Assert.Equal(2, guard.Fire.BurstsFired);
+        int goal = guard.Stealth.Director.ChooseCover(mind, player.Feet, CoverNeed.Engaged, out _);
+        Assert.True(goal >= 0);
+        Assert.Equal(2, guard.SearchGraph!.IdOf(goal));
+    }
+
+    /// <summary>Seeing the player over low cover must not strand a guard behind it with a fifth of a magazine.</summary>
+    [Fact]
+    public void AGuardBehindCoverReloadsAndComesBackUpWithThePlayerInSight()
+    {
+        GraphFile graph = GraphFile.Read(GraphFileWriter.Write(3,
+            [new(1, Vector3d.Zero), new(2, new Vector3d(0, 12 * Metre, 0))], [new(1, 2, 1)]));
+        (Igi1HumanAi brain, GuardMind mind) = Guard(1f, graph);
+        brain.SetLineOfSight(static (from, to, _) => from.Z > 1.2 * Metre || to.Y < Metre);
+        int ammo = 30;
+        brain.SetCombat(AiType.GuardAk, Parameters(), () => new AiCombatWeaponState(ammo, 30, 30, WeaponCategory.Gun));
+        AiDetectionCandidate player = Player(12, crouching: false);
+        int tick = 0;
+        while (tick < 120 && !brain.SeesTarget)
+        {
+            brain.TickAmong(tick++, [player], 0);
+        }
+
+        Assert.True(brain.SeesTarget);
+        Assert.True(mind.Peek.InCover);
+        Assert.False(mind.Peek.Hidden(tick));
+        ammo = 6;
+        mind.Peek.Hold(PeekStance.In, tick, 5);
+        int reload = -1, fired = -1;
+        for (int end = tick + 90; tick < end && fired < 0; tick++)
+        {
+            brain.TickAmong(tick, [player], 0);
+            if (brain.Combat.PressReload)
+            {
+                reload = tick;
+                ammo = 30;
+            }
+
+            if (brain.Combat.PullTrigger)
+            {
+                Assert.False(mind.Peek.Hidden(tick));
+                fired = tick;
+            }
+        }
+
+        Assert.True(reload >= 0);
+        Assert.InRange(fired - reload, 1, StealthTuning.TicksPerSecond);
+    }
+
+    /// <summary>With a friendly in front, he holds even wild fire. As the line clears he drops the detour and fires.</summary>
+    [Fact]
+    public void ABlockedGuardResumesFireAsSoonAsHisFriendClearsTheLine()
+    {
+        (Igi1HumanAi brain, GuardMind mind) = Guard(1f, GraphWithSideStep());
+        brain.SetCombat(AiType.GuardAk, Parameters(), static () => new AiCombatWeaponState(30, 30, 30, WeaponCategory.Gun));
+        Igi1StealthGuard guard = (Igi1StealthGuard)mind.Agent;
+        Igi1HumanAi friend = new(null, new Vector3d(0, 5 * Metre, 0), 0f, 0, 2) { RuntimeId = 401 };
+        friend.Attach(control => new Igi1StealthGuard(control, guard.Stealth), NullLogger.Instance);
+        AiDetectionCandidate player = Player(15, crouching: false);
+        int tick = 0;
+        while (tick < 150 && mind.Tier != StealthTier.Combat)
+        {
+            brain.TickAmong(tick++, [player], 0);
+        }
+
+        Assert.Equal(StealthTier.Combat, mind.Tier);
+        guard.Spray(StealthTuning.TicksPerSecond);
+        while (tick < 240 && !guard.Moving)
+        {
+            brain.TickAmong(tick++, [player], 0);
+            Assert.False(brain.Combat.PullTrigger);
+        }
+
+        Assert.True(guard.Moving);
+        Assert.Equal(FireHold.Friend, guard.LastFire.Why);
+        guard.Stealth.Director.Discharge(friend.BehaviourOf<Igi1StealthGuard>()!.Mind);
+        for (int end = tick + 10; tick < end && !brain.Combat.PullTrigger; tick++)
+        {
+            brain.TickAmong(tick, [player], 0);
+        }
+
+        Assert.True(brain.Combat.PullTrigger, $"tick {tick}, {mind.Step}, {mind.Reason}, {guard.LastFire}, facing {brain.Facing}, {brain.SeesTarget}, {guard.Moving}");
+        brain.TickAmong(tick, [player], 0);
+        Assert.False(guard.Moving);
+        Assert.False(mind.HasMoveGoal);
+    }
+
+    /// <summary>A new target needs a fresh aim even when the previous target was in the middle of a burst.</summary>
+    [Fact]
+    public void SwitchingTargetsDropsThePreviousBurst()
+    {
+        (Igi1HumanAi brain, GuardMind mind) = Guard(1f);
+        brain.SetCombat(AiType.GuardAk, Parameters(), static () => new AiCombatWeaponState(30, 30, 30, WeaponCategory.Gun));
+        AiDetectionCandidate far = Player(15, crouching: false);
+        AiDetectionCandidate near = Player(6, crouching: false) with { Id = 401 };
+        Igi1StealthGuard guard = (Igi1StealthGuard)mind.Agent;
+        int tick = 0;
+        while (tick < 150 && !brain.Combat.PullTrigger)
+        {
+            brain.TickAmong(tick++, [far], 0);
+        }
+
+        Assert.True(brain.Combat.PullTrigger);
+        Assert.True(guard.Fire.BurstLeft > 0);
+        while (tick < 300 && mind.FocusHuman != near.Id)
+        {
+            brain.TickAmong(tick++, [far, near], 0);
+        }
+
+        Assert.Equal(near.Id, brain.TargetId);
+        Assert.False(brain.Combat.PullTrigger);
+        Assert.Equal(FireHold.Reacting, guard.LastFire.Why);
+        Assert.Equal(0, guard.Fire.BurstLeft);
+        Assert.Equal(brain.TargetAimPoint, guard.LastFire.Point);
+        for (int end = tick + 30; tick < end && !brain.Combat.PullTrigger; tick++)
+        {
+            brain.TickAmong(tick, [far, near], 0);
+        }
+
+        Assert.True(brain.Combat.PullTrigger);
+        Assert.Equal(near.Id, mind.FocusHuman);
+    }
+
+    private static GraphFile GraphWithSideStep() => GraphFile.Read(GraphFileWriter.Write(4,
+            [new(1, Vector3d.Zero), new(2, new Vector3d(5 * Metre, 0, 0)), new(3, new Vector3d(0, 15 * Metre, 0))],
+            [new(1, 2, 1), new(1, 3, 1)]));
+
+    private static (Igi1HumanAi Brain, GuardMind Mind) Guard(float light, GraphFile? graph = null,
+        AiDifficulty difficulty = AiDifficulty.Normal, int phase = 0)
+    {
+        Igi1Stealth stealth = new(new StealthDirector(StealthTuning.For(difficulty)), new FixedLight(light));
+        Igi1HumanAi brain = new(graph, Vector3d.Zero, facing: 0f, phase, seed: 1) { RuntimeId = 400 };
         Igi1StealthGuard? made = null;
         brain.Attach(control => made = new Igi1StealthGuard(control, stealth), NullLogger.Instance);
         return (brain, made!.Mind);

@@ -236,8 +236,11 @@ public sealed record StealthTuning
     /// <summary>Gets how near an enemy he is suddenly sure of catches him off his guard: 3.5 m.</summary>
     public double SurpriseDistance { get; init; } = 3.5 * Metre;
 
-    /// <summary>Gets how long a guard caught off his guard stands frozen before he fights: 2 s.</summary>
-    public int SurpriseTicks { get; init; } = 2 * TicksPerSecond;
+    /// <summary>Gets the pause when caught off guard at arm's length. The pose can finish while aiming.</summary>
+    public int SurpriseTicks { get; init; } = 7;
+
+    /// <summary>Gets the time for the visual startle to settle.</summary>
+    public int SurprisePoseTicks { get; init; } = 2 * TicksPerSecond;
 
     /// <summary>Gets how long the start he gives at something he takes notice of lasts: 0.8 s.</summary>
     public int SmallReactionTicks { get; init; } = 24;
@@ -281,7 +284,10 @@ public sealed record StealthTuning
     /// <summary>Gets how far off a thing starts him two sizes less: 40 m.</summary>
     public double ReactionFarDistance { get; init; } = 40.0 * Metre;
 
-    /// <summary>Gets how long a guard takes to fire his first round at a target he has just seen: 0.45 s on Normal.</summary>
+    /// <summary>Gets total response times in ticks for an exposed threat directly ahead within ten metres.</summary>
+    public (int Calm, int Suspicious, int Combat, int Hit) CloseResponse { get; init; } = (18, 12, 8, 6);
+
+    /// <summary>Gets the base reaction after recognition for a distant or poorly seen target.</summary>
     public int ReactionTicks { get; init; } = 14;
 
     /// <summary>Gets the reaction added per metre of distance to the target: 0.01 s.</summary>
@@ -547,6 +553,12 @@ public sealed record StealthTuning
     /// <summary>Gets how long a guard with no line of fire waits before he moves to one: three seconds.</summary>
     public int BlindTicks { get; init; } = 3 * TicksPerSecond;
 
+    /// <summary>Gets how long to let a teammate cross the line of fire before looking for a clear shot nearby.</summary>
+    public int BlockedShotTicks { get; init; } = TicksPerSecond;
+
+    /// <summary>Gets how long a combat route may make no progress before the guard abandons it.</summary>
+    public int RouteStallTicks { get; init; } = 2 * TicksPerSecond;
+
     /// <summary>Gets how hurt a guard is before he falls back: under thirty percent left.</summary>
     public float RetreatHealth { get; init; } = 0.3f;
 
@@ -788,8 +800,8 @@ public sealed record StealthTuning
     /// <returns>The tuning.</returns>
     public static StealthTuning For(AiDifficulty difficulty) => difficulty switch
     {
-        AiDifficulty.Easy => new StealthTuning { DifficultyGainScale = 0.8f, ReactionTicks = 21 },
-        AiDifficulty.Hard => new StealthTuning { DifficultyGainScale = 1.25f, ReactionTicks = 9 },
+        AiDifficulty.Easy => new StealthTuning { DifficultyGainScale = 0.8f, ReactionTicks = 21, CloseResponse = (27, 18, 11, 9), SurpriseTicks = 10 },
+        AiDifficulty.Hard => new StealthTuning { DifficultyGainScale = 1.25f, ReactionTicks = 9, CloseResponse = (12, 9, 6, 5), SurpriseTicks = 3 },
         _ => new StealthTuning(),
     };
 }

@@ -104,6 +104,8 @@ public interface IFireBursts
 /// <param name="AccurateSlot">Whether he is one of the few allowed to fire accurately at this target.</param>
 /// <param name="AccuracyScale">His accuracy for how he and the target move and how well the target is lit: 1 for none.</param>
 /// <param name="Exposure">How the target is exposed to him, for the wait before his rounds can hit; the default for standing in the open, fought by him alone.</param>
+/// <param name="BehindCover">Whether he is behind cover and can top up even if the last sweep still sees the target.</param>
+/// <param name="ReactByTick">When the guard expects to be ready for a close threat, including recognition.</param>
 public readonly record struct FireSituation(
     int Tick,
     bool TargetSeen,
@@ -115,7 +117,9 @@ public readonly record struct FireSituation(
     bool FriendInLine,
     bool AccurateSlot,
     float AccuracyScale,
-    TargetExposure Exposure = default);
+    TargetExposure Exposure = default,
+    bool BehindCover = false,
+    int? ReactByTick = null);
 
 /// <summary>What a guard's gun does this tick.</summary>
 /// <param name="Action">Hold, aim, fire or reload.</param>
@@ -316,6 +320,10 @@ public sealed class FireController
 
         CountRounds(weapon, tick);
         TrackSight(situation);
+        if (situation.TargetSeen && situation.ReactByTick is { } ready)
+        {
+            _readyTick = Math.Min(_readyTick, ready);
+        }
         if (_sprayFor > 0)
         {
             _sprayAsked = _sprayAsked < 0 ? tick : _sprayAsked;
@@ -328,18 +336,20 @@ public sealed class FireController
             return new FireOrder(FireAction.Hold, situation.Point, 0f, yawTolerance, FireHold.NoTarget);
         }
 
-        if (_reloading || NeedsReload(weapon, situation.TargetSeen))
+        if (_reloading || NeedsReload(weapon, situation.TargetSeen && !situation.BehindCover))
         {
             _reloading = weapon.AmmoInClip < weapon.ClipSize;
             if (_reloading)
             {
                 _burstLeft = 0;
+                _burstMeant = false;
+                _burstHit = false;
                 return new FireOrder(FireAction.Reload, situation.Point, 0f, yawTolerance, FireHold.Reloading);
             }
         }
 
         bool wild = Spraying(tick) && weapon.Cadence == FireCadence.Automatic;
-        if (situation.TargetSeen && tick < _readyTick && !wild)
+        if (tick < _readyTick && !wild)
         {
             return new FireOrder(FireAction.Aim, situation.Point, 0f, yawTolerance, FireHold.Reacting);
         }
@@ -445,9 +455,10 @@ public sealed class FireController
         int tick = situation.Tick;
         if (situation.TargetSeen && !_seenLast)
         {
-            if (_lostTick < 0
+            bool fresh = _lostTick < 0
                 || tick - _lostTick > _tuning.HitDelayResetTicks
-                || Vector3d.Distance(situation.Point, _seenAt) > _tuning.HitDelayResetDistance)
+                || Vector3d.Distance(situation.Point, _seenAt) > _tuning.HitDelayResetDistance;
+            if (fresh)
             {
                 _hitFrom = tick;
             }
@@ -463,7 +474,11 @@ public sealed class FireController
                 _burstsFired = 0;
             }
 
-            _readyTick = tick + reaction;
+            // Keep the original deadline when a brief obstruction clears at the same spot.
+            if (fresh || !quick || tick - _lostTick >= reaction)
+            {
+                _readyTick = tick + reaction;
+            }
         }
         else if (!situation.TargetSeen && _seenLast)
         {

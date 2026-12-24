@@ -18,6 +18,10 @@ public sealed partial class GuardMind
     private int _blindSince;
     private bool _relocated;
     private int _hitMovingTick = -1_000_000;
+    private int _blockedSince = -1;
+    private bool _movingForSight;
+    private Vector3d _progressFrom;
+    private int _progressTick;
 
     // Whether the spot he fights from has been weighed for cover from his enemy since he last moved.
     private bool _coverWeighed;
@@ -45,6 +49,9 @@ public sealed partial class GuardMind
 
     /// <summary>Gets or sets where his flank takes him, by node index in his graph; -1 for none.</summary>
     internal int FlankGoal { get; set; } = -1;
+
+    /// <summary>Gets the approach to watch on reaching a concealed flank. Never a firing target.</summary>
+    public Vector3d? FlankWatch { get; internal set; }
 
     /// <summary>Gets a value indicating whether his flank is walked: he is there, or could not go.</summary>
     internal bool FlankDone => Role == SquadRole.Flank && _roleDone && !_agent.Moving;
@@ -74,6 +81,7 @@ public sealed partial class GuardMind
         _coverWeighed = false;
         MayBound = false;
         FlankGoal = -1;
+        FlankWatch = null;
         _blindSince = tick;
         _relocated = false;
     }
@@ -136,8 +144,8 @@ public sealed partial class GuardMind
         Step = StealthStep.LostContact;
         Maneuver(tick, seen: false);
 
-        // Contact is the base's: while another guard still sees or hears whom he fights, or he walks the way his part gave him,
-        // he is not lost -- a flanker out of sight behind a wall is where he was sent.
+        // A squadmate can refresh contact. A route alone cannot. A flanker making progress still
+        // gets to finish his move behind a wall before reassessing the last report.
         if (_director.TryLastKnown(FocusHuman, out _, out int heard) && heard > _lastContactTick)
         {
             _lastContactTick = heard;
@@ -145,7 +153,7 @@ public sealed partial class GuardMind
 
         if (_agent.Moving)
         {
-            _lastContactTick = tick;
+            return;
         }
 
         // Where he was seen last holds them a good while; where he was only heard, a moment -- but what he has yet to tell the
@@ -170,8 +178,22 @@ public sealed partial class GuardMind
     private void Maneuver(int tick, bool seen)
     {
         HasMoveGoal = HasMoveGoal && _agent.Moving;
+        // Turning to step around a teammate may put the target outside the cone. Keep checking
+        // the last observed line so he can turn back as soon as the teammate passes.
+        bool clearingLine = HasMoveGoal && _movingForSight && _blockedSince >= 0;
+        bool blocked = (seen || clearingLine) && _agent.FireBlocked;
+        if (!blocked)
+        {
+            _blockedSince = -1;
+        }
+        else if (_blockedSince < 0)
+        {
+            _blockedSince = tick;
+        }
+
         if (seen)
         {
+            FlankWatch = null;
             _blindSince = tick;
             _relocated = false;
         }
@@ -184,10 +206,23 @@ public sealed partial class GuardMind
         if (_agent.Moving)
         {
             Peek.Leave(tick);
+            // A route to regain a shot has served its purpose as soon as the line clears.
+            // A stranded walker must also give up the route or he keeps contact alive forever.
+            bool clear = _movingForSight && (seen || clearingLine) && !blocked;
+            if (HasMoveGoal && (clear || Stalled(tick)))
+            {
+                _agent.StopPath();
+                FlankWatch = null;
+                HasMoveGoal = false;
+                _blockedSince = -1;
+                _coverWeighed = !clear;
+                Reason = clear ? "clear shot" : "route blocked";
+            }
+
             return;
         }
 
-        if (Peek.Ducking || _agent.Spraying)
+        if (Peek.Ducking || Peek.Held(tick) || (_agent.Spraying && !blocked))
         {
             // Crouched in the open with his head down, he goes nowhere till he is up; nor while he lets fly at an enemy he came
             // upon, which he does from where he stands.
@@ -195,17 +230,42 @@ public sealed partial class GuardMind
         }
 
         Vector3d threat = ThreatAt;
-        if (SeekCover(tick, threat) || (seen && TakeCover(tick, threat)))
+        if (SeekCover(tick, threat))
         {
             return;
         }
 
         // Where he stands, he fights from the cover there is, if he can fight from it.
-        FightFromWhereHeStands(threat, tick);
+        bool pressured = HurtWithin(tick, Tuning.HitOnTheMoveTicks) || SuppressedAt(tick);
+        FightFromWhereHeStands(threat, tick, keepAim: seen && !pressured);
 
-        if (seen && MoveCloser(tick, threat))
+        if (seen && Role != SquadRole.Retreat)
         {
-            return;
+            if (blocked && tick - _blockedSince < Tuning.BlockedShotTicks)
+            {
+                return;
+            }
+
+            if (blocked)
+            {
+                _blockedSince = tick;
+                Go(_director.ClearShotBeside(this, threat), null, tick, "clearing his line of fire", forSight: true);
+                if (HasMoveGoal)
+                {
+                    return;
+                }
+            }
+
+            // Give the gun the first burst. Only break a clear line for a reason, during a pause.
+            if (!blocked && !_agent.BetweenBursts)
+            {
+                return;
+            }
+
+            if (((pressured || MayBound) && TakeCover(tick, threat)) || MoveCloser(tick, threat))
+            {
+                return;
+            }
         }
 
         if (Role == SquadRole.None)
@@ -257,7 +317,7 @@ public sealed partial class GuardMind
                 if (!_relocated && tick - _blindSince > Tuning.BlindTicks && tick - _movedTick > Tuning.BlindTicks)
                 {
                     _relocated = true;
-                    Go(_director.ChoosePosition(this, threat, SquadRole.Suppress), null, tick);
+                    Go(_director.ChoosePosition(this, threat, SquadRole.Suppress), null, tick, forSight: true);
                 }
 
                 break;
@@ -272,7 +332,7 @@ public sealed partial class GuardMind
     // and weighs it again only once they are past that. Its cover is felt only in ways forty-five degrees wide (CoverMap), and
     // weighing it afresh each tick had him stand up out of it and get back down behind it each time the enemy stepped across
     // from one way into the next.
-    private void FightFromWhereHeStands(Vector3d threat, int tick)
+    private void FightFromWhereHeStands(Vector3d threat, int tick, bool keepAim)
     {
         Vector3d toward = LevelWay(_agent.Feet, threat);
         if (Peek.InCover && Vector3d.Dot(toward, _coverTakenToward) >= Tuning.CoverHoldCosine)
@@ -282,7 +342,7 @@ public sealed partial class GuardMind
 
         if (_director.PeekAt(this, threat) is { } peek)
         {
-            Peek.Take(peek, tick);
+            Peek.Take(peek, tick, keepAim);
             _coverTakenToward = toward;
         }
     }
@@ -327,9 +387,7 @@ public sealed partial class GuardMind
         return HasMoveGoal;
     }
 
-    // Fighting him from where he cannot fight from cover, he goes first to the nearest cover from him he can -- over it, round it
-    // or past it -- weighed once for each spot he stands at: a fight is fought from cover. Closing in, only cover nearer him will
-    // do; flanking, falling back or throwing, his part's own move comes first.
+    // Under fire or advancing, look for cover he can still shoot from. Weigh it once per position.
     private bool TakeCover(int tick, Vector3d threat)
     {
         if (_coverWeighed || Role is SquadRole.Flank or SquadRole.Retreat or SquadRole.Grenade)
@@ -360,7 +418,8 @@ public sealed partial class GuardMind
     // them -- unless his part has a move of its own to make. With no such place, he fights on where he is.
     private bool MoveCloser(int tick, Vector3d threat)
     {
-        if (_agent.CleanMisses < Tuning.MissesToMove || Role is SquadRole.Flank or SquadRole.Retreat or SquadRole.Grenade)
+        if (_agent.CleanMisses < Tuning.MissesToMove || Role is SquadRole.Flank or SquadRole.Retreat or SquadRole.Grenade
+            || (Role == SquadRole.Advance && !MayBound) || (Role == SquadRole.Suppress && _director.CoveringMove(this)))
         {
             return false;
         }
@@ -382,8 +441,19 @@ public sealed partial class GuardMind
         return first;
     }
 
+    private bool Stalled(int tick)
+    {
+        if (Vector3d.Distance(_progressFrom, _agent.Feet) >= 0.5 * StealthTuning.Metre)
+        {
+            _progressFrom = _agent.Feet;
+            _progressTick = tick;
+        }
+
+        return tick - _progressTick >= Tuning.RouteStallTicks || tick - _movedTick >= Tuning.ApproachTimeoutTicks;
+    }
+
     // Walks him to a node of his graph, round an enemy's sight if one is given.
-    private void Go(int goal, Vector3d? unseenBy, int tick, string? why = null)
+    private void Go(int goal, Vector3d? unseenBy, int tick, string? why = null, bool forSight = false)
     {
         if (goal < 0 || _agent.SearchGraph is not { } graph)
         {
@@ -395,6 +465,10 @@ public sealed partial class GuardMind
         {
             HasMoveGoal = true;
             MoveGoal = graph.Position(goal);
+            _movingForSight = forSight;
+            _progressFrom = _agent.Feet;
+            _progressTick = tick;
+            MayBound = false;
             _movedTick = tick;
             _coverWeighed = false;
             Peek.Leave(tick);

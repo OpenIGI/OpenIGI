@@ -58,7 +58,7 @@ public sealed class SquadTests
     public void A_guard_who_keeps_missing_moves_a_quarter_nearer_and_one_close_already_stays()
     {
         Field field = new();
-        List<(GuardMind Mind, Squaddie Guard)> squad = field.Squad(At(20, 4), At(20, 22));
+        List<(GuardMind Mind, Squaddie Guard)> squad = field.Squad(At(20, 4), At(24, 22));
         (GuardMind far, Squaddie shooter) = squad[0];
         (_, Squaddie close) = squad[1];
         field.Run(squad, 1, 90);
@@ -78,6 +78,15 @@ public sealed class SquadTests
         Assert.Equal(0, shooter.CleanMisses);
         Assert.Equal(closeBefore, close.Followed);
         Assert.Equal(0, close.CleanMisses);
+    }
+
+    [Fact]
+    public void MovingCloserMustNotPutAFriendInTheNewLane()
+    {
+        Field field = new();
+        var squad = field.Squad(At(20, 4), At(20, 22));
+        field.Director.BeginTick(1);
+        Assert.Equal(-1, field.Director.ChooseCloser(squad[0].Mind, Enemy));
     }
 
     /// <summary>Four guards on one enemy: the two who see him hold him, one goes round, one closes in; dealt the same each run.</summary>
@@ -117,6 +126,7 @@ public sealed class SquadTests
 
         Assert.True(flanker.Reason == "flanking", $"the flanker never set off: {flanker.Reason}");
         Vector3d goal = walker.Goal;
+        Assert.True(Field.Clear(goal, Enemy), "the flank ended behind a wall");
 
         // The others hold him from the south: the flank's bearing from him is sixty degrees or more off theirs.
         (double hx, double hy) = squad.Where(s => s.Mind != flanker)
@@ -137,6 +147,55 @@ public sealed class SquadTests
 
         Assert.True(nearest < 1.0 * Metre, $"the flanker never got there: {nearest / Metre:F1} m at nearest");
         Assert.True(flanking);
+    }
+
+    [Fact]
+    public void ABlockedRifleDoesNotDisplaceAClearSuppressor()
+    {
+        Field field = new();
+        var squad = field.Squad(At(20, 12), At(16, 8), At(24, 8));
+        squad[0].Guard.FireBlocked = true;
+        field.Run(squad, 1, Told + 31);
+        Assert.Equal(SquadRole.Advance, squad[0].Mind.Role);
+        Assert.All(squad.Skip(1), s => Assert.Equal(SquadRole.Suppress, s.Mind.Role));
+    }
+
+    [Fact]
+    public void AConcealedFlankWatchesAConnectedExitUntilContactReturns()
+    {
+        Field field = new() { EnemyHidden = true };
+        var squad = field.Squad(At(16, 8), At(20, 6), At(24, 8), At(28, 10));
+        field.Run(squad, 1, FlankDue);
+        (GuardMind mind, Squaddie guard) = squad.Single(s => s.Mind.Role == SquadRole.Flank);
+        int tick = FlankDue;
+        while (tick < FlankDue + 150 && mind.Reason != "flanking")
+        {
+            field.Run(squad, tick, tick + 1);
+            tick++;
+        }
+
+        Assert.Equal("flanking", mind.Reason);
+        Vector3d watch = Assert.IsType<Vector3d>(mind.FlankWatch);
+        Assert.Contains(field.Graph.Nearest(watch), field.Graph.Neighbours(field.Graph.Nearest(guard.Goal)).ToArray());
+        Assert.True(Field.Clear(guard.Goal, watch));
+        field.Director.BeginTick(tick);
+        mind.Observe(new StealthSighting(Player, Enemy, 15 * Metre, SightZone.Primary, 60 * Metre, 1f, Alive: true), tick);
+        mind.Think(tick);
+        Assert.Null(mind.FlankWatch);
+    }
+
+    [Fact]
+    public void NoFlankWithoutCoveringFire()
+    {
+        Field field = new();
+        var squad = field.Squad(At(16, 8), At(20, 6), At(24, 8), At(28, 10));
+        foreach (var member in squad)
+        {
+            member.Guard.FireBlocked = true;
+        }
+
+        field.Run(squad, 1, FlankDue);
+        Assert.DoesNotContain(squad, s => s.Mind.Role == SquadRole.Flank);
     }
 
     /// <summary>A guard badly hurt falls back, farther from the enemy than he was.</summary>
@@ -323,6 +382,8 @@ public sealed class SquadTests
 
         public bool Moving => _way.Count > 0;
 
+        public bool FireBlocked { get; set; }
+
         public Vector3d Forward => new(0.0, 1.0, 0.0);
 
         public bool Alive => true;
@@ -335,7 +396,8 @@ public sealed class SquadTests
 
         public bool Arrived => !Moving;
 
-        public bool CanSee(Vector3d eye, Vector3d target) => Field.Clear(eye, target);
+        public bool CanSee(Vector3d eye, Vector3d target) =>
+            !(ground.EnemyHidden && target.X == Enemy.X && target.Y == Enemy.Y) && Field.Clear(eye, target);
 
         public bool FollowPath(ReadOnlySpan<int> nodeIds)
         {

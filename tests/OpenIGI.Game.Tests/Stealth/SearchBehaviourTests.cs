@@ -18,6 +18,44 @@ public sealed class SearchBehaviourTests
     private static readonly StealthTuning Tuning = new();
     private static readonly Vector3d Where = new(0, 20 * Metre, 0);
 
+    [Fact]
+    public void SearchChoosesTheShortWalkOverADetourOrAnIsolatedNode()
+    {
+        Vector3d[] places = [At(0, 0), At(1, 0), At(2, 0), At(6, 0), At(0, 30)];
+        SearchGraph graph = new(places.Select((p, i) => new GraphNode(i, p, 0f, 1f, -1, string.Empty, GraphNodeCriteria.None)).ToArray(),
+            [new GraphLink(0, 4, 0), new GraphLink(4, 2, 0), new GraphLink(0, 3, 0)]);
+        OccupancyMap map = new(graph, Player);
+        map.SeedAfterFight(places[0], Metre, 10 * Metre, Metre, 1, Tuning.ExhaustedBelief);
+        Man guard = new(1, places[0]) { Graph = graph };
+        StealthDirector director = new(Tuning);
+        Assert.Equal(3, director.NextGoal(guard, map));
+        map.Clear(3);
+        Assert.Equal(2, director.NextGoal(guard, map));
+        map.Clear(2);
+        Assert.Equal(-1, director.NextGoal(guard, map));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyRecentMotionBiasesTheSearch(bool recent)
+    {
+        SearchGraph graph = Field();
+        StealthDirector director = new(Tuning);
+        Man guard = new(1, At(20, 0)) { Graph = graph };
+        GuardMind mind = director.Enlist(guard);
+        int tick = Run(director, [(guard, mind)], 1, 300, At(18, 20));
+        int last = tick + (recent ? 10 : 60);
+        director.ReportSighting(Player, At(20, 20), last);
+        director.ReportSighting(Player, At(20, 20), last);
+        tick = Run(director, [(guard, mind)], last, last + Tuning.LostContactTicks + 5, seenAt: null);
+        OccupancyMap map = Assert.IsType<OccupancyMap>(director.MapFor(Player, graph, tick));
+        Assert.True(map.AfterFight);
+        float ahead = map[graph.Nearest(At(30, 20))], behind = map[graph.Nearest(At(10, 20))];
+        Assert.True(behind > 0);
+        Assert.Equal(recent, ahead > behind);
+    }
+
     /// <summary>After a fight the belief lies evenly in the ring, ten to fifteen metres from where he was lost, and nowhere else.</summary>
     [Fact]
     public void AfterAFightTheBeliefIsLaidInARingAboutWhereHeWasLost()
