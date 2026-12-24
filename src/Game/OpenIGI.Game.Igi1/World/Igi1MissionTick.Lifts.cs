@@ -25,6 +25,14 @@ public sealed partial class Igi1MissionTick
         // The soldiers grounded on a graph authored in the cab ride it with their graph (0x4F9770, 0x460CF0).
         mission.Soldiers?.CarryOnPlatform(elevator.Task, elevator.State.Position - elevator.State.PreviousPosition);
 
+        // Human_UpdatePlatformMove belongs to the player's update, which is suspended during a
+        // cutscene. Keep moving the cinematic passengers above, but don't let a passing car pick
+        // up the waiting gameplay body (the two gondolas overlap at the end of mission 12's intro).
+        if (mission.Cutscenes?.IsPlaying == true)
+        {
+            return;
+        }
+
         if (host.PlayerMode && mission.Player is { } passenger
             && ElevatorRegistry.TryGetPassengerDisplacement(elevator, passenger.Body.Position, mission.Solids, out Vector3d displacement))
         {

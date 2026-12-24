@@ -1086,14 +1086,19 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     private readonly HashSet<SoldierView> _releasedThisEntry = [];
     private readonly Dictionary<SoldierView, int> _releasedState = [];
 
-    // A staged actor's authored clip carries it: on the vehicle it rides, or by the clip's own vertical delta. Whether it
-    // played one, which moved it; one that did not is carried as any soldier is (SoldierCarriers).
+    // A staged actor rides by its clip's root delta, or falls back to the ordinary AI carrier step.
     private bool RideStagedGround(SoldierView view, Igi1HumanAi brain, SoldierAgent member)
     {
         AiPatrolCommandKind? patrolCommand = brain.Route?.Current?.Kind;
         bool authoredAnimation = brain.RequestedAnimation >= 0
             || patrolCommand == AiPatrolCommandKind.Animation;
-        if (authoredAnimation)
+        // Soldier_Update calls Human_MoveOnPlatform even between scripted clips. On a lift the graph
+        // already carries the AI's feet (CarryOnPlatform). Feeding that ground height back as a step
+        // from the attached model origin drops the rider by a hip height before the first clip starts.
+        bool ridingLift = brain.GraphInParentFrame
+            && Cutscenes?.TryGetAttachmentParent(view.Soldier, out GameTask? parent) == true
+            && parent?.Type.Name == "Elevator";
+        if (authoredAnimation || ridingLift)
         {
             _staging.AttachCutsceneActorToMovingGround(
                 view,
@@ -1133,7 +1138,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
             member.HasCutsceneGameplayMovement = true;
         }
 
-        return authoredAnimation;
+        return authoredAnimation || ridingLift;
     }
 
     // A corpse's update.
