@@ -649,8 +649,8 @@ internal sealed class DebugOverlays(
 
     private static string MaterialStatus() =>
         !MaterialCVars.MaterialDetailEnabled.Value ? "PBR OFF"
-        : GraphicsPresetRegistry.Default.Look is GraphicsPreset.Vanilla or GraphicsPreset.Enhanced
-            ? "PBR requires High or Ultra"
+        : GraphicsPresetRegistry.Default.Look == GraphicsPreset.Vanilla
+            ? "PBR requires Enhanced, High or Ultra"
         : !AuthoredSurface.Enabled ? "PBR requires HDR and deferred rendering"
         : !MaterialCVars.OverridesEnabled.Value ? "PBR ON - HD overrides off"
         : $"PBR ON - Ground {MaterialCVars.GroundLabel}";

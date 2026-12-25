@@ -168,7 +168,7 @@ public static class MaterialCVars
     /// <remarks>
     /// <para>
     /// The live switch selects calibrated authored materials and gates generated detail.
-    /// <see cref="MaterialDetail"/> controls only the generated strength. Ultra uses
+    /// <see cref="MaterialDetail"/> controls only the generated strength. Enhanced and Ultra use
     /// the authored maps even with generated relief at zero.
     /// </para>
     /// <para>

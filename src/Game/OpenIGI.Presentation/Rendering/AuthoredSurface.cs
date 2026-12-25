@@ -132,10 +132,10 @@ public sealed record AuthoredSurface
     internal static bool Supported => SupportsMaps(GraphicsPresetRegistry.Default.Look,
         FrameCVars.OffscreenScene.Value, LightingCVars.Deferred.Value);
 
-    // Ultra deliberately suppresses generated relief. Authored maps have their
+    // Enhanced and Ultra disable generated relief. Authored maps have their
     // own calibrated strength and remain available when that slider is zero.
     internal static bool SupportsMaps(GraphicsPreset look, bool offscreen, bool deferred) =>
-        look is not (GraphicsPreset.Vanilla or GraphicsPreset.Enhanced) && offscreen && deferred;
+        look != GraphicsPreset.Vanilla && offscreen && deferred;
 
     /// <summary>Validates an overridden atlas layer by its resolved path, index and raw BGRA digest.</summary>
     public static AuthoredSurface? ReadTile(string archive, int index, TextureImage tile, ResourceOverrides? layers)

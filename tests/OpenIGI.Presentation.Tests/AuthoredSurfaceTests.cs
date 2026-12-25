@@ -120,7 +120,9 @@ public sealed class AuthoredSurfaceTests : IDisposable
 
     [Theory]
     [InlineData(GraphicsPreset.Vanilla, true, true, false)]
-    [InlineData(GraphicsPreset.Enhanced, true, true, false)]
+    [InlineData(GraphicsPreset.Enhanced, true, true, true)]
+    [InlineData(GraphicsPreset.Enhanced, false, true, false)]
+    [InlineData(GraphicsPreset.Enhanced, true, false, false)]
     [InlineData(GraphicsPreset.High, true, true, true)]
     [InlineData(GraphicsPreset.Ultra, true, true, true)]
     [InlineData(GraphicsPreset.Custom, true, true, true)]
