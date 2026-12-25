@@ -50,7 +50,7 @@ public sealed partial class RagdollBody
 
     /// <summary>What fraction of a body's speed survives one tick.</summary>
     /// <remarks>Air drag, and small: what actually stops a corpse is the ground it is lying on.</remarks>
-    public const double LinearDamping = 0.99;
+    public const double LinearDamping = 0.999;
 
     /// <summary>What fraction of a body's spin survives one tick.</summary>
     /// <remarks>
@@ -73,17 +73,13 @@ public sealed partial class RagdollBody
     /// <see cref="AngularDamping"/>, which slows a limb against the world: this slows it against the
     /// limb it hangs off, so a whole body can tumble freely while its elbows stay quiet.
     /// </remarks>
-    public const double JointDamping = 0.25;
+    public const double JointDamping = 0.42;
 
     /// <summary>How much of a bone's speed into a surface comes back out of it.</summary>
     /// <remarks>Nothing. A body is not a ball, and restitution on a ragdoll only ever makes it twitch.</remarks>
     public const double Restitution = 0.0;
 
-    /// <summary>How much of a bone's speed along a surface is taken away by a contact.</summary>
-    /// <remarks>
-    /// Six tenths — cloth and skin on concrete or earth. A corpse does not skate; at 0.4 a body knocked
-    /// down slid along the floor as though it were wet.
-    /// </remarks>
+    /// <summary>Sliding friction coefficient, limiting tangential impulse relative to support.</summary>
     public const double Friction = 0.6;
 
     /// <summary>How much of a bone's spin is rubbed off each substep it is touching something.</summary>
@@ -96,7 +92,7 @@ public sealed partial class RagdollBody
     /// </remarks>
     public const double TorsionalFriction = 0.15;
 
-    /// <summary>How much of a bone's speed along a surface a contact takes while the body is held and dragged.</summary>
+    /// <summary>Sliding friction coefficient while dragging a body.</summary>
     /// <remarks>Next to nothing: a dragged body slides behind the hands rather than snagging on the floor and jerking at the grip.</remarks>
     public const double DraggedFriction = 0.05;
 
@@ -116,20 +112,7 @@ public sealed partial class RagdollBody
     /// </remarks>
     public const double PenetrationSlop = 82.0;
 
-    /// <summary>The fastest a bone may be pushed out of geometry, in engine units per tick.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Leaving it out is what makes a ragdoll dance.</b> Velocities here are not stored, they are read
-    /// back out of how far things moved — so a positional correction of <c>d</c> over a substep of
-    /// <c>h</c> <em>is</em> a velocity of <c>d/h</c>, and pushing a bone out of eight centimetres of floor
-    /// in one substep launches it.
-    /// </para>
-    /// <para>
-    /// A quarter of a metre a tick, about 7 m/s. Deep penetration is walked out over several substeps
-    /// instead of being fired out in one. From Macklin et al., <i>Small Steps in Physics Simulation</i>,
-    /// section 4.3, where it is the fix for exactly this.
-    /// </para>
-    /// </remarks>
+    /// <summary>Maximum contact correction per pass in engine units per tick, scaled by the substep duration.</summary>
     public const double MaximumDepenetrationSpeed = 205.0;
 
     /// <summary>How far a body may drift in a tick and still count as having stopped, in engine units.</summary>
@@ -214,18 +197,9 @@ public sealed partial class RagdollBody
     /// </remarks>
     public const double LimitStiffness = 0.9;
 
-    /// <summary>How hard the death clip pulls each joint at the instant of death, as a fraction per substep.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Muscle tone, and it is what makes a death read as a person collapsing rather than a puppet dropped.</b>
-    /// The retail death clip keeps running underneath the corpse. For the first moments the joints chase
-    /// it — knees give, the trunk folds the way the animator folded it — while the body as a whole is left
-    /// to the physics, so it still falls where the round and the ground put it. The pull fades to nothing
-    /// over <c>g_ragdoll_muscle</c> seconds, and from then on the body is limp.
-    /// </para>
-    /// <para>A fifth of the remaining error each substep; the fade is what lets go.</para>
-    /// </remarks>
-    public const double MuscleStrength = 0.2;
+    // Rate of the joint drive in inverse seconds and its speed limit in radians per second.
+    private const double MuscleResponse = 36.0;
+    private const double MaximumMuscleSpeed = 7.0;
 
     /// <summary>
     /// How much stiffer the muscles of a body put out cold are than a dead one's: 1.6 against 0.6. One out cold keeps more of its
@@ -261,6 +235,8 @@ public sealed partial class RagdollBody
     // each one bounds-checks, each returns an eighty-byte struct BY VALUE.
     private readonly RagdollJoint[] _links;
     private readonly RagdollPair[] _pairs;
+    private readonly int _socketStart;
+    private readonly double[] _seedOverlap;
     private readonly float[] _inverseMass;
     private readonly Vector3f[] _aim;
     private readonly Vector3f[] _centre;
@@ -276,8 +252,6 @@ public sealed partial class RagdollBody
     private readonly Matrix3f[] _inverseInertia;
     private readonly Vector3d[] _tickStart;
     private readonly Quaternion32[] _local;
-    private readonly Vector3d[] _repair;
-    private readonly Vector3d[] _repairSpin;
     private readonly Matrix3f[] _rotation;
     private readonly bool[] _rotationStale;
     private readonly double[] _surface;
@@ -329,8 +303,23 @@ public sealed partial class RagdollBody
         for (int i = 0; i < _held.Length; i++)
         {
             Quaternion32 held = boneLocal[rig.BoneOf(links[i].Child)];
-            _held[i] = links[i].Slump != 0f
-                ? (Quaternion32.FromAxisAngle(Vector3f.UnitX, -links[i].Slump) * held).Normalized()
+            RagdollJoint link = links[i];
+            float slump = link.Slump;
+            Vector3f axis = -Vector3f.UnitX;
+            if (link.Kind == RagdollJointKind.Hinge || link.Coupled >= 0)
+            {
+                // A straight supporting leg loses extension. Leave legs already tucked or
+                // horizontal alone, and flex the knee only about its measured hinge.
+                Vector3f down = RagdollSolver.Rotate(BonePose.ToMatrix(orientation[link.Child]), link.TwistAxis);
+                slump *= Math.Clamp((-down.Z - 0.65f) / 0.35f, 0f, 1f);
+                if (link.Kind == RagdollJointKind.Hinge)
+                {
+                    axis = link.BendAxis;
+                }
+            }
+
+            _held[i] = slump != 0f
+                ? (Quaternion32.FromAxisAngle(axis, slump) * held).Normalized()
                 : held;
         }
 
@@ -370,19 +359,7 @@ public sealed partial class RagdollBody
             _rotation[body] = BonePose.ToMatrix(orientation[body]);
         }
 
-        // The pairs, less any already touching in the pose the body died in. A rig's capsules overlap
-        // where the skin folds -- an arm hanging against the flank, a thigh against the belly -- and
-        // pushing those apart on the first substep is a corpse that twitches itself open as it starts to
-        // fall. A pair that begins apart is held apart from then on.
-        List<RagdollPair> pairs = [];
-        foreach (RagdollPair pair in rig.SelfCollisionPairs)
-        {
-            if (!Overlapping(pair.First, pair.Second))
-            {
-                pairs.Add(pair);
-            }
-        }
-
+        List<RagdollPair> pairs = [.. rig.SelfCollisionPairs];
         if (_carried >= 0)
         {
             // Against every body but the one holding it and whatever that hangs from -- the two it is
@@ -390,14 +367,38 @@ public sealed partial class RagdollBody
             int holder = links[^1].Parent;
             for (int body = 0; body < rig.BodyCount; body++)
             {
-                if (rig.HopsBetween(holder, body) >= 2 && !Overlapping(body, _carried))
+                if (rig.HopsBetween(holder, body) >= 2)
                 {
                     pairs.Add(new RagdollPair(body, _carried));
                 }
             }
         }
 
+        // Shoulders and hips share a socket with their parent. Only the far cap
+        // (elbow or knee end) should collide with that parent.
+        _socketStart = pairs.Count;
+        if (rig.Profile.IsHuman)
+        {
+            for (int body = 1; body < rig.BodyCount; body++)
+            {
+                if (HumanRagdollProfile.StartsAtSocket(rig.BoneOf(body)))
+                {
+                    pairs.Add(new RagdollPair(rig.ParentOf(body), body));
+                }
+            }
+        }
+
         _pairs = [.. pairs];
+
+        // A hand on the vest can start inside the chest capsule. Ease out just that initial
+        // depth as the grip releases. The pair must still block any further movement inward.
+        _seedOverlap = new double[_pairs.Length];
+        for (int i = 0; i < _pairs.Length; i++)
+        {
+            RagdollPair pair = _pairs[i];
+            ContactPoints(i, out Vector3d a, out Vector3d b);
+            _seedOverlap[i] = Math.Max(0.0, _radius[pair.First] + _radius[pair.Second] - Vector3d.Distance(a, b));
+        }
 
         // Three probes a body -- both caps and the middle -- plus its walls, plus whatever triangles it
         // lies across, is the most contacts a substep keeps.
@@ -406,14 +407,23 @@ public sealed partial class RagdollBody
         _wallPoint = new Vector3d[count * WallProbes];
         _wallNormal = new Vector3d[count * WallProbes];
         _walled = new bool[count * WallProbes];
-        _repair = new Vector3d[count];
-        _repairSpin = new Vector3d[count];
         int contacts = (count * (3 + WallProbes)) + TriangleContacts;
         _contactBone = new int[contacts];
         _contactArm = new Vector3d[contacts];
         _contactNormal = new Vector3d[contacts];
         _contactApproach = new double[contacts];
         RootAtSeed = PositionOf(0) - Origin;
+        if (rig.Profile.IsHuman)
+        {
+            _initialExcess = new double[links.Length * StopsPerJoint];
+            _measuringLimits = true;
+            for (int i = links.Length - 1; i >= 0; i--)
+            {
+                SolveLimit(i);
+            }
+
+            _measuringLimits = false;
+        }
     }
 
     /// <summary>Gets the rig this body wears.</summary>
@@ -624,6 +634,11 @@ public sealed partial class RagdollBody
         for (int i = 0; i < substeps; i++)
         {
             Integrate(step, gravity);
+            if (_age < ReleaseTicks)
+            {
+                double release = Math.Min(1.0, (_age + ((i + 1) * step)) / ReleaseTicks);
+                _allowance = 1.0 - (release * release * (3.0 - (2.0 * release)));
+            }
             if (IsPinned)
             {
                 BeginHeldSubstep();
@@ -631,24 +646,52 @@ public sealed partial class RagdollBody
 
             if (_driving)
             {
-                Drive(progress);
+                Drive((_age + (i * step)) / muscleTicks);
             }
 
-            // Contacts, then joints, and repeated. Whichever runs LAST is the one satisfied: contacts last
-            // leaves the joints visibly apart, joints last leaves a little penetration, which is exactly
-            // what the slop deadband is there to absorb.
+            // Read velocities before depenetration. A floor correction moves a whole chain
+            // through its anchors. Subtracting just the first push left its neighbours with
+            // artificial speed, especially when hips landed on folded legs.
+            SolveJoints();
+            SolvePins();
+            Recover(step, linear, angular);
+            DampJoints(joint);
+
             _contactCount = 0;
-            for (int pass = 0; pass < SolverPasses; pass++)
+            int passes = SolverPasses;
+            double driftAtJoint = 0.0;
+            for (int pass = 0; pass < passes; pass++)
             {
                 SolveContacts(step, record: pass == 0);
-                SolveSelfCollision(step);
-                SolveJoints();
+                if (SolveSelfCollision(step) > 0.01 * WorldUnits.PerMetre)
+                {
+                    // A loaded chain can undo a contact as the anchors close. Only
+                    // spend the extra iterations when the overlap exceeds a centimetre.
+                    passes = SolverPasses * 2;
+                }
+
+                driftAtJoint = SolveJoints();
                 SolvePins();
             }
 
-            Recover(step, linear, angular);
-            SolveContactVelocities();
-            DampJoints(joint);
+            // The drawn pose uses fixed bone lengths. If an impact pulls the anchors
+            // apart by more than the smallest limb radius, close the gaps before drawing.
+            if (i == substeps - 1 && !IsPinned && driftAtJoint > RagdollSkeleton.MinimumRadiusInUnits)
+            {
+                for (int sweep = 0; sweep < 4 && driftAtJoint > PenetrationSlop; sweep++)
+                {
+                    driftAtJoint = SolveJoints(limits: false);
+                }
+            }
+
+            if (_contactCount > 0)
+            {
+                for (int pass = 0; pass < SolverPasses; pass++)
+                {
+                    SolveContactVelocities();
+                    MatchJointVelocities();
+                }
+            }
         }
 
         if (!IsSane())
@@ -683,8 +726,6 @@ public sealed partial class RagdollBody
         {
             _priorPosition[body] = _position[body];
             _priorOrientation[body] = _orientation[body];
-            _repair[body] = Vector3d.Zero;
-            _repairSpin[body] = Vector3d.Zero;
 
             _velocity[body] += new Vector3d(0.0, 0.0, -gravity);
             _position[body] += _velocity[body] * step;
@@ -700,17 +741,8 @@ public sealed partial class RagdollBody
     {
         for (int body = 0; body < _position.Length; body++)
         {
-            // The repair is subtracted before the velocity is read off. In this solver a body's velocity
-            // is MEASURED -- how far it moved over the substep -- which is right for motion and wrong for
-            // a correction: pushing a bone out of the floor did not mean it was travelling. In a jointed
-            // chain the push-out pulls the bone off its neighbour, the joint repairs THAT, the repair is
-            // read back as more fabricated speed, and the body feeds itself into a dance. So corrections
-            // are accumulated separately and discounted here: the position keeps them, the velocity never
-            // sees them. Erin Catto's split impulses (GDC 2007).
-            _velocity[body] = (_position[body] - _priorPosition[body] - _repair[body]) / step * linear;
-            _spin[body] =
-                (RagdollSolver.Recover(_priorOrientation[body], _orientation[body], step)
-                    - (_repairSpin[body] / step)) * angular;
+            _velocity[body] = (_position[body] - _priorPosition[body]) / step * linear;
+            _spin[body] = RagdollSolver.Recover(_priorOrientation[body], _orientation[body], step) * angular;
         }
     }
 
@@ -728,8 +760,7 @@ public sealed partial class RagdollBody
         Vector3d armA,
         Vector3d armB,
         Vector3d normal,
-        double violation,
-        bool repair = false)
+        double violation)
     {
         double weightA = a < 0 ? 0.0 : GeneralizedMass(a, armA, normal);
         double weightB = b < 0 ? 0.0 : GeneralizedMass(b, armB, normal);
@@ -748,12 +779,6 @@ public sealed partial class RagdollBody
 
             _position[a] += shifted;
             Turn(a, spun);
-
-            if (repair)
-            {
-                _repair[a] += shifted;
-                _repairSpin[a] += spun;
-            }
         }
 
         if (b >= 0)
@@ -763,12 +788,6 @@ public sealed partial class RagdollBody
 
             _position[b] -= moved;
             Turn(b, turned);
-
-            if (repair)
-            {
-                _repair[b] -= moved;
-                _repairSpin[b] += turned;
-            }
         }
     }
 
@@ -811,18 +830,6 @@ public sealed partial class RagdollBody
 
     private Vector3f Direction(int body, Vector3f local) =>
         RagdollSolver.Rotate(Rotation(body), local);
-
-    // Whether two capsules already overlap, used once when the body is built.
-    private bool Overlapping(int first, int second)
-    {
-        CapsuleOf(first, out Vector3d a0, out Vector3d a1, out double ra);
-        CapsuleOf(second, out Vector3d b0, out Vector3d b1, out double rb);
-        Vector3d onFirst = Vector3d.ClosestOnSegment(a0, a1, (b0 + b1) * 0.5);
-        Vector3d onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
-        onFirst = Vector3d.ClosestOnSegment(a0, a1, onSecond);
-        onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
-        return Vector3d.Distance(onFirst, onSecond) < ra + rb;
-    }
 
     // Everything a corpse must still be: made of numbers, and near where it died.
     private bool IsSane()

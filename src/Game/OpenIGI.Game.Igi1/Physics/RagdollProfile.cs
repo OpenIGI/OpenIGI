@@ -60,12 +60,11 @@ public readonly record struct RagdollBodySpec(int Bone, string Name, double Mass
 /// <param name="FlexStraight">How far the hip may fold forwards with that knee straight, in radians.</param>
 /// <param name="FlexBent">And with it bent a right angle or more.</param>
 /// <param name="SwingSide">
-/// For a ball whose range is not round, how far it may swing side to side, in radians; <see cref="Swing"/>
-/// is then the front-to-back half of the ellipse. Zero for a round cone.
+/// Sideways half-angle in radians. A coupled hip has independent fold limits. Other joints use an
+/// ellipse with <see cref="Swing"/> as its front-to-back half-angle. Zero for a round cone.
 /// </param>
 /// <param name="Slump">
-/// How far forwards this joint folds as its tone goes, in radians: the muscles of a body losing
-/// consciousness hold a curled version of its pose, not the upright one.
+/// Signed offset of the fading muscle target in radians, about the hinge axis or the frame's negative X.
 /// </param>
 public readonly record struct RagdollJointSpec(
     RagdollJointKind Kind,

@@ -244,6 +244,11 @@ internal sealed class SoldierDamage(SoldierContext context, SoldierFootsteps foo
             }
         }
 
+        // Kill replaces the root track (including its last delta) and releases the aiming layers.
+        SoldierFall? presentation = BodyFell is not null && dying is not null
+            ? SoldierFall.Capture(view, _context.SnapToGround(view.Position.X, view.Position.Y, view.Position.Z),
+                droppedWeapon is not null, hit.Bone, travel, category, hit.Position, held)
+            : null;
         view.PlaceAt(view.Position, Matrix3f.FromEngineEulerAngles(0f, 0f, facing));
         view.Kill(animation);
 
@@ -263,24 +268,18 @@ internal sealed class SoldierDamage(SoldierContext context, SoldierFootsteps foo
         // authoritative position, the clip that moves it and what the guards around it are told are all
         // exactly what they were. The ragdoll its renderer seeds from the fall replaces THE POSE THAT IS
         // DRAWN, and nothing else.
-        if (_context.FindAgent(view) is not null)
+        if (presentation is { } captured)
         {
+            BodyFell?.Invoke(captured);
+        }
+
+        if (dying is not null && droppedWeapon is { } dropped)
+        {
+            // Keep the pickup on the original death track, independent of corpse presentation.
             Vector3f carried = view.RootMotion();
-            double grounded = _context.SnapToGround(view.Position.X, view.Position.Y, view.Position.Z);
-            Vector3d ragdollOrigin = new(view.Position.X, view.Position.Y, grounded + view.RootSample.Z);
-
-            // What the body was already doing. A soldier's clip root motion is its only velocity -- the port gives
-            // one nothing else -- and it is a per-tick delta already, so it goes in as it stands, turned out of body
-            // space by the heading.
             Vector3d velocity = SoldierDeathFall.RotateAboutZ(new Vector3d(carried.X, carried.Y, carried.Z), livingFacing);
-            BodyFell?.Invoke(new SoldierFall(
-                view, ragdollOrigin, hit.Bone, travel, category, velocity, droppedWeapon is not null, orientation, hit.Position, held));
-
-            if (droppedWeapon is { } dropped)
-            {
-                SoldierSimulation.WeaponDropTraced?.Invoke(view.Soldier.Id, dropPosition, view.Position, view.RootSample.Z);
-                WeaponDrop?.Invoke(dropped, dropPosition, dropRotation, DropVelocity(velocity, travel));
-            }
+            SoldierSimulation.WeaponDropTraced?.Invoke(view.Soldier.Id, dropPosition, view.Position, view.RootSample.Z);
+            WeaponDrop?.Invoke(dropped, dropPosition, dropRotation, DropVelocity(velocity, travel));
         }
     }
 

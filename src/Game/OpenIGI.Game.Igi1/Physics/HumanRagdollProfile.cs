@@ -86,6 +86,9 @@ public static class HumanRagdollProfile
     /// <summary>The right foot.</summary>
     public const int RightFoot = 30;
 
+    internal static bool StartsAtSocket(int bone) =>
+        bone is LeftThigh or RightThigh or LeftUpperArm or RightUpperArm;
+
     private static readonly int[] Parents =
     [
         BoneSkeleton.NoParent, 0, 1, 2, 3, 4, 4, 6,
@@ -141,10 +144,8 @@ public static class HumanRagdollProfile
         Vector3f backwards = new(0f, -1f, 0f);
         Vector3f forwards = new(0f, 1f, 0f);
 
-        // Each joint's tone is how long its muscles hold, as a share of the fade: the trunk and neck the
-        // whole of it, the arms half, the knees and ankles a third. A body shot standing keeps its trunk
-        // together while its legs go -- which is what carries it onto whatever is in front of it, a sill, a
-        // crate, a wall -- and only then goes limp across it.
+        // Tone is a share of the fade duration. The wrists release first, then the limbs,
+        // while the trunk stays linked through the first part of the collapse.
         RagdollJointSpec none = new(RagdollJointKind.Ball, 0f, 0f, 0f);
         RagdollJointSpec spine = Ball(20f, 12f) with { Tone = 0.8f, Slump = Radians(15f) };
         RagdollJointSpec chest = Ball(15f, 15f) with { Tone = 1f, Slump = Radians(12f) };
@@ -152,14 +153,14 @@ public static class HumanRagdollProfile
         RagdollJointSpec shoulder = Ball(85f, 60f) with { Tone = 0.5f };
         RagdollJointSpec elbow = Hinge(-5f, 145f, forwards) with { Tone = 0.4f };
         RagdollJointSpec wrist = Ball(55f, 40f) with { Tone = 0.3f };
-        RagdollJointSpec knee = Hinge(-3f, 140f, backwards) with { Tone = 0.7f };
+        RagdollJointSpec knee = Hinge(-3f, 140f, backwards) with { Tone = 0.6f, Slump = Radians(30f) };
         RagdollJointSpec ankle = Ball(30f, 12f) with { Tone = 0.5f };
-        // A hip folds far forwards and opens only a little sideways -- about 45 degrees, less the outward
-        // lean the clips put the cone's centre at. As one round cone it let a falling body do the splits.
+        // The hip flexes as the knee bends. Its lateral range is independent of that fold.
         static RagdollJointSpec Hip(int shin) => Ball(65f, 25f) with
         {
             SwingSide = Radians(20f),
-            Tone = 0.35f,
+            Slump = Radians(-30f),
+            Tone = 0.55f,
             CoupledKnee = shin,
             FlexStraight = Radians(75f),
             FlexBent = Radians(115f),

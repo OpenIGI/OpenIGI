@@ -20,9 +20,24 @@ public sealed partial class RagdollBody
         {
             RagdollJoint link = _links[i];
             Vector3d relative = _spin[link.Child] - _spin[link.Parent];
-            Vector3d bleed = relative * (1.0 - survives) * 0.5;
-            _spin[link.Child] -= bleed;
-            _spin[link.Parent] += bleed;
+            double speed = relative.Length;
+            if (speed <= 1e-9)
+            {
+                continue;
+            }
+
+            // A wrist must not spin the upper body as easily as the upper body spins the wrist.
+            // Opposite angular impulses dissipate relative motion without adding angular momentum.
+            Vector3d axis = relative / speed;
+            Vector3d child = RagdollSolver.Rotate(_inverseInertia[link.Child], axis);
+            Vector3d parent = RagdollSolver.Rotate(_inverseInertia[link.Parent], axis);
+            double weight = Vector3d.Dot(axis, child + parent);
+            if (weight > 0.0)
+            {
+                double impulse = speed * (1.0 - survives) / weight;
+                _spin[link.Child] -= child * impulse;
+                _spin[link.Parent] += parent * impulse;
+            }
         }
     }
 
@@ -46,22 +61,79 @@ public sealed partial class RagdollBody
     private const int SwingStop = 1;
     private const int TwistStop = 2;
     private const int FoldStop = 3;
-    private const int StopsPerJoint = 4;
+    private const int AlignmentStop = 4;
+    private const int StopsPerJoint = 5;
+
+    // Grips and aiming layers can already exceed a passive joint's range at handoff.
+    // Only the original excess gets an allowance, and only on the side that was exceeded.
+    private const double ReleaseTicks = 0.25 * RagdollImpulse.TicksPerSecond;
+    private readonly double[]? _initialExcess;
+    private double _allowance;
+    private readonly bool _measuringLimits;
+
+    private double Excess(int joint, int stop, double correction)
+    {
+        if (_initialExcess is null || (!_measuringLimits && _allowance <= 0.0))
+        {
+            return correction;
+        }
+
+        ref double initial = ref _initialExcess[(joint * StopsPerJoint) + stop];
+        if (_measuringLimits)
+        {
+            initial = correction;
+            return 0.0;
+        }
+
+        return correction - Math.Clamp(initial * _allowance, Math.Min(0.0, correction), Math.Max(0.0, correction));
+    }
 
     private readonly double[] _limitPush;
 
-    private void SolveJoints()
+    // Transfer a landing impulse through the chain immediately. Otherwise the trunk keeps falling
+    // through the stopped hips until the position solver stretches and springs back on the next step.
+    private void MatchJointVelocities()
     {
         for (int i = _links.Length - 1; i >= 0; i--)
         {
-            SolveLimit(i);
-            SolveAttachment(_links[i]);
+            RagdollJoint link = _links[i];
+            int a = link.Parent;
+            int b = link.Child;
+            Vector3d armA = Turned(a, link.ParentAnchor);
+            Vector3d armB = Turned(b, link.ChildAnchor);
+            Vector3d relative = _velocity[a] + Vector3d.Cross(_spin[a], armA)
+                - _velocity[b] - Vector3d.Cross(_spin[b], armB);
+            double speed = relative.Length;
+            if (speed > 1e-9)
+            {
+                Vector3d direction = relative / speed;
+                double weight = GeneralizedMass(a, armA, direction) + GeneralizedMass(b, armB, direction);
+                Vector3d impulse = relative / weight;
+                ApplyVelocityImpulse(a, armA, -impulse);
+                ApplyVelocityImpulse(b, armB, impulse);
+            }
         }
+    }
+
+    private double SolveJoints(bool limits = true)
+    {
+        double largest = 0.0;
+        for (int i = _links.Length - 1; i >= 0; i--)
+        {
+            if (limits)
+            {
+                SolveLimit(i);
+            }
+
+            largest = Math.Max(largest, SolveAttachment(_links[i]));
+        }
+
+        return largest;
     }
 
     // The joint itself: the two bodies' anchor points are the same point, and they must stay so. Solved
     // AFTER the angular limits, because it is the one violation an audience can actually see.
-    private void SolveAttachment(RagdollJoint link)
+    private double SolveAttachment(RagdollJoint link)
     {
         Vector3d parentArm = Turned(link.Parent, link.ParentAnchor);
         Vector3d childArm = Turned(link.Child, link.ChildAnchor);
@@ -70,10 +142,11 @@ public sealed partial class RagdollBody
         double distance = gap.Length;
         if (distance <= 0.0)
         {
-            return;
+            return 0.0;
         }
 
         ApplyPositional(link.Parent, link.Child, parentArm, childArm, gap / distance, distance);
+        return distance;
     }
 
     // The parent's joint frame in the world: the parent body's orientation, turned on by whatever bones it
@@ -126,7 +199,11 @@ public sealed partial class RagdollBody
             if (sine > RagdollSolver.ParallelEpsilon)
             {
                 float angle = SimMathF.Atan2(sine, Vector3f.Dot(own, hinge));
-                ApplyAngular(link.Child, link.Parent, apart / sine, angle * LimitStiffness);
+                double excess = Excess(i, AlignmentStop, angle);
+                if (excess > 0.0)
+                {
+                    ApplyAngular(link.Child, link.Parent, apart / sine, excess * LimitStiffness);
+                }
             }
 
             // The bend is measured from the MIDDLE of the range, not from straight. An angle read with atan2
@@ -145,7 +222,20 @@ public sealed partial class RagdollBody
             return;
         }
 
-        if (link.SwingLimit > 0f)
+        if (link.Coupled >= 0 && link.SwingSide > 0f)
+        {
+            // Abduction is independent of flexion. An oval cone narrowed at full flexion
+            // forces both thighs together in a crouch and can lever the hips back upwards.
+            Vector3f side = RagdollSolver.Rotate(frame, Vector3f.UnitX);
+            Vector3f along = Direction(link.Child, axis);
+            Vector3f turn = Vector3f.Cross(along, side);
+            if (turn.LengthSquared > RagdollSolver.ParallelEpsilon)
+            {
+                float lateral = SimMathF.Atan2(Vector3f.Dot(along, side), turn.Length);
+                Bound(i, SwingStop, turn.Normalized(), lateral, -link.SwingSide, link.SwingSide);
+            }
+        }
+        else if (link.SwingLimit > 0f)
         {
             Vector3f centre = RagdollSolver.Rotate(frame, link.SwingAxis.LengthSquared > 0f ? link.SwingAxis : axis);
             Vector3f along = Direction(link.Child, axis);
@@ -228,11 +318,9 @@ public sealed partial class RagdollBody
         float fold = SimMathF.Atan2(along.Y, -along.Z);
         float knee = Math.Clamp(_bend[link.Coupled] / (MathF.PI * 0.5f), 0f, 1f);
         float allowed = link.FlexStraight + ((link.FlexBent - link.FlexStraight) * knee);
-        if (fold > allowed)
-        {
-            Vector3f side = RagdollSolver.Rotate(frame, Vector3f.UnitX);
-            Limit(i, FoldStop, side, -(fold - allowed));
-        }
+        // Bound extension separately so a backward fall cannot arch the hips off the ground.
+        const float extension = 15f * MathF.PI / 180f;
+        Bound(i, FoldStop, RagdollSolver.Rotate(frame, Vector3f.UnitX), fold, -extension, allowed);
     }
 
     // Turns the child about a world axis until an angle measured about it is back inside its range.
@@ -253,6 +341,12 @@ public sealed partial class RagdollBody
     // an XPBD constraint (Macklin et al., XPBD, 2016) whose push is summed over the substep's passes.
     private void Limit(int i, int stop, Vector3f axis, double correction)
     {
+        correction = Excess(i, stop, correction);
+        if (correction == 0.0)
+        {
+            return;
+        }
+
         RagdollJoint link = _links[i];
         if (!IsPinned)
         {
@@ -335,7 +429,6 @@ public sealed partial class RagdollBody
                 continue;
             }
 
-            double strength = MuscleStrength * MuscleScale * left * left;
             Quaternion32 frame = (_orientation[link.Parent] * _jointOffset[i]).Normalized();
             Quaternion32 wanted = (frame * _driveTarget[i]).Normalized();
             Quaternion32 error = (wanted * _orientation[link.Child].Conjugate()).Normalized();
@@ -352,7 +445,15 @@ public sealed partial class RagdollBody
             }
 
             float angle = 2f * SimMathF.Atan2(sine, error.W);
-            ApplyAngular(link.Child, link.Parent, vector / sine, angle * strength);
+            // A fixed fraction of angular error per projection made a large target change kick
+            // harder at higher solver rates. Approach a bounded relative speed in real seconds.
+            Vector3f axis = vector / sine;
+            Vector3d relative = _spin[link.Child] - _spin[link.Parent];
+            double speed = Vector3d.Dot(relative, new Vector3d(axis.X, axis.Y, axis.Z)) * RagdollImpulse.TicksPerSecond;
+            double target = Math.Min(MaximumMuscleSpeed, angle * MuscleResponse);
+            double gain = MuscleResponse * MuscleScale * left * left * _substepSeconds;
+            double correction = (target - speed) * (gain / (1.0 + gain)) * _substepSeconds;
+            ApplyAngular(link.Child, link.Parent, axis, correction);
         }
     }
 
@@ -364,12 +465,8 @@ public sealed partial class RagdollBody
     /// <paramref name="b"/> changes by exactly <paramref name="violation"/>, divided between them by their
     /// inertias.
     /// </para>
-    /// <para>
-    /// A <em>repair</em> moves the bodies without the move being read back as speed. Only the contacts'
-    /// push-out is one: the joints' corrections are motion (see <see cref="SolveLimit"/>).
-    /// </para>
     /// </remarks>
-    private void ApplyAngular(int a, int b, Vector3f axis, double violation, bool repair = false)
+    private void ApplyAngular(int a, int b, Vector3f axis, double violation)
     {
         Vector3d n = new(axis.X, axis.Y, axis.Z);
         double weightA = Vector3d.Dot(n, RagdollSolver.Rotate(_inverseInertia[a], n));
@@ -386,11 +483,5 @@ public sealed partial class RagdollBody
 
         Turn(a, turnA);
         Turn(b, turnB);
-
-        if (repair)
-        {
-            _repairSpin[a] += turnA;
-            _repairSpin[b] += turnB;
-        }
     }
 }

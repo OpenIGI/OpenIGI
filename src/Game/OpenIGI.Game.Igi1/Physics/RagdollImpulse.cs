@@ -6,27 +6,7 @@ namespace OpenIGI.Game.Igi1.Physics;
 /// <summary>
 /// What a round does to a body it kills: how hard, in which direction, and where it lands.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Three of the four things here are genuinely physical and come out of the shot itself — the
-/// <b>direction</b> is the round's own line, the <b>point of application</b> is the bone it went through,
-/// and the <b>relative magnitudes</b> between weapons are their real momenta. That is what makes a
-/// shotgun at close range throw a body and a pistol round merely drop it, without any of it being an
-/// authored table of falls.
-/// </para>
-/// <para>
-/// <b>The fourth is not physical and must not pretend to be.</b> A 7.62 round carries about 6.8 N·s. Given
-/// to an 80 kg body that is 0.085 m/s — a barely perceptible nudge, and the reason a real person shot
-/// dead crumples rather than flies. Bodies thrown backwards by gunfire is cinema. <see cref="CinematicScale"/>
-/// is therefore a deliberate, authored exaggeration, recorded here as the divergence it is — and a small
-/// one: enough that a rifle round visibly rocks the part it hits, not so much that it throws the man.
-/// Everything else scales off it, and <c>g_ragdoll_force</c> is that number in the player's hands.
-/// </para>
-/// <para>
-/// What brings a body down is not the round at all but gravity, once the legs stop holding it — which
-/// is the muscle fade in <see cref="RagdollBody"/>, not anything here.
-/// </para>
-/// </remarks>
+/// <remarks>Bullet momentum is in newton-seconds at the default force setting. Blast pressure acts over the whole body.</remarks>
 public static class RagdollImpulse
 {
     /// <summary>Engine units in a metre.</summary>
@@ -35,18 +15,8 @@ public static class RagdollImpulse
     /// <summary>Simulation ticks in a second.</summary>
     public const double TicksPerSecond = 30.0;
 
-
-    /// <summary>How much harder a round hits here than it does in the world.</summary>
-    /// <remarks>
-    /// <para>See the class remarks: this is the one number that is not measured, and it is a choice.</para>
-    /// <para>
-    /// Four. It was thirty, which with the old default force of 1.5 was forty-five times a real round:
-    /// every kill threw an eighty-kilogram man backwards at close to three metres a second, which is the
-    /// cartoon a player saw. At four a rifle round shoves the struck part about as hard as a solid punch,
-    /// a shotgun at close range staggers the body, and a grenade still throws it.
-    /// </para>
-    /// </remarks>
-    public const double CinematicScale = 4.0;
+    /// <summary>Blast pressure acts over a wider area than a projectile impact.</summary>
+    private const double BlastScale = 4.0;
 
     /// <summary>How much of the impulse survives each hop away from the bone that was struck.</summary>
     /// <remarks>
@@ -116,11 +86,8 @@ public static class RagdollImpulse
     {
         ArgumentNullException.ThrowIfNull(rig);
 
-        // Newton-seconds into a speed for a body of this weight, exaggerated, then into engine units per
-        // tick, then back into a momentum against the rig's own total mass.
-        double metresPerSecond =
-            NewtonSecondsOf(category) / RagdollSkeleton.BodyMassInKilograms * CinematicScale * scale;
-        return metresPerSecond * UnitsPerMetre / TicksPerSecond * rig.TotalMass;
+        double multiplier = category is WeaponCategory.Grenade or WeaponCategory.ProximityMine ? BlastScale : 1.0;
+        return NewtonSecondsOf(category) * multiplier * scale * UnitsPerMetre / TicksPerSecond;
     }
 
     /// <summary>Pushes a body with the round that killed it.</summary>
@@ -161,6 +128,8 @@ public static class RagdollImpulse
         if (blast)
         {
             direction = (direction + new Vector3d(0.0, 0.0, BlastLift)).Normalized();
+            body.AddVelocity(direction * (momentum / body.Rig.TotalMass));
+            return;
         }
 
         // The throw: the same velocity for every particle, so the corpse travels as one piece.
@@ -170,13 +139,17 @@ public static class RagdollImpulse
         Vector3d arm = Vector3d.Zero;
         if (at is { } point)
         {
-            // Only the HEIGHT of the hit above the struck part's centre is kept as a lever. A round high in
-            // the back tips the trunk over in the round's own direction, which is the reaction that reads as
-            // being hit; a round a hand's width to one side would also spin the body about the vertical,
-            // and with the momentum exaggerated as it is here that is a guard pirouetting before he falls.
+            // Preserve off-centre hits, but a stale hit point cannot lever a limb from metres away.
             struck = body.NearestBody(point, out Vector3d centre);
-            arm = new Vector3d(0.0, 0.0, point.Z - centre.Z);
+            RagdollBone shape = body.Rig.BodyAt(struck);
+            arm = point - centre;
+            double reach = shape.HalfLength + shape.Radius;
+            if (arm.LengthSquared > reach * reach)
+            {
+                arm = arm.Normalized() * reach;
+            }
         }
+
         double total = 0.0;
         for (int other = 0; other < body.BodyCount; other++)
         {

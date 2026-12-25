@@ -1,4 +1,5 @@
 ﻿using OpenIGI.Core.Numerics;
+using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Weapons;
 
@@ -36,7 +37,25 @@ public readonly record struct SoldierFall(
     bool DroppedWeapon,
     Matrix3f? Heading = null,
     Vector3d? Struck = null,
-    HeldFall Held = HeldFall.None);
+    HeldFall Held = HeldFall.None)
+{
+    /// <summary>The pose before the death clip replaced the live animation and its upper-body layers.</summary>
+    public BonePose? LivingPose { get; init; }
+
+    internal static SoldierFall Capture(
+        SoldierView view, double ground, bool droppedWeapon, int bone = -1, Vector3d travel = default,
+        WeaponCategory category = WeaponCategory.Gun, Vector3d? struck = null, HeldFall held = HeldFall.None)
+    {
+        Vector3f motion = view.RootMotion();
+        Vector3d velocity = SoldierDeathFall.RotateAboutZ(
+            new Vector3d(motion.X, motion.Y, motion.Z), SoldierSimulation.FacingOf(view.Orientation));
+        Vector3d root = new(view.Position.X, view.Position.Y, ground + view.RootSample.Z);
+        return new SoldierFall(view, root, bone, travel, category, velocity, droppedWeapon, view.Orientation, struck, held)
+        {
+            LivingPose = view.UnrotatedPose(),
+        };
+    }
+}
 
 /// <summary>What hands a soldier was in when it went down, which sets how its body comes down.</summary>
 public enum HeldFall

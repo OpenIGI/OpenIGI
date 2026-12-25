@@ -12,6 +12,23 @@ namespace OpenIGI.Game.Tests;
 /// </summary>
 public sealed class RagdollImpulseTests
 {
+    [Theory]
+    [InlineData(RagdollRig.Head)]
+    [InlineData(RagdollRig.Chest)]
+    [InlineData(RagdollRig.LeftHand)]
+    public void RifleMomentumIsConservedAcrossTheWholeRig(int bone)
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        RagdollBody body = RagdollRig.Standing(rig);
+        Vector3d start = body.Centre;
+        double momentum = RagdollImpulse.MomentumOf(rig, WeaponCategory.Gun, 1.0);
+        RagdollImpulse.Apply(body, bone, Vector3d.UnitY, momentum);
+        body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0.0);
+
+        double speed = (body.Centre.Y - start.Y) * RagdollImpulse.TicksPerSecond / RagdollImpulse.UnitsPerMetre;
+        Assert.Equal(6.8, speed * rig.TotalMass, 0.02);
+    }
+
     /// <summary>The body is thrown the way the round was travelling, not the way it was facing.</summary>
     [Theory]
     [InlineData(1.0, 0.0, 0.0)]

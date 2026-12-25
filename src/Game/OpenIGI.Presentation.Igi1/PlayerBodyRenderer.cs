@@ -174,7 +174,6 @@ internal sealed partial class PlayerBodyRenderer(
         _facing = gamma;
         _state.SuppressRootHeight = false;
         _state.View.PlaceAt(feet, Matrix3f.FromEngineEulerAngles(0f, 0f, gamma));
-        _state.View.Kill(deathAnimation);
         _active = true;
 
         // Seeded before the tick state is captured, so the very first capture is already the corpse's
@@ -189,6 +188,7 @@ internal sealed partial class PlayerBodyRenderer(
             velocity,
             _group?.Body.Model,
             weapon: null);
+        _state.View.Kill(deathAnimation);
 
         // A death is a cut, not a movement: the body appears where the player fell, and nothing on
         // screen is its history. Snap the interpolation pair and start the frame bookkeeping over.

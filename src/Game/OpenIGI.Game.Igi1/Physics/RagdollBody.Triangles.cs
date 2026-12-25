@@ -154,7 +154,7 @@ public sealed partial class RagdollBody
 
             Vector3d arm = touching - _position[body];
             Remember(record, body, arm, normal);
-            ApplyPositional(-1, body, Vector3d.Zero, arm, normal, Math.Min(depth, budget), repair: true);
+            ApplyPositional(-1, body, Vector3d.Zero, arm, normal, Math.Min(depth, budget));
         }
     }
 }

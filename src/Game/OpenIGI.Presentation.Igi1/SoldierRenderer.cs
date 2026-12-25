@@ -257,7 +257,9 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
                 _sim.FindModel(fall.View),
                 weapon: null,
                 fall.Struck,
-                always: held);
+                always: held,
+                livingPose: fall.LivingPose);
+            member.Ragdoll?.RememberStandingFloor(_sim.RagdollWorldForCorpses(), fall.View.Position);
             if (held)
             {
                 member.Ragdoll?.HoldOwnPose(fall.Held == HeldFall.KnockedOut ? RagdollBody.KnockedOutMuscle : 1.0);
@@ -571,8 +573,9 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         MefModel? model,
         SoldierHeldWeapon? weapon,
         Vector3d? struck = null,
-        bool always = false) =>
-        _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck, always);
+        bool always = false,
+        BonePose? livingPose = null) =>
+        _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck, always, livingPose);
 
     /// <inheritdoc/>
     /// <remarks>

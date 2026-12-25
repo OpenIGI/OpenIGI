@@ -1,8 +1,12 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
+using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.Physics;
+using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Physics;
+using OpenIGI.Game.Player;
+using OpenIGI.Game.Weapons;
 using OpenIGI.TestSupport;
 using Xunit;
 
@@ -14,6 +18,180 @@ namespace OpenIGI.Game.Tests;
 /// </summary>
 public sealed class RagdollHumanTests
 {
+    [RequiresGameDataFact]
+    public void ARunningGuardKeepsTheLivePoseAndStrideWhenTheDeathClipStarts()
+    {
+        BoneAnimationSet set = GuardAnimations();
+        SoldierView view = new(new HumanSoldierTask { Model = "test", BoneHierarchy = set.Skeleton.Id }, set);
+        view.PlaceAt(Vector3d.Zero, Matrix3f.RotationZ(MathF.PI / 2f));
+        Assert.True(view.PlayStateAnimation(HumanSoldierClass.Soldier.RunAnimation, loops: true));
+        for (int tick = 0; tick < 6; tick++)
+        {
+            view.Tick();
+        }
+
+        BonePose live = view.UnrotatedPose();
+        float height = view.RootSample.Z;
+        Vector3f stride = view.RootMotion();
+        SoldierFall fall = SoldierFall.Capture(view, 100.0, droppedWeapon: true);
+        view.Kill(SoldierDeath.ThrownBackwardsAnimation);
+
+        Assert.Same(live, fall.LivingPose);
+        Assert.NotSame(view.UnrotatedPose(), fall.LivingPose);
+        Assert.Equal(height + 100.0, fall.Origin.Z);
+        Assert.True(stride.Y > 100f);
+        Assert.Equal(-stride.Y, fall.Velocity.X, 0.1);
+        Assert.Equal(stride.X, fall.Velocity.Y, 0.1);
+    }
+
+    [RequiresGameDataFact]
+    public void AStandingGuardReleasesTheGripAndCollapsesWithoutSpringingBackUp()
+    {
+        BoneAnimationSet set = GuardAnimations();
+        MefModel model = RetailLevelOneGround.Models().First(m =>
+            m.SkinInfluences.Length > 0 && m.HighestSkinBone is >= 20 and <= 32);
+        RagdollSkeleton rig = RagdollSkeleton.Build(set.Skeleton, RagdollLimits.Measure(set), model);
+        BoneObject bones = new(set);
+        bones.Play(0, HumanSoldierClass.Soldier.FallbackStandAnimation, loops: true);
+        for (int tick = 0; tick < 6; tick++)
+        {
+            bones.Tick();
+        }
+
+        RagdollWorld ground = RagdollWorld.Plane(0.0);
+        foreach (Vector3d direction in new[] { Vector3d.UnitY, -Vector3d.UnitY })
+        {
+            Vector3d origin = new(0, 0, bones.SampleRootMotion().Z);
+            RagdollBody body = RagdollBody.Seed(rig, bones.Pose(), origin, Matrix3f.Identity);
+            Quaternion32 grip = body.OrientationOf(HumanRagdollProfile.LeftHand);
+            RagdollImpulse.Apply(body, HumanRagdollProfile.Chest, direction,
+                RagdollImpulse.MomentumOf(rig, WeaponCategory.Gun, 1.0));
+
+            double lowest = body.Centre.Z;
+            for (int tick = 1; tick <= 75 && !body.IsAtRest; tick++)
+            {
+                body.Step(ground, substeps: 8, muscleTicks: 15);
+                if (tick == 1)
+                {
+                    Quaternion32 hand = body.OrientationOf(HumanRagdollProfile.LeftHand);
+                    Assert.True(MathF.Abs(Quaternion32.Dot(grip, hand)) > 0.98f);
+                }
+
+                if (tick == 12)
+                {
+                    Assert.True(body.PositionOf(HumanRagdollProfile.Pelvis).Z < 0.7 * WorldUnits.PerMetre);
+                }
+
+                lowest = Math.Min(lowest, body.Centre.Z);
+                Assert.True(body.Centre.Z - lowest < 0.10 * WorldUnits.PerMetre);
+            }
+
+            Assert.True(body.IsValid && body.IsAtRest);
+            Assert.True(body.PositionOf(HumanRagdollProfile.Head).Z < 0.25 * WorldUnits.PerMetre);
+        }
+    }
+
+    [RequiresGameDataFact]
+    public void GuardLimbsStayOutsideTheTrunkThroughoutTheDrawnFall()
+    {
+        BoneAnimationSet set = GuardAnimations();
+        MefModel model = RetailLevelOneGround.Models().First(m =>
+            m.SkinInfluences.Length > 0 && m.HighestSkinBone is >= 20 and <= 32);
+        RagdollSkeleton rig = RagdollSkeleton.Build(set.Skeleton, RagdollLimits.Measure(set), model);
+        RagdollWorld floor = RagdollWorld.Plane(0.0);
+        HumanSoldierClass soldier = HumanSoldierClass.Soldier;
+        int kneeling = soldier.States.AnimationOf(HumanSoldierStates.KneelingState);
+        foreach (int clip in new[] { soldier.FallbackStandAnimation, soldier.WalkAnimation, soldier.RunAnimation, kneeling })
+        {
+            BoneObject bones = new(set);
+            bones.Play(0, clip, loops: true);
+            for (int tick = 0; tick < 6; tick++)
+            {
+                bones.Tick();
+            }
+
+            foreach (Vector3d direction in new[] { Vector3d.UnitY, -Vector3d.UnitY })
+            {
+                Vector3d origin = new(0, 0, bones.SampleRootMotion().Z);
+                RagdollBody body = RagdollBody.Seed(rig, bones.Pose(), origin, Matrix3f.Identity);
+                RagdollImpulse.Apply(body, HumanRagdollProfile.Chest, direction,
+                    RagdollImpulse.MomentumOf(rig, WeaponCategory.Gun, 1.0));
+
+                // Allow the initial rifle grip to release, then check every frame including
+                // impact. Use the same fixed bone lengths that the skinned mesh will see.
+                for (int tick = 1; tick <= 120 && !body.IsAtRest; tick++)
+                {
+                    body.Step(floor, substeps: 8, muscleTicks: 15);
+                    if (tick >= 8)
+                    {
+                        CheckClearance(rig, body.Pose(), clip, tick);
+                    }
+                }
+
+                Assert.True(body.IsValid && body.IsAtRest);
+            }
+        }
+    }
+
+    [RequiresGameDataFact]
+    public void GuardForearmCapsulesReachTheSkinAtBothEnds()
+    {
+        BoneAnimationSet set = GuardAnimations();
+        MefModel model = RetailLevelOneGround.Models().First(m =>
+            m.SkinInfluences.Length > 0 && m.HighestSkinBone is >= 20 and <= 32);
+        RagdollSkeleton rig = RagdollSkeleton.Build(set.Skeleton, RagdollLimits.Measure(set), model);
+        foreach (int bone in new[] { HumanRagdollProfile.LeftForearm, HumanRagdollProfile.RightForearm })
+        {
+            RagdollBone shape = rig.BodyAt(rig.BodyOf(bone));
+            int measured = 0;
+            int covered = 0;
+            for (int i = 0; i < model.BaseVertexCount; i++)
+            {
+                if (model.SkinInfluences[i].BoneIndex != bone)
+                {
+                    continue;
+                }
+
+                Vector3f offset = model.Vertices[i].Position - shape.Centre;
+                float along = Math.Clamp(Vector3f.Dot(offset, shape.Aim), -shape.HalfLength, shape.HalfLength);
+                float distance = (offset - (shape.Aim * along)).Length;
+                measured++;
+                if (distance <= shape.Radius + (0.01 * WorldUnits.PerMetre))
+                {
+                    covered++;
+                }
+            }
+
+            Assert.True(measured > 0 && covered >= 0.9 * measured, $"Bone {bone} covers {covered}/{measured} vertices.");
+        }
+    }
+
+    private static void CheckClearance(RagdollSkeleton rig, BonePose pose, int clip, int tick)
+    {
+        Vector3d Endpoint(int body, float sign)
+        {
+            int bone = rig.BoneOf(body);
+            RagdollBone shape = rig.BodyAt(body);
+            Vector3f local = shape.Centre + (shape.Aim * (sign * shape.HalfLength));
+            Vector3f point = pose.Positions[bone] + RagdollSolver.Rotate(pose.Rotations[bone], local);
+            return new Vector3d(point.X, point.Y, point.Z);
+        }
+
+        foreach (RagdollPair pair in rig.SelfCollisionPairs)
+        {
+            int a = pair.First;
+            int b = pair.Second;
+            RagdollBody.ClosestPoints(Endpoint(a, -1), Endpoint(a, 1), Endpoint(b, -1), Endpoint(b, 1),
+                out Vector3d first, out Vector3d second);
+            double overlap = rig.BodyAt(a).Radius + rig.BodyAt(b).Radius - Vector3d.Distance(first, second);
+            Assert.True(overlap < 0.02 * WorldUnits.PerMetre,
+                $"Clip {clip}, tick {tick}, bones {rig.BoneOf(a)} and {rig.BoneOf(b)} overlap by {overlap:F1} units.");
+        }
+    }
+
+    private static BoneAnimationSet GuardAnimations() =>
+        BoneAnimationSet.Read(File.ReadAllBytes(GameData.Resolve("common/anims/001.iff")));
+
     /// <summary>A knee bends backwards and never forwards or sideways, however hard the shin is shoved.</summary>
     /// <remarks>
     /// <b>The single most impossible-looking thing a corpse did.</b> The old limit was one symmetric cone

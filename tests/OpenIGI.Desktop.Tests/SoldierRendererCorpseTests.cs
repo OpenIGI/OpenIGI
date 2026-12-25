@@ -75,12 +75,15 @@ public sealed class SoldierRendererCorpseTests
     }
 
     [RequiresGameDataTheory]
-    [InlineData(417)]
-    [InlineData(418)]
-    [InlineData(419)]
-    public void DragunovKillKeepsAnActivatedBehindWarehouseGuardAboveItsFloor(int taskId)
+    [InlineData(417, false)]
+    [InlineData(418, false)]
+    [InlineData(419, false)]
+    [InlineData(417, true)]
+    [InlineData(418, true)]
+    [InlineData(419, true)]
+    public void DragunovKillKeepsAnActivatedBehindWarehouseGuardAboveItsFloor(int taskId, bool simulate)
     {
-        using RagdollScope ragdoll = new(enabled: false);
+        using RagdollScope ragdoll = new(enabled: simulate);
         using Scenario scenario = CreateScenario(prepareContainers: true);
         SoldierView target = Assert.Single(
             RendererSoldiers(scenario.Renderer),
@@ -142,6 +145,7 @@ public sealed class SoldierRendererCorpseTests
         }
 
         Assert.True(target.IsDead);
+        Assert.Equal(simulate, targetMember.Ragdoll is not null);
         for (int tick = 0; tick < 180; tick++)
         {
             scenario.Cutscenes.Tick();
@@ -149,6 +153,13 @@ public sealed class SoldierRendererCorpseTests
         }
 
         Assert.True(ConditionalContainerGate.IsTaskActive(target.Soldier));
+        if (simulate)
+        {
+            Assert.True(targetMember.Ragdoll is { IsValid: true, IsAtRest: true });
+            double height = (targetMember.Ragdoll.Centre.Z / WorldScene.UnitsPerMetre) - spawnMetres.Z;
+            Assert.InRange(height, 0.0, 0.5);
+        }
+
         scenario.Renderer.BeginFrame(tickFraction: 1f, smooth: false);
         AssertBodyRemainsDrawableNearSpawn(scenario, targetMember, bodyMesh, spawnMetres, maxHitsToKill + 180);
     }
@@ -341,6 +352,13 @@ public sealed class SoldierRendererCorpseTests
         double distance = Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
         Assert.True(distance < 20.0, $"tick {tick}: guard moved {distance:0.000}m from {spawnMetres} to {drawn}");
 
+        // Flush deferred skinning before inspecting this tick's vertices.
+        scenario.Device.MeshDraws.Clear();
+        scenario.Renderer.Draw(
+            new Camera3D(spawnMetres + new Vector3d(0.0, -10.0, 2.0), Camera3D.LookRotation(0f, 0f)),
+            Matrix4f.Identity);
+        Assert.Contains(scenario.Device.MeshDraws, draw => draw.Mesh == bodyMesh);
+
         (Vertex3D[] vertices, ushort[] indices) = scenario.Device.Meshes[bodyMesh.Id];
         float maximumLocalZ = float.MinValue;
         Assert.All(indices.Distinct(), index =>
@@ -357,12 +375,6 @@ public sealed class SoldierRendererCorpseTests
         Assert.True(
             drawn.Z + maximumLocalZ > spawnMetres.Z,
             $"tick {tick}: corpse is entirely below its authored floor; root={drawn.Z:0.000}, localMax={maximumLocalZ:0.000}, floor={spawnMetres.Z:0.000}");
-
-        scenario.Device.MeshDraws.Clear();
-        scenario.Renderer.Draw(
-            new Camera3D(spawnMetres + new Vector3d(0.0, -10.0, 2.0), Camera3D.LookRotation(0f, 0f)),
-            Matrix4f.Identity);
-        Assert.Contains(scenario.Device.MeshDraws, draw => draw.Mesh == bodyMesh);
     }
 
     // A camera where a round came from, in metres as cameras are, looking at where it went: soldiers are culled per view, so

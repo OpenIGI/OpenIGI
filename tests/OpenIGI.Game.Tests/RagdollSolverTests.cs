@@ -16,6 +16,25 @@ namespace OpenIGI.Game.Tests;
 [Collection(ExperienceSettings.Name)]
 public sealed class RagdollSolverTests
 {
+    [Theory]
+    [InlineData(false, 0.0, true)]
+    [InlineData(false, 3.0, false)]
+    [InlineData(true, 0.0, false)]
+    public void MissingCollisionSupportIsLocalAndNeverExtendsARealLedge(
+        bool startedOnSolidGround, double distanceMetres, bool supported)
+    {
+        RagdollBody body = RagdollRig.Standing(RagdollRig.Rig(), new Vector3d(0, 0, 5_000));
+        Vector3d feet = new(distanceMetres * WorldUnits.PerMetre, 0, 0);
+        body.RememberStandingFloor(startedOnSolidGround ? RagdollWorld.Plane(0) : RagdollWorld.Empty, feet);
+        for (int tick = 0; tick < 30; tick++)
+        {
+            body.Step(RagdollWorld.Empty, substeps: 8);
+        }
+
+        Assert.True(body.IsValid);
+        Assert.Equal(supported, body.Centre.Z > 0.0);
+    }
+
     /// <summary>No joint comes apart, however long the body is thrown about.</summary>
     /// <remarks>
     /// The one thing that must hold absolutely, and the one an audience notices first. A joint is two
@@ -116,6 +135,25 @@ public sealed class RagdollSolverTests
         }
     }
 
+    [Fact]
+    public void CapsuleContactsFindShallowCrossingsAndZeroLengthAxes()
+    {
+        Vector3d end = new(100, 0, 0);
+        RagdollBody.ClosestPoints(Vector3d.Zero, end, new(0, -1, 3), new(100, 4, 3), out Vector3d a, out Vector3d b);
+        Assert.Equal(20.0, a.X, 6);
+        Assert.Equal(3.0, Vector3d.Distance(a, b), 6);
+
+        RagdollBody.ClosestPoints(Vector3d.Zero, end, new(50, 2, 0), new(150, 2, 0), out a, out b);
+        Assert.Equal(2.0, Vector3d.Distance(a, b), 6);
+
+        Vector3d sphere = new(104, 3, 0);
+        RagdollBody.ClosestPoints(sphere, sphere, Vector3d.Zero, end, out a, out b);
+        Assert.Equal(sphere, a);
+        Assert.Equal(end, b);
+        RagdollBody.ClosestPoints(end, end, sphere, sphere, out a, out b);
+        Assert.Equal(5.0, Vector3d.Distance(a, b), 6);
+    }
+
     /// <summary>A body folds around itself rather than through itself.</summary>
     /// <remarks>
     /// <b>What gives a corpse a volume</b>, and the thing whose absence reads as a body with no weight:
@@ -141,10 +179,7 @@ public sealed class RagdollSolverTests
         {
             body.CapsuleOf(pair.First, out Vector3d a0, out Vector3d a1, out double ra);
             body.CapsuleOf(pair.Second, out Vector3d b0, out Vector3d b1, out double rb);
-            Vector3d onFirst = Vector3d.ClosestOnSegment(a0, a1, (b0 + b1) * 0.5);
-            Vector3d onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
-            onFirst = Vector3d.ClosestOnSegment(a0, a1, onSecond);
-            onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
+            RagdollBody.ClosestPoints(a0, a1, b0, b1, out Vector3d onFirst, out Vector3d onSecond);
             double apart = Vector3d.Distance(onFirst, onSecond);
             double wanted = ra + rb;
 

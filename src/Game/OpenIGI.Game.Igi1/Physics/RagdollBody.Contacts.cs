@@ -9,6 +9,38 @@ namespace OpenIGI.Game.Igi1.Physics;
 /// </content>
 public sealed partial class RagdollBody
 {
+    private Vector3d? _missingFloor;
+
+    // A guard can stand on a navigation node with no collision face under it. Preserve that
+    // support locally only when the original standing point itself fails the ground query.
+    // A body leaving a real ledge must still fall, and nearby geometry always takes priority.
+    internal void RememberStandingFloor(RagdollWorld world, Vector3d feet)
+    {
+        if (!world.TryGround(feet, out _))
+        {
+            _missingFloor = feet;
+        }
+    }
+
+    private bool TryGround(RagdollWorld world, Vector3d at, out double height)
+    {
+        if (world.TryGround(at, out height))
+        {
+            return true;
+        }
+
+        if (_missingFloor is not { } floor || at.Z + RagdollWorld.GroundSearchAboveInUnits < floor.Z)
+        {
+            return false;
+        }
+
+        const double reach = 2.0 * WorldUnits.PerMetre;
+        double x = at.X - floor.X;
+        double y = at.Y - floor.Y;
+        height = floor.Z;
+        return (x * x) + (y * y) <= reach * reach;
+    }
+
     /// <summary>Finds the ground under every probe, once for the whole tick.</summary>
     /// <remarks>
     /// <para>
@@ -88,7 +120,7 @@ public sealed partial class RagdollBody
             if (_halfLength[bone] <= _radius[bone])
             {
                 int only = bone * 3;
-                _grounded[only] = world.TryGround(_position[bone], out _surface[only]);
+                _grounded[only] = TryGround(world, _position[bone], out _surface[only]);
                 _grounded[only + 1] = _grounded[only];
                 _grounded[only + 2] = _grounded[only];
                 _surface[only + 1] = _surface[only];
@@ -100,7 +132,7 @@ public sealed partial class RagdollBody
             {
                 int probe = (bone * 3) + end + 1;
                 _grounded[probe] =
-                    world.TryGround(_position[bone] + (along * end), out _surface[probe]);
+                    TryGround(world, _position[bone] + (along * end), out _surface[probe]);
             }
         }
 
@@ -143,17 +175,16 @@ public sealed partial class RagdollBody
                     continue;
                 }
 
-                // Recorded on the FIRST pass, and that is not a detail. By the last pass the earlier ones
-                // have already pushed the bone clear, so the contact is no longer found -- and a contact
-                // that is not recorded never has its push-out velocity cancelled, which is precisely the
-                // energy that makes a corpse bounce higher each time it lands.
+                // Record on the first pass, before the position correction clears the contact.
                 Vector3d arm = probe - _position[bone];
 
                 // Only ever a substep's worth of it -- see MaximumDepenetrationSpeed for why that cap
                 // is what stops a corpse launching off the floor rather than landing on it.
-                Remember(record, bone, arm, Vector3d.UnitZ);
+                // Friction acts at the sole. At the capsule axis it pins the ankle in place
+                // instead of letting the heel roll up as the knee buckles.
+                Remember(record, bone, arm - (Vector3d.UnitZ * _radius[bone]), Vector3d.UnitZ);
                 ApplyPositional(
-                    -1, bone, Vector3d.Zero, arm, Vector3d.UnitZ, Math.Min(depth, budget), repair: true);
+                    -1, bone, Vector3d.Zero, arm, Vector3d.UnitZ, Math.Min(depth, budget));
             }
 
             // And the walls. Pushed at the bone's centre rather than at the contact point: a wall shove
@@ -173,15 +204,14 @@ public sealed partial class RagdollBody
                     continue;
                 }
 
-                Remember(record, bone, Vector3d.Zero, _wallNormal[slot]);
+                Remember(record, bone, -_wallNormal[slot] * _radius[bone], _wallNormal[slot]);
                 ApplyPositional(
                     -1,
                     bone,
                     Vector3d.Zero,
                     Vector3d.Zero,
                     _wallNormal[slot],
-                    Math.Min(into, budget),
-                    repair: true);
+                    Math.Min(into, budget));
             }
 
             SolveTriangles(bone, budget, record);
@@ -205,65 +235,161 @@ public sealed partial class RagdollBody
         _contactCount++;
     }
 
+    // Minimise squared distance over both segment parameters. Alternating projections can
+    // stop far from the contact on nearly parallel limbs. A zero-length axis is a sphere.
+    internal static void ClosestPoints(
+        Vector3d a0, Vector3d a1, Vector3d b0, Vector3d b1, out Vector3d a, out Vector3d b)
+    {
+        Vector3d u = a1 - a0;
+        Vector3d v = b1 - b0;
+        Vector3d offset = a0 - b0;
+        double uu = u.LengthSquared;
+        double vv = v.LengthSquared;
+        double uv = Vector3d.Dot(u, v);
+        double du = Vector3d.Dot(offset, u);
+        double dv = Vector3d.Dot(offset, v);
+        double determinant = (uu * vv) - (uv * uv);
+
+        // Start on the infinite lines, then clamp to the nearest end and recompute
+        // the opposite parameter. For parallel lines either end is a valid start.
+        double s = determinant > 1e-12 * uu * vv
+            ? Math.Clamp(((uv * dv) - (vv * du)) / determinant, 0.0, 1.0)
+            : 0.0;
+        double t = vv > 0.0 ? Math.Clamp(((uv * s) + dv) / vv, 0.0, 1.0) : 0.0;
+        s = uu > 0.0 ? Math.Clamp(((uv * t) - du) / uu, 0.0, 1.0) : 0.0;
+        a = a0 + (u * s);
+        b = b0 + (v * t);
+    }
+
+    private void ContactPoints(int index, out Vector3d onFirst, out Vector3d onSecond)
+    {
+        RagdollPair pair = _pairs[index];
+        CapsuleOf(pair.First, out Vector3d a0, out Vector3d a1, out _);
+        CapsuleOf(pair.Second, out Vector3d b0, out Vector3d b1, out _);
+        ClosestPoints(a0, a1, index < _socketStart ? b0 : b1, b1, out onFirst, out onSecond);
+    }
+
+    // A hand trapped between the floor and the ribs supports the ribs. The floor can
+    // transmit a correction along its normal, never a sideways push across the floor.
+    private Vector3d SupportNormal(int body, Vector3d push)
+    {
+        for (int i = 0; i < _contactCount; i++)
+        {
+            if (_contactBone[i] == body && Vector3d.Dot(_contactNormal[i], push) < -0.5)
+            {
+                return _contactNormal[i];
+            }
+        }
+
+        return Vector3d.Zero;
+    }
+
     // Bone against bone, so a corpse has a volume instead of folding flat through itself. Capsule
     // against capsule: the nearest points on the two straight sections, pushed apart if they are closer
     // than the two radii together.
-    private void SolveSelfCollision(double step)
+    private double SolveSelfCollision(double step)
     {
-        double budget = MaximumDepenetrationSpeed * step;
+        // Two moving limbs can close faster than a body against the floor. Allow
+        // up to 4.5 m/s of relative correction, isolated from the recovered motion.
+        double budget = 3.0 * MaximumDepenetrationSpeed * step;
+        double deepest = 0.0;
 
         for (int i = 0; i < _pairs.Length; i++)
         {
             RagdollPair pair = _pairs[i];
 
-            // The cheapest possible rejection first: two capsules cannot touch if their centres are
-            // further apart than their two half-lengths and two radii together. Most pairs on a body
-            // fail this every substep, and failing it costs one subtraction and a dot product instead of
-            // four closest-point solves.
-            double reach = _halfLength[pair.First] + _halfLength[pair.Second]
-                + _radius[pair.First] + _radius[pair.Second];
+            // Reject distant pairs before rotating either capsule into world space.
+            double wanted = _radius[pair.First] + _radius[pair.Second];
+            double reach = _halfLength[pair.First] + _halfLength[pair.Second] + wanted;
             if (Vector3d.DistanceSquared(_position[pair.First], _position[pair.Second]) > reach * reach)
             {
+                if (_allowance > 0.0)
+                {
+                    _seedOverlap[i] = 0.0;
+                }
+
                 continue;
             }
 
-            Vector3d firstAlong = Turned(pair.First, _aim[pair.First]) * _halfLength[pair.First];
-            Vector3d secondAlong = Turned(pair.Second, _aim[pair.Second]) * _halfLength[pair.Second];
-
-            Vector3d a0 = _position[pair.First] - firstAlong;
-            Vector3d a1 = _position[pair.First] + firstAlong;
-            Vector3d b0 = _position[pair.Second] - secondAlong;
-            Vector3d b1 = _position[pair.Second] + secondAlong;
-
-            // Two rounds of alternating projection finds the nearest pair of points on two segments
-            // closely enough for a push-apart; an exact solve buys nothing a corpse can show.
-            Vector3d onFirst = Vector3d.ClosestOnSegment(a0, a1, _position[pair.Second]);
-            Vector3d onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
-            onFirst = Vector3d.ClosestOnSegment(a0, a1, onSecond);
-            onSecond = Vector3d.ClosestOnSegment(b0, b1, onFirst);
-
+            ContactPoints(i, out Vector3d onFirst, out Vector3d onSecond);
             Vector3d apart = onFirst - onSecond;
             double distance = apart.Length;
-            double wanted = _radius[pair.First] + _radius[pair.Second];
-            if (distance >= wanted || distance <= 0.0)
+            if (distance >= wanted)
             {
+                _seedOverlap[i] = 0.0;
                 continue;
             }
 
-            ApplyPositional(
-                pair.First,
-                pair.Second,
-                onFirst - _position[pair.First],
-                onSecond - _position[pair.Second],
-                apart / distance,
-                -Math.Min(wanted - distance, budget),
-                repair: true);
+            if (_allowance > 0.0 && _seedOverlap[i] > 0.0)
+            {
+                _seedOverlap[i] = Math.Min(_seedOverlap[i], (wanted - distance) / _allowance);
+                wanted -= _seedOverlap[i] * _allowance;
+            }
+
+            Vector3d normal;
+            if (distance > 1e-8)
+            {
+                normal = apart / distance;
+            }
+            else
+            {
+                // Even coincident axes need a separating direction.
+                Vector3d previous = _priorPosition[pair.First] - _priorPosition[pair.Second];
+                Vector3d cross = Vector3d.Cross(Turned(pair.First, _aim[pair.First]), Turned(pair.Second, _aim[pair.Second]));
+                if (cross.LengthSquared > 1e-12)
+                {
+                    normal = cross.Normalized();
+                    if (Vector3d.Dot(previous, normal) < 0.0)
+                    {
+                        normal = -normal;
+                    }
+                }
+                else
+                {
+                    normal = previous.LengthSquared > 0.0 ? previous.Normalized() : Vector3d.UnitX;
+                }
+            }
+
+            Vector3d armA = onFirst - _position[pair.First];
+            Vector3d armB = onSecond - _position[pair.Second];
+            Vector3d relative = _velocity[pair.First] + Vector3d.Cross(_spin[pair.First], armA)
+                - _velocity[pair.Second] - Vector3d.Cross(_spin[pair.Second], armB);
+            double closing = -Vector3d.Dot(relative, normal);
+            if (closing > 0.0)
+            {
+                double weight = GeneralizedMass(pair.First, armA, normal) + GeneralizedMass(pair.Second, armB, normal);
+                Vector3d impulse = normal * (closing / weight);
+                ApplyVelocityImpulse(pair.First, armA, impulse);
+                ApplyVelocityImpulse(pair.Second, armB, -impulse);
+            }
+
+            double depth = wanted - distance;
+            deepest = Math.Max(deepest, depth);
+            double correction = Math.Min(depth, budget);
+            Vector3d supportA = SupportNormal(pair.First, normal);
+            Vector3d supportB = SupportNormal(pair.Second, -normal);
+            if ((supportA != Vector3d.Zero) != (supportB != Vector3d.Zero))
+            {
+                bool under = supportA != Vector3d.Zero;
+                Vector3d support = under ? supportA : supportB;
+                int top = under ? pair.Second : pair.First;
+                Vector3d arm = under ? armB : armA;
+                double projection = Vector3d.Dot(support, under ? -normal : normal);
+                double weightA = GeneralizedMass(pair.First, armA, normal);
+                double weightB = GeneralizedMass(pair.Second, armB, normal);
+                double blocked = (under ? weightA : weightB) / (weightA + weightB);
+                double lift = correction * projection * blocked;
+                ApplyPositional(top, -1, arm, Vector3d.Zero, support, -lift);
+                correction -= lift * projection;
+            }
+
+            ApplyPositional(pair.First, pair.Second, armA, armB, normal, -correction);
         }
+
+        return deepest;
     }
 
-    // The velocity half of a contact, run after the velocities have been read back out of the motion.
-    // Without it the body keeps whatever speed the push-out gave it, which is the difference between a
-    // corpse landing and a corpse bouncing for ever.
+    // The velocity pass removes approach speed and dissipates sliding at the point of contact.
     private void SolveContactVelocities()
     {
         for (int i = 0; i < _contactCount; i++)
@@ -273,46 +399,38 @@ public sealed partial class RagdollBody
             Vector3d normal = _contactNormal[i];
             Vector3d point = _velocity[bone] + Vector3d.Cross(_spin[bone], arm);
 
-            // The speed INTO the surface is replaced outright by what the bone was doing before the
-            // solve, mirrored by the restitution -- which is zero, so a body meeting something simply
-            // stops. Deriving it from the post-solve motion instead reads the push-out as an impact and
-            // bounces on it. Along the surface's own normal, so a wall works exactly as a floor does.
-            double wanted = Math.Min(-Restitution * _contactApproach[i], 0.0);
-            ApplyVelocity(bone, arm, normal * (wanted - Vector3d.Dot(point, normal)));
+            // The ground can push but cannot pull back a separating limb. Limit the friction
+            // impulse by the normal impulse, so a grazing contact does not glue a foot in place.
+            double wanted = Math.Max(-Restitution * _contactApproach[i], 0.0);
+            double closing = wanted - Vector3d.Dot(point, normal);
+            if (closing <= 0.0)
+            {
+                continue;
+            }
 
-            // And friction across the surface, bounded by the tangential speed itself so that it can slow
-            // the bone but never reverse it.
+            double support = closing / GeneralizedMass(bone, arm, normal);
+            ApplyVelocityImpulse(bone, arm, normal * support);
+
             point = _velocity[bone] + Vector3d.Cross(_spin[bone], arm);
             Vector3d tangent = point - (normal * Vector3d.Dot(point, normal));
-            if (tangent.LengthSquared > 0.0)
+            double slip = tangent.Length;
+            if (slip > 0.0)
             {
-                ApplyVelocity(bone, arm, tangent * (-Math.Min(IsPinned ? DraggedFriction : Friction, 1.0)));
+                Vector3d direction = tangent / slip;
+                double stop = slip / GeneralizedMass(bone, arm, direction);
+                double friction = IsPinned ? DraggedFriction : Friction;
+                ApplyVelocityImpulse(bone, arm, -direction * Math.Min(stop, support * friction));
             }
 
             // And the twisting the sliding friction above cannot see -- a bone turning about the surface
             // it rests on has a contact point that is barely moving, so there is nothing for a velocity
             // at that point to oppose.
-            _spin[bone] *= 1.0 - TorsionalFriction;
+            _spin[bone] -= normal * (Vector3d.Dot(_spin[bone], normal) * TorsionalFriction);
         }
     }
 
-    // A velocity change applied at a point on one body, shared between its linear and angular parts the
-    // same way a positional correction is.
-    private void ApplyVelocity(int bone, Vector3d arm, Vector3d change)
+    private void ApplyVelocityImpulse(int bone, Vector3d arm, Vector3d impulse)
     {
-        double size = change.Length;
-        if (size <= 0.0)
-        {
-            return;
-        }
-
-        double weight = GeneralizedMass(bone, arm, change / size);
-        if (weight <= 0.0)
-        {
-            return;
-        }
-
-        Vector3d impulse = change / weight;
         _velocity[bone] += impulse * _inverseMass[bone];
         _spin[bone] += RagdollSolver.Rotate(_inverseInertia[bone], Vector3d.Cross(arm, impulse));
     }

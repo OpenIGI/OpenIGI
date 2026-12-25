@@ -284,18 +284,7 @@ public static class GameplayCVars
         enhanced: "1");
 
     /// <summary>How hard a round throws a body it kills.</summary>
-    /// <remarks>
-    /// <para>
-    /// One multiplier over the whole impulse model, so the feel of the feature is a single number the
-    /// player can turn. See <c>RagdollImpulse</c> for why the exaggeration underneath it
-    /// is deliberate. Zero makes bodies simply fall.
-    /// </para>
-    /// <para>
-    /// One. A body shot dead mostly drops where it stood — its legs give out — with the round rocking the
-    /// part it struck; a shotgun at close range or a grenade still visibly throws it. Turn it up for the
-    /// cinematic knock-back other games use.
-    /// </para>
-    /// </remarks>
+    /// <remarks>One uses the projectile's momentum. Zero leaves only the body's own motion and gravity.</remarks>
     public static readonly NumericCVar<float> RagdollForce = CVar.Float(
         "g_ragdoll_force",
         1f,

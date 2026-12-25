@@ -38,28 +38,11 @@ public sealed class RagdollSkeleton
     public const float MaximumRadiusInUnits = 1229.0f;
 
     /// <summary>Which of a body's vertices decides how thick it is, as a fraction from the axis outwards.</summary>
-    /// <remarks>
-    /// <para>
-    /// Three quarters. The capsule has to sit on the <em>skin</em> — a corpse whose capsules are thinner
-    /// than its mesh lies with its limbs sunk into the floor, which is the "collision is the wrong size" a
-    /// player sees. It must also not be sized to the outliers, the flare of a boot or the edge of a
-    /// pocket, or every limb is too fat to lie flat.
-    /// </para>
-    /// <para>
-    /// A cylinder's vertices sit at its radius whatever percentile is taken, so on a limb this is close to
-    /// the true thickness; on a flattened section such as a torso it falls between the half-depth and the
-    /// half-width, which is the radius a capsule laid across that body should have.
-    /// </para>
-    /// </remarks>
-    public const double ThicknessPercentile = 0.75;
+    /// <remarks>Exclude the outer tenth to keep isolated pockets and equipment from sizing a whole limb.</remarks>
+    public const double ThicknessPercentile = 0.9;
 
     /// <summary>Which of a torso section's vertices decides how deep it is, front to back, as a fraction.</summary>
-    /// <remarks>
-    /// Nine tenths, higher than <see cref="ThicknessPercentile"/> because it is one axis rather than a
-    /// radius: a round limb's vertices all sit near its surface, a torso's are spread between its middle
-    /// and its front and back, and only the outer tenth of them is the surface it lies on.
-    /// </remarks>
-    public const double DepthPercentile = 0.9;
+    public const double DepthPercentile = 0.95;
 
     /// <summary>How much of a body's vertex spread along its axis is ignored at each end, as a fraction.</summary>
     /// <remarks>A twentieth: enough to drop a stray vertex at the far end, not enough to shorten a limb.</remarks>
@@ -436,10 +419,8 @@ public sealed class RagdollSkeleton
     /// in the body's frame by the rest offsets alone.
     /// </para>
     /// <para>
-    /// The capsule is then fitted to that cloud: through its centroid, along the profile's axis, as long as
-    /// the cloud reaches along it (less a twentieth at each end) and as thick as three quarters of it. The
-    /// old fit measured each vertex against an infinite line through the joint, using only one bone's
-    /// vertices, which made a ribcage — short bones carrying a wide body — into a 4 cm stick.
+    /// Place the axis midway between opposite skin surfaces so densely tessellated features
+    /// (the face, for example) don't pull the capsule off centre.
     /// </para>
     /// </remarks>
     private static RagdollBone[] Shapes(
@@ -476,19 +457,78 @@ public sealed class RagdollSkeleton
 
         if (model is not null && MefSkinner.IsSkinned(model) && model.BaseVertexCount > 0)
         {
-            ReadOnlySpan<MefVertex> vertices = model.Vertices;
-            int shared = Math.Min(Math.Min(model.BaseVertexCount, model.SkinInfluences.Length), vertices.Length);
-            for (int i = 0; i < shared; i++)
+            ReadOnlySpan<MefSkinInfluence> bindings = model.SkinInfluences;
+            int count = Math.Min(bindings.Length, model.Vertices.Length);
+            int shared = Math.Min(model.BaseVertexCount, count);
+            Vector3f[] points = new Vector3f[shared];
+            int[] primary = new int[shared];
+            // Match MefSkinner's rest pose. Extra records contribute to the same vertex,
+            // and the base record isn't necessarily the strongest influence at a seam.
+            for (int i = 0; i < count; i++)
             {
-                int bone = model.SkinInfluences[i].BoneIndex;
+                MefSkinInfluence binding = bindings[i];
+                int bone = binding.BoneIndex;
+                int target = i < shared ? i : binding.TargetVertex;
+                if (target < 0 || target >= shared)
+                {
+                    continue;
+                }
+
+                if (i < shared)
+                {
+                    primary[target] = i;
+                }
+
                 if (bone < 0 || bone >= skeleton.BoneCount)
                 {
                     continue;
                 }
 
-                int body = bodyOfBone[bone];
-                clouds[body].Add(vertices[i].Position + restAt[bone] - restAt[bodyBone[body]]);
+                points[target] += (model.Vertices[i].Position + restAt[bone]) * binding.Weight;
+                if (binding.Weight > bindings[primary[target]].Weight)
+                {
+                    primary[target] = i;
+                }
             }
+
+            for (int i = 0; i < shared; i++)
+            {
+                int bone = bindings[primary[i]].BoneIndex;
+                if (bone >= 0 && bone < skeleton.BoneCount)
+                {
+                    int body = bodyOfBone[bone];
+                    clouds[body].Add(points[i] - restAt[bodyBone[body]]);
+                }
+            }
+        }
+
+        if (profile.IsHuman && HumanRagdollProfile.Matches(skeleton))
+        {
+            // The skinning weights put the front of the belt on the spine and most of
+            // the ribs on the same bone. Split the trunk by height to cover the ribcage.
+            int pelvis = bodyOfBone[HumanRagdollProfile.Pelvis];
+            int spine = bodyOfBone[HumanRagdollProfile.Spine];
+            int chest = bodyOfBone[HumanRagdollProfile.Chest];
+            Vector3f waist = restAt[bodyBone[spine]];
+            Vector3f collar = restAt[bodyBone[chest]];
+            List<Vector3f> abdomen = [];
+            foreach (Vector3f point in clouds[spine])
+            {
+                if (point.Z < 0f)
+                {
+                    clouds[pelvis].Add(point + waist - restAt[bodyBone[pelvis]]);
+                }
+                else if (point.Z > (collar.Z - waist.Z) * 0.5f)
+                {
+                    clouds[chest].Add(point + waist - collar);
+                }
+                else
+                {
+                    abdomen.Add(point);
+                }
+            }
+
+            clouds[spine] = abdomen;
         }
 
         Vector3f[] centre = new Vector3f[bodies];
@@ -503,7 +543,8 @@ public sealed class RagdollSkeleton
             if (clouds[body].Count >= MinimumMeasuredVertices)
             {
                 (centre[body], half[body], radius[body]) = Fit(
-                    clouds[body], aim[body], spec.Axis == RagdollShapeAxis.Across ? Vector3f.UnitY : null);
+                    clouds[body], aim[body], spec.Axis == RagdollShapeAxis.Across ? Vector3f.UnitY : null,
+                    profile.IsHuman && HumanRagdollProfile.StartsAtSocket(spec.Bone));
             }
             else
             {
@@ -529,16 +570,25 @@ public sealed class RagdollSkeleton
     // over the whole cross-section, the height of the section counts too, and a belly that is forty
     // centimetres tall became a forty-centimetre ball -- round in exactly the direction the body lies on.
     // The sections above and below it are other capsules' business.
-    private static (Vector3f Centre, float Half, float Radius) Fit(List<Vector3f> cloud, Vector3f aim, Vector3f? depth)
+    private static (Vector3f Centre, float Half, float Radius) Fit(
+        List<Vector3f> cloud, Vector3f aim, Vector3f? depth, bool startsAtSocket)
     {
-        Vector3f middle = Vector3f.Zero;
-        foreach (Vector3f point in cloud)
+        int trim = (int)(LengthTrim * cloud.Count);
+        float[] projections = new float[cloud.Count];
+        float Midpoint(Vector3f direction)
         {
-            middle += point;
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                projections[i] = Vector3f.Dot(cloud[i], direction);
+            }
+
+            Array.Sort(projections);
+            return (projections[trim] + projections[cloud.Count - 1 - trim]) * 0.5f;
         }
 
-        middle /= cloud.Count;
-
+        Vector3f side = Perpendicular(aim);
+        Vector3f up = Vector3f.Cross(aim, side);
+        Vector3f middle = (side * Midpoint(side)) + (up * Midpoint(up));
         float[] along = new float[cloud.Count];
         float[] away = new float[cloud.Count];
         for (int i = 0; i < cloud.Count; i++)
@@ -550,15 +600,33 @@ public sealed class RagdollSkeleton
                 : (offset - (aim * along[i])).Length;
         }
 
-        Array.Sort(along);
-        Array.Sort(away);
-        float low = along[(int)(LengthTrim * (along.Length - 1))];
-        float high = along[(int)((1.0 - LengthTrim) * (along.Length - 1))];
+        away.CopyTo(projections, 0);
+        Array.Sort(projections);
         double percentile = depth is null ? ThicknessPercentile : DepthPercentile;
         float radius = Math.Clamp(
-            away[(int)(percentile * (away.Length - 1))], MinimumRadiusInUnits, MaximumRadiusInUnits);
-        float half = MathF.Max(0f, ((high - low) * 0.5f) - radius);
-        return (middle + (aim * ((low + high) * 0.5f)), half, radius);
+            projections[(int)(percentile * (cloud.Count - 1))], MinimumRadiusInUnits, MaximumRadiusInUnits);
+
+        // A spherical end extends a full radius only on the axis. At the outside of an
+        // elbow or knee it has almost no reach. Fit the two cap centres to those arcs.
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            float reach = MathF.Sqrt(MathF.Max(0f, (radius * radius) - (away[i] * away[i])));
+            projections[i] = along[i] + reach;
+            along[i] -= reach;
+        }
+
+        Array.Sort(projections);
+        Array.Sort(along);
+        float low = projections[trim];
+        float high = along[cloud.Count - 1 - trim];
+        if (startsAtSocket)
+        {
+            // End the rounded cap at the hip or shoulder. Extending it behind the pivot
+            // forces the joint out of its socket when the limb folds against the trunk.
+            low = Math.Max(low, Math.Min(radius, high));
+        }
+
+        return (middle + (aim * ((low + high) * 0.5f)), MathF.Max(0f, (high - low) * 0.5f), radius);
     }
 
     // No mesh to measure: a limb is a capsule from its joint to where its children sit, as thick as a
@@ -584,7 +652,9 @@ public sealed class RagdollSkeleton
 
         float length = reach.Length;
         float radius = Math.Clamp(length * RadiusOfLength, MinimumRadiusInUnits, MaximumRadiusInUnits);
-        float half = kind == RagdollShapeAxis.AlongBone ? length * 0.5f : radius;
+        // Share a rounded joint between neighbouring limbs. Stopping both caps
+        // exactly at the pivot would leave only a point of contact at a bend.
+        float half = kind == RagdollShapeAxis.AlongBone ? Math.Max(0f, (length - radius) * 0.5f) : radius;
         return (reach * 0.5f, half, radius);
     }
 

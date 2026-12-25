@@ -428,6 +428,7 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         Vector3d origin = new(at.X, at.Y, _sim.SnapToGround(at.X, at.Y, at.Z) + view.RootSample.Z);
         RagdollBody? body = SeedRagdoll(
             view, origin, view.Orientation, -1, Vector3d.Zero, WeaponCategory.Knife, Vector3d.Zero, _sim.FindModel(view), weapon: null, always: true);
+        body?.RememberStandingFloor(_sim.RagdollWorldForCorpses(), at);
         body?.GoLimp();
         member.Ragdoll = body;
         return body;
@@ -510,7 +511,8 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         MefModel? model,
         SoldierHeldWeapon? weapon,
         Vector3d? struck = null,
-        bool always = false)
+        bool always = false,
+        BonePose? livingPose = null)
     {
         if ((!GameplayCVars.Ragdoll.Value && !always) || _sim.RagdollRigFor(view.Bones.Set, model) is not { } rig)
         {
@@ -522,7 +524,7 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         {
             body = RagdollBody.Seed(
                 rig,
-                view.UnrotatedPose(),
+                livingPose ?? view.UnrotatedPose(),
                 originInUnits,
                 orientation,
                 WeaponBody(weapon),
