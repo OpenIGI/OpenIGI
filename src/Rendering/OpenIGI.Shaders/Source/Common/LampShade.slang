@@ -1,8 +1,8 @@
 // One lamp's light on a surface in the lighting pass, before its shadow: the reach and the cone the lamp
 // trace weighs it by, the tube or the small sphere it is lit as, and the highlight widened by the source.
 //
-// The host must include this after declaring its Lamps block as `lamps` and its Gi block as `gi` (for the
-// view-to-world rotation).
+// The host declares its Lamps block as `lamps`. All directions here are in view space,
+// just as in the shadow reservoir, so the emitter needs no per-pixel rotation.
 
 #ifndef OPENIGI_LAMP_SHADE_INCLUDED
 #define OPENIGI_LAMP_SHADE_INCLUDED
@@ -36,21 +36,20 @@ float3 LampShade(
 
     // Its reach and its cone, as the lamp trace weighs them: see Common/LampIrradiance.slang.
     float4 positionRadius = lamps.positionRadius[i];
-    float3 toLightView = positionRadius.xyz - viewPos;
-    float distanceSq = dot(toLightView, toLightView);
+    float3 toCentre = positionRadius.xyz - viewPos;
+    float distanceSq = dot(toCentre, toCentre);
     float window = LampReachWindow(distanceSq, positionRadius.w);
     if (window <= 0.0)
     {
         return float3(0.0, 0.0, 0.0);
     }
 
-    float3 toCentre = mul(gi.viewToWorld, float4(toLightView, 0.0)).xyz;
     float3 centreDir = toCentre * rsqrt(max(distanceSq, 1e-8));
 
     float4 facing = lamps.direction[i];
     if (LampFaces(facing))
     {
-        window *= LampCone(mul(gi.viewToWorld, float4(facing.xyz, 0.0)).xyz, centreDir);
+        window *= LampCone(facing.xyz, centreDir);
     }
 
     if (window <= 0.0)
@@ -62,8 +61,15 @@ float3 LampShade(
     float source = LampSource(facing);
 
     float4 rect = lamps.rect[i];
-    float3 halfAxis = mul(gi.viewToWorld, float4(rect.xyz, 0.0)).xyz;
+    float3 halfAxis = rect.xyz;
     bool tube = dot(halfAxis, halfAxis) > 1e-4;
+
+    // Both the diffuse integral and the specular sample vanish if the whole emitter
+    // is below the horizon. Keep near-tangent cases on the full path.
+    if (dot(normal, toCentre) + abs(dot(normal, halfAxis)) < -1e-4)
+    {
+        return float3(0.0, 0.0, 0.0);
+    }
 
     // The diffuse irradiance, per unit of the lamp's intensity.
     float irradiance;

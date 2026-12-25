@@ -603,26 +603,19 @@ internal sealed class WorldScene : IDisposable
                 _casterRecords[meshId] = recordBase;
             }
 
-            if (built)
-            {
-                _scene.RetireStructure(geometry.Structure);
-            }
-
-            RhiTriangleGeometry[] triangles =
-            [
-                new RhiTriangleGeometry(
-                    mesh.Vertices,
-                    VertexStride: (uint)Vertex3D.Size,
-                    VertexCount: (uint)mesh.VertexCapacity,
-                    mesh.Indices,
-                    FirstIndex: 0,
-                    PrimitiveCount: (uint)(indexCount / 3),
-                    Opaque: true),
-            ];
+            RhiTriangleGeometry page = new(
+                mesh.Vertices,
+                VertexStride: (uint)Vertex3D.Size,
+                VertexCount: (uint)mesh.VertexCapacity,
+                mesh.Indices,
+                FirstIndex: 0,
+                PrimitiveCount: (uint)(indexCount / 3),
+                Opaque: true);
 
             // The record is the page's own, held in _casterRecords across rebuilds, so the geometry
             // claims none of it: it goes back when the page is forgotten, not when it is rebuilt.
-            geometry = new WorldSceneGeometry(_scene.AddGeometry(triangles), indexCount, recordBase, RecordCount: 0);
+            BottomLevelStructure structure = _scene.BuildPage(built ? geometry.Structure : null, page);
+            geometry = new WorldSceneGeometry(structure, indexCount, recordBase, RecordCount: 0);
             _geometries[meshId] = geometry;
             _casterVersions[meshId] = mesh.ContentVersion;
             _surfaces[meshId] = [surface];

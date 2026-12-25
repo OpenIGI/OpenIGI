@@ -29,8 +29,8 @@ struct _Array_std140_vector_float_4_160
     vec4 data[160];
 };
 
-uvec3 _27052;
-float _27053;
+uvec3 _27142;
+float _27143;
 
 #ifdef GL_ARB_shader_draw_parameters
 #define SPIRV_Cross_BaseVertex gl_BaseVertexARB
@@ -42,20 +42,20 @@ layout(location = 0) out vec2 entryPointParam_vertexMain_uv;
 void main()
 {
     uint _13 = uint(gl_VertexID - SPIRV_Cross_BaseVertex);
-    float _8664 = float((_13 << uint(1)) & 2u);
-    float _8666 = float(_13 & 2u);
-    vec2 _24889 = vec2(_8664, _8666);
-    float _8670 = _8666 * 2.0;
-    float _8676;
+    float _8720 = float((_13 << uint(1)) & 2u);
+    float _8722 = float(_13 & 2u);
+    vec2 _24979 = vec2(_8720, _8722);
+    float _8726 = _8722 * 2.0;
+    float _8732;
     if (_57)
     {
-        _8676 = _8670 - 1.0;
+        _8732 = _8726 - 1.0;
     }
     else
     {
-        _8676 = 1.0 - _8670;
+        _8732 = 1.0 - _8726;
     }
-    gl_Position = vec4((_8664 * 2.0) - 1.0, _8676, 0.0, 1.0);
-    entryPointParam_vertexMain_uv = _24889;
+    gl_Position = vec4((_8720 * 2.0) - 1.0, _8732, 0.0, 1.0);
+    entryPointParam_vertexMain_uv = _24979;
 }
 

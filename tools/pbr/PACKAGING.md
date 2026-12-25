@@ -59,13 +59,13 @@ It saves `OfficeCasing.blend` beside the door study using the submitted Mission 
 ### Elevator cabin and doors
 
 After the clear-weather batches run `python tools/pbr/elevator.py --fetch --install`
-and `python tools/pbr/clear_verify.py`. Revision 42 selects 12 materials in missions
+and `python tools/pbr/clear_verify.py`. Revision 47 selects 12 materials in missions
 3, 5, 8, 11, 12 and 13. Each archive must match the verified HD artwork in
 [elevator-inputs.json](elevator-inputs.json). Other archives keep their existing revisions.
-The cabin panels and doors use Poly Haven's [Green Metal Rust](https://polyhaven.com/a/green_metal_rust)
-and [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate). Trim and fixtures use
+The cabin panels and doors use Poly Haven's [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate).
+Trim and fixtures use
 [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal). The floor uses
-[Metal Plate 03](https://polyhaven.com/a/metal_plate_03). All four scans are CC0.
+[Metal Plate 03](https://polyhaven.com/a/metal_plate_03). All three scans are CC0.
 The bake verifies the original 2K JPGs and preserves the HD grille alpha and switch states.
 
 Omit `--install` to stage a preview only. Run [Preview-Elevator.ps1](Preview-Elevator.ps1)
@@ -75,6 +75,144 @@ for the installed pack with the same lighting. To rebuild the Cycles study, run
 disappear. Set `inspector_log` to the captured verbose log path and run
 [elevator_studio.py](elevator_studio.py) via Blender MCP. The mesh extract, packed
 study and preview stay under `artifacts/elevator-lights/` outside the release.
+
+### Mission 14 divider room
+
+After the campaign and elevator passes, run `python tools/pbr/room14.py --fetch --install`
+and `python tools/pbr/clear_verify.py`. Revision 43 selects five finishes in
+`missions/location0/level14/textures/level14.res`. The two wall maps also cover the
+dividers. Ceiling, floor and cabinet bindings in other missions keep their own revisions.
+The bake checks each HD digest and the three registered channels of each Poly Haven scan (CC0).
+
+| Key | Finish | Scan | Resolution |
+| --- | --- | --- | --- |
+| 462_02_1 | Matte wall and divider | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | 1024 × 2048 |
+| 462_02_3 | Satin lower paint and trim | White Plaster 02 | 1024 × 2048 |
+| 401_15_1 | Ceiling panels | [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) | 1024 × 2048 |
+| 490_08_1 | Sealed tiles with recessed grout | Smooth Concrete Floor | 1024 × 1024 |
+| 242_03_1 | Green cabinet enamel | [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) | 1024 × 2048 |
+
+Use the pack command below, then check the result with `tools/pbr/Preview-Room14.ps1 -Pack $stage`.
+Use `-WalkView` for the cabinet aisle. Use `-Inspect` at the default camera to save the room
+geometry and matched PBR on/off frames in `artifacts/room14`. Run `room14_studio.py` via
+Blender MCP with `__file__` set to the script's full path. The Cycles material study uses the
+inspector triangles, UVs and eight fixture positions. Keep the packed study outside the overlay.
+
+### Mission 14 loading hall
+
+Run `python tools/pbr/hall14.py --install` after the divider room and campaign passes,
+then `python tools/pbr/clear_verify.py`. Revision 44 updates 20 level14.res bindings.
+Each uses twice the audited HD dimensions. The dedicated floor finishes own their
+colour and relief at this scale. The standard mesh ground comparison maps remain
+available on the original-sized surfaces elsewhere.
+
+| Sheets | Finish | Poly Haven scan (CC0) |
+| --- | --- | --- |
+| 400_02, 434_01, 311_01 | Precast panels, tie holes, reveal and curb | [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) |
+| 402_22, 463_04 | Sealed slabs and staggered threshold | [Hangar Concrete Floor](https://polyhaven.com/a/hangar_concrete_floor) |
+| 456_01, 458_05, 414_01, 319 series | Hatch, steel trim and corrugated enamel | [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) |
+| 301_01 | Crate boards | [Walnut Veneer](https://polyhaven.com/a/walnut_veneer) |
+| 219_01, 219_02 | Shipping cartons | Audited HD artwork only |
+
+Use the existing scan caches listed in `hall14.py`. The bake checks all three source channels.
+For a local preview without rebuilding the release, use a fresh temporary directory for
+`$scratch` and set `$base` to the current HD pack files directory.
+
+```powershell
+dotnet run -c Release --project tools/OpenIGI.Tools.ResExtract -- pack-materials artifacts/hall14/input $scratch
+$preview = New-Item -ItemType Directory -Force artifacts/hall14/preview/files/openigi/materials
+Copy-Item "$scratch/openigi/materials/pbr-*.res" $preview -Force
+./tools/pbr/Preview-Hall14.ps1 -Pack $base -Inspect
+```
+
+Mount only the PBR archives from this test build. The scratch ground library is empty.
+The preview preserves sibling variants for all shared keys. Run `hall14_studio.py` via
+Blender MCP after the apron inspection to write an editable Cycles study from the
+submitted geometry. The softboxes are for material review only. Use `-View Entry`,
+`-View Door` or `-View Cargo` to check the other angles. Keep the preview out of releases.
+
+### Mission 14 utility tunnels
+
+After the hall pass, use `python tools/pbr/tunnel14.py --install` and
+`python tools/pbr/clear_verify.py`. Revision 45 selects seven sheets only for level14.res.
+The straight and curved segments share the same lining on all facets, including the
+walkway. The lamp emitter and the overhead cable retain their existing materials.
+
+| Sheets | Finish | Poly Haven scan (CC0) |
+| --- | --- | --- |
+| 402_01_1 | Sealed concrete panels | [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) |
+| 201_06_1, 201_10_1, 200_05_1 | Safety stripes, portal frame and pipe saddle | [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) |
+| 401_20_1, 401_22_1, 401_20_1_argb8888 | Pipe sleeves, drain surround and grating | [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal) |
+
+Build the local PBR preview using the hall commands with a fresh scratch directory,
+substituting `artifacts/tunnel14` for `artifacts/hall14` in the input and preview paths.
+Keep the hall layer in place. Run
+`./tools/pbr/Preview-Hall14.ps1 -View Tunnel -Pack $base -Inspect` to capture
+the combined preview. Other tunnel cameras are `Grate`, `Bend` and `Pipes`.
+In Blender MCP run `runpy.run_path(script, init_globals={'tunnel': True})` with
+`script` set to the absolute path of `hall14_studio.py`. This reconstructs the
+submitted surfaces and places study lights at the tube meshes from `Tunnel.log`.
+
+### Mission 14 passenger lift
+
+After the hall and tunnel passes, run `python tools/pbr/lift14.py --install` and
+`python tools/pbr/clear_verify.py`. Revision 46 selects nine sheets for level14.res.
+The cabin keeps the ceiling tiles and fluorescent emitter. The sliding doors and
+switches share their finish with other uses of the same sheets in Mission 14.
+
+| Sheets | Finish | Poly Haven scan (CC0) |
+| --- | --- | --- |
+| 245_02_1, 505_01_1 | Satin enamel panels and sliding leaves | [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) |
+| 245_03_1, 245_05_1 | Skirting and brushed handrails | [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal) |
+| 245_04_1 | Studded rubber with fine surface grain | [Hangar Concrete Floor](https://polyhaven.com/a/hangar_concrete_floor) |
+| 202_01_1, 202_05_1, 202_02_1, 202_06_1 | Switch hardware with the HD lens colours | [Galvanized Sheet Metal](https://polyhaven.com/a/galvanized_sheet_metal) |
+
+Use the hall preview commands with a fresh scratch directory and substitute
+`artifacts/lift14` for `artifacts/hall14` in the input and preview paths. Retain
+both the hall and tunnel previews. Run
+`./tools/pbr/Preview-Hall14.ps1 -View Lift -Pack $base -Inspect` to capture
+the entrance and write `Lift.log`. Use `LiftFloor`, `LiftCab` and `LiftExit` for
+the interior. Omit `-Inspect` for interactive play. In Blender MCP, run
+`runpy.run_path(script, init_globals={'lift': True})` with the absolute path
+of `hall14_studio.py` to save the editable study in `artifacts/lift14/PassengerLift.blend`.
+
+### Service lifts, cable cars and coolant platforms
+
+Run the service cabin bake above and the Mission 14 passes before this step.
+Use `python tools/pbr/lift_fleet.py --install` followed by
+`python tools/pbr/clear_verify.py`. Omit `--install` for preview inputs only.
+The lift cab, floor, tubes, grille, doors, reveals and switches use revision 47
+in all eleven service lifts. The two passenger lifts keep revision 46.
+
+The Mission 11 and 12 gondolas use eight separate finishes for the enamel shell,
+windows, lining, tread floor, roof and hanger. Mission 14 uses nine for the
+coolant drives including their ribbed tops, hazard drums and warning plates.
+Both use Blue Metal Plate and Galvanized Sheet Metal from the elevator cache.
+The original glass, lamp emission and coolant effects remain in place.
+
+Only the selected PBR archive entries declare `ModelFinish: true`. The loader
+reads `Vehicles/Model_<key>/finish.json` for those entries. This uses the
+existing vehicle format and resolved PBR dimensions, including the 4x wall.
+The source fingerprint, HD PNG, parent base map, model ID and material slot
+must match. All other slots still use the existing vehicle or world finish.
+Ship the PBR and vehicle archives together with a build supporting this flag.
+
+To preview, set `$scratch` to a new temporary directory and run
+
+```powershell
+dotnet run -c Release --project tools/OpenIGI.Tools.ResExtract -- pack-materials artifacts/lift-fleet/input $scratch
+$preview = New-Item -ItemType Directory -Force artifacts/lift-fleet/preview/files/openigi/materials
+Copy-Item "$scratch/openigi/materials/pbr-*.res","$scratch/openigi/materials/vehicles-*.res" $preview -Force
+./tools/pbr/Preview-Lifts.ps1 -View cabin -Inspect
+```
+
+By default this adds the two preview archives to the passenger lift profile.
+Supply `-BaseProfile` for a different profile or `-Original` to omit the new layer.
+Omit `-Inspect` to play. Use `cabin`, `gondola` and `reactor` with `-Inspect`
+before running `runpy.run_path(script, init_globals={'fleet': view})` in Blender MCP
+for each view, where `script` is the absolute path of `hall14_studio.py`.
+The coolant room requires a player standing in the access tunnel for streaming.
+The launcher sets that position in a no-save session.
 
 ### Block formats
 

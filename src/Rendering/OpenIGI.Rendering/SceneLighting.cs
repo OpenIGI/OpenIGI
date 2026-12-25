@@ -73,8 +73,8 @@ namespace OpenIGI.Rendering;
 /// </param>
 /// <param name="AtmosphereMoonScattering">How much of that moon the clear air scatters; one is all of it.</param>
 /// <param name="BakedShare">
-/// How much of the level's baked light the dynamic model adds under its own; nought for none. The geometry pass writes the
-/// baked attachment under every model, so this costs the shading one multiply-add and nothing more.
+/// How much of the level's baked light the dynamic model adds under its own. In a sealed level the
+/// shader attenuates bright pools of baked light before applying this share.
 /// </param>
 public readonly record struct SceneLighting(
     LightingModel Model,

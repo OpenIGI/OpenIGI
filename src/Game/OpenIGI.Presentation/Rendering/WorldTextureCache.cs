@@ -28,6 +28,7 @@ internal sealed class WorldTextureCache
     private readonly Dictionary<TextureHandle, TextureHandle> _finishes = [];
     private readonly Dictionary<TextureHandle, GroundChoices> _ground = [];
     private readonly Dictionary<TextureHandle, VehicleFinish> _vehicles = [];
+    private readonly Dictionary<TextureHandle, VehicleFinish> _models = [];
     private readonly Dictionary<string, WindowFrame> _windowFrames;
     private readonly HashSet<TextureHandle> _vary = [];
     private int _groundMode = MaterialCVars.GroundMode.Value;
@@ -64,6 +65,11 @@ internal sealed class WorldTextureCache
     internal TextureHandle GetModelTexture(string name, string model, int slot)
     {
         var prior = GetTexture(name);
+        if (_models.TryGetValue(prior, out var finish) && finish.Matches(model, slot))
+        {
+            return finish.Handle;
+        }
+
         return _vehicles.TryGetValue(prior, out var vehicle) && vehicle.Matches(model, slot) ? vehicle.Handle : prior;
     }
 
@@ -149,7 +155,8 @@ internal sealed class WorldTextureCache
     /// <summary>Releases every uploaded texture and its detail maps, as disposing the renderer does.</summary>
     internal void Release()
     {
-        foreach (TextureHandle texture in _textures.Values.Concat(_finishes.Values).Concat(_vehicles.Values.Select(v => v.Handle)))
+        foreach (TextureHandle texture in _textures.Values.Concat(_finishes.Values)
+                     .Concat(_vehicles.Values.Select(v => v.Handle)).Concat(_models.Values.Select(v => v.Handle)))
         {
             if (!texture.IsValid)
             {
@@ -162,6 +169,7 @@ internal sealed class WorldTextureCache
 
         _textures.Clear();
         _vehicles.Clear();
+        _models.Clear();
         foreach (var choice in _ground.Values)
         {
             choice.Release(_device, DetailMaps!);
@@ -411,13 +419,25 @@ internal sealed class WorldTextureCache
             if (handle.IsValid)
             {
                 _authored.Add(handle, (surface.EmissionBounds, surface.HousingOn));
-                if (VehicleFinish.TryUpload(name, surface, _device, maps, _logger) is { } vehicle)
+                // The selected archive can opt into a second set of model/slot bindings.
+                // Match the resolved PBR dimensions, even for scaled sheets shared with buildings.
+                if (surface.HasModelFinish && VehicleFinish.TryUpload("Model_" + name, surface, _device, maps, _logger) is { } model)
+                {
+                    _models.Add(handle, model);
+                    _authored.Add(model.Handle, default);
+                }
+
+                // Vehicle and ground companions are baked at the original HD dimensions.
+                // A scaled mission-specific binding owns its finish on shared keys.
+                bool originalSize = surface.Width == width && surface.Height == height;
+                if (originalSize && VehicleFinish.TryUpload(name, surface, _device, maps, _logger) is { } vehicle)
                 {
                     _vehicles.Add(handle, vehicle);
                     _authored.Add(vehicle.Handle, default);
                 }
 
-                if (GroundChoices.TryUpload(surface, _device, maps, TextureAddressMode.Repeat, _logger, name) is { } choices)
+                if (originalSize
+                    && GroundChoices.TryUpload(surface, _device, maps, TextureAddressMode.Repeat, _logger, name) is { } choices)
                 {
                     _ground.Add(handle, choices);
                     _authored.Add(choices.Blend, default);

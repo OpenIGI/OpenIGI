@@ -13,15 +13,13 @@
 #ifndef OPENIGI_LAMP_GRID_INCLUDED
 #define OPENIGI_LAMP_GRID_INCLUDED
 
-// A tile's edge in pixels, how many depth slices, and how many lamps a cell lists before it gives up and
-// says "all": a cell that would list more walks every lamp, which is exact and only slower.
+// Four indices per word let a dense cell retain every candidate in frame order.
+#if OPENIGI_MAX_LAMPS > 256
+#error "Packed lamp indices require at most 256 lights"
+#endif
 static const int kLampGridTile = 32;
 static const int kLampGridSlices = 32;
-static const int kLampGridCellLamps = 31;
-static const uint kLampGridAll = 0xFFFFFFFFu;
-
-// One count and the lamps after it.
-static const uint kLampGridStride = uint(1 + kLampGridCellLamps);
+static const uint kLampGridStride = uint(1 + (OPENIGI_MAX_LAMPS + 3) / 4);
 
 // The header: tiles across, tiles down, slices, the nearest depth a slice starts at, slices per doubling of
 // distance, tiles per unit of screen across and down, and a spare word. The cells follow it.
@@ -52,19 +50,28 @@ bool LampGridCell(float2 uv, float viewZ, out uint cell)
     return true;
 }
 
-// Where a cell's list starts, and how many lamps it holds; false where the cell lists them all.
-bool LampGridList(uint cell, out uint first, out uint count)
+// Where a cell's list starts and how many lamps it holds.
+bool LampGridList(float2 uv, float viewZ, out uint first, out uint count)
 {
+    uint cell;
+    if (!LampGridCell(uv, viewZ, cell))
+    {
+        // The disabled grid contains only the header.
+        first = 0u;
+        count = 0u;
+        return false;
+    }
+
     uint at = kLampGridHeader + (cell * kLampGridStride);
     count = uLampGrid[at];
     first = at + 1u;
-    return count != kLampGridAll;
+    return true;
 }
 
 // The j-th lamp of a list begun at first.
 int LampGridLamp(uint first, uint j)
 {
-    return int(uLampGrid[first + j]);
+    return int((uLampGrid[first + (j >> 2u)] >> ((j & 3u) * 8u)) & 255u);
 }
 
 #endif

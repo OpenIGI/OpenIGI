@@ -863,19 +863,20 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     // The lamps that can reach this pixel's cell, in the order the frame lists them; every lamp where the cell
     // lists them all or there is no grid. A lamp the cell leaves out lights nothing here, so the sum is the
     // same terms in the same order either way.
-    uint lampCell;
     uint lampFirst = 0u;
     uint lampListed = 0u;
-    bool lampGridded = LampGridCell(vUv, viewPos.z, lampCell) && LampGridList(lampCell, lampFirst, lampListed);
-    int lampWalk = lampGridded ? int(lampListed) : lampCount;
+    bool lampGridded = LampGridList(vUv, viewPos.z, lampFirst, lampListed);
+    int lampWalk = lampOcclusion == 0.0 ? 0 : (lampGridded ? int(lampListed) : lampCount);
 
     float3 lampLight = float3(0.0, 0.0, 0.0);
+    float3 lampNormal = mul(float4(normal, 0.0), gi.viewToWorld).xyz;
+    float3 lampToEye = normalize(-viewPos);
     for (int n = 0; n < lampWalk; n++)
     {
         int i = lampGridded ? LampGridLamp(lampFirst, uint(n)) : n;
         float lampWeight;
         float3 lampTerm = LampShade(
-            i, viewPos, normal, worldView, albedo, metallic, specularLevel, roughness, lampWeight) * lampOcclusion;
+            i, viewPos, lampNormal, lampToEye, albedo, metallic, specularLevel, roughness, lampWeight) * lampOcclusion;
         if (all(lampTerm <= float3(0.0, 0.0, 0.0)))
         {
             continue;
@@ -1013,13 +1014,27 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     // amount of roughening or of rain could take away.
     ambientSpecular *= 1.0 - waterMask;
 
-    // A share of the level's shipped lightmaps laid under the computed light (light.sky.y; nought for none): the artists'
-    // interior light where the level has no outdoors for the computed light to come from.
+    // In sealed levels the original pages contain broad pools of direct light as well as
+    // bounce. Roll off their luminance together across RGB so they supply only dim fill
+    // behind the live fixtures. The raw bake debug view and outdoor night fill stay intact.
+    bool enclosed = gi.shelterMap2.w > 0.5;
+    if (enclosed)
+    {
+        float bakedLuma = dot(baked, float3(0.2126, 0.7152, 0.0722));
+        baked *= 0.075 / (0.075 + bakedLuma);
+    }
     float3 bakedShare = albedo * baked * (light.sky.y * scale);
 
     float3 diffuse = gathered
         ? diffuseColour * 0.3183098862 * indirect
         : albedo * indirect * scale + SkyDiffuseIrradiance(normal) * diffuseColour;
+    if (enclosed && gathered)
+    {
+        // Keep the gathered bounce on lit surfaces. In deep shafts where it misses,
+        // the level's dim, occluded ambient replaces it without stacking two fills.
+        float3 minimumFill = diffuseColour * light.ambient.rgb * (ambientVisibility * scale);
+        diffuse = max(2.0 * diffuse, minimumFill);
+    }
 
     // Apply the shoulder once to the complete surface, after all terrain
     // tiles and lighting paths have combined. Keep local lights and fog
@@ -1029,7 +1044,7 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     if (debugView == 32) { return float4(1.0 - gain, gain, 0.0, 1.0); }
     float3 lit = daylight * gain + lampLight + flashLight;
     // A fully enclosed level has neither outdoor fog nor atmospheric extinction.
-    if (gi.shelterMap2.w > 0.5)
+    if (enclosed)
     {
         meterDelta = EncodeMeterDelta(daylight * (1.0 - gain));
         return float4(lit, 1.0);

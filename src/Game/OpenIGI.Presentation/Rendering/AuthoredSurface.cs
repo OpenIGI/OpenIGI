@@ -123,6 +123,7 @@ public sealed record AuthoredSurface
     internal string? Fingerprint { get; init; }
     internal string? BaseDigest { get; init; }
     internal string? HdDigest { get; init; }
+    internal bool HasModelFinish { get; init; }
 
     /// <summary>Only the deferred HD look can consume the complete authored map set.</summary>
     public static bool Enabled => Supported && MaterialCVars.MaterialDetailEnabled.Value;
@@ -211,6 +212,7 @@ public sealed record AuthoredSurface
             Fingerprint = fingerprint,
             BaseDigest = variant.GetProperty("Base").GetString(),
             HdDigest = variant.TryGetProperty("Png", out var png) ? png.GetString() : null,
+            HasModelFinish = variant.TryGetProperty("ModelFinish", out var scoped) && scoped.ValueKind == JsonValueKind.True,
         };
     }
 

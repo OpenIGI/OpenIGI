@@ -214,7 +214,8 @@ public sealed partial class GameHost
             // The ground casts into the cascades through the same caster the traced sun reads,
             // built here for the next frame's cascades.
             CastsIntoCascades: cascadesRead && cascadeCount > 0,
-            Labels: labels));
+            Labels: labels,
+            DeferShadowCaster: true));
         EndStageIfSlow("the terrain");
 
         // The lying snow's own surface over the ground and everything on it, into the same G-buffer.

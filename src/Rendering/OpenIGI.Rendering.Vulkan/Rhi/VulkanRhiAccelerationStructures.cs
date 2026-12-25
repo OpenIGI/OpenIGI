@@ -248,6 +248,10 @@ internal sealed unsafe class VulkanRhiAccelerationStructures : IRhiAccelerationS
         {
             mapped |= BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr;
         }
+        else if (flags.HasFlag(RhiAccelerationBuildOptions.PreferFastBuild))
+        {
+            mapped |= BuildAccelerationStructureFlagsKHR.PreferFastBuildBitKhr;
+        }
 
         if (flags.HasFlag(RhiAccelerationBuildOptions.AllowUpdate))
         {

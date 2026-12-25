@@ -13,12 +13,13 @@ internal sealed class SurfaceCacheLocalLights
 {
     private const string LogCategory = "SurfaceCache";
 
-    /// <summary>How many floats one local light occupies. Two <c>vec4</c>s.</summary>
+    /// <summary>How many floats one local light occupies. Three <c>vec4</c>s.</summary>
     private const int FloatsPerLight = 12;
 
     private readonly IGraphicsDevice _device;
     private readonly IOpenIgiLogger _logger;
     private readonly Vector3d _origin;
+    private readonly float[] _pageSpheres;
     private StorageBufferHandle _lights;
     private int _lightCount;
 
@@ -37,8 +38,10 @@ internal sealed class SurfaceCacheLocalLights
     /// <param name="device">The device the buffers live on.</param>
     /// <param name="logger">Where to report what was uploaded.</param>
     /// <param name="origin">The world point the lights are rebased onto.</param>
-    internal SurfaceCacheLocalLights(IGraphicsDevice device, IOpenIgiLogger logger, Vector3d origin)
+    /// <param name="pageSpheres">Centre and radius for each static page relative to the origin.</param>
+    internal SurfaceCacheLocalLights(IGraphicsDevice device, IOpenIgiLogger logger, Vector3d origin, float[] pageSpheres)
     {
+        _pageSpheres = pageSpheres;
         _device = device;
         _logger = logger;
         _origin = origin;
@@ -61,7 +64,10 @@ internal sealed class SurfaceCacheLocalLights
 
         // At least one light's worth even when there are none: a storage buffer of no bytes is not a
         // thing to bind, and the shader reads the count rather than the buffer's size.
-        float[] packed = new float[Math.Max(fixtures.Count, 1) * FloatsPerLight];
+        // Layout shared with Cards/Lighting.slang: fixtures, one moving-light mask, then
+        // immutable page masks. Keep the frequently updated prefix small.
+        int maskWords = ((_lightCount + 127) / 128) * 4;
+        float[] packed = new float[(Math.Max(fixtures.Count, 1) * FloatsPerLight) + maskWords];
 
         for (int i = 0; i < fixtures.Count; i++)
         {
@@ -78,10 +84,40 @@ internal sealed class SurfaceCacheLocalLights
         }
 
         _packed = packed;
-        _lights = _device.CreateStorageBuffer(packed.Length * sizeof(float), "cards.lights");
-        _device.UpdateStorageBuffer<float>(_lights, packed);
+        int pages = _pageSpheres.Length / 4;
+        uint[] masks = new uint[pages * maskWords];
+        for (int page = 0; page < pages; page++)
+        {
+            MarkCandidates(_pageSpheres.AsSpan(page * 4, 4), packed.AsSpan(0, _lightCount * FloatsPerLight),
+                masks.AsSpan(page * maskWords, maskWords));
+        }
+
+        _lights = _device.CreateStorageBuffer((packed.Length + masks.Length) * sizeof(float), "cards.lights");
+        _device.UpdateStorageBuffer<float>(_lights, 0, packed);
+        if (masks.Length != 0)
+        {
+            _device.UpdateStorageBuffer<uint>(_lights, packed.Length, masks);
+        }
 
         _logger.Information(LogCategory, $"Card lighting: {fixtures.Count} local light(s).");
+    }
+
+    // The light window in Cards/Lighting.slang closes at max(radius * 3, 2) metres.
+    // Use the entire card volume and a rounding margin. The shader still tests each texel.
+    internal static void MarkCandidates(ReadOnlySpan<float> sphere, ReadOnlySpan<float> lights, Span<uint> mask)
+    {
+        for (int i = 0; i < lights.Length / FloatsPerLight; i++)
+        {
+            int at = i * FloatsPerLight;
+            float dx = lights[at] - sphere[0];
+            float dy = lights[at + 1] - sphere[1];
+            float dz = lights[at + 2] - sphere[2];
+            float radius = MathF.Max(3f * lights[at + 3], 2f) + sphere[3] + 0.05f;
+            if ((dx * dx) + (dy * dy) + (dz * dz) <= radius * radius)
+            {
+                mask[i / 32] |= 1u << (i % 32);
+            }
+        }
     }
 
     private void PackPose(float[] packed, int at, in LightFixture fixture)
@@ -107,9 +143,12 @@ internal sealed class SurfaceCacheLocalLights
         {
             int i = moved[j];
             PackPose(packed, i * FloatsPerLight, fixtures[i]);
+            // Once moved, the original bounds no longer apply. Include it everywhere from now on.
+            int word = (_lightCount * FloatsPerLight) + (i / 32);
+            packed[word] = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(packed[word]) | (1 << (i % 32)));
         }
 
-        _device.UpdateStorageBuffer<float>(_lights, packed);
+        _device.UpdateStorageBuffer<float>(_lights, 0, packed);
     }
 
     /// <summary>Records which lamps hold coarse maps, re-sending only what changed.</summary>
@@ -136,7 +175,7 @@ internal sealed class SurfaceCacheLocalLights
 
         if (changed)
         {
-            _device.UpdateStorageBuffer<float>(_lights, packed);
+            _device.UpdateStorageBuffer<float>(_lights, 0, packed);
         }
     }
 
@@ -154,7 +193,7 @@ internal sealed class SurfaceCacheLocalLights
             packed[(i * FloatsPerLight) + 7] = MathF.Min(fixtures[i].Intensity, SurfaceCacheLighting.MaximumLampIntensity) * board.LevelOf(i);
         }
 
-        _device.UpdateStorageBuffer<float>(_lights, packed);
+        _device.UpdateStorageBuffer<float>(_lights, 0, packed);
     }
 
     /// <summary>Binds the lamps' coarse maps and their projections, refreshed when the maps have changed.</summary>

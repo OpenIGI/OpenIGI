@@ -33,8 +33,8 @@ namespace OpenIGI.Presentation.Igi1.World;
 /// The mesh is a storage mesh whose buffers are written directly by the host, so it cannot be rewritten
 /// while a frame in flight is still building a structure over it. A small ring of meshes takes turns:
 /// a slot written now was last used <see cref="Slots"/> frames ago, which is past the frames the device
-/// keeps in flight. A frame whose drawn set and camera are the last frame's resubmits the slot it has,
-/// and nothing is written or rebuilt.
+/// keeps in flight. Once the loading views have warmed the ring, a frame with the same drawn set,
+/// camera and material layers reuses its previous slot without an upload or a rebuild.
 /// </para>
 /// </remarks>
 internal sealed class TerrainShadowCaster : IDisposable
@@ -42,8 +42,8 @@ internal sealed class TerrainShadowCaster : IDisposable
     /// <summary>How many meshes take turns; one more than the frames the device keeps in flight.</summary>
     private const int Slots = 3;
 
-    /// <summary>The most vertices one mesh holds — the limit of 16-bit indexing.</summary>
-    private const int VertexCapacity = ushort.MaxValue + 1;
+    /// <summary>Page size balances rebuild cost against the number of ray tracing instances.</summary>
+    private const int VertexCapacity = 16384;
 
     /// <summary>Indices per mesh; a base layer carries about three indices per vertex.</summary>
     private const int IndexCapacity = VertexCapacity * 4;
@@ -57,38 +57,39 @@ internal sealed class TerrainShadowCaster : IDisposable
     private readonly IGraphicsDevice _device;
     private readonly IWorkScheduler? _work;
     private readonly Task[] _parts = new Task[ParallelParts - 1];
-    private readonly Slot[] _slots = new Slot[Slots];
+    private readonly List<Page> _pages = [];
+    private int _pageCount;
+    private bool _committed;
+    private FillContext? _fill;
+    private bool _needsUpload;
+    private int _warmFrames;
 
     // The frame being assembled: one record per chunk saying where its vertices and indices land, and where
-    // each mesh's run of both starts. The vertices themselves are written only by Commit, and only when the
-    // caster changed.
+    // each mesh's run of both starts. Workers can read this list from Prepare until Commit.
     private readonly List<Pending> _pending = [];
-    private readonly List<(int VertexStart, int IndexStart)> _runs = [];
     private Vertex3D[] _vertices = [];
     private ushort[] _indices = [];
     private int _vertexCount;
     private int _indexCount;
 
-    private int _current = -1;
-    private bool _committed;
-    private long _lastHash;
-    private Vector3d _lastCamera;
-    private float _lastOffset;
-    private float _lastSlope;
     private bool _disposed;
 
     private Vector3d _camera;
     private Vector3d _origin;
     private float _offset;
     private float _slope;
-    private long _hash;
     private int[] _layers = [];
     private long _layerVersion;
+
+    // Let the loading views initialise a slot per frame, including its ray tracing
+    // structure. Otherwise the first movement allocates a whole landscape at once.
+    internal void WarmForPlay() => _warmFrames = Slots;
 
     // Snapshot on the render thread before dispatching the parallel mesh fill.
     // The PBR and ground switches can change the selected tiles at a fixed camera.
     internal bool UpdateLayers(TerrainTileTextures tiles)
     {
+        JoinFill();
         bool changed = _layers.Length != tiles.Count;
         if (changed)
         {
@@ -121,10 +122,6 @@ internal sealed class TerrainShadowCaster : IDisposable
         ArgumentNullException.ThrowIfNull(device);
         _device = device;
         _work = work;
-        for (int i = 0; i < Slots; i++)
-        {
-            _slots[i] = new Slot();
-        }
     }
 
     /// <summary>Gets how many triangles the last submitted caster held.</summary>
@@ -136,15 +133,16 @@ internal sealed class TerrainShadowCaster : IDisposable
     /// <param name="fadeSlope">The fade window's slope.</param>
     public void Begin(in Vector3d cameraMetres, float fadeOffset, float fadeSlope)
     {
+        JoinFill();
+        _needsUpload = false;
+        _committed = false;
         _pending.Clear();
-        _runs.Clear();
-        _runs.Add((0, 0));
+        _pageCount = 0;
         _vertexCount = 0;
         _indexCount = 0;
         _camera = cameraMetres;
         _offset = fadeOffset;
         _slope = fadeSlope;
-        _hash = 17 + _layerVersion;
 
         // Positions are stored relative to a point near the camera so they fit a float; the mesh is
         // placed by the same offset. A kilometre grid keeps the origin still while the camera walks.
@@ -166,11 +164,8 @@ internal sealed class TerrainShadowCaster : IDisposable
     /// hollow and shadow itself.
     /// </param>
     /// <remarks>
-    /// Only placed here, not written. The frame's whole caster is known before any vertex is morphed, so a
-    /// frame whose caster is the last one's writes nothing at all, and one that changed writes every chunk
-    /// at once, in parallel (see <see cref="Commit"/>). Morphing each chunk as it arrived, one vertex at a
-    /// time onto a growing list, cost about four milliseconds a frame at the Ultra terrain detail on every
-    /// frame the camera moved, and was nearly all of what that detail cost over Enhanced.
+    /// Commit only fills changed pages. Reserving the larger of each chunk's two LODs keeps
+    /// unaffected pages stable when a turn swaps in a few refined chunks.
     /// </remarks>
     public void Add(in TerrainChunk chunk, TerrainChunkGeometry geometry, bool coarse = false)
     {
@@ -191,28 +186,27 @@ internal sealed class TerrainShadowCaster : IDisposable
             return;
         }
 
-        // One mesh cannot index past 65536 vertices; a chunk that would overflow starts the next. Nor
-        // can it hold more indices than it was made with, which a smoothed chunk -- two triangles to
-        // a vertex where the stored ground has about one -- reaches before it reaches the vertices.
-        (int vertexStart, int indexStart) = _runs[^1];
-        if (_vertexCount - vertexStart + vertexCount > VertexCapacity
-            || _indexCount - indexStart + indexCount > IndexCapacity)
+        // Partition by the maximum size, independent of which chunks are visible. Otherwise
+        // refining one chunk as the player turns shifts every page after it and invalidates them all.
+        int maxVertices = Math.Max(geometry.CoarseVertexCount, geometry.VerticesPerPass);
+        int maxIndices = Math.Max(geometry.Coarse?.Length ?? 0, layer.IndexCount);
+        if (_pageCount == 0 || _pages[_pageCount - 1].ReservedVertices + maxVertices > VertexCapacity
+            || _pages[_pageCount - 1].ReservedIndices + maxIndices > IndexCapacity)
         {
-            vertexStart = _vertexCount;
-            _runs.Add((vertexStart, _indexCount));
+            if (_pageCount == _pages.Count)
+            {
+                _pages.Add(new Page());
+            }
+
+            _pages[_pageCount++].Begin(_vertexCount, _indexCount, _layerVersion);
         }
 
-        _hash = (_hash * 31) + (long)chunk.Position.X;
-        _hash = (_hash * 31) + (long)chunk.Position.Y;
-        _hash = (_hash * 31) + (long)chunk.Position.Z;
-        _hash = (_hash * 31) + chunk.LodExponent;
-
-        // Which geometry, and whether it casts coarse: a changed smoothing setting rebuilds a chunk in
-        // place, and a chunk turning into view swaps its triangles, with no chunk entering or leaving.
-        _hash = (_hash * 31) + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(geometry);
-        _hash = (_hash * 31) + (coarseIndices is null ? 0 : 1);
-
+        Page page = _pages[_pageCount - 1];
+        page.ReservedVertices += maxVertices;
+        page.ReservedIndices += maxIndices;
+        page.Observe(chunk.Position, chunk.LodExponent, geometry, coarseIndices is not null);
         _pending.Add(new Pending(
+            page,
             chunk.Position,
             chunk.LodExponent,
             geometry,
@@ -221,48 +215,57 @@ internal sealed class TerrainShadowCaster : IDisposable
             indexCount,
             _vertexCount,
             _indexCount,
-            _vertexCount - vertexStart));
+            _vertexCount - page.VertexStart));
         _vertexCount += vertexCount;
         _indexCount += indexCount;
     }
 
-    /// <summary>Morphs and uploads what was assembled, or keeps the last upload where nothing changed.</summary>
-    public void Commit()
+    /// <summary>Starts morphing changed pages while the host records independent scene draws.</summary>
+    public void Prepare()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-
-        if (_indexCount < 3)
+        if ((_committed && _warmFrames == 0) || _needsUpload)
         {
-            _committed = false;
-            LastTriangleCount = 0;
             return;
         }
 
-        bool unchanged = _current >= 0
-            && _hash == _lastHash
-            && _camera == _lastCamera
-            && _offset == _lastOffset
-            && _slope == _lastSlope;
+        int dirty = 0;
+        for (int i = 0; i < _pageCount; i++)
+        {
+            Page page = _pages[i];
+            page.Finish();
+            page.Dirty |= _warmFrames > 0 && !page.Meshes[(page.Current + 1) % Slots].IsValid;
+            page.Dirty |= page.Camera != _camera || page.Offset != _offset || page.Slope != _slope;
+            if (page.Dirty)
+            {
+                dirty++;
+            }
+        }
 
-        if (!unchanged)
+        if (dirty != 0)
         {
             Fill();
-            _current = (_current + 1) % Slots;
-            Upload(_slots[_current]);
-            _lastHash = _hash;
-            _lastCamera = _camera;
-            _lastOffset = _offset;
-            _lastSlope = _slope;
+            _needsUpload = true;
         }
+    }
 
-        _committed = true;
-        int triangles = 0;
-        foreach (int indexCount in _slots[_current].IndexCounts)
+    /// <summary>Joins the workers and uploads changed pages on the render thread.</summary>
+    public void Commit()
+    {
+        Prepare();
+        if (_needsUpload)
         {
-            triangles += indexCount / 3;
+            JoinFill();
+            Upload();
+            _needsUpload = false;
         }
 
-        LastTriangleCount = triangles;
+        LastTriangleCount = _indexCount / 3;
+        _committed = true;
+        if (_pageCount != 0 && _warmFrames > 0)
+        {
+            _warmFrames--;
+        }
     }
 
     /// <summary>Offers the committed caster to the traced world.</summary>
@@ -275,24 +278,16 @@ internal sealed class TerrainShadowCaster : IDisposable
             return;
         }
 
-        Slot slot = _slots[_current];
-        Matrix4f modelView = camera.CreateModelView(slot.Origin);
-        for (int i = 0; i < slot.Meshes.Count; i++)
+        Matrix4f modelView = camera.CreateModelView(_origin);
+        for (int i = 0; i < _pageCount; i++)
         {
-            int indexCount = slot.IndexCounts[i];
-            if (indexCount >= 3)
-            {
-                _device.SubmitShadowCaster(slot.Meshes[i], modelView, indexCount);
-            }
+            Page page = _pages[i];
+            _device.SubmitShadowCaster(page.Mesh, modelView, page.IndexCount);
         }
     }
 
-    /// <summary>Draws the committed caster into the sun's cascade being filled.</summary>
+    /// <summary>Draws the same morphed pages into the sun's cascade.</summary>
     /// <param name="lightCamera">The light's camera, at the eye and looking along the sun.</param>
-    /// <remarks>
-    /// The same surface the traced sun is given, so the two shadows agree on what the ground is: the
-    /// morph is already in the vertices, and the cascade's own depth bias keeps it off itself.
-    /// </remarks>
     public void DrawCascade(in Camera3D lightCamera)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -301,16 +296,11 @@ internal sealed class TerrainShadowCaster : IDisposable
             return;
         }
 
-        Slot slot = _slots[_current];
-        Matrix4f modelView = lightCamera.CreateModelView(slot.Origin);
-        for (int i = 0; i < slot.Meshes.Count; i++)
+        Matrix4f modelView = lightCamera.CreateModelView(_origin);
+        for (int i = 0; i < _pageCount; i++)
         {
-            int indexCount = slot.IndexCounts[i];
-            if (indexCount >= 3)
-            {
-                _device.DrawMesh(
-                    slot.Meshes[i], 0, indexCount, modelView, TextureHandle.None, TextureHandle.None, BlendMode.Opaque);
-            }
+            Page page = _pages[i];
+            _device.DrawMesh(page.Mesh, 0, page.IndexCount, modelView, TextureHandle.None, TextureHandle.None, BlendMode.Opaque);
         }
     }
 
@@ -323,14 +313,16 @@ internal sealed class TerrainShadowCaster : IDisposable
         }
 
         _disposed = true;
-        foreach (Slot slot in _slots)
+        JoinFill();
+        foreach (Page page in _pages)
         {
-            foreach (MeshHandle mesh in slot.Meshes)
+            foreach (MeshHandle mesh in page.Meshes)
             {
-                _device.DestroyMesh(mesh);
+                if (mesh.IsValid)
+                {
+                    _device.DestroyMesh(mesh);
+                }
             }
-
-            slot.Meshes.Clear();
         }
     }
 
@@ -338,17 +330,21 @@ internal sealed class TerrainShadowCaster : IDisposable
     // it, so the chunks are independent of one another and go in parallel.
     private void Fill()
     {
+        // The first moving view often adds just a handful of vertices to a very large
+        // stationary view. Leave room for that growth before play. Dirty pages write
+        // their entire range before upload, and clean pages keep their GPU buffers.
         if (_vertices.Length < _vertexCount)
         {
-            _vertices = new Vertex3D[Math.Max(_vertexCount, _vertices.Length * 2)];
+            _vertices = GC.AllocateUninitializedArray<Vertex3D>(_vertexCount + (_vertexCount / 4));
         }
 
         if (_indices.Length < _indexCount)
         {
-            _indices = new ushort[Math.Max(_indexCount, _indices.Length * 2)];
+            _indices = GC.AllocateUninitializedArray<ushort>(_indexCount + (_indexCount / 4));
         }
 
-        FillContext context = new(_pending.ToArray(), _vertices, _indices, _camera, _origin, _offset, _slope, _layers);
+        // The outstanding jobs join before Begin can clear the pending list.
+        FillContext context = new(_pending, _vertices, _indices, _camera, _origin, _offset, _slope, _layers);
         int count = _pending.Count;
         if (count < ParallelThreshold || _work is not { IsConcurrent: true } work)
         {
@@ -356,60 +352,88 @@ internal sealed class TerrainShadowCaster : IDisposable
             return;
         }
 
-        // The host's scheduler takes all but the last part; this thread fills that one, then waits for the rest.
-        for (int part = 0; part < ParallelParts - 1; part++)
+        // A refined patch can cost many coarse patches. Let each worker take another short
+        // contiguous run when it finishes so one dense part cannot stall the render thread.
+        Action fill = context.TakeRuns;
+        int part = 0;
+        try
         {
-            int from = count * part / ParallelParts;
-            int to = count * (part + 1) / ParallelParts;
-            _parts[part] = work.Run(() => context.FillRange(from, to));
+            for (; part < _parts.Length; part++)
+            {
+                _parts[part] = work.Run(fill);
+            }
+        }
+        catch
+        {
+            // A scheduler shutting down partway through submission must not leave
+            // readers behind when the renderer releases the chunk cache.
+            Task.WaitAll(_parts.AsSpan(0, part));
+            throw;
         }
 
-        context.FillRange(count * (ParallelParts - 1) / ParallelParts, count);
-        Task.WaitAll(_parts);
+        _fill = context;
     }
 
-    private void Upload(Slot slot)
+    private void JoinFill()
     {
-        slot.Origin = _origin;
-        slot.IndexCounts.Clear();
-
-        Span<Vertex3D> vertices = _vertices.AsSpan(0, _vertexCount);
-        Span<ushort> indices = _indices.AsSpan(0, _indexCount);
-
-        for (int run = 0; run < _runs.Count; run++)
+        if (_fill is not { } context)
         {
-            (int vertexStart, int indexStart) = _runs[run];
-            int vertexEnd = run + 1 < _runs.Count ? _runs[run + 1].VertexStart : _vertexCount;
-            int indexEnd = run + 1 < _runs.Count ? _runs[run + 1].IndexStart : _indexCount;
-
-            if (slot.Meshes.Count <= run)
-            {
-                slot.Meshes.Add(_device.CreateMeshStorage(VertexCapacity, IndexCapacity));
-            }
-
-            int indexCount = indexEnd - indexStart;
-            if (vertexEnd > vertexStart && indexCount > 0)
-            {
-                _device.UploadMeshRange(
-                    slot.Meshes[run],
-                    0,
-                    vertices[vertexStart..vertexEnd],
-                    0,
-                    indices[indexStart..indexEnd]);
-            }
-
-            slot.IndexCounts.Add(indexCount);
+            return;
         }
 
-        // A slot that held more meshes last time keeps them, unused, rather than churning buffers.
-        for (int i = _runs.Count; i < slot.Meshes.Count; i++)
+        _fill = null;
+        try
         {
-            slot.IndexCounts.Add(0);
+            context.TakeRuns();
+        }
+        finally
+        {
+            Task.WaitAll(_parts);
+        }
+    }
+
+    private void Upload()
+    {
+        for (int i = 0; i < _pageCount; i++)
+        {
+            Page page = _pages[i];
+            if (!page.Dirty)
+            {
+                continue;
+            }
+
+            int vertexEnd = i + 1 < _pageCount ? _pages[i + 1].VertexStart : _vertexCount;
+            int indexEnd = i + 1 < _pageCount ? _pages[i + 1].IndexStart : _indexCount;
+            page.Current = (page.Current + 1) % Slots;
+            ref var capacity = ref page.Capacities[page.Current];
+            if (capacity.Vertices < page.ReservedVertices || capacity.Indices < page.ReservedIndices)
+            {
+                int vertices = Math.Max(VertexCapacity, page.ReservedVertices);
+                int indices = Math.Max(IndexCapacity, page.ReservedIndices);
+                MeshHandle mesh = _device.CreateMeshStorage(vertices, indices);
+                if (page.Mesh.IsValid)
+                {
+                    _device.DestroyMesh(page.Mesh);
+                }
+
+                page.Meshes[page.Current] = mesh;
+                capacity = (vertices, indices);
+            }
+
+            page.IndexCount = indexEnd - page.IndexStart;
+            _device.UploadMeshRange(
+                page.Mesh, 0, _vertices.AsSpan(page.VertexStart, vertexEnd - page.VertexStart),
+                0, _indices.AsSpan(page.IndexStart, page.IndexCount));
+            page.Camera = _camera;
+            page.Offset = _offset;
+            page.Slope = _slope;
+            page.Dirty = false;
         }
     }
 
     /// <summary>One chunk's place in the frame's caster: what to write, and where.</summary>
     private readonly record struct Pending(
+        Page Page,
         Vector3d Position,
         int LodExponent,
         TerrainChunkGeometry Geometry,
@@ -422,7 +446,7 @@ internal sealed class TerrainShadowCaster : IDisposable
 
     /// <summary>What every chunk's fill shares, so the parallel loop captures one object.</summary>
     private sealed class FillContext(
-        Pending[] pending,
+        List<Pending> pending,
         Vertex3D[] vertices,
         ushort[] indices,
         Vector3d camera,
@@ -431,14 +455,31 @@ internal sealed class TerrainShadowCaster : IDisposable
         float slope,
         int[] layers)
     {
-        public void FillRange(int from, int to)
+        private int _next;
+
+        public void TakeRuns()
         {
-            for (int i = from; i < to; i++)
+            const int batch = 32;
+            int first;
+            while ((first = Interlocked.Add(ref _next, batch) - batch) < pending.Count)
             {
-                FillOne(pending[i]);
+                FillRange(first, Math.Min(first + batch, pending.Count));
             }
         }
 
+        public void FillRange(int from, int to)
+        {
+            ReadOnlySpan<Pending> items = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pending);
+            for (int i = from; i < to; i++)
+            {
+                if (items[i].Page.Dirty)
+                {
+                    FillOne(in items[i]);
+                }
+            }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void FillOne(in Pending item)
         {
             TerrainChunkGeometry geometry = item.Geometry;
@@ -453,6 +494,21 @@ internal sealed class TerrainShadowCaster : IDisposable
             Span<Vertex3D> into = vertices.AsSpan(item.VertexAt, item.VertexCount);
             ReadOnlySpan<Vertex3D> source = geometry.Vertices.AsSpan(0, item.VertexCount);
             int stride = geometry.VerticesPerPass;
+            // Resolve the texture table once per patch, outside the vertex loop.
+            Span<(int Start, int Layer, bool Detail)> passes = geometry.Layers.Length <= 32
+                ? stackalloc (int, int, bool)[geometry.Layers.Length]
+                : new (int, int, bool)[geometry.Layers.Length];
+            int passCount = 0;
+            for (int pass = 0; pass < geometry.Layers.Length; pass++)
+            {
+                ref readonly TerrainChunkLayer part = ref geometry.Layers[pass];
+                if ((uint)part.TileIndex < (uint)layers.Length && layers[part.TileIndex] >= 0)
+                {
+                    passes[passCount++] = (pass * stride, layers[part.TileIndex], part.IsDetail);
+                }
+            }
+
+            passes = passes[..passCount];
             for (int i = 0; i < source.Length; i++)
             {
                 ref readonly Vertex3D v = ref source[i];
@@ -475,20 +531,20 @@ internal sealed class TerrainShadowCaster : IDisposable
                 int layer = -1;
                 float fade = (float)morph;
                 float best = 0f;
-                for (int pass = 0; pass < geometry.Layers.Length; pass++)
+                foreach (var part in passes)
                 {
-                    TerrainChunkLayer part = geometry.Layers[pass];
-                    if ((uint)part.TileIndex >= (uint)layers.Length || layers[part.TileIndex] < 0)
+                    float blend = part.Detail ? 1f - fade : fade;
+                    if (blend == 0f)
                     {
                         continue;
                     }
 
-                    int at = (pass * stride) + i;
-                    float weight = PassWeight(geometry.Vertices[at].Colour, fade) * (part.IsDetail ? 1f - fade : fade);
+                    int at = part.Start + i;
+                    float weight = PassWeight(geometry.Vertices[at].Colour, fade) * blend;
                     if (weight > best)
                     {
                         selected = at;
-                        layer = layers[part.TileIndex];
+                        layer = part.Layer;
                         best = weight;
                     }
                 }
@@ -526,12 +582,64 @@ internal sealed class TerrainShadowCaster : IDisposable
             ? colour.A switch { 255 => 1f, 170 => 1f - fade, 85 => fade, _ => 0f }
             : (colour.R + ((colour.G - colour.B) * fade)) / 255f;
 
-    private sealed class Slot
+    private sealed class Page
     {
-        public List<MeshHandle> Meshes { get; } = [];
+        public readonly MeshHandle[] Meshes = new MeshHandle[Slots];
+        public int Current = -1;
+        public MeshHandle Mesh => Meshes[Current];
+        public int VertexStart;
+        public int IndexStart;
+        public int IndexCount;
+        public int ReservedVertices;
+        public int ReservedIndices;
+        public readonly (int Vertices, int Indices)[] Capacities = new (int, int)[Slots];
+        private readonly List<(Vector3d Position, int Lod, TerrainChunkGeometry Geometry, bool Coarse)> _chunks = [];
+        private int _count;
+        private long _version;
+        public bool Dirty;
+        public Vector3d Camera;
+        public float Offset;
+        public float Slope;
 
-        public List<int> IndexCounts { get; } = [];
+        public void Begin(int vertexStart, int indexStart, long layerVersion)
+        {
+            VertexStart = vertexStart;
+            IndexStart = indexStart;
+            ReservedVertices = 0;
+            ReservedIndices = 0;
+            _count = 0;
+            Dirty |= Current < 0 || _version != layerVersion;
+            _version = layerVersion;
+        }
 
-        public Vector3d Origin { get; set; }
+        public void Observe(Vector3d position, int lod, TerrainChunkGeometry geometry, bool coarse)
+        {
+            if (_count == _chunks.Count)
+            {
+                _chunks.Add((position, lod, geometry, coarse));
+                Dirty = true;
+            }
+            else
+            {
+                var old = _chunks[_count];
+                if (old.Position != position || old.Lod != lod || old.Coarse != coarse
+                    || !ReferenceEquals(old.Geometry, geometry))
+                {
+                    _chunks[_count] = (position, lod, geometry, coarse);
+                    Dirty = true;
+                }
+            }
+
+            _count++;
+        }
+
+        public void Finish()
+        {
+            if (_count < _chunks.Count)
+            {
+                _chunks.RemoveRange(_count, _chunks.Count - _count);
+                Dirty = true;
+            }
+        }
     }
 }

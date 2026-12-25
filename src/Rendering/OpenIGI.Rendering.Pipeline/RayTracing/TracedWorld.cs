@@ -82,16 +82,23 @@ internal sealed class TracedWorld : ITracedWorld, IDisposable
     public int PlacementCount => _scene.PlacementCount;
 
     /// <inheritdoc/>
-    public TracedWorldStatistics Statistics => new(
-        _scene.GeometryCount,
-        _scene.SkinnedGeometryCount,
-        _scene.CasterGeometryCount,
-        _scene.PlacementCount,
-        _albedo.Count,
-        _albedo.Overflowed,
-        _scene.Memory.BottomLevel,
-        _scene.Memory.TopLevel,
-        _scene.Memory.Scratch);
+    public TracedWorldStatistics Statistics
+    {
+        get
+        {
+            var memory = _scene.Memory;
+            return new TracedWorldStatistics(
+                _scene.GeometryCount,
+                _scene.SkinnedGeometryCount,
+                _scene.CasterGeometryCount,
+                _scene.PlacementCount,
+                _albedo.Count,
+                _albedo.Overflowed,
+                memory.BottomLevel,
+                memory.TopLevel,
+                memory.Scratch);
+        }
+    }
 
     /// <inheritdoc/>
     public ulong HitRecordHandle => _scene.RecordHandle;

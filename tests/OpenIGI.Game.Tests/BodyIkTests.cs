@@ -136,6 +136,26 @@ public sealed class BodyIkTests(ITestOutputHelper output)
         Assert.True(leftSteps >= 2 && rightSteps >= 2, $"left {leftSteps}, right {rightSteps}");
     }
 
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(0.65f, 0.21f)]
+    [InlineData(-0.74f, -0.17f)]
+    public void BatchedLookKeepsTheTorsoAndHeadTurnsInOrder(float angle, float trunk)
+    {
+        (BonePose standing, HumanRig rig) = StickFigure.Standing();
+        var tilted = standing.TurnSubtree(rig.Chest, Vector3f.UnitY, 0.1f);
+        var nodded = LookChain.Nodded(tilted, rig, Vector3f.UnitX, -0.12f);
+        var reference = LookChain.Apply(nodded, rig, Vector3f.UnitZ, angle, trunk);
+        var batched = LookChain.Apply(standing, rig, Vector3f.UnitZ, angle, trunk, [
+            (rig.Chest, Vector3f.UnitY, 0.1f),
+            (rig.Neck, Vector3f.UnitX, -0.12f * IkTuning.NeckNodShare),
+            (rig.Head, Vector3f.UnitX, -0.12f * (1f - IkTuning.NeckNodShare)),
+        ]);
+
+        Assert.Equal(reference.Positions.ToArray(), batched.Positions.ToArray());
+        Assert.Equal(reference.Rotations.ToArray(), batched.Rotations.ToArray());
+    }
+
     /// <summary>A glance spread down the trunk turns the head as far as was asked, the trunk a little of it, the neck more.</summary>
     [Fact]
     public void A_glance_spread_down_the_trunk_turns_the_head_as_far_as_asked()

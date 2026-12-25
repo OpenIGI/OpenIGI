@@ -31,6 +31,7 @@ namespace OpenIGI.Presentation;
 /// by carrying parameters it never reads.
 /// </remarks>
 /// <param name="Labels">Optional surface identification pass for the player's view.</param>
+/// <param name="DeferShadowCaster">The host will call FinishShadowCaster before lighting this view.</param>
 public readonly record struct TerrainFrame(
     Camera3D Camera,
     Matrix4f Projection,
@@ -40,7 +41,8 @@ public readonly record struct TerrainFrame(
     bool Batching,
     bool OcclusionCulling,
     bool CastsIntoCascades = false,
-    Rendering.MaterialLabelGrid? Labels = null);
+    Rendering.MaterialLabelGrid? Labels = null,
+    bool DeferShadowCaster = false);
 
 /// <summary>Draws a title's ground.</summary>
 /// <remarks>
@@ -66,6 +68,11 @@ public interface ITerrainPresenter : IDisposable
     /// <summary>Draws the ground.</summary>
     /// <param name="frame">The frame to draw for.</param>
     void Draw(in TerrainFrame frame);
+
+    /// <summary>Completes deferred terrain work before the geometry pass ends.</summary>
+    void FinishShadowCaster()
+    {
+    }
 
     /// <summary>Draws the ground into the sun's shadow cascade being filled.</summary>
     /// <param name="lightCamera">The light's camera: the eye's position, looking along the sun.</param>

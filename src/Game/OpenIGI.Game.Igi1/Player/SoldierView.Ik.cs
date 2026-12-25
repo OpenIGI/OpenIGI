@@ -179,17 +179,26 @@ public sealed partial class SoldierView
 
     // The look: the head's nod about the body's side, then its turn about the body's up -- spread down the trunk with the IK on,
     // else both on the neck alone.
-    private BonePose Glanced(BonePose pose, Vector3f up, Vector3f side)
+    private BonePose Glanced(BonePose pose, Vector3f up, Vector3f side, ReadOnlySpan<(int, Vector3f, float)> torso)
     {
         float carry = _spreadLook ? _turn.HeadCarry : 0f;
         if (Look.IsNone && carry == 0f)
         {
-            return pose;
+            return pose.TurnSubtrees(torso);
         }
 
-        // The head goes ahead of a trunk still coming round: its share is on the head's side of the look, none of it the trunk's.
-        return _spreadLook && Rig() is { } rig
-            ? LookChain.Apply(LookChain.Nodded(pose, rig, side, Look.Nod), rig, up, (HeadTurnSign * Look.Turn) + carry, HeadTurnSign * Look.Trunk)
-            : pose.TurnSubtree(HumanUpperBody.NeckBone, side, Look.Nod).TurnSubtree(HumanUpperBody.NeckBone, up, HeadTurnSign * Look.Turn);
+        // Keep the torso, nod and glance in order, copying the palette once for the whole look.
+        Span<(int, Vector3f, float)> turns = stackalloc (int, Vector3f, float)[torso.Length + 2];
+        torso.CopyTo(turns);
+        if (_spreadLook && Rig() is { } rig)
+        {
+            turns[^2] = (rig.Neck, side, Look.Nod * IkTuning.NeckNodShare);
+            turns[^1] = (rig.Head, side, Look.Nod * (1f - IkTuning.NeckNodShare));
+            return LookChain.Apply(pose, rig, up, (HeadTurnSign * Look.Turn) + carry, HeadTurnSign * Look.Trunk, turns);
+        }
+
+        turns[^2] = (HumanUpperBody.NeckBone, side, Look.Nod);
+        turns[^1] = (HumanUpperBody.NeckBone, up, HeadTurnSign * Look.Turn);
+        return pose.TurnSubtrees(turns);
     }
 }

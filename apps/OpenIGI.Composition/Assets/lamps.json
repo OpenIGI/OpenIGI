@@ -64,6 +64,7 @@
     { "model": "455_06_1", "textures": ["455_04_1", "455_03_1_argb8888"], "radiance": 3.0, "note": "COMM_TOWER_LIGHT - mast head" },
 
     { "model": "410_02_1", "textures": ["316_01_1"], "radiance": 3.0, "note": "GARAGE_INTERIOR - the ceiling strip modelled into the garage shell" },
+    { "model": "426_02_1", "textures": ["316_04_1"], "radiance": 3.0, "note": "CABLE_CAR - twin fluorescent tubes in the cabin ceiling" },
 
     { "model": "214_01_1", "textures": ["214_01_1"], "radiance": 1.0, "note": "SODA_MACHINE - lit advert panel, not a lamp" },
     { "model": "252_01_1", "textures": ["252_01_1"], "radiance": 0.9, "note": "COMPUTER_MONITOR - screen, not a lamp" },

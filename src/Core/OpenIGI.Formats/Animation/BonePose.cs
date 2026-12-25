@@ -160,7 +160,27 @@ public sealed class BonePose
     /// its parent's turned frame, which is the subtree turned rigidly about the bone's position; the bone itself does not
     /// move. The turn's quaternion is made the way <c>Quat_SetAxisAngle</c> (<c>0x4B4660</c>) makes it.
     /// </remarks>
-    public BonePose TurnSubtree(int bone, Vector3f axis, float angle) => TurnSubtreeBy(bone, axis, angle);
+    public BonePose TurnSubtree(int bone, Vector3f axis, float angle) => TurnSubtrees([(bone, axis, angle)]);
+
+    /// <summary>Applies joint turns in sequence, copying the palette only once.</summary>
+    /// <param name="turns">Bone, world axis and angle in radians for each turn.</param>
+    /// <returns>A new pose, or this pose if every turn is a no-op.</returns>
+    public BonePose TurnSubtrees(ReadOnlySpan<(int Bone, Vector3f Axis, float Angle)> turns)
+    {
+        BonePose? result = null;
+        foreach (var (bone, axis, angle) in turns)
+        {
+            if (angle == 0f || (uint)bone >= (uint)_rotations.Length)
+            {
+                continue;
+            }
+
+            result ??= new BonePose((Matrix3f[])_rotations.Clone(), (Vector3f[])_positions.Clone(), _parents);
+            result.TurnInPlace(bone, axis, angle);
+        }
+
+        return result ?? this;
+    }
 
     /// <summary>Gets the turn <see cref="TurnSubtree"/> lays on a bone's rotation: about an axis, by an angle.</summary>
     /// <param name="axis">The axis, of unit length.</param>
@@ -173,17 +193,12 @@ public sealed class BonePose
         return ToMatrix(new Quaternion32(axis.X * sin, axis.Y * sin, axis.Z * sin, SimMathF.Cos(half)));
     }
 
-    private BonePose TurnSubtreeBy(int bone, Vector3f axis, float angle)
+    private void TurnInPlace(int bone, Vector3f axis, float angle)
     {
-        if (angle == 0f || (uint)bone >= (uint)_rotations.Length)
-        {
-            return this;
-        }
-
         Matrix3f turn = TurnAbout(axis, angle);
 
-        Matrix3f[] rotations = (Matrix3f[])_rotations.Clone();
-        Vector3f[] positions = (Vector3f[])_positions.Clone();
+        Matrix3f[] rotations = _rotations;
+        Vector3f[] positions = _positions;
         // On the stack: a soldier's look turns its head and spine every frame it is drawn.
         Span<bool> turned = rotations.Length <= 256 ? stackalloc bool[rotations.Length] : new bool[rotations.Length];
         turned.Clear();
@@ -203,8 +218,6 @@ public sealed class BonePose
             Vector3f offset = new(positions[i].X - joint.X, positions[i].Y - joint.Y, positions[i].Z - joint.Z);
             positions[i] = Add(Rotate(turn, offset), joint);
         }
-
-        return new BonePose(rotations, positions, _parents);
     }
 
     /// <summary>Gets the pose part of the way from one pose to another, turned joint by joint rather than moved point by point.</summary>

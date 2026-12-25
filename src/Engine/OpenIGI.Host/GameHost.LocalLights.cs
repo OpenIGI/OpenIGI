@@ -199,9 +199,7 @@ public sealed partial class GameHost
             _carriedTorchScratch.AsSpan(0, torchCount).CopyTo(_localLightScratch.AsSpan(localCount + blastCount));
             blastCount += torchCount;
 
-            // Both backends, through the seam: a windowless interior needs its lamps whichever
-            // renderer is drawing it, and the ultra preset -- the one that discards the shipped
-            // bakes entirely and so has NOTHING else lighting an interior -- is the Vulkan path.
+            // Both backends use the same live fixtures, independent of any lightmap fill.
             _device.SetLocalLights(_localLightScratch.AsSpan(0, localCount + blastCount));
             _lampMaps.Assign(localCount, unjitteredProjection, _localLightScratch, _lamps.NearestOrder, _gi.LightFixtures);
             _lampMaps.AssignCoarse(localCount, _lamps.NearestOrder);

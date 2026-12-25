@@ -519,6 +519,10 @@ internal sealed class SoldierWeaponDrawer(
         _device.SetVertexSun(Vector3f.Zero);
     }
 
+    // Share the draw path's cache so first visibility never has to open a new body material.
+    public void WarmBodyTextures(SoldierGroup group) =>
+        _subsetTextures.For(group.Geometry, group.Instance, group.Pack, _textures());
+
     // Every textured subset of a body's own mesh, opaque, through the material the caller set.
     public void DrawSubsets(SoldierGroup group, SoldierMember member, in Matrix4f modelView, bool player = false)
     {

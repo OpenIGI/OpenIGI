@@ -167,7 +167,7 @@ public sealed class SurfaceCacheLighting : IDisposable
         _bindings = new SurfaceCacheBindings(
             device, origin, device.Capabilities.SupportsRayQuery && RayTracingCVars.HardwareRayTracing.Value);
         _movers = new SurfaceCacheMovers(device, pages, origin, pageRecords, cards, instances);
-        _localLights = new SurfaceCacheLocalLights(device, logger, origin);
+        _localLights = new SurfaceCacheLocalLights(device, logger, origin, pageSpheres);
         _relight = new SurfaceCacheRelight(
             device, _bindings, _localLights, EnsureTraceMode, shader, pages, tiles, probePositions, activeTiles,
             tilePages, pageSpheres, probeWidth, probeHeight, tileCount, direct, indirect, final, width, height);

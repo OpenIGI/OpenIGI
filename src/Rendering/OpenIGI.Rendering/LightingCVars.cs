@@ -39,7 +39,7 @@ public static class LightingCVars
             "r_lighting",
             LightingModel.Baked,
             CVarOptions.Archive,
-            "Light source: baked reproduces the original, hybrid adds the sun, dynamic ignores the bakes."),
+            "Light source: baked reproduces the original, hybrid adds the sun, dynamic uses real-time lighting with optional indoor and night lightmap fill."),
         vanilla: "baked",
         enhanced: "dynamic",
         high: "dynamic",

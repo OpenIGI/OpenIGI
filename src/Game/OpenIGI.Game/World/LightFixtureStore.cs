@@ -51,10 +51,10 @@ public static partial class LightFixtureStore
     /// level of the sequel and none of Project I.G.I.'s. 10 picks up the named elevator
     /// ceiling strips and the corrected desk lamp texture selection. 11 keeps the
     /// car's task name so its lamps can follow it between floors. 12 corrects the
-    /// emitting side of wall-mounted panels.
+    /// emitting side of wall-mounted panels. 13 adds the cable car's ceiling tubes.
     /// </para>
     /// </remarks>
-    public const int Version = 12;
+    public const int Version = 13;
 
     /// <summary>Writes a mission's fixtures and emitters to a file, creating the directory if needed.</summary>
     /// <param name="path">Where to write.</param>

@@ -851,11 +851,29 @@ void computeMain(uint3 groupId : SV_GroupID, uint3 localId : SV_GroupThreadID)
 
     float3 lit = (uSunColour * nDotL * visibility) + SkyLight(world, worldNormal);
 
-    // Every lamp this level has, added on top. There is no spatial culling here and there does not need to
-    // be: this pass runs when the clipmaps move rather than per frame, a level's fixtures number in the
-    // hundreds, and the few within reach of a texel are the only ones that get as far as a ray.
-    for (int light = 0; light < uLightCount; light++)
+    // SurfaceCacheLocalLights packs a bit per fixture in ascending order. The first
+    // mask admits every mover, the rest conservatively bound the static pages.
+    int vectors = (uLightCount + 127) / 128;
+    int movers = uLightCount * 3;
+    int candidates = movers + (entry.x + 1) * vectors;
+    int word = 0;
+    uint mask = 0u;
+    while (mask != 0u || word < vectors * 4)
     {
+        if (mask == 0u)
+        {
+            int block = word / 4;
+            uint4 bits = asuint(uLights[candidates + block]) | asuint(uLights[movers + block]);
+            mask = bits[word % 4];
+            word++;
+            if (mask == 0u)
+            {
+                continue;
+            }
+        }
+
+        int light = (word - 1) * 32 + int(firstbitlow(mask));
+        mask &= mask - 1u;
         float4 place = uLights[light * 3];
         float4 emission = uLights[(light * 3) + 1];
         float4 facing = uLights[(light * 3) + 2];

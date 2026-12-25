@@ -59,6 +59,7 @@ internal sealed class LampDaylightControl
     /// <param name="shelter">The roofs over the level.</param>
     /// <param name="walls">The world's caster, when it is up.</param>
     /// <param name="sunOverridden">Whether the command line fixed the sun, which keeps every lamp on.</param>
+    /// <param name="sunless">Whether the entire level is enclosed and has no daylight.</param>
     /// <param name="dayNight">The day-night clock.</param>
     /// <param name="sun">The sun the clock moves.</param>
     /// <param name="cloudCover">How much of the sky the weather covers, from nothing to one.</param>
@@ -70,6 +71,7 @@ internal sealed class LampDaylightControl
         ShelterHeightField shelter,
         WorldRayCast? walls,
         bool sunOverridden,
+        bool sunless,
         DayNightCycle dayNight,
         DirectionalLightSettings sun,
         float cloudCover)
@@ -83,9 +85,7 @@ internal sealed class LampDaylightControl
         }
 
         LampPhotocells cells = _lampPhotocells;
-        LampDaylight mode = LampDaylightAvailable && !sunOverridden
-            ? ExposureCVars.LampDaylight.Value
-            : LampDaylight.Off;
+        LampDaylight mode = ResolveMode(ExposureCVars.LampDaylight.Value, LampDaylightAvailable, sunOverridden, sunless);
         bool shelterChanged = !ReferenceEquals(_lampShelter, shelter) || !ReferenceEquals(_lampWalls, walls);
 
         if (mode != _lampDaylightMode || shelterChanged)
@@ -120,6 +120,12 @@ internal sealed class LampDaylightControl
         float light = dayNight.SunSine(sun) - (LampCloudDarkening * cloudCover);
         cells.Update(elapsed, light);
     }
+
+    // A sealed level can still have a noon clock for object lighting. Its roof raster can
+    // miss ceiling-mounted tubes, so keep the photocells off regardless of that raster.
+    // The switchboard still owns manual switches, damage and scripted outages.
+    internal static LampDaylight ResolveMode(LampDaylight requested, bool deferred, bool sunOverridden, bool sunless) =>
+        deferred && !sunOverridden && !sunless ? requested : LampDaylight.Off;
 
     /// <summary>How far the enclosure test's rays reach, in metres: past that, a ray has left the room.</summary>
     /// <remarks>Wider than a barrack hall, narrower than most yards between buildings.</remarks>

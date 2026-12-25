@@ -63,22 +63,35 @@ public sealed class WorldModelWindingTests
     }
 
     [RequiresGameDataTheory]
-    [InlineData(12)]
-    [InlineData(13)]
-    [InlineData(14)]
-    public void Tunnel_door_lamp_rays_start_outside_both_faces(int mission)
+    [InlineData(12, "506_01_1")]
+    [InlineData(13, "506_01_1")]
+    [InlineData(14, "506_01_1")]
+    [InlineData(14, "462_03_1")]
+    [InlineData(14, "462_04_1")]
+    [InlineData(14, "488_05_1")]
+    [InlineData(14, "480_02_1")]
+    [InlineData(14, "481_02_1")]
+    [InlineData(14, "482_02_1")]
+    public void Underground_lamp_rays_start_on_the_visible_side(int mission, string name)
     {
-        const string name = "506_01_1";
         MefModel model = Model(name, mission);
         MeshGeometry original = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre))!;
-        MeshGeometry door = WorldSubsetResolver.BuildGeometry(name, model)!;
-        Assert.Equal(original.Indices, door.Indices);
-        Assert.NotEmpty(door.Indices);
-        for (int i = 0; i < door.Indices.Length; i += 3)
+        MeshGeometry mesh = WorldSubsetResolver.BuildGeometry(name, model)!;
+        Assert.Equal(original.Indices, mesh.Indices);
+        Assert.NotEmpty(mesh.Indices);
+        for (int i = 0; i < mesh.Vertices.Length; i++)
         {
-            Vertex3D a = door.Vertices[door.Indices[i]];
-            Vertex3D b = door.Vertices[door.Indices[i + 1]];
-            Vertex3D c = door.Vertices[door.Indices[i + 2]];
+            Vertex3D before = original.Vertices[i], after = mesh.Vertices[i];
+            Assert.Equal(before.Position, after.Position);
+            Assert.Equal((before.DiffuseU, before.DiffuseV, before.LightmapU, before.LightmapV),
+                (after.DiffuseU, after.DiffuseV, after.LightmapU, after.LightmapV));
+        }
+
+        for (int i = 0; i < mesh.Indices.Length; i += 3)
+        {
+            Vertex3D a = mesh.Vertices[mesh.Indices[i]];
+            Vertex3D b = mesh.Vertices[mesh.Indices[i + 1]];
+            Vertex3D c = mesh.Vertices[mesh.Indices[i + 2]];
             Vector3f face = Vector3f.Cross(b.Position - a.Position, c.Position - a.Position);
             Assert.True(Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f);
         }

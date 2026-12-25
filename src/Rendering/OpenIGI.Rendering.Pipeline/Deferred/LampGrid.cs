@@ -30,17 +30,17 @@ public sealed class LampGrid : IDisposable
     /// <summary>How many slices of depth; Common/LampGrid.slang's kLampGridSlices.</summary>
     public const int Slices = 32;
 
-    /// <summary>The words one cell takes: its count and as many lamps as it lists.</summary>
-    public const int CellWords = 32;
+    /// <summary>One count and four byte-sized lamp indices per word, including dense cells.</summary>
+    public const int CellWords = 1 + ((DeferredLocalLight.Maximum + 3) / 4);
 
     /// <summary>The header's words, before the first cell.</summary>
     public const int HeaderWords = 8;
 
     /// <summary>The nearest depth the slices are spaced from, in metres; nearer still is the first slice.</summary>
-    public const float NearestSlice = 0.25f;
+    public const float NearestSlice = 0.75f;
 
     /// <summary>The floats in the build's parameter block: shape, unprojection, depth mapping, then the lamps.</summary>
-    public const int ParameterFloats = 12 + (DeferredLocalLight.Maximum * 4);
+    public const int ParameterFloats = 12 + (DeferredLocalLight.Maximum * 8);
 
     private readonly IRhiDevice _device;
     private readonly RetiredResources _retired;
@@ -99,7 +99,16 @@ public sealed class LampGrid : IDisposable
         EnsureBuffer(tilesX, tilesY);
 
         int count = Math.Clamp((int)(lamps[0] + 0.5f), 0, DeferredLocalLight.Maximum);
-        float far = MathF.Max(unprojection.Far, NearestSlice * 2f);
+        // Spend depth resolution where the lights are. The final slice still extends
+        // through the far plane, even when the last light only reaches across a room.
+        float reach = NearestSlice * 2f;
+        for (int i = 0; i < count; i++)
+        {
+            int at = DeferredLampBlock.PositionOffset + (4 * i);
+            reach = MathF.Max(reach, lamps[at + 2] + lamps[at + 3]);
+        }
+
+        float far = MathF.Max(NearestSlice * 2f, MathF.Min(unprojection.Far, reach * 1.01f));
 
         Span<float> block = stackalloc float[ParameterFloats];
         block.Clear();
@@ -113,13 +122,13 @@ public sealed class LampGrid : IDisposable
         block[7] = unprojection.Far;
         block[8] = NearestSlice;
 
-        // Slices per doubling of distance, spreading the slices from the nearest depth out to the far plane.
-        block[9] = Slices / MathF.Log2(far / NearestSlice);
+        block[9] = (Slices - 1) / MathF.Log2(far / NearestSlice);
 
         // Tiles per whole screen, as a fraction of a tile where the last one runs past the edge.
         block[10] = width / (float)Tile;
         block[11] = height / (float)Tile;
         lamps.Slice(DeferredLampBlock.PositionOffset, count * 4).CopyTo(block[12..]);
+        lamps.Slice(DeferredLampBlock.DirectionOffset, count * 4).CopyTo(block[(12 + (DeferredLocalLight.Maximum * 4))..]);
 
         _build.Bind("p", _parameters.Write<float>(frameInFlight, block));
         _build.Bind("uLampGrid", _buffer!);

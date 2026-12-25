@@ -244,6 +244,19 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             return false;
         }
 
+        // The soldier roster shares one presenter per weapon model. Resolve the visible
+        // parts at mission hand-over so the first encounter avoids synchronous HD uploads.
+        if (WarmWeaponTextures && DetailMaps is not null && AuthoredSurface.Enabled)
+        {
+            foreach (Part part in _parts)
+            {
+                if (!part.IsGunFlame)
+                {
+                    Resolve(part);
+                }
+            }
+        }
+
         _logger.Information(LogCategory, $"Gun model '{gunModel}' draws as {_parts.Count} attached part(s).");
         return true;
     }
@@ -694,6 +707,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
     // The textures the models name, loaded on first use.
     internal MaterialDetailPack? DetailMaps { get; init; }
+
+    internal bool WarmWeaponTextures { get; init; }
 
     private TexTextureCache Textures =>
         (_textureCache ??= new(_device, _resources, _logger, LogCategory) { DetailMaps = DetailMaps }).Current();

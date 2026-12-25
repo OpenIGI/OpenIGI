@@ -247,6 +247,7 @@ internal sealed class LevelLamps(IGraphicsDevice device, ILevelLampsHost host) :
             host.Shelter,
             host.EffectWalls,
             host.SunPinned,
+            host.TimeOfDay.Sunless,
             host.TimeOfDay.DayNight,
             host.TimeOfDay.BoundSun ?? host.TimeOfDay.Sun ?? TimeOfDayLighting.FallbackSun,
             host.TimeOfDay.WeatherCloudCover());

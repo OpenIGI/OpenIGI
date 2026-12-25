@@ -50,9 +50,7 @@ public static class GlobalIlluminationCVars
     /// the honest state of the system, gaps and all.
     /// </para>
     /// <para>
-    /// A restart-scope setting: the bake runs once at load (on a worker, cached to disk) and only ever
-    /// reaches the baked and hybrid models, which sample the lightmap; vanilla and the dynamic path are
-    /// untouched. Interiors a sealed room's sun cannot reach stay dark until the lamp fixtures are baked.
+    /// A restart-scope setting. The dynamic model can also sample these pages for night and enclosed-level fill.
     /// </para>
     /// </remarks>
     public static readonly NumericCVar<int> BakedLightmaps = Presets.Define(
@@ -67,23 +65,13 @@ public static class GlobalIlluminationCVars
         enhanced: "0",
         high: "0",
 
-        // Off everywhere, and on the three real-time presets it would be doing nothing anyway: they light
-        // with r_lighting `dynamic`, which does not sample an object lightmap at all -- a frame drawn with
-        // the shipped pages and one drawn with every page forced black come out byte-identical there. So the
-        // forty seconds this spent path-tracing every level at load, across every core, holding a few
-        // hundred megabytes of texel maps while it ran, would produce pages nothing ever read.
-        //
-        // It was 2 at ultra, which discarded the shipped pages and showed our bake alone. It earns that back
-        // the moment a preset samples a lightmap again -- or on any preset set to `baked` or `hybrid` by
-        // hand, where 1 and 2 work exactly as they always did.
+        // Use the shipped pages for any indoor or night fill. No preset requests a new bake at load.
         ultra: "0");
 
     /// <summary>How much of the shipped object lightmaps the dynamic model adds in a level with no outdoors.</summary>
     /// <remarks>
-    /// A level with no ground -- the last mission is only buildings and tunnels -- has no sun, so the computed light there is the
-    /// lamps and the bounce alone; a small share of the artists' baked interior light laid under it keeps their look. Nothing
-    /// outdoors takes any, and the baked and hybrid models already use the whole bake. The baked attachment is written under
-    /// every model, so the share costs the shading one multiply-add.
+    /// In a level with no sky the shader softens the brightest parts of the original pages before
+    /// adding this fill to the lamps and diffuse bounce. Outdoor night fill has its own setting.
     /// </remarks>
     public static readonly NumericCVar<float> SunlessLightmapShare = Presets.Define(
         CVar.Float(

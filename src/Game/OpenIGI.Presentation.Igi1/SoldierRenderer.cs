@@ -480,6 +480,13 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
                 group.AddDrawn(member);
                 Count++;
             }
+
+            // Upload the roster's body maps during hand-over. A previously unseen uniform
+            // otherwise creates textures synchronously when the player rounds a corner.
+            if (group.Soldiers.Count != 0 && DetailMaps is not null && AuthoredSurface.Enabled)
+            {
+                _drawer.WarmBodyTextures(group);
+            }
         }
 
         // The first player round must not pay for parsing every candidate's collision mesh, and the

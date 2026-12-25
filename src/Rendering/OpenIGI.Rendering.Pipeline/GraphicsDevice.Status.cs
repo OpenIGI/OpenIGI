@@ -52,11 +52,17 @@ public sealed partial class GraphicsDevice
         : !complete ? "off: the surface cache named a resource this device no longer holds"
         : "on");
 
+    // Changing instance counts while walking otherwise cause a full memory census and
+    // synchronous console/file output every frame. Reflection gate changes stay immediate.
+    private long _nextWorldReport;
+
     /// <summary>Says what the traced world holds, where there is one.</summary>
     private void ReportTracedWorld()
     {
-        if (TracedWorld is { } world)
+        long now = Environment.TickCount64;
+        if (_logger is not null && TracedWorld is { } world && now >= _nextWorldReport)
         {
+            _nextWorldReport = now + 500;
             ReportOnChange("Traced world", world.Statistics.ToString());
         }
     }

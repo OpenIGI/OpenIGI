@@ -39,7 +39,7 @@ public enum LightingModel
     Hybrid,
 
     /// <summary>
-    /// The bakes are ignored; the diffuse texture is albedo and everything is lit at run time.
+    /// Lights the albedo at run time, with optional lightmap fill at night and in fully enclosed levels.
     /// </summary>
     /// <remarks>
     /// What makes a moving sun, time of day and light that reacts to the game possible at all. Needs

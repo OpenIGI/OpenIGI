@@ -121,7 +121,9 @@ public sealed class DayNightCycleTests
             Assert.Equal(!lighting.Sunless, fill > 0f);
             if (lighting.Sunless)
             {
-                Assert.True(look.SunlessBakeScale > 1f);
+                // The original lightmap is only fill behind the live fixtures.
+                Assert.InRange(look.SunlessBakeScale ?? 1f, 0f, 1f);
+                Assert.True((look.ExposureStops ?? 0f) <= 0f);
             }
 
             lighting.DayNight.SetHour(0);

@@ -23,6 +23,7 @@ struct Params
 
     // xyz view position, w reach.
     float4 positionRadius[OPENIGI_MAX_LAMPS];
+    float4 direction[OPENIGI_MAX_LAMPS];
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<Params> p;
@@ -95,6 +96,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     uint base = kLampGridHeader + (cell * kLampGridStride);
     uint count = 0u;
+    uint indices = 0u;
     for (int i = 0; i < lampCount; i++)
     {
         float4 lamp = p.positionRadius[i];
@@ -102,14 +104,28 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         float3 nearest = clamp(lamp.xyz, lo, hi) - lamp.xyz;
         if (dot(nearest, nearest) < reach * reach)
         {
-            if (count < uint(kLampGridCellLamps))
+            // LampCone vanishes behind the emitter. Only reject a cell when even its
+            // furthest corner along the lamp's axis lies behind the emitting plane.
+            float3 axis = p.direction[i].xyz;
+            float3 support = lerp(lo, hi, step(0.0, axis));
+            if (dot(axis, axis) > 0.25 && dot(axis, support - lamp.xyz) < -kAbsoluteMargin)
             {
-                uLampGrid[base + 1u + count] = uint(i);
+                continue;
             }
 
+            indices |= uint(i) << ((count & 3u) * 8u);
+            if ((count & 3u) == 3u)
+            {
+                uLampGrid[base + 1u + (count >> 2u)] = indices;
+                indices = 0u;
+            }
             count++;
         }
     }
 
-    uLampGrid[base] = count > uint(kLampGridCellLamps) ? kLampGridAll : count;
+    if ((count & 3u) != 0u)
+    {
+        uLampGrid[base + 1u + (count >> 2u)] = indices;
+    }
+    uLampGrid[base] = count;
 }

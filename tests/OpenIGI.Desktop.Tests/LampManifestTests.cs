@@ -39,6 +39,19 @@ public sealed class LampManifestTests
     }
 
     [Fact]
+    public void CableCarLightsOnlyTheCeilingTubes()
+    {
+        var lamp = Assert.Single(Shipped().Entries, e => e.Model == "426_02_1");
+        Assert.True(lamp.IsLamp);
+        Assert.Equal(LampDetector.LampRadiance, lamp.Radiance);
+        Assert.Equal("316_04_1", Assert.Single(lamp.Textures));
+        var materials = MaterialLibrary.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "materials.json"));
+        var tubes = materials.For("316_04_1");
+        Assert.Equal((0xAE2C00, 0xE164FF), tubes.EmissionBounds);
+        Assert.Equal(0f, tubes.Emissive);
+    }
+
+    [Fact]
     public void DeskLampEmitsOnlyFromTheTwoTubes()
     {
         var lamp = Assert.Single(Shipped().Entries, e => e.Model == "216_01_1");

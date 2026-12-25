@@ -552,37 +552,65 @@ internal sealed class WorldSubsetResolver
     internal static MeshGeometry? BuildGeometry(string name, MefModel model)
     {
         MeshGeometry? mesh = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre));
-        if (mesh is null || mesh.HasDerivedNormals || !name.Equals("506_01_1", StringComparison.OrdinalIgnoreCase))
+        if (mesh is null || mesh.HasDerivedNormals || !InvertedLightmapModels.Contains(name))
         {
             return mesh;
         }
 
-        // The sliding tunnel door's normals point into the leaf on both sides. Lamp/Shadow.slang
-        // starts its rays 8 cm plus 0.5 mm per metre along the normal, crossing the 8.2 cm leaf
-        // as the eye moves. Keep the smoothing and winding. Leave replacement meshes alone if
-        // any face already agrees with its normals.
+        // The tunnel door and several underground room shells have inward-facing normals.
+        // The floor then receives no light from above, and lamp rays start inside the solid.
+        // Keep smoothing and winding. The entrance includes a few correctly oriented faces,
+        // so only flip vertices whose incident faces all disagree with their normals.
         Vertex3D[] vertices = mesh.Vertices;
         ushort[] indices = mesh.Indices;
+        bool mixedShell = name.Equals("488_05_1", StringComparison.OrdinalIgnoreCase);
+        bool[] aligned = new bool[vertices.Length];
+        bool[] opposed = new bool[vertices.Length];
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
             Vertex3D a = vertices[indices[i]];
             Vertex3D b = vertices[indices[i + 1]];
             Vertex3D c = vertices[indices[i + 2]];
             Vector3f face = Vector3f.Cross(b.Position - a.Position, c.Position - a.Position);
-            if (Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f)
+            if (!mixedShell && Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f)
             {
+                // A replacement for a uniformly inverted model may already be fixed.
                 return mesh;
+            }
+
+            for (int j = i; j < i + 3; j++)
+            {
+                int index = indices[j];
+                float dot = Vector3f.Dot(face, vertices[index].Normal);
+                aligned[index] |= dot > 0f;
+                opposed[index] |= dot < 0f;
             }
         }
 
         for (int i = 0; i < vertices.Length; i++)
         {
+            if (aligned[i] || !opposed[i])
+            {
+                continue;
+            }
+
             Vertex3D v = vertices[i];
             vertices[i] = new Vertex3D(v.Position, -v.Normal, v.DiffuseU, v.DiffuseV, v.LightmapU, v.LightmapV, v.Colour, v.SurfaceNormal);
         }
 
         return mesh;
     }
+
+    private static readonly HashSet<string> InvertedLightmapModels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "506_01_1", // Sliding tunnel door
+        "462_03_1", // Underground divider room
+        "462_04_1", // Ammunition room
+        "488_05_1", // Entrance hall
+        "480_02_1", // Common room
+        "481_02_1", // Sentry gun area
+        "482_02_1", // Second area
+    };
 
     /// <summary>Uploads a model's mesh, once per name.</summary>
     internal MeshHandle GetMesh(string name, MeshGeometry geometry)

@@ -34,10 +34,14 @@ internal sealed class BottomLevelStructure : IDisposable
     /// Whether the structure will be refitted rather than rebuilt when its vertices move. Skinned and
     /// animated geometry wants this; static world geometry does not.
     /// </param>
+    /// <param name="minimumBytes">Space reserved for a streaming mesh's next builds.</param>
+    /// <param name="fastBuild">Prioritise construction for geometry rebuilt during movement.</param>
     public BottomLevelStructure(
         IRhiAccelerationStructures structures,
         IReadOnlyList<RhiTriangleGeometry> geometries,
-        bool allowUpdate = false)
+        bool allowUpdate = false,
+        ulong minimumBytes = 0,
+        bool fastBuild = false)
     {
         ArgumentNullException.ThrowIfNull(structures);
         ArgumentNullException.ThrowIfNull(geometries);
@@ -51,15 +55,15 @@ internal sealed class BottomLevelStructure : IDisposable
 
         // Static world geometry is traversed far more often than it is built, so the build is told to
         // spend its time producing a tree that traces fast.
-        Flags = RhiAccelerationBuildOptions.PreferFastTrace
+        Flags = (fastBuild ? RhiAccelerationBuildOptions.PreferFastBuild : RhiAccelerationBuildOptions.PreferFastTrace)
             | (allowUpdate ? RhiAccelerationBuildOptions.AllowUpdate : RhiAccelerationBuildOptions.None);
 
         RhiAccelerationStructureSizes sizes = structures.BottomLevelSizes(_geometries, Flags);
         BuildScratchSize = sizes.BuildScratchSize;
         UpdateScratchSize = sizes.UpdateScratchSize;
-        StructureSize = sizes.StructureSize;
+        StructureSize = Math.Max(sizes.StructureSize, minimumBytes);
         Structure = structures.Create(new RhiAccelerationStructureDescriptor(
-            RhiAccelerationStructureKind.BottomLevel, sizes.StructureSize, "mesh structure"));
+            RhiAccelerationStructureKind.BottomLevel, StructureSize, "mesh structure"));
     }
 
     /// <summary>Gets the structure.</summary>
@@ -75,7 +79,7 @@ internal sealed class BottomLevelStructure : IDisposable
     public ulong StructureSize { get; }
 
     /// <summary>Gets the scratch memory a full build needs.</summary>
-    public ulong BuildScratchSize { get; }
+    public ulong BuildScratchSize { get; private set; }
 
     /// <summary>Gets the scratch memory a refit needs.</summary>
     public ulong UpdateScratchSize { get; }
@@ -125,6 +129,29 @@ internal sealed class BottomLevelStructure : IDisposable
         {
             _geometries[i] = _geometries[i] with { Vertices = vertices };
         }
+    }
+
+    /// <summary>Reuses a streaming page's allocation for a full build, even if its triangle count changed.</summary>
+    public bool TryResizePage(IRhiAccelerationStructures structures, in RhiTriangleGeometry page)
+    {
+        if (AllowUpdate || _geometries.Length != 1)
+        {
+            return false;
+        }
+
+        if (_geometries[0] != page)
+        {
+            RhiAccelerationStructureSizes sizes = structures.BottomLevelSizes([page], Flags);
+            if (sizes.StructureSize > StructureSize)
+            {
+                return false;
+            }
+
+            _geometries[0] = page;
+            BuildScratchSize = sizes.BuildScratchSize;
+        }
+
+        return true;
     }
 
     /// <summary>Describes this structure's build for the next batch, and marks it built.</summary>

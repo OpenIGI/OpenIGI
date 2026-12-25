@@ -230,9 +230,9 @@
     },
 
     "14": {
-      "$comment": "The underground complex has no exterior sky. Keep its painted pool of light on the walls and the floor at every hour.",
-      "sunlessBakeScale": 5.5,
-      "exposureStops": 0.9
+      "$comment": "Underground fixtures run all day. Keep a little indirect fill in the tunnels between them.",
+      "sunlessBakeScale": 1.0,
+      "exposureStops": 0.0
     },
 
     "igi2:$comment": [

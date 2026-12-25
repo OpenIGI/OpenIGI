@@ -103,6 +103,36 @@ internal sealed class RayTracingScene : IDisposable
         return structure;
     }
 
+    /// <summary>Rebuilds a terrain page in place if its backing storage still fits.</summary>
+    public BottomLevelStructure BuildPage(BottomLevelStructure? previous, in RhiTriangleGeometry page)
+    {
+        ulong reserve = 0;
+        if (previous is not null)
+        {
+            // The terrain ring protects the inputs. The build barrier orders the write after
+            // earlier traces. A changed index stream always needs a full build, never a refit.
+            if (previous.TryResizePage(_structures, page))
+            {
+                Invalidate(previous);
+                return previous;
+            }
+
+            // A sequence of small LOD changes can grow the same page on consecutive
+            // visits. Reserve headroom only on growth. Scratch and build inputs remain exact.
+            reserve = previous.StructureSize + (previous.StructureSize / 4);
+        }
+
+        BottomLevelStructure replacement = new(_structures, [page], minimumBytes: reserve, fastBuild: true);
+        if (previous is not null)
+        {
+            RetireStructure(previous);
+        }
+
+        _geometries.Add(replacement);
+        _pendingBuilds.Add(replacement);
+        return replacement;
+    }
+
     /// <summary>Marks a mesh as needing to be rebuilt or refitted.</summary>
     /// <param name="structure">The structure to rebuild.</param>
     public void Invalidate(BottomLevelStructure structure)

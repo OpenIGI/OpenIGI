@@ -34,12 +34,23 @@ public static class LookChain
     /// </param>
     /// <returns>The pose turned; the one given for no turn.</returns>
     public static BonePose Apply(BonePose pose, HumanRig rig, Vector3f axis, float angle, float trunk)
+        => Apply(pose, rig, axis, angle, trunk, []);
+
+    /// <summary>Applies earlier joint turns and the distributed look in a single palette copy.</summary>
+    /// <param name="pose">The original pose.</param>
+    /// <param name="rig">The body's working bones.</param>
+    /// <param name="axis">The body's up axis.</param>
+    /// <param name="angle">The complete look angle in radians.</param>
+    /// <param name="trunk">The part carried by the trunk.</param>
+    /// <param name="before">Joint turns to apply in order before the look.</param>
+    public static BonePose Apply(BonePose pose, HumanRig rig, Vector3f axis, float angle, float trunk,
+        ReadOnlySpan<(int Bone, Vector3f Axis, float Angle)> before)
     {
         ArgumentNullException.ThrowIfNull(pose);
         ArgumentNullException.ThrowIfNull(rig);
         if (angle == 0f && trunk == 0f)
         {
-            return pose;
+            return pose.TurnSubtrees(before);
         }
 
         ReadOnlySpan<int> joints = [rig.Spine, rig.Chest, rig.Neck];
@@ -48,14 +59,20 @@ public static class LookChain
         ReadOnlySpan<float> limits = IkTuning.LookLimits;
         float rest = angle - trunk;
         float left = angle;
+        Span<(int, Vector3f, float)> batch = before.Length <= 12
+            ? stackalloc (int, Vector3f, float)[before.Length + 4]
+            : new (int, Vector3f, float)[before.Length + 4];
+        before.CopyTo(batch);
+        Span<(int, Vector3f, float)> turns = batch[before.Length..];
         for (int i = 0; i < joints.Length; i++)
         {
             float part = SoftLimit((trunk * carried[i]) + (rest * shares[i]), limits[i]);
-            pose = pose.TurnSubtree(joints[i], axis, part);
+            turns[i] = (joints[i], axis, part);
             left -= part;
         }
 
-        return pose.TurnSubtree(rig.Head, axis, left);
+        turns[3] = (rig.Head, axis, left);
+        return pose.TurnSubtrees(batch);
     }
 
     /// <summary>Tips the head up or down on the neck, about the body's side.</summary>
@@ -70,7 +87,10 @@ public static class LookChain
         ArgumentNullException.ThrowIfNull(rig);
         return angle == 0f
             ? pose
-            : pose.TurnSubtree(rig.Neck, side, angle * IkTuning.NeckNodShare).TurnSubtree(rig.Head, side, angle * (1f - IkTuning.NeckNodShare));
+            : pose.TurnSubtrees([
+                (rig.Neck, side, angle * IkTuning.NeckNodShare),
+                (rig.Head, side, angle * (1f - IkTuning.NeckNodShare)),
+            ]);
     }
 
     /// <summary>Holds a turn within a limit softly: as asked while small, easing toward the limit and never past it.</summary>

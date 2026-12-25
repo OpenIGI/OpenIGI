@@ -62,10 +62,10 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private readonly IOpenIgiLogger _logger;
     private readonly List<TerrainChunk> _chunks = [];
 
-    // The ground the traced sun is shadowed by: the same descent with no frustum. See SubmitShadowCaster.
+    // The ground the traced sun is shadowed by: the same descent with no frustum. See PrepareShadowCaster.
     private readonly List<TerrainChunk> _casterChunks = [];
 
-    // The refined chunks this frame draws, which cast with their refined triangles. See SubmitShadowCaster.
+    // The refined chunks this frame draws, which cast with their refined triangles. See PrepareShadowCaster.
     private readonly HashSet<Vector3d> _drawnFine = [];
 
     // What the last walk of the caster added, so a frame whose descent chose the same ground can replay it
@@ -87,6 +87,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     // Whether the last frame asked for the caster to be built for the sun's cascades as well as for the
     // traced world. See TerrainFrame.CastsIntoCascades.
     private bool _castsIntoCascades;
+    private Camera3D? _pendingCaster;
     private readonly Dictionary<TerrainChunkKey, TerrainChunkEntry> _cache = [];
 
     // The arrays evicted chunks give up, for the chunks coming into view to build into.
@@ -179,6 +180,10 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             _terrain.Tiles?.ReleasePixels();
         }
         _caster = new TerrainShadowCaster(device, work);
+        if (!deferAuthored)
+        {
+            _caster.WarmForPlay();
+        }
         _work = work;
     }
 
@@ -386,7 +391,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             frame.ViewDistance,
             frame.Batching,
             frame.OcclusionCulling,
-            frame.Labels);
+            frame.Labels,
+            frame.DeferShadowCaster);
     }
 
     /// <summary>Descends the octree from a camera and draws what it selects.</summary>
@@ -398,6 +404,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// <param name="batching">Whether compatible material draws may use spatial multi-draw pages.</param>
     /// <param name="occlusionCulling">Whether prior asynchronous visibility results may reject batch pages.</param>
     /// <param name="labels">Optional material inspection grid.</param>
+    /// <param name="deferShadowCaster">Finish shadow geometry later in this view's geometry pass.</param>
     /// <exception cref="ObjectDisposedException">The renderer has been disposed.</exception>
     public void Draw(
         in Camera3D camera,
@@ -407,8 +414,10 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         int viewDistance = 0,
         bool batching = true,
         bool occlusionCulling = true,
-        MaterialLabelGrid? labels = null)
+        MaterialLabelGrid? labels = null,
+        bool deferShadowCaster = false)
     {
+        FinishShadowCaster();
         // A mountain area rebuilt away from the main thread goes in place before the ground is walked.
         _editable?.Poll();
 
@@ -586,6 +595,17 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             }
         }
 
+        // All visible ranges are queued. Workers can now read the terrain geometry while
+        // the render thread records the batches, foliage and characters.
+        if (_device.AcceptsShadowCasters || _castsIntoCascades)
+        {
+            PrepareShadowCaster(camera, view, fadeOffset, fadeSlope);
+        }
+        else
+        {
+            LastCasterTriangleCount = 0;
+        }
+
         // Layer slot is the hard ordering constraint: every chunk's base must exist before its first
         // blend, and material blends keep their authored order. Within a slot, nearer pages go first so
         // ordinary hardware early-Z rejects hills and ground hidden behind them.
@@ -643,17 +663,6 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _device.SetMaterialOverride(SurfaceMaterial.Default);
         _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
 
-        // Only where something will trace it or the cascades will draw it: the caster is a walk of the
-        // whole octree from every direction, and a frame that uses neither was paying for that.
-        if (_device.AcceptsShadowCasters || _castsIntoCascades)
-        {
-            SubmitShadowCaster(camera, view, fadeOffset, fadeSlope);
-        }
-        else
-        {
-            LastCasterTriangleCount = 0;
-        }
-
         LastChunkCount = result.Emitted - occludedChunks;
         LastPassCount = passes;
         LastBatchCount = batches;
@@ -675,7 +684,14 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
                     + "the ground has holes in it. Raise r_terrain_cache to match r_terrain_detail.");
         }
 
-        _batcher.Trim(_frame, CacheLimit);
+        if (_pendingCaster is null)
+        {
+            _batcher.Trim(_frame, CacheLimit);
+        }
+        else if (!deferShadowCaster)
+        {
+            FinishShadowCaster();
+        }
     }
 
     // The buckets the arena files a chunk's layers under: the pass in the top bits -- base, overlay, lightmap page --
@@ -1124,6 +1140,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// <inheritdoc/>
     public void PrepareForPlay()
     {
+        _caster.WarmForPlay();
         if (_terrain.Tiles is { Tiles.Count: > 0 } atlas)
         {
             _tiles.PrepareMaterials(atlas, _terrain.TileOverride);
@@ -1200,7 +1217,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// the valley flicked between shadow and sunlight as the view turned. The same distance rule decides
     /// the level of detail, so the part of it on screen is still exactly the drawn surface.
     /// </remarks>
-    private void SubmitShadowCaster(in Camera3D camera, in TerrainView view, float fadeOffset, float fadeSlope)
+    private void PrepareShadowCaster(in Camera3D camera, in TerrainView view, float fadeOffset, float fadeSlope)
     {
         TerrainTraversal.Collect(
             _terrain.Octree,
@@ -1255,6 +1272,19 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             _casterSlope = fadeSlope;
         }
 
+        _caster.Prepare();
+        _pendingCaster = camera;
+    }
+
+    /// <inheritdoc/>
+    public void FinishShadowCaster()
+    {
+        if (_pendingCaster is not { } camera)
+        {
+            return;
+        }
+
+        _pendingCaster = null;
         _caster.Commit();
         if (_device.AcceptsShadowCasters)
         {
@@ -1262,6 +1292,8 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         }
 
         LastCasterTriangleCount = _caster.LastTriangleCount;
+        // The workers read the cached geometry until Commit joins them.
+        _batcher.Trim(_frame, CacheLimit);
     }
 
     /// <summary>Gives the caster this frame's ground from the records the last walk found, when that is exact.</summary>

@@ -25,6 +25,9 @@ public enum RhiAccelerationBuildOptions
 
     /// <summary>Allow the structure to be refitted in place when its vertices move, rather than rebuilt.</summary>
     AllowUpdate = 1 << 1,
+
+    /// <summary>Optimise frequently rebuilt geometry for build time. Exclusive with PreferFastTrace.</summary>
+    PreferFastBuild = 1 << 2,
 }
 
 /// <summary>A placement's per-instance switches. The bit values are both Vulkan's and Direct3D 12's.</summary>

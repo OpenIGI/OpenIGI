@@ -9,6 +9,24 @@ review=repo/'artifacts/pbr-clear01'
 def read(p):
     with p.open(encoding='utf-8-sig') as f:return list(csv.DictReader(f))
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest().upper()
+def check_model_finish(name,variant):
+    from lift_fleet import missions, slots, CARS, PLATFORMS
+    k=name.split('/')[0]
+    assert k in CARS or k in PLATFORMS
+    assert variant['ModelFinish'] is True
+    assert variant['Archive'] in {f'missions/location0/level{m}/textures/level{m}.res' for m in missions(k)}
+    folder=src.parent/'Vehicles'/('Model_'+k)
+    spec=json.loads((folder/'finish.json').read_text())
+    assert spec['Source']==variant['Source'] and spec['Png']==variant['Png']
+    assert spec['PriorBase']==variant['Base'] and spec['Bindings']==slots(k)
+    assert 'MapScale' not in spec
+    dims=tuple(variant[axis]*variant.get('MapScale',1) for axis in ('Width','Height'))
+    assert dims==(spec['Width'],spec['Height'])
+    for channel in ('Base','Normal','ORM'):
+        p=folder/spec['Source']/(channel+'.png')
+        assert sha(p)==spec[channel],p
+        with Image.open(p) as im:assert im.size==dims,p
+
 def main():
     verified=read(repo/'artifacts/pbr-audit/current.csv')
     assert len(verified)==1672 and all(r['State']=='verified' for r in verified)
@@ -31,7 +49,9 @@ def main():
                 assert (new['Png'],new['Source']) in hd
                 assert r['Png']==new['Png'] and r['Source']==new['Source']
                 for field in set(old)|set(new):
-                    if field not in ('Revision','Base','Normal','ORM','MapScale'):
+                    if field=='ModelFinish':
+                        check_model_finish(name,new)
+                    elif field not in ('Revision','Base','Normal','ORM','MapScale'):
                         assert old.get(field)==new.get(field),(key,field)
                 assert r['Status']==('Refined' if r['Current']!=r['Prior'] else 'Retained')
                 for group,v,prefix in [('Current',new,''),('Prior',old,'Prior')]:

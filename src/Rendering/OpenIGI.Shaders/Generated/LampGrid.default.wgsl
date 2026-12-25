@@ -4,6 +4,7 @@ struct Params_std140_0
     @align(16) unproject_0 : vec4<f32>,
     @align(16) depth_0 : vec4<f32>,
     @align(16) positionRadius_0 : array<vec4<f32>, i32(160)>,
+    @align(16) direction_0 : array<vec4<f32>, i32(160)>,
 };
 
 @binding(0) @group(0) var<uniform> p_0 : Params_std140_0;
@@ -118,9 +119,10 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var margin_0 : vec3<f32> = (abs(lo_0) + abs(hi_0)) * _S19 + _S19;
     var lo_1 : vec3<f32> = lo_0 - margin_0;
     var hi_1 : vec3<f32> = hi_0 + margin_0;
-    var base_0 : u32 = u32(8) + _S2 * u32(32);
+    var base_0 : u32 = u32(8) + _S2 * u32(41);
     var i_0 : i32 = i32(0);
     var count_0 : u32 = u32(0);
+    var indices_0 : u32 = u32(0);
     for(;;)
     {
         if(i_0 < _S1)
@@ -133,19 +135,53 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         var reach_0 : f32 = p_0.positionRadius_0[i_0].w * 1.0010000467300415f + 0.00100000004749745f;
         var _S20 : vec3<f32> = p_0.positionRadius_0[i_0].xyz;
         var nearest_0 : vec3<f32> = clamp(_S20, lo_1, hi_1) - _S20;
+        var count_1 : u32;
+        var indices_1 : u32;
         if((dot(nearest_0, nearest_0)) < (reach_0 * reach_0))
         {
-            if(count_0 < u32(31))
+            var axis_0 : vec3<f32> = p_0.direction_0[i_0].xyz;
+            var support_0 : vec3<f32> = mix(lo_1, hi_1, step(vec3<f32>(0.0f), axis_0));
+            var _S21 : bool;
+            if((dot(axis_0, axis_0)) > 0.25f)
             {
-                uLampGrid_0[base_0 + u32(1) + count_0] = u32(i_0);
+                _S21 = (dot(axis_0, support_0 - _S20)) < -0.00100000004749745f;
             }
-            count_0 = count_0 + u32(1);
+            else
+            {
+                _S21 = false;
+            }
+            if(_S21)
+            {
+                i_0 = i_0 + i32(1);
+                continue;
+            }
+            var _S22 : u32 = (count_0 & (u32(3)));
+            var indices_2 : u32 = (indices_0 | (((u32(i_0) << ((_S22 * u32(8)))))));
+            if(_S22 == u32(3))
+            {
+                uLampGrid_0[base_0 + u32(1) + ((count_0 >> (u32(2))))] = indices_2;
+                count_1 = u32(0);
+            }
+            else
+            {
+                count_1 = indices_2;
+            }
+            var _S23 : u32 = count_1;
+            count_1 = count_0 + u32(1);
+            indices_1 = _S23;
         }
+        else
+        {
+            count_1 = count_0;
+            indices_1 = indices_0;
+        }
+        count_0 = count_1;
+        indices_0 = indices_1;
         i_0 = i_0 + i32(1);
     }
-    if(count_0 > u32(31))
+    if(((count_0 & (u32(3)))) != u32(0))
     {
-        count_0 = u32(4294967295);
+        uLampGrid_0[base_0 + u32(1) + ((count_0 >> (u32(2))))] = indices_0;
     }
     uLampGrid_0[base_0] = count_0;
     return;

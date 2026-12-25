@@ -372,12 +372,14 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     // The lamps that can reach this pixel's cell, in the frame's order: a lamp the cell leaves out has no reach
     // here and would be passed over below before it touched a reservoir, so the draw is the same.
-    uint lampCell;
     uint lampFirst = 0u;
     uint lampListed = 0u;
-    bool lampGridded = LampGridCell(uv, viewPos.z, lampCell) && LampGridList(lampCell, lampFirst, lampListed);
+    bool lampGridded = LampGridList(uv, viewPos.z, lampFirst, lampListed);
     int lampWalk = lampGridded ? int(lampListed) : lampCount;
 
+    // The emitters are already in view space. Rotate the receiver once per pixel
+    // for the dot products, then transform just the selected rays to world space.
+    float3 viewNormal = mul(float4(normal, 0.0), p.viewToWorld).xyz;
     float weightSum = 0.0;
     for (int n = 0; n < lampWalk; n++)
     {
@@ -395,12 +397,11 @@ void computeMain(uint3 id : SV_DispatchThreadID)
             continue;
         }
 
-        float3 toCentre = mul(p.viewToWorld, float4(toLightView, 0.0)).xyz;
-        float3 centreDir = toCentre * rsqrt(max(distanceSq, 1e-8));
+        float3 centreDir = toLightView * rsqrt(max(distanceSq, 1e-8));
         float4 facing = p.lampDirection[i];
         if (LampFaces(facing))
         {
-            window *= LampCone(mul(p.viewToWorld, float4(facing.xyz, 0.0)).xyz, centreDir);
+            window *= LampCone(facing.xyz, centreDir);
             if (window <= 0.0)
             {
                 continue;
@@ -409,7 +410,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
         float source = LampSource(p.lampDirection[i]);
         float4 rect = p.lampRect[i];
-        float3 halfAxis = mul(p.viewToWorld, float4(rect.xyz, 0.0)).xyz;
+        float3 halfAxis = rect.xyz;
 
         // What the lamp brings here, its highlight counted alongside its diffuse light: twice the point
         // irradiance -- a point lamp's highlight comes from where its diffuse light does -- and for a tube twice
@@ -419,11 +420,11 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         float lit;
         if (dot(halfAxis, halfAxis) > 1e-4)
         {
-            lit = LampTubeBound(normal, toCentre, halfAxis, clamp(rect.w, 0.02, source));
+            lit = LampTubeBound(viewNormal, toLightView, halfAxis, clamp(rect.w, 0.02, source));
         }
         else
         {
-            lit = LampPointIrradiance(normal, centreDir, distanceSq, source);
+            lit = LampPointIrradiance(viewNormal, centreDir, distanceSq, source);
         }
 
         float4 colourIntensity = p.lampColourIntensity[i];

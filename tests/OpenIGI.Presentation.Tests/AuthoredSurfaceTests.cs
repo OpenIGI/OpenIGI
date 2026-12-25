@@ -303,6 +303,15 @@ public sealed class AuthoredSurfaceTests : IDisposable
             Png = "hd", PriorBase = digest,
         });
         var prior = AuthoredSurface.Read(_root, spec, source, 1, 1);
+        Assert.False(prior.HasModelFinish);
+        var scoped = JsonSerializer.SerializeToElement(new
+        {
+            Source = hash, Width = 1, Height = 1, Base = digest, Normal = digest, ORM = digest,
+            Png = "hd", ModelFinish = true,
+        });
+        var selected = AuthoredSurface.Read(_root, scoped, source, 1, 1);
+        Assert.True(selected.HasModelFinish);
+        Assert.Equal(Bgra32.White, selected.ReadVehicle(_root, spec).Colour.GetLevel(0)[0]);
         Assert.Equal(Bgra32.White, prior.ReadVehicle(_root, spec).Colour.GetLevel(0)[0]);
         Assert.Throws<InvalidDataException>(() => (prior with { HdDigest = "other" }).ReadVehicle(_root, spec));
         Assert.Throws<InvalidDataException>(() => (prior with { BaseDigest = "other" }).ReadVehicle(_root, spec));

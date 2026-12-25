@@ -13,6 +13,23 @@ public sealed class BonePoseTests
     private static readonly Quaternion32 Identity = new(0f, 0f, 0f, 1f);
 
     [Fact]
+    public void BatchedTurnsUseTheParentThenTheChildWithoutChangingTheSource()
+    {
+        Vector3f x = new(1, 0, 0);
+        Vector3f z = new(0, 0, 1);
+        BonePose pose = BonePose.FromBones(
+            [Matrix3f.Identity, Matrix3f.Identity, Matrix3f.Identity], [default, x, x + x], [-1, 0, 1]);
+        BonePose expected = pose.TurnSubtree(0, z, 0.6f).TurnSubtree(1, x, 0.2f);
+        BonePose actual = pose.TurnSubtrees([(0, z, 0.6f), (1, x, 0.2f)]);
+
+        Assert.True(expected.Rotations.SequenceEqual(actual.Rotations));
+        Assert.True(expected.Positions.SequenceEqual(actual.Positions));
+        Assert.Equal(x + x, pose.Positions[2]);
+        Assert.Equal(Matrix3f.Identity, pose.Rotations[1]);
+        Assert.Same(pose, pose.TurnSubtrees([(0, x, 0), (-1, z, 1)]));
+    }
+
+    [Fact]
     public void TheIdentityQuaternionIsTheIdentityMatrix() =>
         Assert.Equal(Matrix3f.Identity, BonePose.ToMatrix(Identity));
 

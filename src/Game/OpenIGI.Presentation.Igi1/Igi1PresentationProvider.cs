@@ -221,7 +221,11 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
         Engine.Resources.ResourceRegistry resources = request.Resources;
         Core.Diagnostics.IOpenIgiLogger? logger = request.Logger;
         var maps = request.DetailMaps;
-        return () => new HeldWeaponRenderer(device, resources, magic, logger) { DetailMaps = maps };
+        return () => new HeldWeaponRenderer(device, resources, magic, logger)
+        {
+            DetailMaps = maps,
+            WarmWeaponTextures = true,
+        };
     }
 
     /// <inheritdoc/>

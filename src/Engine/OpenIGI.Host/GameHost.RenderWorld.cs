@@ -84,14 +84,21 @@ public sealed partial class GameHost
         // shell does, and so does the remastered computer's map, read in clear air (ComputerMapClear).
         bool cameraIndoors = IsCameraInsideBuilding(view.Eye.Position) || TitlePlayer?.IsWeatherHidden == true || ComputerMapClear;
 
-        DrawSceneGeometry(
-            view.MapScene, captured, view.Eye, view.Projection, view.VerticalFieldOfView, view.AspectRatio, cascadesRead,
-            view.CascadeCount, view.SmoothPresentation, view.TickBlend);
+        try
+        {
+            DrawSceneGeometry(
+                view.MapScene, captured, view.Eye, view.Projection, view.VerticalFieldOfView, view.AspectRatio, cascadesRead,
+                view.CascadeCount, view.SmoothPresentation, view.TickBlend);
 
-        ResolveFrameHud(ref view);
-        ShadeViewModelSunlight(view);
+            ResolveFrameHud(ref view);
+            ShadeViewModelSunlight(view);
 
-        DrawCharacters(view.Eye, view.Projection, view.TickBlend, view.ThirdPersonBody, captured);
+            DrawCharacters(view.Eye, view.Projection, view.TickBlend, view.ThirdPersonBody, captured);
+        }
+        finally
+        {
+            _terrain?.FinishShadowCaster();
+        }
 
         _gi.LightScene(state, view.Eye, captured, view.SceneTarget, view.UnjitteredProjection);
 
@@ -257,6 +264,13 @@ public sealed partial class GameHost
             // ambient, so a sealed room reads as lit as open ground. Scaling it here -- towards 0 --
             // is how that stand-in is dialled down or removed to confirm what lights enclosed spaces.
             Vector3f scaledAmbient = light.Ambient * LightingCVars.AmbientScale.Value;
+            if (_timeOfDay.Sunless && _gi.EffectiveLighting == LightingModel.Dynamic)
+            {
+                // Deep shafts can be more than twenty metres from the nearest fitting.
+                // Use a small fraction of the level's own object fill where the gather
+                // has no light to return. The shader takes the stronger of the two.
+                scaledAmbient += _globalLight.ObjectAmbient * 0.15f;
+            }
 
             _dumpWorldSun = light.Direction;
             _dumpLighting = new SceneLighting(

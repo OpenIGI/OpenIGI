@@ -1,4 +1,5 @@
 ﻿using OpenIGI.Core.Diagnostics;
+using System.Runtime.InteropServices;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
 using OpenIGI.Rendering;
@@ -59,7 +60,10 @@ public sealed class GlobalDistanceField : IDisposable
 
     private readonly IGraphicsDevice _device;
     private readonly GlobalDistanceFieldSettings _settings;
-    private readonly SceneDistanceField _scene;
+    private readonly InstanceView[] _views;
+    private readonly List<int>[] _buckets;
+    private readonly int[] _offsets;
+    private readonly List<int> _indices = [];
     private readonly Vector3d _levelOrigin;
 
     private readonly TextureHandle _atlasTexture;
@@ -77,7 +81,7 @@ public sealed class GlobalDistanceField : IDisposable
         IGraphicsDevice device,
         IOpenIgiLogger logger,
         GlobalDistanceFieldSettings settings,
-        SceneDistanceField scene,
+        InstanceView[] views,
         Vector3d levelOrigin,
         TextureHandle atlasTexture,
         TextureHandle clipmaps,
@@ -88,7 +92,13 @@ public sealed class GlobalDistanceField : IDisposable
     {
         _device = device;
         _settings = settings;
-        _scene = scene;
+        _views = views;
+        _buckets = new List<int>[settings.CellsPerLevel];
+        _offsets = new int[settings.CellsPerLevel + 1];
+        for (int i = 0; i < _buckets.Length; i++)
+        {
+            _buckets[i] = [];
+        }
         _levelOrigin = levelOrigin;
         _atlasTexture = atlasTexture;
         _clipmaps = clipmaps;
@@ -155,7 +165,10 @@ public sealed class GlobalDistanceField : IDisposable
         // a moving origin would silently re-base every instance in the buffer between one rebuild and
         // the next. Taking the centre of what was baked also keeps the offsets as small as they can be,
         // which is the whole reason the origin exists.
-        Vector3d levelOrigin = CentreOf(scene);
+        // The baked instances and the GPU instance buffer are fixed for the level.
+        // Share their snapshot across all clipmap rebuilds as the player moves.
+        InstanceView[] views = scene.Describe();
+        Vector3d levelOrigin = CentreOf(views);
 
         try
         {
@@ -191,7 +204,7 @@ public sealed class GlobalDistanceField : IDisposable
                 Math.Max(instanceCount * settings.CellsPerLevel, 1024) * sizeof(int), "sdf.cell.indices");
 
             GlobalDistanceField field = new(
-                device, log, settings, scene, levelOrigin,
+                device, log, settings, views, levelOrigin,
                 atlasTexture, clipmaps, build, instances, cellOffsets, cellIndices);
 
             field.UploadInstances(atlas);
@@ -350,10 +363,8 @@ public sealed class GlobalDistanceField : IDisposable
     /// magnitude resolves tens of centimetres — coarser than the voxels being placed. Measuring from
     /// the middle of the level keeps every offset small enough that a float describes it precisely.
     /// </remarks>
-    private static Vector3d CentreOf(SceneDistanceField scene)
+    private static Vector3d CentreOf(ReadOnlySpan<InstanceView> views)
     {
-        InstanceView[] views = scene.Describe();
-
         if (views.Length == 0)
         {
             return default;
@@ -383,7 +394,7 @@ public sealed class GlobalDistanceField : IDisposable
     /// <summary>Packs every instance into the layout the shader reads.</summary>
     private void UploadInstances(DistanceFieldAtlas atlas)
     {
-        InstanceView[] views = _scene.Describe();
+        InstanceView[] views = _views;
         float[] packed = new float[Math.Max(views.Length, 1) * FloatsPerInstance];
 
         for (int i = 0; i < views.Length; i++)
@@ -450,13 +461,12 @@ public sealed class GlobalDistanceField : IDisposable
         float cellSize = extent / cells;
         float reach = RangeOf(voxel);
 
-        InstanceView[] views = _scene.Describe();
-
-        List<int>[] buckets = new List<int>[_settings.CellsPerLevel];
+        InstanceView[] views = _views;
+        List<int>[] buckets = _buckets;
 
         for (int i = 0; i < buckets.Length; i++)
         {
-            buckets[i] = [];
+            buckets[i].Clear();
         }
 
         for (int i = 0; i < views.Length; i++)
@@ -495,8 +505,9 @@ public sealed class GlobalDistanceField : IDisposable
             }
         }
 
-        int[] offsets = new int[_settings.CellsPerLevel + 1];
-        List<int> indices = [];
+        int[] offsets = _offsets;
+        List<int> indices = _indices;
+        indices.Clear();
 
         for (int i = 0; i < buckets.Length; i++)
         {
@@ -507,7 +518,7 @@ public sealed class GlobalDistanceField : IDisposable
         offsets[^1] = indices.Count;
 
         _device.UpdateStorageBuffer<int>(_cellOffsets, offsets);
-        _device.UpdateStorageBuffer<int>(_cellIndices, indices.Count > 0 ? [.. indices] : [0]);
+        _device.UpdateStorageBuffer<int>(_cellIndices, indices.Count > 0 ? CollectionsMarshal.AsSpan(indices) : [0]);
 
         _device.BindStorageBuffer(0, _instances);
         _device.BindStorageBuffer(1, _cellOffsets);

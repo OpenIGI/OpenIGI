@@ -464,17 +464,24 @@ public sealed partial class SoldierView : OpenIGI.Game.Saves.IExchangedState
         ahead = upper.Ahead;
 
         float chest = Math.Clamp(LookPitch, -HumanUpperBody.LookLimitRadians, HumanUpperBody.LookLimitRadians);
-        pose = pose
-            .TurnSubtree(HumanUpperBody.Bone, side, chest)
-            .TurnSubtree(HumanUpperBody.NeckBone, side, LookPitch - chest - (AimRaise * CheekDip))
+        ReadOnlySpan<(int, Vector3f, float)> torso = [
+            (HumanUpperBody.Bone, side, chest),
+            (HumanUpperBody.NeckBone, side, LookPitch - chest - (AimRaise * CheekDip)),
             // A turn about the body's forward by a positive angle tips its top to the left, so a lean to the right turns by
             // the roll negated.
-            .TurnSubtree(HumanUpperBody.Bone, ahead, -LeanRoll)
-            .TurnSubtree(HumanUpperBody.NeckBone, ahead, -AimRaise * CheekRoll);
+            (HumanUpperBody.Bone, ahead, -LeanRoll),
+            (HumanUpperBody.NeckBone, ahead, -AimRaise * CheekRoll),
+        ];
 
         // Last of what turns the head, so the eye bone's turn is this look times the rest, and undone by its inverse alone: a
         // listener's cock of the head under it, then the nod and the turn. A gesture's hand and hips come after, turning no eye.
-        return Gestured(Glanced(Cocked(pose, frame.Ahead), Up(root), frame.Right), hips, upper);
+        if (Gesture.HeadRoll != 0f)
+        {
+            pose = Cocked(pose.TurnSubtrees(torso), frame.Ahead);
+            torso = [];
+        }
+
+        return Gestured(Glanced(pose, Up(root), frame.Right, torso), hips, upper);
     }
 
     /// <summary>

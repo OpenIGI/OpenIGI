@@ -227,6 +227,10 @@ internal sealed unsafe class D3D12RhiAccelerationStructures : IRhiAccelerationSt
         {
             mapped |= RaytracingAccelerationStructureBuildFlags.PreferFastTrace;
         }
+        else if (flags.HasFlag(RhiAccelerationBuildOptions.PreferFastBuild))
+        {
+            mapped |= RaytracingAccelerationStructureBuildFlags.PreferFastBuild;
+        }
 
         if (flags.HasFlag(RhiAccelerationBuildOptions.AllowUpdate))
         {
