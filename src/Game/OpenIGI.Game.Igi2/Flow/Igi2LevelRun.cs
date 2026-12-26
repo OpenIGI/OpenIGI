@@ -46,7 +46,7 @@ public sealed class Igi2LevelRun : LevelRun, IConditionalContainerRules
     {
         Natives = natives ?? throw new ArgumentNullException(nameof(natives));
         Functions = functions ?? throw new ArgumentNullException(nameof(functions));
-        LevelFlow = root.Children.OfType<Igi2LevelFlowTask>().FirstOrDefault();
+        LevelFlow = Igi2LevelFlowTask.Find(root);
         functions.Level = root.Tree;
     }
 
