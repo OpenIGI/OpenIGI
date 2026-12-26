@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Engine.Audio;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Vfs;
@@ -19,6 +20,27 @@ public sealed partial class GameHost
     /// <param name="host">The host.</param>
     private sealed class MissionHostServices(GameHost host) : IMissionHostServices
     {
+        private readonly IgiRandom _lampDamage = new((uint)Random.Shared.Next());
+
+        public void ShootLamp(Vector3d origin, Vector3d limit)
+        {
+            const double units = WorldScene.UnitsPerMetre;
+            if (host._gi.LampSwitchboard is not { } board
+                || !board.TryShoot(GraphicsPresetRegistry.Default.Look, origin / units, limit / units,
+                    _lampDamage, out LampHit hit, host._mission.DropletWalls)
+                || hit.FlickerOnly)
+            {
+                return;
+            }
+
+            string sound = hit.Destroyed ? $"glass_crush_{1 + _lampDamage.NextBounded(3)}" : "bul_glass_1";
+            PlayDefinition(sound, hit.Point * units, 100);
+            if (CombatEffectCVars.ImpactParticles.Value > 0f)
+            {
+                host._effects.Particles?.SpawnLampGlass(hit, host._gi.LightFixtures[hit.Index].Position,
+                    (limit - origin).Normalized(), host._mission.EffectWalls);
+            }
+        }
 
         public void SpawnImpactBurst(in WorldRayHit hit)
         {

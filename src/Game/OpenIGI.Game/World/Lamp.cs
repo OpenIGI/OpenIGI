@@ -21,6 +21,8 @@ internal enum LampBrokenPhase
 internal struct Lamp
 {
     public LampMode Mode;
+    public int HitsLeft;
+    public bool Destroyed;
 
     /// <summary>Whether the daylight's side of the circuit is closed.</summary>
     public bool Supplied;

@@ -329,6 +329,7 @@ public sealed partial class Igi1PlayerSetup(
     /// <remarks>Everything <see cref="Begin"/> does for the one rig it makes; a co-op session's other players are wired the same way.</remarks>
     private void WirePlayer(PlayerCamera candidate, LoadedMission loaded)
     {
+        candidate.BulletPath = host.ShootLamp;
         // The mine weapon lays nothing on a pane, a door or a vehicle (0x4755A0); its model's bound and magic vertex 0 are
         // what a blast is measured against and where its own starts.
         candidate.MineSurfaceRefused = hit => RefusesMine(hit);

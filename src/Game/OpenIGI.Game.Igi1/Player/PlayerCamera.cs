@@ -286,6 +286,8 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <inheritdoc cref="PlayerShotResolver.GroundImpact"/>
     public Action<Vector3d>? GroundImpact { get => _shots.GroundImpact; set => _shots.GroundImpact = value; }
 
+    internal Action<Vector3d, Vector3d>? BulletPath { get => _shots.BulletPath; set => _shots.BulletPath = value; }
+
     /// <summary>Gets or sets where the player's door, fence and ladder noises are offered to the AI.</summary>
     /// <remarks>
     /// Invoked with <see cref="AiEvent.Door"/> whenever the player toggles a door, by hand or at the end of

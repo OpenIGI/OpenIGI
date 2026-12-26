@@ -121,6 +121,8 @@ internal sealed class PlayerShotResolver
     /// </remarks>
     internal Action<Vector3d>? GroundImpact { get; set; }
 
+    internal Action<Vector3d, Vector3d>? BulletPath { get; set; }
+
     /// <summary>Raised where a round glanced off a surface, so the whizz can be sounded there.</summary>
     /// <remarks>
     /// Separate from the ordinary contact notice because the original sounds a deflection directly at
@@ -713,6 +715,15 @@ internal sealed class PlayerShotResolver
                         out human)
                     && (!struckWall || human.Distance < hit.Distance)
                     && (!struckExplosive || human.Distance < explosiveDistance);
+
+                // Fixtures can be purely visual. Clip to the first real obstruction and only
+                // offer each pellet once, even when the march continues inside a surface.
+                if (pass == 0 && BulletPath is { } path)
+                {
+                    path(origin, struckHuman ? human.Position
+                        : struckExplosive ? origin + (direction * explosiveDistance)
+                        : struckWall ? hit.Position : end);
+                }
 
                 if (struckHuman && ResolveBody(human, travel))
                 {

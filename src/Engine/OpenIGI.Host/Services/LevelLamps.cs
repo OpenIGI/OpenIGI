@@ -148,6 +148,7 @@ internal sealed class LevelLamps(IGraphicsDevice device, ILevelLampsHost host) :
     /// </remarks>
     private static string Describe(LampSwitchboard board, int index) => board.ModeOf(index) switch
     {
+        LampMode.Off when board.IsDestroyed(index) => "shattered",
         LampMode.Off => board.IsFaulty(index) ? "off, with a faulty tube" : "off",
         LampMode.Broken => board.IsSupplied(index) ? "broken, and flickering" : "broken, and dark until dusk",
         _ => board.IsSupplied(index) ? "on" : "on, and dark until dusk",

@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
@@ -655,6 +656,12 @@ public sealed partial class WorldRenderer : IWorldPresenter
 
             foreach (WorldSubsetDraw subset in subsets)
             {
+                // Only the emitting diffuser breaks. The resolver excludes the metal housing.
+                if (subset.IsLamp && GlassGone(model))
+                {
+                    continue;
+                }
+
                 // The glass pass takes only the glazing; every other pass takes everything, the glazing
                 // included. That asymmetry is the point: a window's frame belongs in the G-buffer and its
                 // pane does not, and the two are the same subset, so the opaque pass must still draw it
@@ -948,6 +955,11 @@ public sealed partial class WorldRenderer : IWorldPresenter
             : 1f;
         foreach (WorldSubsetDraw subset in subsets)
         {
+            if (subset.IsLamp && GlassGone(model))
+            {
+                continue;
+            }
+
             _device.SubmitTracedMesh(
                 model.Mesh,
                 subset.IndexOffset,
@@ -957,6 +969,9 @@ public sealed partial class WorldRenderer : IWorldPresenter
                 material: subset.IsLamp && glow < 1f ? WorldSubsetResolver.Dimmed(subset.Material, glow) : subset.Material);
         }
     }
+
+    private bool GlassGone(ResolvedWorldModel model) =>
+        Switchboard?.IsDestroyed(model.LampFixture) == true && !GraphicsPresetRegistry.Default.IsVanillaLook;
 
     /// <inheritdoc/>
     public void Dispose()

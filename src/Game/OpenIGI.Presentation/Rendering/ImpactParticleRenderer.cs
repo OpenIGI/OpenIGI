@@ -319,6 +319,11 @@ public sealed partial class ImpactParticleRenderer : IDisposable
             }
 
             p.PreviousPosition = p.Position;
+            if (p.Settled)
+            {
+                continue;
+            }
+
             p.Velocity = new Vector3f(
                 p.Velocity.X * p.Drag,
                 p.Velocity.Y * p.Drag,
@@ -328,6 +333,11 @@ public sealed partial class ImpactParticleRenderer : IDisposable
                 p.Position.Y + p.Velocity.Y,
                 p.Position.Z + p.Velocity.Z);
             p.Size += p.Growth;
+
+            if (p.GlassSpin.LengthSquared > 0f)
+            {
+                LampGlass.Advance(ref p, _lampWalls);
+            }
 
             if (p.IsRetailSprite)
             {

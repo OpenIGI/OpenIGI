@@ -14,7 +14,7 @@ namespace OpenIGI.Game.World;
 /// without lighting reads as a decal. The same holds while it is switching.
 /// </para>
 /// <para>
-/// <b>Nothing here happens instantly.</b> A light switch is a step function and a light is not: a real
+/// Except for shattered glass, a light switch is a step function and a light is not: a real
 /// fitting takes a couple of hundred milliseconds to die and rather longer to come back, and it is the
 /// SHAPE of those two curves that makes the difference read as a lamp rather than as a texture being
 /// swapped. The curves are in <see cref="LampPhysics.Cooling"/> and <see cref="LampPhysics.Warming"/>
@@ -35,7 +35,7 @@ namespace OpenIGI.Game.World;
 /// that start is longer and less certain than flicking a switch on a lamp that was lit a minute ago.
 /// </para>
 /// </remarks>
-public sealed class LampSwitchboard
+public sealed partial class LampSwitchboard
 {
     /// <summary>How long one burst of a discharge lamp's ignitor lasts, in seconds.</summary>
     /// <remarks>Public because the ignitor's sound is made to this length, and the two must agree.</remarks>
@@ -340,6 +340,10 @@ public sealed class LampSwitchboard
         }
 
         ref Lamp lamp = ref _lamps[index];
+        if (lamp.Destroyed)
+        {
+            return LampMode.Off;
+        }
 
         if (lamp.Mode == LampMode.Off)
         {
@@ -381,6 +385,10 @@ public sealed class LampSwitchboard
         }
 
         ref Lamp lamp = ref _lamps[index];
+        if (lamp.Destroyed)
+        {
+            return LampMode.Off;
+        }
 
         if (lamp.Mode == LampMode.Off)
         {
@@ -433,6 +441,8 @@ public sealed class LampSwitchboard
         for (int i = 0; i < _lamps.Length; i++)
         {
             ref Lamp lamp = ref _lamps[i];
+            lamp.Destroyed = false;
+            lamp.HitsLeft = 0;
             lamp.Mode = LampMode.On;
             lamp.WasBroken = false;
             lamp.Transition = LampTransition.Steady;

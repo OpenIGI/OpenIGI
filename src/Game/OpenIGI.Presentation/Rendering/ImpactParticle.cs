@@ -30,4 +30,6 @@ internal struct ImpactParticle
     public Vector3d GlassB;
     public Vector3d GlassC;
     public Vector3d GlassNormal;
+    public Vector3f GlassSpin;
+    public bool Settled;
 }

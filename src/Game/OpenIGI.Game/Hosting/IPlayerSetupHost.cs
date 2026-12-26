@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Flow;
+using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.World;
@@ -9,6 +10,11 @@ namespace OpenIGI.Game.Hosting;
 /// <summary>What making a title's player asks of whatever shows and plays it.</summary>
 public interface IPlayerSetupHost
 {
+    /// <summary>Offers the unobstructed part of a player's round to the level's light fixtures.</summary>
+    /// <param name="origin">Start in engine units.</param>
+    /// <param name="limit">Nearest contact or range limit in engine units.</param>
+    void ShootLamp(Vector3d origin, Vector3d limit) { }
+
     /// <summary>Gets the log.</summary>
     IOpenIgiLogger Logger { get; }
 
