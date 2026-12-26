@@ -412,6 +412,7 @@ internal sealed unsafe partial class VulkanRhiDevice
             RetireFrameTexture(i);
         }
 
+        ReleaseSwapchainScratch();
         swapchain.Recreate(width, height, vsync);
 
         // The image count can change with the swapchain, and the present semaphores follow the images.
