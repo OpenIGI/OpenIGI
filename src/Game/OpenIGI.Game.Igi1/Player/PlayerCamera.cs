@@ -198,6 +198,8 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <summary>Gets whether the Dragunov's scope is open, for the HUD's overlay.</summary>
     public bool IsSniperScoped => _optics.IsSniperScoped;
 
+    internal string? ScopeClickSound { get; private set; }
+
     /// <summary>Gets whether the binocular overlay is open.</summary>
     public bool IsBinocularsOpen => _optics.Binoculars.IsOpen;
 
@@ -1128,7 +1130,8 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
         HumanView? view = _firstPerson.Rig;
         if (view is not null)
         {
-            _optics.Tick(_weapons, view, _input);
+            _optics.Tick(_weapons, view, _input, _modernAim.Enabled);
+            ScopeClickSound = _optics.ScopeClickSound;
             ApplyAdsOptics(view);
         }
 

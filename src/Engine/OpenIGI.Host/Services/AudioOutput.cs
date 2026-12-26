@@ -88,6 +88,11 @@ internal sealed class AudioOutput(
             Sounds.RegisterExternal(name, WeaponWheelSounds.Format, pcm);
         }
 
+        foreach ((string name, byte[] pcm) in ScopeSounds.All)
+        {
+            Sounds.RegisterExternal(name, ScopeSounds.Format, pcm);
+        }
+
         foreach ((string name, AudioFormat format, byte[] pcm) in HitSounds.Current.Sounds)
         {
             Sounds.RegisterExternal(name, format, pcm);

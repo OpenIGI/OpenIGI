@@ -44,6 +44,7 @@ public sealed partial class PlayerCamera
     /// <remarks>The rest of <see cref="Tick(InputState, IGroundHeightField?)"/>: everything after the controls are read is the same for a player at the keyboard and one across the network.</remarks>
     public void TickFrame(in PlayerInputFrame frame, IGroundHeightField? terrain)
     {
+        ScopeClickSound = null;
         ApplyCheats(PlayerCheatOptions.Current);
         _weapons?.GrenadeCook = GrenadeCookSource?.Invoke() ?? GameplayCVars.GrenadeCook.Value;
 

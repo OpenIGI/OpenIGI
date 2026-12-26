@@ -885,7 +885,7 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     /// <param name="at">Where, in world units.</param>
     public void PlayGrenadeBounce(Vector3d at) => host.SoundOutput?.PlayDefinition("grenade_bnc_1", at, priority: 120);
 
-    /// <summary>The sounds of the player's update: the binoculars' zoom.</summary>
+    /// <summary>Plays the player's binocular motor and scope clicks.</summary>
     /// <remarks>
     /// The medipack has no cue of its own here: its entry clip (78 in <c>common/anims/005.iff</c>) carries
     /// event 1050 at frame 35 of 37, where the needle meets the hand, and <c>animtrigger.qvm</c> maps 1050
@@ -895,6 +895,10 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     public void SoundPlayerUpdate()
     {
         PlayBinocularTransitionSound();
+        if (mission.Player?.ScopeClickSound is { } cue)
+        {
+            host.SoundOutput?.PlayExternal(cue, priority: 180);
+        }
     }
 
     /// <summary>The sounds of the player's weapon and body this tick: the report, the launcher, the cook, the reload and the jump.</summary>

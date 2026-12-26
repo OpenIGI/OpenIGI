@@ -163,8 +163,8 @@ public static class GameplayMenu
                 new SettingRow(
                     "g_modern_aim",
                     "Modern Aiming",
-                    "The right mouse button aims down the weapon's sights, the lean keys lean with it raised, and it braces on "
-                        + "ledges and tables. Off plays the original's sight, zoom and peek."),
+                    "Right-click to aim. The Dragunov cycles through three equal steps to full zoom, then back out. "
+                        + "Lean while aiming or brace on ledges and tables. Off restores the original controls."),
                 new SettingRow(
                     "g_ads_toggle",
                     "Toggle Aim",

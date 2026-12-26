@@ -1,4 +1,5 @@
 ﻿using OpenIGI.Game.Player;
+using OpenIGI.Game.Player.Aim;
 using OpenIGI.Game.Weapons;
 
 namespace OpenIGI.Game.Igi1.Player;
@@ -10,11 +11,16 @@ namespace OpenIGI.Game.Igi1.Player;
 internal sealed class PlayerOptics
 {
     private readonly Mp5SightZoom _sightZoom = new();
+    private readonly SteppedScope _stepped = new();
+    private WeaponType? _steppedWeapon;
+    private SightZoomFrame _fullZoom;
     private readonly DragunovScope _dragunovScope = new();
     private readonly BinocularsView _binocularsView = new();
 
     /// <summary>Gets whether the Dragunov's scope is open.</summary>
-    internal bool IsSniperScoped => _dragunovScope.IsScoped;
+    internal bool IsSniperScoped => _dragunovScope.IsScoped || _stepped.IsScoped;
+
+    internal string? ScopeClickSound => _stepped.ClickSound;
 
     /// <summary>Gets the binocular overlay's machine.</summary>
     internal BinocularsView Binoculars => _binocularsView;
@@ -25,13 +31,16 @@ internal sealed class PlayerOptics
         _binocularsView.Reset();
         _sightZoom.Reset();
         _dragunovScope.Reset();
+        _stepped.Reset();
+        _steppedWeapon = null;
     }
 
     /// <summary>Ticks the optics and writes the zoom they answer into both of the view's FOV tangents.</summary>
     /// <param name="weapons">The weapon machine, or <see langword="null"/> before the player has one.</param>
     /// <param name="view">The first-person rig.</param>
     /// <param name="input">The player's input state this tick.</param>
-    internal void Tick(PlayerWeapons? weapons, HumanView view, PlayerInputState input)
+    /// <param name="modernAim">Whether the Dragunov uses discrete magnification stops.</param>
+    internal void Tick(PlayerWeapons? weapons, HumanView view, PlayerInputState input, bool modernAim)
     {
         // Two machines share the alternate-fire action and the weapon in hand picks which one
         // answers: the MP5's toggled sight, or the Dragunov's held scope. The idle one is still
@@ -42,8 +51,25 @@ internal sealed class PlayerOptics
         bool dragunov = heldWeapon is not null
             && string.Equals(heldWeapon.Weapon.TypeName, DragunovScope.TaskType, StringComparison.Ordinal);
 
+        WeaponType? steppedWeapon = modernAim && dragunov && heldWeapon!.Weapon.Values.Count > 0 ? heldWeapon : null;
+        if (!ReferenceEquals(_steppedWeapon, steppedWeapon))
+        {
+            _stepped.Reset();
+            _dragunovScope.Reset();
+            _steppedWeapon = steppedWeapon;
+            if (steppedWeapon is not null)
+            {
+                _fullZoom = DragunovScope.FullZoom(steppedWeapon.Weapon.Values[0]);
+            }
+        }
+
         SightZoomFrame zoom;
-        if (dragunov)
+        if (steppedWeapon is not null)
+        {
+            _sightZoom.Reset();
+            zoom = _stepped.Tick(input, ready, _fullZoom);
+        }
+        else if (dragunov)
         {
             _ = _sightZoom.Tick(heldWeapon, false, view.TanX, view.ViewModelTanX);
             zoom = _dragunovScope.Tick(

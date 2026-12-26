@@ -50,6 +50,21 @@ public sealed class DragunovScope
 
     private WeaponType? _weapon;
 
+    // Retail checks the limit before multiplying. Include the final step past it, rounding
+    // both projections just as a continuous hold from the default view would.
+    internal static SightZoomFrame FullZoom(float minimumTanX)
+    {
+        float world = HumanView.DefaultTanX;
+        float model = HumanView.DefaultViewModelTanX;
+        while (minimumTanX > 0f && world > minimumTanX && world * ZoomInFactor < world)
+        {
+            world *= ZoomInFactor;
+            model *= ZoomInFactor;
+        }
+
+        return new(world, model);
+    }
+
     /// <summary>Gets whether the scope is open.</summary>
     public bool IsScoped { get; private set; }
 
