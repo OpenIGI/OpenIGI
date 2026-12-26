@@ -13,7 +13,7 @@ namespace OpenIGI.Rendering;
 /// arms, and the indirect gather must not bounce light off them.
 /// </para>
 /// <para>
-/// <see cref="UnlitFirstPerson"/> is the fourth value and the newest. The studio key light the rig is
+/// <see cref="UnlitFirstPerson"/> selects baked lighting. The studio key light the rig is
 /// shaded with is a remaster light: the original draws the first-person layer through the same
 /// fixed-function lighting as every other model (<c>sub_49F700</c> installs the layer's own view block
 /// and hands the mesh to <c>sub_49B700</c>, which writes position, normal and UV and no colour at all).
@@ -30,6 +30,12 @@ public static class ForwardDrawMarker
 
     /// <summary>The first-person rig, shaded by the remaster's studio key.</summary>
     public const float LitFirstPerson = 0f;
+
+    /// <summary>A lit first-person draw with a packed tangent normal, roughness and metallic map.</summary>
+    public const float AuthoredFirstPerson = 0.25f;
+
+    /// <summary>A mapped fabric or glove on the same rig, with subdued specular lighting.</summary>
+    public const float AuthoredMatteFirstPerson = 0.375f;
 
     /// <summary>Ordinary world geometry.</summary>
     public const float World = 1f;
@@ -59,14 +65,14 @@ public static class ForwardDrawMarker
 
     /// <summary>Determines whether a marker names the draw the studio key light is for.</summary>
     /// <param name="marker">The marker <see cref="For"/> produced.</param>
-    /// <returns><see langword="true"/> only for <see cref="LitFirstPerson"/>.</returns>
-    public static bool IsStudioRig(float marker) => marker == LitFirstPerson;
+    /// <returns><see langword="true"/> for either lit rig marker.</returns>
+    public static bool IsStudioRig(float marker) => marker is LitFirstPerson or AuthoredFirstPerson or AuthoredMatteFirstPerson;
 
     /// <summary>Gets what a draw leaves in the lit target's alpha, which is not always its marker.</summary>
     /// <param name="marker">The marker <see cref="For"/> produced.</param>
     /// <returns>
-    /// The marker itself, except for <see cref="UnlitFirstPerson"/> — a shading instruction, whose alpha
+    /// The marker itself, except for authored and unlit first-person draws — a shading instruction, whose alpha
     /// is the rig's own <see cref="LitFirstPerson"/> zero. The fragment stage applies the same rule.
     /// </returns>
-    public static float AlphaFor(float marker) => marker == UnlitFirstPerson ? LitFirstPerson : marker;
+    public static float AlphaFor(float marker) => marker == UnlitFirstPerson || IsStudioRig(marker) ? LitFirstPerson : marker;
 }

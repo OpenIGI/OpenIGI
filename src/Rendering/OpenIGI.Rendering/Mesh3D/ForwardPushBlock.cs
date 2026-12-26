@@ -30,6 +30,7 @@ namespace OpenIGI.Rendering.Mesh3D;
 /// How much of the open sky the first-person rig sees, from nought under a roof to one in the open. Out of the sun the rig is
 /// lit by the sky it still sees, as the shaded ground around it is.
 /// </param>
+/// <param name="AuthoredDetail">Use the uploaded material channels on a lit rig subset.</param>
 public readonly record struct ForwardDrawState(
     Matrix4f Projection,
     SceneLighting Lighting,
@@ -47,7 +48,12 @@ public readonly record struct ForwardDrawState(
     float ObjectFogNear = 0f,
     float ObjectFogFar = 0f,
     float SunShare = 1f,
-    float SkyShare = 1f);
+    float SkyShare = 1f,
+    bool AuthoredDetail = false)
+{
+    /// <summary>Suppress hard reflections on mapped body materials without dropping their texture channels.</summary>
+    public bool Matte { get; init; }
+}
 
 /// <summary>The terrain's level-of-detail slide.</summary>
 /// <param name="Scale">How the ramp is scaled.</param>
@@ -133,6 +139,10 @@ public static class ForwardPushBlock
         block[16] = ForwardDrawMarker.For(blend, state.FirstPerson, state.Lighting.Model);
 
         bool litRig = ForwardDrawMarker.IsStudioRig(block[16]);
+        if (litRig && state.AuthoredDetail)
+        {
+            block[16] = state.Matte ? ForwardDrawMarker.AuthoredMatteFirstPerson : ForwardDrawMarker.AuthoredFirstPerson;
+        }
 
         // The lit rig's lighting is designed in display terms (the retail look), so it is divided by the
         // exposure the resolve will apply -- written raw, the eye adaptation of a dim interior multiplied

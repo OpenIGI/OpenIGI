@@ -217,6 +217,7 @@ public sealed partial class GameHost
             Labels: labels,
             DeferShadowCaster: true)
         {
+            Scene = _scene,
             Vegetation = (Viewpoint?.BodyPositionUnits / WorldScene.UnitsPerMetre,
                 _loop.Clock.TickCount, _loop.Clock.TickRate, tickBlend),
         });
@@ -765,7 +766,11 @@ public sealed partial class GameHost
                 _heldWeapon,
                 _loadedMissionForWeapon,
                 _world?.Shading.Sun,
-                (float)_window.Width / Math.Max(1, _window.Height)) { Inspection = inspection }) ?? default;
+                (float)_window.Width / Math.Max(1, _window.Height))
+            {
+                Inspection = inspection,
+                SimulationSeconds = (_loop.Clock.TickCount + (smoothPresentation ? (double)tickBlend : 1d)) / _loop.Clock.TickRate,
+            }) ?? default;
         if (!drawn.DrewRig)
         {
             DrawTitleFirstPerson(eye, inspection);

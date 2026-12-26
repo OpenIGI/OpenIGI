@@ -383,6 +383,31 @@ public sealed class ForwardPushBlockTests
         });
     }
 
+    [Fact]
+    public void OnlyLitOpaqueRigSubsetsCanOptIntoAuthoredDetail()
+    {
+        Span<float> push = stackalloc float[ForwardPushBlock.Floats];
+        var mapped = Rig with { AuthoredDetail = true };
+        ForwardPushBlock.Write(push, mapped, Matrix4f.Identity, BlendMode.Opaque, false);
+        Assert.Equal(ForwardDrawMarker.AuthoredFirstPerson, push[16]);
+        Assert.True(ForwardDrawMarker.IsStudioRig(push[16]));
+        Assert.Equal(0f, ForwardDrawMarker.AlphaFor(push[16]));
+
+        ForwardPushBlock.Write(push, mapped with { Matte = true }, Matrix4f.Identity, BlendMode.Opaque, false);
+        Assert.Equal(ForwardDrawMarker.AuthoredMatteFirstPerson, push[16]);
+        Assert.True(ForwardDrawMarker.IsStudioRig(push[16]));
+        Assert.Equal(0f, ForwardDrawMarker.AlphaFor(push[16]));
+
+        ForwardPushBlock.Write(push, Rig, Matrix4f.Identity, BlendMode.Opaque, false);
+        Assert.Equal(ForwardDrawMarker.LitFirstPerson, push[16]);
+        ForwardPushBlock.Write(push, mapped with { Lighting = SceneLighting.Baked }, Matrix4f.Identity, BlendMode.Opaque, false);
+        Assert.Equal(ForwardDrawMarker.UnlitFirstPerson, push[16]);
+        ForwardPushBlock.Write(push, mapped with { FirstPerson = false }, Matrix4f.Identity, BlendMode.Opaque, false);
+        Assert.Equal(ForwardDrawMarker.World, push[16]);
+        ForwardPushBlock.Write(push, mapped, Matrix4f.Identity, BlendMode.Additive, false);
+        Assert.Equal(ForwardDrawMarker.Translucent, push[16]);
+    }
+
     private static ForwardDrawState World => new(
         Matrix4f.Identity,
         SceneLighting.Baked,

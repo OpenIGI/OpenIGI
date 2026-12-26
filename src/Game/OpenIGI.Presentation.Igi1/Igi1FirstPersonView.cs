@@ -214,6 +214,15 @@ internal sealed class Igi1FirstPersonView(
                 && weaponAttachment is { } attachment
                 && frame.Held is { IsReady: true })
             {
+                if (frame.Held is World.HeldWeaponRenderer { ModelName: World.MinimiBelt.Body } held
+                    && mission.Player.Weapons is { } weapons)
+                {
+                    held.FeedTime = frame.SimulationSeconds;
+                    held.Reloading = weapons.State == HumanWeaponState.Reloading;
+                    held.Rounds = weapons.InHand?.Gun.RoundsInClip ?? 0;
+                    held.Reserve = held.Reloading ? weapons.InHand?.Gun.Reserve(weapons.Ammunition) ?? 0 : 0;
+                }
+
                 frame.Held.Draw(
                     attachment,
                     rigEye,

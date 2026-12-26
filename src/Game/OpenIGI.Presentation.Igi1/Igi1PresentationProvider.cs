@@ -206,7 +206,11 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
 
     /// <inheritdoc/>
     private static IHeldWeaponPresenter CreateHeldWeapon(in ViewModelPresentationRequest request) =>
-        new HeldWeaponRenderer(request.Device, request.Resources, MagicOf(request), request.Logger) { DetailMaps = request.DetailMaps };
+        new HeldWeaponRenderer(request.Device, request.Resources, MagicOf(request), request.Logger)
+        {
+            DetailMaps = request.DetailMaps,
+            FirstPerson = true,
+        };
 
     // The multipart weapon a soldier or a co-op partner holds, its flame among its parts: the renderer the player's own gun
     // is drawn with. Without it every third-person gun is one rigid mesh and never flames.

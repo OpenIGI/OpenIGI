@@ -243,18 +243,9 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var uv_2 : vec2<f32> = inputPos_0 / inputSize_0;
     var _S41 : vec3<f32> = vec3<f32>(0.0f);
     var bilin_0 : vec3<f32> = max((textureSampleLevel((uCurrent_0), (uCurrentSampler_0), (uv_2), (0.0f))).xyz, _S41);
-    var depths_0 : vec4<f32> = DepthGatherLoaded_0(uDepth_0, uv_2);
+    var uvJ_0 : vec2<f32> = uv_2 + jitter_0 / inputSize_0;
+    var depths_0 : vec4<f32> = DepthGatherLoaded_0(uDepth_0, uvJ_0);
     var foreground_0 : bool = (max(max(depths_0.x, depths_0.y), max(depths_0.z, depths_0.w))) >= 0.89999997615814209f;
-    var sj_0 : vec2<f32>;
-    if(foreground_0)
-    {
-        sj_0 = vec2<f32>(0.0f, 0.0f);
-    }
-    else
-    {
-        sj_0 = jitter_0;
-    }
-    var uvJ_0 : vec2<f32> = uv_2 + sj_0 / inputSize_0;
     var bilinJ_0 : vec3<f32> = max((textureSampleLevel((uCurrent_0), (uCurrentSampler_0), (uvJ_0), (0.0f))).xyz, _S41);
     if((p_0.control_0.x) < 0.5f)
     {
@@ -324,16 +315,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         relaxClamp_0 = 0.0f;
     }
     var relaxClamp_1 : f32 = relaxClamp_0 * believable_0;
-    if(offScreen_0)
-    {
-        _S43 = true;
-    }
-    else
-    {
-        _S43 = foreground_0;
-    }
     var refine_0 : f32;
-    if(_S43)
+    if(offScreen_0)
     {
         refine_0 = 0.0f;
     }
@@ -346,7 +329,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var sumWeight_0 : f32;
     if((p_0.control2_0.z) > 0.5f)
     {
-        var _S45 : vec3<i32> = vec3<i32>(clamp(vec2<i32>(inputPos_0 + sj_0), vec2<i32>(i32(0), i32(0)), _S39 - vec2<i32>(i32(1))), i32(0));
+        var _S45 : vec3<i32> = vec3<i32>(clamp(vec2<i32>(inputPos_0 + jitter_0), vec2<i32>(i32(0), i32(0)), _S39 - vec2<i32>(i32(1))), i32(0));
         var o_0 : vec2<f32> = (textureLoad((uSpatialAa_0), ((_S45)).xy, ((_S45)).z)).xy;
         var _S46 : f32 = min(shading_0, relaxClamp_1);
         if(offScreen_0)
@@ -417,7 +400,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                                 cov_0 = 0.0f;
                                 break;
                             }
-                            var w_0 : f32 = KernelWeight_0(_S44, vec2<f32>(_S47) + _S40 - sj_0 - inputPos_1);
+                            var w_0 : f32 = KernelWeight_0(_S44, vec2<f32>(_S47) + _S40 - jitter_0 - inputPos_1);
                             var _S50 : vec3<i32> = vec3<i32>(_S47, i32(0));
                             var c_3 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S50)).xy, ((_S50)).z)).xyz, _S41);
                             var hw_0 : f32 = w_0 * HdrWeight_0(c_3);
@@ -462,7 +445,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_1 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_0) + _S40 - sj_0 - inputPos_1);
+                            var w_1 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_0) + _S40 - jitter_0 - inputPos_1);
                             var _S52 : vec3<i32> = vec3<i32>(kk_0, i32(0));
                             var c_4 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S52)).xy, ((_S52)).z)).xyz, _S41);
                             var hw_1 : f32 = w_1 * HdrWeight_0(c_4);
@@ -509,7 +492,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_2 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_1) + _S40 - sj_0 - inputPos_1);
+                            var w_2 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_1) + _S40 - jitter_0 - inputPos_1);
                             var _S54 : vec3<i32> = vec3<i32>(kk_1, i32(0));
                             var c_5 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S54)).xy, ((_S54)).z)).xyz, _S41);
                             var hw_2 : f32 = w_2 * HdrWeight_0(c_5);
@@ -568,7 +551,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_3 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_2) + _S40 - sj_0 - inputPos_1);
+                            var w_3 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_2) + _S40 - jitter_0 - inputPos_1);
                             var _S56 : vec3<i32> = vec3<i32>(kk_2, i32(0));
                             var c_6 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S56)).xy, ((_S56)).z)).xyz, _S41);
                             var hw_3 : f32 = w_3 * HdrWeight_0(c_6);
@@ -615,7 +598,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_4 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_3) + _S40 - sj_0 - inputPos_1);
+                            var w_4 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_3) + _S40 - jitter_0 - inputPos_1);
                             var _S58 : vec3<i32> = vec3<i32>(kk_3, i32(0));
                             var c_7 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S58)).xy, ((_S58)).z)).xyz, _S41);
                             var hw_4 : f32 = w_4 * HdrWeight_0(c_7);
@@ -662,7 +645,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_5 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_4) + _S40 - sj_0 - inputPos_1);
+                            var w_5 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_4) + _S40 - jitter_0 - inputPos_1);
                             var _S60 : vec3<i32> = vec3<i32>(kk_4, i32(0));
                             var c_8 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S60)).xy, ((_S60)).z)).xyz, _S41);
                             var hw_5 : f32 = w_5 * HdrWeight_0(c_8);
@@ -721,7 +704,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_6 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_5) + _S40 - sj_0 - inputPos_1);
+                            var w_6 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_5) + _S40 - jitter_0 - inputPos_1);
                             var _S62 : vec3<i32> = vec3<i32>(kk_5, i32(0));
                             var c_9 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S62)).xy, ((_S62)).z)).xyz, _S41);
                             var hw_6 : f32 = w_6 * HdrWeight_0(c_9);
@@ -768,7 +751,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_7 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_6) + _S40 - sj_0 - inputPos_1);
+                            var w_7 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_6) + _S40 - jitter_0 - inputPos_1);
                             var _S64 : vec3<i32> = vec3<i32>(kk_6, i32(0));
                             var c_10 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S64)).xy, ((_S64)).z)).xyz, _S41);
                             var hw_7 : f32 = w_7 * HdrWeight_0(c_10);
@@ -815,7 +798,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                             {
                                 break;
                             }
-                            var w_8 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_7) + _S40 - sj_0 - inputPos_1);
+                            var w_8 : f32 = KernelWeight_0(_S44, vec2<f32>(kk_7) + _S40 - jitter_0 - inputPos_1);
                             var _S66 : vec3<i32> = vec3<i32>(kk_7, i32(0));
                             var c_11 : vec3<f32> = max((textureLoad((uCurrent_0), ((_S66)).xy, ((_S66)).z)).xyz, _S41);
                             var hw_8 : f32 = w_8 * HdrWeight_0(c_11);
@@ -846,15 +829,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         current_0 = bilinJ_0;
     }
     var cov_9 : f32 = saturate(cov_0);
-    if(foreground_0)
-    {
-        var _S67 : vec2<u32> = vec2<u32>(_S35);
-        textureStore((uHistoryColour_0), (_S67), (vec4<f32>(current_0, 1.0f)));
-        textureStore((uHistoryMetadata_0), (_S67), (vec4<f32>(cov_9 / _S37, 0.0f, 0.0f, 0.0f)));
-        return;
-    }
-    const _S68 : vec3<f32> = vec3<f32>(1.00000001504746622e+30f, 1.00000001504746622e+30f, 1.00000001504746622e+30f);
-    const _S69 : vec3<f32> = vec3<f32>(-1.00000001504746622e+30f, -1.00000001504746622e+30f, -1.00000001504746622e+30f);
+    const _S67 : vec3<f32> = vec3<f32>(1.00000001504746622e+30f, 1.00000001504746622e+30f, 1.00000001504746622e+30f);
+    const _S68 : vec3<f32> = vec3<f32>(-1.00000001504746622e+30f, -1.00000001504746622e+30f, -1.00000001504746622e+30f);
     var tap_0 : vec4<f32> = (textureSampleLevel((uCurrent_0), (uCurrentSampler_0), (uvJ_0 + vec2<f32>(-1.0f, -1.0f) / inputSize_0), (0.0f)));
     var s_2 : vec3<f32> = ToBox_0(max(tap_0.xyz, _S41));
     var tap_1 : vec4<f32> = (textureSampleLevel((uCurrent_0), (uCurrentSampler_0), (uvJ_0 + vec2<f32>(0.0f, -1.0f) / inputSize_0), (0.0f)));
@@ -874,23 +850,23 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var tap_8 : vec4<f32> = (textureSampleLevel((uCurrent_0), (uCurrentSampler_0), (uvJ_0 + vec2<f32>(1.0f, 1.0f) / inputSize_0), (0.0f)));
     var s_10 : vec3<f32> = ToBox_0(max(tap_8.xyz, _S41));
     var reactive_0 : f32 = saturate(4.0f * max(0.0f, max(max(max(max(max(max(max(max(max(0.0f, tap_0.w - 1.0f), tap_1.w - 1.0f), tap_2.w - 1.0f), tap_3.w - 1.0f), tap_4.w - 1.0f), tap_5.w - 1.0f), tap_6.w - 1.0f), tap_7.w - 1.0f), tap_8.w - 1.0f)));
-    var _S70 : vec3<f32> = vec3<f32>(9.0f);
-    var mu_0 : vec3<f32> = (s_2 + s_3 + s_4 + s_5 + s_6 + s_7 + s_8 + s_9 + s_10) / _S70;
-    var sigma_0 : vec3<f32> = sqrt(max((s_2 * s_2 + s_3 * s_3 + s_4 * s_4 + s_5 * s_5 + s_6 * s_6 + s_7 * s_7 + s_8 * s_8 + s_9 * s_9 + s_10 * s_10) / _S70 - mu_0 * mu_0, _S41));
-    var boxLo_0 : vec3<f32> = max(min(min(min(min(min(min(min(min(min(_S68, s_2), s_3), s_4), s_5), s_6), s_7), s_8), s_9), s_10), mu_0 - sigma_0);
-    var boxHi_0 : vec3<f32> = min(max(max(max(max(max(max(max(max(max(_S69, s_2), s_3), s_4), s_5), s_6), s_7), s_8), s_9), s_10), mu_0 + sigma_0);
+    var _S69 : vec3<f32> = vec3<f32>(9.0f);
+    var mu_0 : vec3<f32> = (s_2 + s_3 + s_4 + s_5 + s_6 + s_7 + s_8 + s_9 + s_10) / _S69;
+    var sigma_0 : vec3<f32> = sqrt(max((s_2 * s_2 + s_3 * s_3 + s_4 * s_4 + s_5 * s_5 + s_6 * s_6 + s_7 * s_7 + s_8 * s_8 + s_9 * s_9 + s_10 * s_10) / _S69 - mu_0 * mu_0, _S41));
+    var boxLo_0 : vec3<f32> = max(min(min(min(min(min(min(min(min(min(_S67, s_2), s_3), s_4), s_5), s_6), s_7), s_8), s_9), s_10), mu_0 - sigma_0);
+    var boxHi_0 : vec3<f32> = min(max(max(max(max(max(max(max(max(max(_S68, s_2), s_3), s_4), s_5), s_6), s_7), s_8), s_9), s_10), mu_0 + sigma_0);
     if(offScreen_0)
     {
-        var _S71 : vec2<u32> = vec2<u32>(_S35);
-        textureStore((uHistoryColour_0), (_S71), (vec4<f32>(current_0, 1.0f - reactive_0)));
-        textureStore((uHistoryMetadata_0), (_S71), (vec4<f32>(1.0f / _S37, 0.0f, 0.0f, 0.0f)));
+        var _S70 : vec2<u32> = vec2<u32>(_S35);
+        textureStore((uHistoryColour_0), (_S70), (vec4<f32>(current_0, 1.0f - reactive_0)));
+        textureStore((uHistoryMetadata_0), (_S70), (vec4<f32>(1.0f / _S37, 0.0f, 0.0f, 0.0f)));
         return;
     }
     if(believable_0 < 0.5f)
     {
-        var _S72 : vec2<u32> = vec2<u32>(_S35);
-        textureStore((uHistoryColour_0), (_S72), (vec4<f32>(current_0, 1.0f - reactive_0)));
-        textureStore((uHistoryMetadata_0), (_S72), (vec4<f32>(cov_9 / _S37, 0.0f, 0.0f, 0.0f)));
+        var _S71 : vec2<u32> = vec2<u32>(_S35);
+        textureStore((uHistoryColour_0), (_S71), (vec4<f32>(current_0, 1.0f - reactive_0)));
+        textureStore((uHistoryMetadata_0), (_S71), (vec4<f32>(cov_9 / _S37, 0.0f, 0.0f, 0.0f)));
         return;
     }
     var hist4_0 : vec4<f32> = SampleHistoryCatmullRom_0(prevUv_0);
@@ -906,21 +882,21 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     if(offScreen_0)
     {
-        var _S73 : vec2<u32> = vec2<u32>(_S35);
-        textureStore((uHistoryColour_0), (_S73), (vec4<f32>(current_0, 1.0f - reactive_0)));
-        textureStore((uHistoryMetadata_0), (_S73), (vec4<f32>(cov_9 / _S37, 0.0f, 0.0f, 0.0f)));
+        var _S72 : vec2<u32> = vec2<u32>(_S35);
+        textureStore((uHistoryColour_0), (_S72), (vec4<f32>(current_0, 1.0f - reactive_0)));
+        textureStore((uHistoryMetadata_0), (_S72), (vec4<f32>(cov_9 / _S37, 0.0f, 0.0f, 0.0f)));
         return;
     }
     var h_0 : vec3<f32> = ToBox_0(hLin_0);
-    var _S74 : vec3<f32> = vec3<f32>(0.5f);
-    var centre_0 : vec3<f32> = (boxLo_0 + boxHi_0) * _S74;
+    var _S73 : vec3<f32> = vec3<f32>(0.5f);
+    var centre_0 : vec3<f32> = (boxLo_0 + boxHi_0) * _S73;
     var e_0 : vec3<f32> = h_0 - centre_0;
-    var ratio_0 : vec3<f32> = abs(e_0) / max((boxHi_0 - boxLo_0) * _S74, vec3<f32>(0.00000999999974738f));
-    var _S75 : f32 = max(ratio_0.x, max(ratio_0.y, ratio_0.z));
+    var ratio_0 : vec3<f32> = abs(e_0) / max((boxHi_0 - boxLo_0) * _S73, vec3<f32>(0.00000999999974738f));
+    var _S74 : f32 = max(ratio_0.x, max(ratio_0.y, ratio_0.z));
     var h_1 : vec3<f32>;
-    if(_S75 > 1.0f)
+    if(_S74 > 1.0f)
     {
-        h_1 = centre_0 + e_0 / vec3<f32>(_S75);
+        h_1 = centre_0 + e_0 / vec3<f32>(_S74);
     }
     else
     {
@@ -928,15 +904,23 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     var hClip_0 : vec3<f32> = FromBox_0(h_1);
     var remembered_0 : f32 = saturate(1.0f - hist4_0.w);
-    var _S76 : f32 = min(relaxClamp_1, 1.0f - remembered_0);
-    var wClip_0 : f32 = (1.0f - _S76) * HdrWeight_0(hClip_0);
-    var wLin_0 : f32 = _S76 * HdrWeight_0(hLin_0);
-    var hist_0 : vec3<f32> = (hClip_0 * vec3<f32>(wClip_0) + hLin_0 * vec3<f32>(wLin_0)) / vec3<f32>(max(wClip_0 + wLin_0, 9.99999997475242708e-07f));
-    var _S77 : f32 = min(min(count_0 + cov_9, _S37), mix(_S37, 3.0f, saturate(speed_0 / 8.0f)));
-    var blend_0 : f32;
-    if(_S77 > 9.99999997475242708e-07f)
+    var _S75 : f32 = min(relaxClamp_1, 1.0f - remembered_0);
+    if(foreground_0)
     {
-        blend_0 = saturate(cov_9 / _S77);
+        relaxClamp_0 = _S75 * saturate(1.0f - speed_0);
+    }
+    else
+    {
+        relaxClamp_0 = _S75;
+    }
+    var wClip_0 : f32 = (1.0f - relaxClamp_0) * HdrWeight_0(hClip_0);
+    var wLin_0 : f32 = relaxClamp_0 * HdrWeight_0(hLin_0);
+    var hist_0 : vec3<f32> = (hClip_0 * vec3<f32>(wClip_0) + hLin_0 * vec3<f32>(wLin_0)) / vec3<f32>(max(wClip_0 + wLin_0, 9.99999997475242708e-07f));
+    var _S76 : f32 = min(min(count_0 + cov_9, _S37), mix(_S37, 3.0f, saturate(speed_0 / 8.0f)));
+    var blend_0 : f32;
+    if(_S76 > 9.99999997475242708e-07f)
+    {
+        blend_0 = saturate(cov_9 / _S76);
     }
     else
     {
@@ -944,13 +928,13 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     }
     var lc_0 : f32 = Luma_0(current_0);
     var lh_0 : f32 = Luma_0(hist_0);
-    var _S78 : f32 = max(max(max(blend_0, 1.0f - max(1.0f - saturate(1.0f - 4.0f / _S37) * saturate(speed_0), saturate(abs(lc_0 - lh_0) / max(max(lc_0, lh_0), 0.00009999999747379f)))), saturate(2.0f * (0.5f - min(shading_0, _S76)))), 0.85000002384185791f * reactive_0);
-    var _S79 : f32 = min(_S77, max(cov_9, 0.25f) / max(_S78, 0.00100000004749745f));
-    var wc_0 : f32 = _S78 * HdrWeight_0(current_0);
-    var wh_0 : f32 = (1.0f - _S78) * HdrWeight_0(hist_0);
-    var _S80 : vec2<u32> = vec2<u32>(_S35);
-    textureStore((uHistoryColour_0), (_S80), (vec4<f32>(max((current_0 * vec3<f32>(wc_0) + hist_0 * vec3<f32>(wh_0)) / vec3<f32>(max(wc_0 + wh_0, 9.99999997475242708e-07f)), _S41), 1.0f - max(reactive_0, 0.5f * remembered_0))));
-    textureStore((uHistoryMetadata_0), (_S80), (vec4<f32>(_S79 / _S37, 0.0f, 0.0f, 0.0f)));
+    var _S77 : f32 = max(max(max(blend_0, 1.0f - max(1.0f - saturate(1.0f - 4.0f / _S37) * saturate(speed_0), saturate(abs(lc_0 - lh_0) / max(max(lc_0, lh_0), 0.00009999999747379f)))), saturate(2.0f * (0.5f - min(shading_0, relaxClamp_0)))), 0.85000002384185791f * reactive_0);
+    var _S78 : f32 = min(_S76, max(cov_9, 0.25f) / max(_S77, 0.00100000004749745f));
+    var wc_0 : f32 = _S77 * HdrWeight_0(current_0);
+    var wh_0 : f32 = (1.0f - _S77) * HdrWeight_0(hist_0);
+    var _S79 : vec2<u32> = vec2<u32>(_S35);
+    textureStore((uHistoryColour_0), (_S79), (vec4<f32>(max((current_0 * vec3<f32>(wc_0) + hist_0 * vec3<f32>(wh_0)) / vec3<f32>(max(wc_0 + wh_0, 9.99999997475242708e-07f)), _S41), 1.0f - max(reactive_0, 0.5f * remembered_0))));
+    textureStore((uHistoryMetadata_0), (_S79), (vec4<f32>(_S78 / _S37, 0.0f, 0.0f, 0.0f)));
     return;
 }
 

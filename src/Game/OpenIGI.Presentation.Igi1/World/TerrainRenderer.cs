@@ -551,7 +551,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
                     }
                 }
 
-                _grass.Draw(camera, _frame, _tiles.GrassDensity);
+                _grass.Draw(camera, _frame, _tiles);
             }
             _batcher.Trim(_frame, CacheLimit);
             return;
@@ -682,7 +682,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _device.SetMaterialOverride(SurfaceMaterial.Default);
         _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
 
-        _grass.Draw(camera, _frame, _tiles.GrassDensity);
+        _grass.Draw(camera, _frame, _tiles);
         LastChunkCount = result.Emitted - occludedChunks;
         LastPassCount = passes;
         LastBatchCount = batches;

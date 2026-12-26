@@ -38,7 +38,7 @@ OPENIGI_DEPTH_SLOT(0) uDepth;
 [[vk::binding(5, 0)]] [[vk::image_format("rgba16f")]] WTexture2D<float4> uSpecularAlbedo;
 [[vk::binding(6, 0)]] [[vk::image_format("rgba16f")]] WTexture2D<float4> uNormalRoughness;
 
-// The rig's base colour and view-space normal, w one where a rig surface was drawn.
+// The rig's base colour and view-space normal, alpha carries metallic and one plus roughness.
 [[vk::binding(8, 0)]] Texture2D<float4> uRigBaseColour;
 [[vk::binding(9, 0)]] Texture2D<float4> uRigNormal;
 
@@ -51,9 +51,7 @@ OPENIGI_DEPTH_SLOT(0) uDepth;
 // drawn this near.
 static const float kForegroundDepthFloor = 0.9;
 
-// The rig's one material, as World/Mesh3D.slang's key light shades it.
-static const float kRigRoughness = 0.45;
-static const float kRigMetallic = 0.35;
+
 
 struct Params
 {
@@ -109,16 +107,19 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     float4 rigNormal = uRigNormal.Load(int3(px, 0));
     if (depth >= kForegroundDepthFloor && rigNormal.w > 0.5)
     {
-        float3 rigBase = uRigBaseColour.Load(int3(px, 0)).rgb;
+        float4 rig = uRigBaseColour.Load(int3(px, 0));
+        float3 rigBase = rig.rgb;
+        float rigMetallic = rig.a;
+        float rigRoughness = saturate(rigNormal.w - 1.0);
         float3 viewNormal = normalize(rigNormal.xyz);
 
         // The rig is a hand's length away and its key light takes the eye as the view axis; so does this.
         float rigNDotV = -viewNormal.z;
-        float3 rigF0 = lerp(float3(0.04, 0.04, 0.04), rigBase, kRigMetallic);
+        float3 rigF0 = lerp(float3(0.04, 0.04, 0.04), rigBase, rigMetallic);
 
-        uDiffuseAlbedo.Store(px, float4(rigBase * (1.0 - kRigMetallic), 1.0));
-        uSpecularAlbedo.Store(px, float4(EnvBRDFApprox2(rigF0, kRigRoughness * kRigRoughness, rigNDotV), 1.0));
-        uNormalRoughness.Store(px, float4(normalize(mul(p.viewToWorld, float4(viewNormal, 0.0)).xyz), kRigRoughness));
+        uDiffuseAlbedo.Store(px, float4(rigBase * (1.0 - rigMetallic), 1.0));
+        uSpecularAlbedo.Store(px, float4(EnvBRDFApprox2(rigF0, rigRoughness * rigRoughness, rigNDotV), 1.0));
+        uNormalRoughness.Store(px, float4(normalize(mul(p.viewToWorld, float4(viewNormal, 0.0)).xyz), rigRoughness));
         uBeforeTransparency.Store(px, uLit.Load(int3(px, 0)));
         return;
     }

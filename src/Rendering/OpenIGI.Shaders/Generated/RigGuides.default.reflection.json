@@ -25,7 +25,7 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "ShaderResource",
-        "register": 0,
+        "register": 1,
         "space": 0
       }
     },
@@ -40,7 +40,7 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "Sampler",
-        "register": 0,
+        "register": 1,
         "space": 0
       }
     },
@@ -55,7 +55,7 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "ShaderResource",
-        "register": 1,
+        "register": 2,
         "space": 0
       }
     },
@@ -70,7 +70,37 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "Sampler",
-        "register": 1,
+        "register": 2,
+        "space": 0
+      }
+    },
+    {
+      "name": "uDetail",
+      "group": 0,
+      "binding": 4,
+      "kind": "Texture",
+      "dimensions": 2,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "ShaderResource",
+        "register": 0,
+        "space": 0
+      }
+    },
+    {
+      "name": "uDetailSampler",
+      "group": 0,
+      "binding": 5,
+      "kind": "Sampler",
+      "dimensions": 0,
+      "storageFormat": "None",
+      "wgslStorageFormat": "None",
+      "storageAccess": "None",
+      "hlsl": {
+        "class": "Sampler",
+        "register": 0,
         "space": 0
       }
     },
@@ -85,7 +115,7 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "ShaderResource",
-        "register": 2,
+        "register": 3,
         "space": 0
       }
     },
@@ -100,7 +130,7 @@
       "storageAccess": "None",
       "hlsl": {
         "class": "Sampler",
-        "register": 2,
+        "register": 3,
         "space": 0
       }
     }

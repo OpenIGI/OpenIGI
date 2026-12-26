@@ -999,6 +999,9 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             image.Height);
 
     // The textures the models name, loaded on first use.
+    internal PlayerSkin? LoadPlayerSkin(string model, MeshGeometry geometry) =>
+        PlayerSkin.Load(_resources.Overrides, model, geometry, _logger);
+
     internal TexTextureCache Textures =>
         (_textureCache ??= new(_device, _resources, _logger, LogCategory) { Loaded = AttachDetail, DetailMaps = DetailMaps }).Current();
 }

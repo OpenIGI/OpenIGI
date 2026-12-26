@@ -46,6 +46,9 @@ public readonly record struct TerrainFrame(
 {
     /// <summary>Simulated body contact in world metres and the presentation clock for moving vegetation.</summary>
     public (Vector3d? Feet, int Tick, int Rate, float Blend) Vegetation { get; init; }
+
+    /// <summary>Static placements whose floors can cover otherwise grassy terrain.</summary>
+    public WorldScene? Scene { get; init; }
 }
 
 /// <summary>Draws a title's ground.</summary>

@@ -102,7 +102,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
         _lightmapPages = new WorldLightmapPages(device, resources, formats, _logger);
         _subsets = new WorldSubsetResolver(device, _logger, _transforms, _textures, _lightmapPages);
         _frameState = new WorldFrameState(_transforms, _subsets, _occlusionSettle);
-        _trees = formats == AssetFormatProfile.Igi1 ? new TreeCanopy(device, _logger) : null;
+        _trees = formats == AssetFormatProfile.Igi1 ? new TreeCanopy(device, _logger, resources) : null;
     }
 
     private readonly TreeCanopy? _trees;
@@ -1170,6 +1170,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
     {
         _inspectionScene = null;
         ReleaseModelCell();
+        _trees?.Clear();
         _textures.Reload();
         _subsets.MeltResolvedSubsets();
     }

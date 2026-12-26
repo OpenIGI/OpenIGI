@@ -110,8 +110,15 @@ internal sealed partial class PlayerBodyRenderer(
             return false;
         }
 
-        if (!SoldierBodyModel.TryPose(mission, model, view, _logger, out SoldierBodyModel? body, out MeshGeometry? geometry, out Vertex3D[]? skin)
-            || _owner.Meshes.BuildGroup(mission, new SoldierLoadedGroup(new SoldierModelGroup(body), model, view, geometry, skin)) is not { } group)
+        if (!SoldierBodyModel.TryPose(mission, model, view, _logger, out SoldierBodyModel? body, out MeshGeometry? geometry, out Vertex3D[]? skin))
+        {
+            return false;
+        }
+
+        PlayerSkin? detail = _owner.LoadPlayerSkin(model, geometry);
+        MeshGeometry drawing = detail?.Geometry ?? geometry;
+        Vertex3D[] stand = detail?.Apply(skin) ?? skin;
+        if (_owner.Meshes.BuildGroup(mission, new SoldierLoadedGroup(new SoldierModelGroup(body), model, view, drawing, stand)) is not { } group)
         {
             return false;
         }
@@ -146,7 +153,7 @@ internal sealed partial class PlayerBodyRenderer(
         _state.View = view;
         _state.Model = group.Body;
         _group = group;
-        _member = new Member(new SoldierAgent(view, default), own);
+        _member = new Member(new SoldierAgent(view, default), own) { Detail = detail, SkinScratch = skin };
         _ground = _sim.MakeGroundQuery();
         _active = false;
         _hasTickState = false;

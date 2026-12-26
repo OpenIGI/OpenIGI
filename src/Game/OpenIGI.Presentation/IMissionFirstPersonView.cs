@@ -36,6 +36,9 @@ public readonly record struct FirstPersonFrame(
 {
     /// <summary>Gets the optional inspection transform for the foreground rig alone.</summary>
     public Rendering.InspectionFrame? Inspection { get; init; }
+
+    /// <summary>Interpolated simulation time for foreground animation, in seconds.</summary>
+    public double SimulationSeconds { get; init; }
 }
 
 /// <summary>What the first-person view drew.</summary>

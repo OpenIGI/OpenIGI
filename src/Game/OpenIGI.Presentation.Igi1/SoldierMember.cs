@@ -31,6 +31,8 @@ namespace OpenIGI.Presentation.Igi1;
 /// <param name="mesh">Its own skinned mesh.</param>
 internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
 {
+    internal PlayerSkin? Detail { get; init; }
+
     /// <summary>The soldier as the shots find it, made the first time one looks.</summary>
     public IShootableBody? Body { get; set; }
 

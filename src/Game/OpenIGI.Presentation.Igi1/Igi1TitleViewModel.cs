@@ -1,6 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Engine.Time;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
@@ -94,7 +95,11 @@ public sealed class Igi1TitleViewModel : ITitleViewModelPresenter
                 _held,
                 _mission,
                 Shading.Sun,
-                Projection: projection) { Inspection = Inspection });
+                Projection: projection)
+            {
+                Inspection = Inspection,
+                SimulationSeconds = (view.Tick + (double)view.PoseInterpolation) / GameClock.DefaultTickRate,
+            });
     }
 
     /// <inheritdoc/>

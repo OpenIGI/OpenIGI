@@ -38,6 +38,7 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
     private MefModel? _model;
     private MeshGeometry? _geometry;
     private Vertex3D[] _skinned = [];
+    private PlayerSkin? _playerSkin;
     private MeshHandle _mesh = MeshHandle.None;
     private MtpInstance? _instance;
     private LoadedPack? _pack;
@@ -94,6 +95,11 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
 
         _model = model;
         _skinned = [.. _geometry.Vertices];
+        _playerSkin = PlayerSkin.Load(_resources.Overrides, HumanView.ModelName, _geometry, _logger);
+        if (_playerSkin is not null)
+        {
+            _geometry = _playerSkin.Geometry;
+        }
         _poseIsStale = true;
         (_pack, _instance) = FindInstance(mission, HumanView.ModelName);
 
@@ -202,7 +208,7 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
 
             if (DetailMaps is not null)
             {
-                _device.SetMaterialOverride(Textures.ForUpload(diffuse, SurfaceMaterial.Default));
+                _device.SetMaterialOverride(Textures.ForUpload(diffuse, SurfaceMaterial.Body));
             }
 
             _device.DrawMesh(
@@ -259,13 +265,14 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
         {
             // Created animated once, replaced in place from then on: the pose being replaced becomes
             // the mesh's previous-pose stream, which is what the between-tick blend draws against.
+            Vertex3D[] posed = _playerSkin?.Apply(_skinned) ?? _skinned;
             if (_mesh.IsValid)
             {
-                _device.UpdateAnimatedMesh(_mesh, _skinned);
+                _device.UpdateAnimatedMesh(_mesh, posed);
             }
             else
             {
-                _mesh = _device.CreateAnimatedMesh(_skinned, _geometry!.Indices);
+                _mesh = _device.CreateAnimatedMesh(posed, _geometry!.Indices);
             }
         }
         catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
@@ -293,6 +300,7 @@ internal sealed class ViewModelRenderer : IViewModelPresenter
         _geometry = null;
         _model = null;
         _skinned = [];
+        _playerSkin = null;
         _instance = null;
         _pack = null;
     }

@@ -25,6 +25,7 @@ internal sealed class TerrainTileTextures
     private readonly IWorkScheduler _work;
     private TerrainMaterial[] _profiles = [];
     internal float[] GrassDensity { get; private set; } = [];
+    internal GrassProfile Grass { get; private set; } = GrassProfile.Default;
     private TextureHandle[] _corrected = [];
     private TextureHandle[] _authored = [];
     private GroundChoices?[] _ground = [];
@@ -184,6 +185,20 @@ internal sealed class TerrainTileTextures
             derivedDetail = prepared;
         }
 
+        Grass = GrassProfile.Default;
+        if (AuthoredSurface.TryMaterialFile(_overrides, GrassProfile.Path, out var bytes))
+        {
+            try
+            {
+                Grass = GrassProfile.Read(bytes);
+                _logger.Information(LogCategory, "Packed vegetation: grass.");
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException)
+            {
+                _logger.Warning(LogCategory, $"Using default grass: {ex.Message}");
+            }
+        }
+
         for (int i = 0; i < _tiles.Length; i++)
         {
             TextureImage tile = atlas.Tiles[i];
@@ -198,7 +213,7 @@ internal sealed class TerrainTileTextures
             }
 
             _profiles[i] = _materials.TerrainFor(tile.GetLevel(0));
-            GrassDensity[i] = GrassPatch.Density(_profiles[i].Label);
+            GrassDensity[i] = Grass.Weight(_profiles[i].Label);
             if (_profiles[i].HighlightKnee != 0)
             {
                 // Keep the original available for live switches to Vanilla.

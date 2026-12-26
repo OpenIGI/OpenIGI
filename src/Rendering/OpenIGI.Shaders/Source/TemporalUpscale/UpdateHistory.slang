@@ -150,12 +150,10 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     float2 uv = inputPos / inputSize;
     float3 bilin = max(uCurrent.SampleLevel(uCurrentSampler, uv, 0.0).rgb, 0.0);
 
-    // The first-person layer is drawn without the jitter, so it is reconstructed unjittered and never
-    // accumulated: it is always this frame's.
-    float4 depths = OPENIGI_DEPTH_GATHER(uDepth, uDepthSampler, uv);
+    // Both projections use the same subpixel sample. Locate the rig in the jittered depth buffer.
+    float2 uvJ = uv + (jitter / inputSize);
+    float4 depths = OPENIGI_DEPTH_GATHER(uDepth, uDepthSampler, uvJ);
     bool foreground = max(max(depths.x, depths.y), max(depths.z, depths.w)) >= 0.9;
-    float2 sj = foreground ? float2(0.0, 0.0) : jitter;
-    float2 uvJ = uv + (sj / inputSize);
     float3 bilinJ = max(uCurrent.SampleLevel(uCurrentSampler, uvJ, 0.0).rgb, 0.0);
 
     if (p.control.x < 0.5)
@@ -190,12 +188,12 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     // The kernel narrows toward one history texel only where the history is trusted; elsewhere this
     // frame alone has to fill the texel, so it keeps the full input-pixel footprint.
-    float refine = (offScreen || foreground) ? 0.0 : saturate((16.0 * believable * shading) - 13.0);
+    float refine = offScreen ? 0.0 : saturate((16.0 * believable * shading) - 13.0);
     float k = lerp(1.0, scale, refine);
 
     if (p.control2.z > 0.5)
     {
-        int2 rp = clamp(int2(inputPos + sj), int2(0, 0), inputPixels - 1);
+        int2 rp = clamp(int2(inputPos + jitter), int2(0, 0), inputPixels - 1);
         float2 o = uSpatialAa.Load(int3(rp, 0)).xy;
         float lf = min(shading, relaxClamp);
         float lerpAmt = (offScreen || believable < 0.5) ? 1.0 : saturate(1.0 - (4.0 * lf));
@@ -217,7 +215,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
                 continue;
             }
 
-            float2 pos = float2(kk) + 0.5 - sj;
+            float2 pos = float2(kk) + 0.5 - jitter;
             float w = KernelWeight(k, pos - inputPos);
             float3 c = max(uCurrent.Load(int3(kk, 0)).rgb, 0.0);
             float hw = w * HdrWeight(c);
@@ -229,13 +227,6 @@ void computeMain(uint3 id : SV_DispatchThreadID)
 
     float3 current = sumWeight > 1e-6 ? sumColour / sumWeight : bilinJ;
     cov = saturate(cov);
-
-    if (foreground)
-    {
-        uHistoryColour.Store(px, float4(current, 1.0));
-        uHistoryMetadata.Store(px, float4(cov / N, 0.0, 0.0, 0.0));
-        return;
-    }
 
     // The neighbourhood box, and how much of it was drawn additively this frame.
     float add = 0.0;
@@ -305,6 +296,12 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     // Where an additive effect was remembered, the unclipped history is not to be trusted either.
     float remembered = saturate(1.0 - hist4.a);
     relaxClamp = min(relaxClamp, 1.0 - remembered);
+    // During fast recoil and reloads several parts can cross inside the narrow rig depth range.
+    // Keep their reprojected colour inside the current neighbourhood once motion spans a pixel.
+    if (foreground)
+    {
+        relaxClamp *= saturate(1.0 - speed);
+    }
 
     float wClip = (1.0 - relaxClamp) * HdrWeight(hClip);
     float wLin = relaxClamp * HdrWeight(hLin);

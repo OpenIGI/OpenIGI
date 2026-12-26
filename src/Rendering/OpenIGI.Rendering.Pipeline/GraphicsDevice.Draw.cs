@@ -301,11 +301,8 @@ public sealed partial class GraphicsDevice : ISdfTextDevice
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The first-person rig is drawn without the world's jitter for the engine's own resolve, which knows
-    /// the layer and never accumulates it. An NVIDIA reconstruction knows no such layer: every pixel it is
-    /// given has to carry the jitter it is told about, or the rig's edges are reconstructed from samples it
-    /// thinks were moved and were not. So under one the device jitters the rig itself, by the same render
-    /// pixels as the world, and keeps the unjittered projection for measuring the rig's motion.
+    /// The rig brings its own projection. Apply the world's subpixel offset here so both temporal
+    /// resolvers see the same sample pattern across the silhouette. Keep the original for motion.
     /// </remarks>
     public void SetProjection(in Matrix4f projection)
     {
@@ -319,7 +316,7 @@ public sealed partial class GraphicsDevice : ISdfTextDevice
 
     /// <summary>Gets a value indicating whether the first-person rig is drawn with the world's jitter.</summary>
     private bool RigJittered =>
-        Capturing && _taa.Accumulates && _reconstructionPlan.Active != ReconstructionKind.Engine && _scene is not null;
+        Capturing && _taa.Accumulates && _scene is not null;
 
     /// <summary>The world's jitter as a clip-space translation, in this frame's render pixels.</summary>
     private Matrix4f RigJitter() => _scene is { } scene
@@ -617,6 +614,10 @@ public sealed partial class GraphicsDevice : ISdfTextDevice
                     + ForwardPushBlock.EnvironmentKey(_lighting, _viewModelSkyColour, _viewModelSkylight, exposure),
                 SunShare = _viewModelSunlight,
                 SkyShare = _viewModelSkylight,
+                // Matte gloves still need their authored channels. Dropping the map
+                // would give them the legacy weapon's metallic response.
+                AuthoredDetail = _material.AuthoredDetail,
+                Matte = _material.Matte,
             };
 
             ForwardPushBlock.Write(push, lit, modelView, blend, hasLightmap);

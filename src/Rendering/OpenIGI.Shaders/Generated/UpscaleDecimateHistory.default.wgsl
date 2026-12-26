@@ -158,7 +158,6 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
 {
     var _S18 : vec2<i32>;
     var _S19 : vec3<i32>;
-    var eOcc_1 : f32;
     var _S20 : vec3<i32>;
     var _S21 : vec3<i32>;
     var _S22 : vec3<i32>;
@@ -179,7 +178,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         return;
     }
     var _S26 : vec2<i32> = _S24 - vec2<i32>(i32(1));
-    var rasterUv_0 : vec2<f32> = (vec2<f32>(_S23) + vec2<f32>(0.5f)) * p_0.resolution_0.zw;
+    var _S27 : vec2<f32> = vec2<f32>(0.5f);
+    var rasterUv_0 : vec2<f32> = (vec2<f32>(_S23) + _S27) * p_0.resolution_0.zw;
     var d_4 : f32 = DepthBilinearLoaded_0(uDepth_0, rasterUv_0);
     var currentUv_0 : vec2<f32> = rasterUv_0 - p_0.jitter_0.xy * p_0.resolution_0.zw;
     var prevRasterUv_1 : vec2<f32> = currentUv_0 - (textureSampleLevel((uDilatedVelocity_0), (uDilatedVelocitySampler_0), (rasterUv_0), (0.0f))).xy + p_0.jitter_0.zw * p_0.resolution_0.zw;
@@ -196,31 +196,52 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         textureStore((uRejection_0), (vec2<u32>(_S23)), (vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f)));
         return;
     }
-    var _S27 : vec2<i32> = vec2<i32>(prevRasterUv_1 * p_0.resolution_0.xy);
-    const _S28 : vec2<i32> = vec2<i32>(i32(1), i32(0));
-    const _S29 : vec2<i32> = vec2<i32>(i32(-1), i32(0));
-    const _S30 : vec2<i32> = vec2<i32>(i32(0), i32(1));
-    const _S31 : vec2<i32> = vec2<i32>(i32(0), i32(-1));
-    var _S32 : f32 = DistanceOrFar_0(d_4);
-    var _S33 : vec3<i32> = vec3<i32>(_S23, i32(0));
-    var _S34 : vec2<f32> = (textureLoad((uDilatedVelocity_0), ((_S33)).xy, ((_S33)).z)).xy * p_0.resolution_0.xy;
+    var _S28 : vec2<i32> = vec2<i32>(prevRasterUv_1 * p_0.resolution_0.xy);
+    var eOcc_1 : f32;
+    if(d_4 >= 0.89999997615814209f)
+    {
+        var _S29 : vec2<i32> = vec2<i32>(floor(prevRasterUv_1 * p_0.resolution_0.xy - _S27));
+        const _S30 : vec2<i32> = vec2<i32>(i32(0), i32(0));
+        var _S31 : vec3<i32> = vec3<i32>(clamp(_S29, _S30, _S26), i32(0));
+        var _S32 : vec3<i32> = vec3<i32>(clamp(_S29 + vec2<i32>(i32(1), i32(0)), _S30, _S26), i32(0));
+        var _S33 : vec3<i32> = vec3<i32>(clamp(_S29 + vec2<i32>(i32(0), i32(1)), _S30, _S26), i32(0));
+        var _S34 : vec3<i32> = vec3<i32>(clamp(_S29 + vec2<i32>(i32(1), i32(1)), _S30, _S26), i32(0));
+        var _S35 : vec2<u32> = vec2<u32>(_S23);
+        if((max(max(max(max(0.0f, (textureLoad((uPrevDepth_0), ((_S31)).xy, ((_S31)).z)).x), (textureLoad((uPrevDepth_0), ((_S32)).xy, ((_S32)).z)).x), (textureLoad((uPrevDepth_0), ((_S33)).xy, ((_S33)).z)).x), (textureLoad((uPrevDepth_0), ((_S34)).xy, ((_S34)).z)).x)) >= 0.89999997615814209f)
+        {
+            eOcc_1 = 1.0f;
+        }
+        else
+        {
+            eOcc_1 = 0.0f;
+        }
+        textureStore((uRejection_0), (_S35), (vec4<f32>(eOcc_1, 0.0f, 0.0f, 0.0f)));
+        return;
+    }
+    const _S36 : vec2<i32> = vec2<i32>(i32(1), i32(0));
+    const _S37 : vec2<i32> = vec2<i32>(i32(-1), i32(0));
+    const _S38 : vec2<i32> = vec2<i32>(i32(0), i32(1));
+    const _S39 : vec2<i32> = vec2<i32>(i32(0), i32(-1));
+    var _S40 : f32 = DistanceOrFar_0(d_4);
+    var _S41 : vec3<i32> = vec3<i32>(_S23, i32(0));
+    var _S42 : vec2<f32> = (textureLoad((uDilatedVelocity_0), ((_S41)).xy, ((_S41)).z)).xy * p_0.resolution_0.xy;
     for(;;)
     {
         for(;;)
         {
             for(;;)
             {
-                var _S35 : vec2<i32> = _S23 + _S28;
-                const _S36 : vec2<i32> = vec2<i32>(i32(0), i32(0));
-                _S18 = _S36;
-                var _S37 : vec3<i32> = vec3<i32>(clamp(_S35, _S36, _S26), i32(0));
-                _S19 = _S37;
-                if((length((textureLoad((uDilatedVelocity_0), ((_S37)).xy, ((_S37)).z)).xy * p_0.resolution_0.xy - _S34)) > 0.5f)
+                var _S43 : vec2<i32> = _S23 + _S36;
+                const _S44 : vec2<i32> = vec2<i32>(i32(0), i32(0));
+                _S18 = _S44;
+                var _S45 : vec3<i32> = vec3<i32>(clamp(_S43, _S44, _S26), i32(0));
+                _S19 = _S45;
+                if((length((textureLoad((uDilatedVelocity_0), ((_S45)).xy, ((_S45)).z)).xy * p_0.resolution_0.xy - _S42)) > 0.5f)
                 {
                     eOcc_1 = 0.0f;
                     break;
                 }
-                eOcc_1 = max(0.0f, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S37)).xy, ((_S37)).z))) - _S32));
+                eOcc_1 = max(0.0f, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S45)).xy, ((_S45)).z))) - _S40));
                 break;
             }
             break;
@@ -229,13 +250,13 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S38 : vec3<i32> = vec3<i32>(clamp(_S23 + _S29, _S18, _S26), i32(0));
-                _S20 = _S38;
-                if((length((textureLoad((uDilatedVelocity_0), ((_S38)).xy, ((_S38)).z)).xy * p_0.resolution_0.xy - _S34)) > 0.5f)
+                var _S46 : vec3<i32> = vec3<i32>(clamp(_S23 + _S37, _S18, _S26), i32(0));
+                _S20 = _S46;
+                if((length((textureLoad((uDilatedVelocity_0), ((_S46)).xy, ((_S46)).z)).xy * p_0.resolution_0.xy - _S42)) > 0.5f)
                 {
                     break;
                 }
-                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S38)).xy, ((_S38)).z))) - _S32));
+                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S46)).xy, ((_S46)).z))) - _S40));
                 break;
             }
             break;
@@ -244,13 +265,13 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S39 : vec3<i32> = vec3<i32>(clamp(_S23 + _S30, _S18, _S26), i32(0));
-                _S21 = _S39;
-                if((length((textureLoad((uDilatedVelocity_0), ((_S39)).xy, ((_S39)).z)).xy * p_0.resolution_0.xy - _S34)) > 0.5f)
+                var _S47 : vec3<i32> = vec3<i32>(clamp(_S23 + _S38, _S18, _S26), i32(0));
+                _S21 = _S47;
+                if((length((textureLoad((uDilatedVelocity_0), ((_S47)).xy, ((_S47)).z)).xy * p_0.resolution_0.xy - _S42)) > 0.5f)
                 {
                     break;
                 }
-                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S39)).xy, ((_S39)).z))) - _S32));
+                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S47)).xy, ((_S47)).z))) - _S40));
                 break;
             }
             break;
@@ -259,13 +280,13 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S40 : vec3<i32> = vec3<i32>(clamp(_S23 + _S31, _S18, _S26), i32(0));
-                _S22 = _S40;
-                if((length((textureLoad((uDilatedVelocity_0), ((_S40)).xy, ((_S40)).z)).xy * p_0.resolution_0.xy - _S34)) > 0.5f)
+                var _S48 : vec3<i32> = vec3<i32>(clamp(_S23 + _S39, _S18, _S26), i32(0));
+                _S22 = _S48;
+                if((length((textureLoad((uDilatedVelocity_0), ((_S48)).xy, ((_S48)).z)).xy * p_0.resolution_0.xy - _S42)) > 0.5f)
                 {
                     break;
                 }
-                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S40)).xy, ((_S40)).z))) - _S32));
+                eOcc_1 = max(eOcc_1, abs(DistanceOrFar_0((textureLoad((uDepth_0), ((_S48)).xy, ((_S48)).z))) - _S40));
                 break;
             }
             break;
@@ -275,8 +296,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var wasSky_0 : f32;
     if(d_4 <= 0.0f)
     {
-        var _S41 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(-1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S41)).xy, ((_S41)).z)).x) <= 0.0f)
+        var _S49 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(-1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S49)).xy, ((_S49)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
@@ -284,69 +305,45 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             wasSky_0 = 0.0f;
         }
-        var _S42 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(0), i32(-1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S42)).xy, ((_S42)).z)).x) <= 0.0f)
+        var _S50 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(0), i32(-1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S50)).xy, ((_S50)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S43 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(-1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S43)).xy, ((_S43)).z)).x) <= 0.0f)
+        var _S51 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(-1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S51)).xy, ((_S51)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S44 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(0)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S44)).xy, ((_S44)).z)).x) <= 0.0f)
+        var _S52 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(0)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S52)).xy, ((_S52)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S45 : vec3<i32> = vec3<i32>(clamp(_S27, _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S45)).xy, ((_S45)).z)).x) <= 0.0f)
+        var _S53 : vec3<i32> = vec3<i32>(clamp(_S28, _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S53)).xy, ((_S53)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S46 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(0)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S46)).xy, ((_S46)).z)).x) <= 0.0f)
+        var _S54 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(0)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S54)).xy, ((_S54)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S47 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S47)).xy, ((_S47)).z)).x) <= 0.0f)
+        var _S55 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S55)).xy, ((_S55)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S48 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(0), i32(1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S48)).xy, ((_S48)).z)).x) <= 0.0f)
+        var _S56 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(0), i32(1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S56)).xy, ((_S56)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
         }
-        else
-        {
-        }
-        var _S49 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(1)), _S18, _S26), i32(0));
-        if(((textureLoad((uPrevDepth_0), ((_S49)).xy, ((_S49)).z)).x) <= 0.0f)
+        var _S57 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(1)), _S18, _S26), i32(0));
+        if(((textureLoad((uPrevDepth_0), ((_S57)).xy, ((_S57)).z)).x) <= 0.0f)
         {
             wasSky_0 = 1.0f;
-        }
-        else
-        {
         }
         textureStore((uRejection_0), (vec2<u32>(_S23)), (vec4<f32>(min(wasSky_0, OccluderMask_0(prevRasterUv_1, p_0.prevProjection_0.w, eOcc_1, _S24)), 0.0f, 0.0f, 0.0f)));
         return;
@@ -364,8 +361,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S50 : vec3<i32> = _S19;
-                var nd_0 : f32 = (textureLoad((uDepth_0), ((_S50)).xy, ((_S50)).z));
+                var _S58 : vec3<i32> = _S19;
+                var nd_0 : f32 = (textureLoad((uDepth_0), ((_S58)).xy, ((_S58)).z));
                 if(nd_0 <= 0.0f)
                 {
                     wasSky_0 = 0.0f;
@@ -380,8 +377,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S51 : vec3<i32> = _S20;
-                var nd_1 : f32 = (textureLoad((uDepth_0), ((_S51)).xy, ((_S51)).z));
+                var _S59 : vec3<i32> = _S20;
+                var nd_1 : f32 = (textureLoad((uDepth_0), ((_S59)).xy, ((_S59)).z));
                 if(nd_1 <= 0.0f)
                 {
                     break;
@@ -395,8 +392,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S52 : vec3<i32> = _S21;
-                var nd_2 : f32 = (textureLoad((uDepth_0), ((_S52)).xy, ((_S52)).z));
+                var _S60 : vec3<i32> = _S21;
+                var nd_2 : f32 = (textureLoad((uDepth_0), ((_S60)).xy, ((_S60)).z));
                 if(nd_2 <= 0.0f)
                 {
                     break;
@@ -410,8 +407,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             for(;;)
             {
-                var _S53 : vec3<i32> = _S22;
-                var nd_3 : f32 = (textureLoad((uDepth_0), ((_S53)).xy, ((_S53)).z));
+                var _S61 : vec3<i32> = _S22;
+                var nd_3 : f32 = (textureLoad((uDepth_0), ((_S61)).xy, ((_S61)).z));
                 if(nd_3 <= 0.0f)
                 {
                     break;
@@ -435,8 +432,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S54 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(-1)), _S18, _S26), i32(0));
-                            var prevD_0 : f32 = (textureLoad((uPrevDepth_0), ((_S54)).xy, ((_S54)).z)).x;
+                            var _S62 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(-1)), _S18, _S26), i32(0));
+                            var prevD_0 : f32 = (textureLoad((uPrevDepth_0), ((_S62)).xy, ((_S62)).z)).x;
                             if(prevD_0 <= 0.0f)
                             {
                                 agreement_0 = 0.0f;
@@ -452,8 +449,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S55 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(0), i32(-1)), _S18, _S26), i32(0));
-                            var prevD_1 : f32 = (textureLoad((uPrevDepth_0), ((_S55)).xy, ((_S55)).z)).x;
+                            var _S63 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(0), i32(-1)), _S18, _S26), i32(0));
+                            var prevD_1 : f32 = (textureLoad((uPrevDepth_0), ((_S63)).xy, ((_S63)).z)).x;
                             if(prevD_1 <= 0.0f)
                             {
                                 break;
@@ -468,8 +465,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S56 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(-1)), _S18, _S26), i32(0));
-                            var prevD_2 : f32 = (textureLoad((uPrevDepth_0), ((_S56)).xy, ((_S56)).z)).x;
+                            var _S64 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(-1)), _S18, _S26), i32(0));
+                            var prevD_2 : f32 = (textureLoad((uPrevDepth_0), ((_S64)).xy, ((_S64)).z)).x;
                             if(prevD_2 <= 0.0f)
                             {
                                 break;
@@ -496,8 +493,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S57 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(0)), _S18, _S26), i32(0));
-                            var prevD_3 : f32 = (textureLoad((uPrevDepth_0), ((_S57)).xy, ((_S57)).z)).x;
+                            var _S65 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(0)), _S18, _S26), i32(0));
+                            var prevD_3 : f32 = (textureLoad((uPrevDepth_0), ((_S65)).xy, ((_S65)).z)).x;
                             if(prevD_3 <= 0.0f)
                             {
                                 break;
@@ -512,8 +509,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S58 : vec3<i32> = vec3<i32>(clamp(_S27, _S18, _S26), i32(0));
-                            var prevD_4 : f32 = (textureLoad((uPrevDepth_0), ((_S58)).xy, ((_S58)).z)).x;
+                            var _S66 : vec3<i32> = vec3<i32>(clamp(_S28, _S18, _S26), i32(0));
+                            var prevD_4 : f32 = (textureLoad((uPrevDepth_0), ((_S66)).xy, ((_S66)).z)).x;
                             if(prevD_4 <= 0.0f)
                             {
                                 break;
@@ -528,8 +525,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S59 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(0)), _S18, _S26), i32(0));
-                            var prevD_5 : f32 = (textureLoad((uPrevDepth_0), ((_S59)).xy, ((_S59)).z)).x;
+                            var _S67 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(0)), _S18, _S26), i32(0));
+                            var prevD_5 : f32 = (textureLoad((uPrevDepth_0), ((_S67)).xy, ((_S67)).z)).x;
                             if(prevD_5 <= 0.0f)
                             {
                                 break;
@@ -556,8 +553,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S60 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(-1), i32(1)), _S18, _S26), i32(0));
-                            var prevD_6 : f32 = (textureLoad((uPrevDepth_0), ((_S60)).xy, ((_S60)).z)).x;
+                            var _S68 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(-1), i32(1)), _S18, _S26), i32(0));
+                            var prevD_6 : f32 = (textureLoad((uPrevDepth_0), ((_S68)).xy, ((_S68)).z)).x;
                             if(prevD_6 <= 0.0f)
                             {
                                 break;
@@ -572,8 +569,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S61 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(0), i32(1)), _S18, _S26), i32(0));
-                            var prevD_7 : f32 = (textureLoad((uPrevDepth_0), ((_S61)).xy, ((_S61)).z)).x;
+                            var _S69 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(0), i32(1)), _S18, _S26), i32(0));
+                            var prevD_7 : f32 = (textureLoad((uPrevDepth_0), ((_S69)).xy, ((_S69)).z)).x;
                             if(prevD_7 <= 0.0f)
                             {
                                 break;
@@ -588,8 +585,8 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         for(;;)
                         {
-                            var _S62 : vec3<i32> = vec3<i32>(clamp(_S27 + vec2<i32>(i32(1), i32(1)), _S18, _S26), i32(0));
-                            var prevD_8 : f32 = (textureLoad((uPrevDepth_0), ((_S62)).xy, ((_S62)).z)).x;
+                            var _S70 : vec3<i32> = vec3<i32>(clamp(_S28 + vec2<i32>(i32(1), i32(1)), _S18, _S26), i32(0));
+                            var prevD_8 : f32 = (textureLoad((uPrevDepth_0), ((_S70)).xy, ((_S70)).z)).x;
                             if(prevD_8 <= 0.0f)
                             {
                                 break;

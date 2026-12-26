@@ -16,6 +16,7 @@
 
 #include "../Common/PushConstants.slang"
 #include "../Common/ClipSpace.slang"
+#include "../Common/CotangentFrame.slang"
 #include "../Common/SampledColour.slang"
 #include "../Common/TerrainWeight.slang"
 
@@ -34,7 +35,7 @@ struct MeshPush
     // x: what this draw should leave in the lit target's alpha, so that a pass reading the
     //    lit colour back can tell world geometry from geometry that only exists in front of
     //    the eye. Negative means "leave the shaded alpha alone", which is what a translucent
-    //    draw needs because its alpha is the blend's own source. Zero is the first-person rig
+    //    draw needs because its alpha is the blend's own source. Zero, 0.25 and 0.375 mark the first-person rig
     //    lit by the key below; TWO is that same rig shaded as ordinary geometry.
     // y: one over the exposure the resolve will apply.
     // z: how much of the previous pose is in the position drawn.
@@ -79,10 +80,9 @@ static const uint TerrainChunkVectors = 6;
 [[vk::binding(1, 2)]] StructuredBuffer<float4> uTerrainChunks;
 #endif
 
-// The mesh set carries three textures, each with its own sampler: the diffuse, the baked
-// lightmap, and the derived surface detail that only the geometry pass reads. The detail's pair
-// is declared in the layout rather than here, because this shader never samples it -- but its
-// slots are reserved so that every pipeline sharing the set agrees about the shape.
+// The forward rig uses the same packed surface and sampler as the geometry pass.
+[[vk::binding(4, 0)]] Texture2D<float4> uDetail;
+[[vk::binding(5, 0)]] SamplerState uDetailSampler;
 [[vk::binding(0, 0)]] Texture2D<float4> uDiffuse;
 [[vk::binding(1, 0)]] SamplerState uDiffuseSampler;
 [[vk::binding(2, 0)]] Texture2D<float4> uLightmap;
@@ -158,6 +158,15 @@ struct Varyings
     [[vk::location(7)]] nointerpolation uint pushIndex : TEXCOORD7;
 #endif
 };
+
+// Match ForwardDrawMarker. Both authored modes need the same tangent frame
+// and reconstruction guides. Only their specular lighting differs.
+static const float kMappedRig = 0.25;
+static const float kMatteRig = 0.375;
+bool IsMappedRig(float marker)
+{
+    return marker == kMappedRig || marker == kMatteRig;
+}
 
 /// The vertex stage: model space to Vulkan clip space, colour unswizzled from BGRA.
 [shader("vertex")]
@@ -264,6 +273,14 @@ Varyings vertexMain(VertexInput input)
         output.fog = clamp(push.normalKey1.w - fogDensity * clip.w, 0.0, 1.0);
     }
 
+    // Authored rig draws use the cube varying for view position. Undo the projection
+    // scale before the clip correction. The model-view rows have uniform scale.
+    if (IsMappedRig(push.markerExposure.x))
+    {
+        float2 rows = float2(length(push.modelViewProjection[0].xyz), length(push.modelViewProjection[1].xyz));
+        output.reflection = float3(clip.xy * length(push.normalKey0.xyz) / max(rows, 1e-8), clip.w);
+    }
+
     // OpenGL clip -> Vulkan clip: flip Y, and map Z onto reverse-Z [1, 0] (near = 1, far = 0).
     clip.y = OpenIgiClipY(clip.y);
     clip.z = (clip.w - clip.z) * 0.5;
@@ -310,6 +327,32 @@ Varyings vertexMain(VertexInput input)
     return output;
 }
 
+// Shared by the colour pass and reconstruction guides. A derivative frame
+// avoids changing the old mesh layout and follows mirrored UV islands.
+float3 RigNormal(Varyings input, out float roughness, out float metallic)
+{
+    roughness = 0.45;
+    metallic = 0.35;
+    if (!IsMappedRig(push.markerExposure.x))
+        return normalize(input.normal);
+
+    float4 packed = uDetail.Sample(uDetailSampler, input.diffuseUv);
+    roughness = clamp(packed.z, 0.12, 1.0);
+    metallic = packed.w;
+    float3 p = input.reflection;
+    float3 face = cross(ddx(p), ddy(p));
+    float3 n = dot(input.normal, input.normal) > 1e-16 ? input.normal : face;
+    n *= rsqrt(max(dot(n, n), 1e-30));
+    if (dot(n, p) > 0.0) n = -n;
+    float3 t, b;
+    CotangentFrame(n, p, input.diffuseUv, t, b);
+    float2 len2 = float2(dot(t,t), dot(b,b));
+    float2 scales = rsqrt(max(len2, max(1e-16, max(len2.x, len2.y) * 1e-6)));
+    float2 xy = packed.xy * 2.0 - 1.0;
+    float z = sqrt(max(1.0 - dot(xy,xy), 0.0001));
+    return normalize(n*z + t*(xy.x*scales.x) + b*(xy.y*scales.y));
+}
+
 #if OPENIGI_MESH_GUIDES
 
 struct GuideTargets
@@ -317,7 +360,7 @@ struct GuideTargets
     // The surface's colour in linear light, before any light: what the key light below multiplies.
     float4 baseColour : SV_Target0;
 
-    // The view-space shading normal, with one in w to say a rig surface is here.
+    // The view-space shading normal, with one plus roughness in w to say a rig surface is here.
     float4 normal : SV_Target1;
 };
 
@@ -340,9 +383,11 @@ GuideTargets fragmentMain(Varyings input)
     float3 lightmap = SampledDisplay(uLightmap.Sample(uLightmapSampler, input.lightmapUv).rgb);
     float3 base = SampledDisplay(diffuse.rgb) * lightmap * input.color.rgb * input.fade;
 
+    float roughness, metallic;
+    float3 normal = RigNormal(input, roughness, metallic);
     GuideTargets output;
-    output.baseColour = float4(DecodeSrgb(max(base, float3(0.0, 0.0, 0.0))), 1.0);
-    output.normal = float4(normalize(input.normal), 1.0);
+    output.baseColour = float4(DecodeSrgb(max(base, float3(0.0, 0.0, 0.0))), metallic);
+    output.normal = float4(normal, 1.0 + roughness);
     return output;
 }
 
@@ -397,18 +442,18 @@ float4 fragmentMain(Varyings input) : SV_Target
     // The baked reflection, added over the surface's own colour. Additive because that is what
     // the original's cube stage does. The .xzy swizzle puts the engine's Z-up faces where a cube
     // sampler expects them.
-    if (cReflective != 0)
+    if (cReflective != 0 && !IsMappedRig(marker))
     {
         base += SampledDisplay(uEnvironment.Sample(uEnvironmentSampler, normalize(input.reflection).xzy).rgb);
     }
 
     // The unlit rig's marker is a shading instruction, not an alpha: what it leaves behind is
     // the rig's own zero, so the metering and the indirect gather still know to skip it.
-    float alpha = translucent ? (diffuse.a * input.color.a) : (marker > 1.5 ? 0.0 : marker);
+    float alpha = translucent ? (diffuse.a * input.color.a) : (marker > 1.5 || marker < 0.5 ? 0.0 : marker);
 
     // The key light below is for the first-person rig and nothing else, and the marker already
     // says which draw that is: a lit draw is exactly an opaque one that is only in front of the
-    // eye, which is the marker's zero. Every other marker returns here -- the world, anything
+    // eye, with a legacy or mapped rig marker. Every other marker returns here -- the world, anything
     // translucent, and the UNLIT rig's two, which is the rig shaded as ordinary geometry. Two
     // once fell through into the key below with no key to light it, and the vanilla rig was a
     // black silhouette.
@@ -445,19 +490,57 @@ float4 fragmentMain(Varyings input) : SV_Target
     float3 keyDirection = normalize(push.normalKey2.xyz);
     const float3 fillDirection = normalize(float3(0.55, -0.20, -0.55));
 
-    float3 normal = normalize(input.normal);
-
-    // The rig sits at the bottom of the screen a hand's length away; the view direction barely
-    // varies over it, so the eye vector is taken as the view axis rather than carried per pixel.
-    const float3 toEye = float3(0.0, 0.0, -1.0);
-
-    // One material for the whole rig: partway between a glove and gun steel.
-    const float roughness = 0.45;
-    const float metallic = 0.35;
+    float roughness, metallic;
+    float3 normal = RigNormal(input, roughness, metallic);
 
     float3 keyColour = float3(push.normalKey0.w, push.normalKey1.w, push.normalKey2.w);
     float3 ambientColour = float3(push.markerExposure.w, push.markerExposure.w, push.markerExposure.w);
 
+    if (IsMappedRig(marker))
+    {
+        // The studio key includes the scene sun in physical units, while the
+        // overlay cancels scene exposure. Compress its intensity into the same
+        // display range as the rig, preserving hue and low-light response.
+        float energy = max(keyColour.x, max(keyColour.y, keyColour.z));
+        keyColour *= 3.2 / (3.2 + energy);
+        ambientColour = ambientColour / (1.0 + ambientColour);
+        float3 v = normalize(-input.reflection);
+        float nv = max(dot(normal, v), 0.001);
+        float nl = saturate(dot(normal, keyDirection));
+        float3 h = keyDirection + v;
+        h *= rsqrt(max(dot(h,h), 1e-8));
+        float nh = saturate(dot(normal, h));
+        float vh = saturate(dot(v, h));
+        float3 f0 = lerp(float3(0.04), base, metallic);
+        float3 f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+        // GGX with height-correlated Smith visibility. The rig key is calibrated
+        // as diffuse irradiance divided by pi, so pi cancels in the distribution.
+        float a = roughness * roughness;
+        float a2 = a*a;
+        float d = 1.0 + nh*nh*(a2 - 1.0);
+        float vis = 0.5 / max(0.0001, nl*sqrt(nv*nv*(1.0-a2)+a2) + nv*sqrt(nl*nl*(1.0-a2)+a2));
+        float3 diffuseTerm = base * (1.0 - metallic);
+        // The studio's broad, unoccluded sky and key otherwise produce a
+        // polished rim on dark cloth. Keep a soft sheen on matte dielectrics.
+        float specularWeight = marker == kMatteRig ? lerp(0.08, 1.0, metallic) : 1.0;
+        float3 direct = keyColour * nl * ((1.0-f)*diffuseTerm + specularWeight*f*(a2*vis/(d*d)));
+        float3 reflected = reflect(-v, normal);
+        // Approximate a blurred sky and ground reflection. Smooth metal resolves
+        // the horizon, while a rough finish integrates the two hemispheres.
+        float width = 0.07 + 1.4*a;
+        float sky = smoothstep(-width, width, reflected.y);
+        float3 fill = ambientColour + keyColour * 0.32;
+        float3 indirect = fill * (0.65 + 0.35*saturate(dot(normal, fillDirection)));
+        float3 envF = f0 + (max(1.0-roughness, f0)-f0)*pow(1.0-saturate(nv),5.0);
+        float3 skyLight = lerp(float3(0.34, 0.31, 0.28), float3(1.18, 1.36, 1.62), sky);
+        float3 lit = direct + diffuseTerm*indirect + specularWeight*envF*fill*skyLight*(1.0-0.45*a);
+        float peak = max(lit.x, max(lit.y, lit.z));
+        lit *= 1.0 / (1.0 + 0.45 * peak);
+        return float4(lit * push.markerExposure.y, alpha);
+    }
+
+    // The original rig uses the view axis in place of a per-pixel eye vector.
+    const float3 toEye = float3(0.0, 0.0, -1.0);
     float3 diffuseColour = base * (1.0 - metallic);
     float3 specularColour = lerp(float3(0.04, 0.04, 0.04), base, metallic);
 

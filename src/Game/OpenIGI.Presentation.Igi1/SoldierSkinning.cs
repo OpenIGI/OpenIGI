@@ -98,7 +98,7 @@ internal static class SoldierSkinning
         try
         {
             MefSkinner.Skin(model, pose, (float)(1.0 / WorldScene.UnitsPerMetre), skinned);
-            device.UpdateAnimatedMesh(member.Mesh, skinned);
+            device.UpdateAnimatedMesh(member.Mesh, member.Detail?.Apply(skinned) ?? skinned);
         }
         catch (ArgumentException)
         {

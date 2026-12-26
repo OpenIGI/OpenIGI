@@ -13,6 +13,33 @@ namespace OpenIGI.Game.Igi1.Tests;
 /// <summary>Procedural vegetation respects the level's placements, terrain and material masks.</summary>
 public sealed class VegetationTests
 {
+    /// <summary>The HD profile can change blade lengths without changing root placement.</summary>
+    [Fact]
+    public void PackedGrassProfileControlsBladeHeightAndCoverage()
+    {
+        var profile = GrassProfile.Read("""{"Short":0.1,"Tall":0.1,"Density":{"Grass A":0.5}}"""u8.ToArray());
+        Assert.Equal(0.5f, profile.Weight("Grass A"));
+        Assert.Equal(0f, profile.Weight("Snow"));
+        GrassPatch patch = new() { Profile = profile };
+        patch.Build(Ground(0), Vector3d.Zero, [profile.Weight("Grass A")]);
+        var shortBlades = patch.Vertices.ToArray();
+        Assert.NotEmpty(shortBlades);
+        patch.Profile = profile with { Short = 0.4f, Tall = 0.4f };
+        patch.Build(Ground(0), Vector3d.Zero, [profile.Weight("Grass A")]);
+        Assert.Equal(shortBlades.Length, patch.Vertices.Length);
+        Assert.True(patch.Vertices[4].Position.Z > shortBlades[4].Position.Z);
+        Assert.Equal(shortBlades[4].DiffuseU, patch.Vertices[4].DiffuseU);
+        Assert.Equal(shortBlades[4].DiffuseV, patch.Vertices[4].DiffuseV);
+    }
+
+    /// <summary>Bad overrides must not turn non-vegetated terrain into grass or scatter unbounded blades.</summary>
+    [Theory]
+    [InlineData("""{"Short":0.1,"Tall":0.5,"Density":{"Snow":1}}""")]
+    [InlineData("""{"Short":0.1,"Tall":5,"Density":{"Grass B":1}}""")]
+    [InlineData("""{"Short":0.1,"Tall":0.5,"Density":{"Grass C":-1}}""")]
+    public void RejectsInvalidGrassProfile(string json) =>
+        Assert.Throws<InvalidDataException>(() => GrassProfile.Read(System.Text.Encoding.UTF8.GetBytes(json)));
+
     /// <summary>Applying Vanilla resets both switches even when later console overrides select Custom.</summary>
     [Theory]
     [InlineData(GraphicsPreset.Vanilla, "0")]
@@ -149,6 +176,30 @@ public sealed class VegetationTests
 
         Assert.True(twigs > 0);
         Assert.InRange(tissue, spray.Width * spray.Height / 10, spray.Width * spray.Height / 2);
+    }
+
+    /// <summary>A rotated garage masks the slab while leaving surrounding and lower terrain intact.</summary>
+    [Fact]
+    public void GarageFootprintExcludesOnlyCoveredGrass()
+    {
+        var origin = new Vector3d(5666, -13428, 42581);
+        var floor = new GrassFloor(origin, Matrix3f.RotationZ(MathF.PI / 2),
+            new Vector3d(-3, -1, 0.15), new Vector3d(3, 1, 4));
+        Assert.True(floor.Covers(origin + (Vector3d.UnitY * 2)));
+        Assert.False(floor.Covers(origin + (Vector3d.UnitX * 2)));
+        var patch = new GrassPatch();
+        var ground = Ground(0);
+        patch.Build(ground, origin, [1]);
+        var original = patch.Vertices.ToArray();
+        patch.Build(ground, origin, [1], [floor]);
+        Assert.InRange(patch.Vertices.Length, 1, original.Length - 1);
+        foreach (var vertex in patch.Vertices)
+        {
+            Assert.True(Math.Abs(vertex.DiffuseU) >= 1f);
+        }
+
+        patch.Build(ground, origin, [1], [floor with { Origin = origin + (Vector3d.UnitZ * 3) }]);
+        Assert.Equal(original, patch.Vertices.ToArray());
     }
 
     /// <summary>Streaming a chunk again reproduces every blade at the terrain height.</summary>

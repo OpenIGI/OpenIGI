@@ -1,8 +1,43 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi1.World;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi1.World;
+
+/// <summary>Oriented garage interior in metres. The exterior includes roof overhangs.</summary>
+internal readonly record struct GrassFloor(Vector3d Origin, Matrix3f ToLocal, Vector3d Min, Vector3d Max)
+{
+    internal static GrassFloor[] Garages(WorldScene scene)
+    {
+        List<GrassFloor> floors = [];
+        foreach (var placement in scene.Placements)
+        {
+            if (placement.IsSuppressed || !placement.Instance.Name.Equals("410_02_1", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var (min, max, valid) = MefModelBounds.Of(placement.Model);
+            if (valid)
+            {
+                floors.Add(new(placement.Position, placement.Orientation, min / WorldScene.UnitsPerMetre, max / WorldScene.UnitsPerMetre));
+            }
+        }
+
+        return floors.ToArray();
+    }
+
+    internal bool Covers(Vector3d world)
+    {
+        var local = ToLocal.Transform(world - Origin);
+        // Include roots below the slab within blade reach and the tuft's lateral spread.
+        const double spread = 0.08;
+        return local.Z >= Min.Z - 1 && local.Z <= Min.Z + 0.5
+            && local.X >= Min.X - spread && local.X <= Max.X + spread
+            && local.Y >= Min.Y - spread && local.Y <= Max.Y + spread;
+    }
+}
 
 /// <summary>Scatter in a world-anchored jittered grid. Sample the actual triangles, including terrain edits and smoothing.</summary>
 internal sealed class GrassPatch
@@ -20,21 +55,15 @@ internal sealed class GrassPatch
     internal ReadOnlySpan<Vertex3D> Vertices => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_vertices);
     internal ReadOnlySpan<ushort> Indices => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_indices);
 
-    internal static float Density(string? label) => label switch
-    {
-        "Grass A" or "Grass B" or "Grass C" or "Grass D" => 1,
-        "Patchy grass" => 0.88f,
-        "Grass edge" => 0.74f,
-        "Grass path" => 0.56f,
-        "Mossy gravel" => 0.14f,
-        _ => 0,
-    };
+    internal GrassProfile Profile { get; set; } = GrassProfile.Default;
+
+    internal static float Density(string? label) => GrassProfile.Default.Weight(label);
 
     // TerrainChunkMesh encodes near material influence in alpha on original vertices, red on refined ones.
     internal static float Weight(Bgra32 colour) =>
         colour.G == 255 && colour.B == 255 ? (colour.A >= 170 ? 1f : 0f) : colour.R / 255f;
 
-    internal void Build(TerrainChunkGeometry ground, Vector3d origin, ReadOnlySpan<float> density)
+    internal void Build(TerrainChunkGeometry ground, Vector3d origin, ReadOnlySpan<float> density, ReadOnlySpan<GrassFloor> floors = default)
     {
         _vertices.Clear();
         _indices.Clear();
@@ -80,7 +109,7 @@ internal sealed class GrassPatch
             }
 
             Scatter(ground.Vertices[ia].Position, ground.Vertices[ib].Position, ground.Vertices[ic].Position,
-                weights[ia], weights[ib], weights[ic], cellX, cellY);
+                weights[ia], weights[ib], weights[ic], cellX, cellY, origin, floors);
         }
 
         // A shorter index prefix thins the whole patch gradually, without replacing the mesh on movement.
@@ -112,7 +141,8 @@ internal sealed class GrassPatch
         }
     }
 
-    private void Scatter(Vector3f a, Vector3f b, Vector3f c, float wa, float wb, float wc, int cellX, int cellY)
+    private void Scatter(Vector3f a, Vector3f b, Vector3f c, float wa, float wb, float wc, int cellX, int cellY,
+        Vector3d origin, ReadOnlySpan<GrassFloor> floors)
     {
         var ab = b - a;
         var ac = c - a;
@@ -151,6 +181,11 @@ internal sealed class GrassPatch
                 if (Next(ref state) < weight * patch * TuftDensityScale && _vertices.Count <= ushort.MaxValue - (RootsPerTuft * VerticesPerRoot))
                 {
                     var point = a + (ab * u) + (ac * v);
+                    if (!floors.IsEmpty && Covered(origin + new Vector3d(point.X, point.Y, point.Z), floors))
+                    {
+                        continue;
+                    }
+
                     float worldX = (cellX / (float)CellsPerMetre) + point.X;
                     float worldY = (cellY / (float)CellsPerMetre) + point.Y;
                     float growth = Growth(worldX, worldY, weight);
@@ -159,6 +194,19 @@ internal sealed class GrassPatch
                 }
             }
         }
+    }
+
+    private static bool Covered(Vector3d point, ReadOnlySpan<GrassFloor> floors)
+    {
+        foreach (ref readonly var floor in floors)
+        {
+            if (floor.Covers(point))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Broad stands with smaller breaks. A separate noise field leaves the original scatter
@@ -191,7 +239,7 @@ internal sealed class GrassPatch
 
     private void Tuft(Vector3f point, Vector3f slope, float growth, float phase, ref uint state)
     {
-        float height = (0.15f + (0.42f * growth)) * (0.71f + (Next(ref state) * 0.48f));
+        float height = (Profile.Short + ((Profile.Tall - Profile.Short) * growth)) * (0.71f + (Next(ref state) * 0.48f));
         float angle = Next(ref state) * MathF.Tau;
         float straw = (Next(ref state) * 0.72f) + ((1 - growth) * 0.28f);
         for (int i = 0; i < RootsPerTuft; ++i)

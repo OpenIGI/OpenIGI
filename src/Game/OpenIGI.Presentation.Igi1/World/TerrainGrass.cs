@@ -12,6 +12,8 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
 {
     private const float Range = 30;
     private readonly GrassPatch _builder = new();
+    private WorldScene? _scene;
+    private GrassFloor[] _floors = [];
     private readonly GrassTrail _trail = new();
     private GrassMotion? _motion;
     private readonly Dictionary<TerrainChunkEntry, Patch> _cache = [];
@@ -28,6 +30,13 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
 
     internal void UpdateMotion(in TerrainFrame frame)
     {
+        if (!ReferenceEquals(_scene, frame.Scene))
+        {
+            Clear();
+            _scene = frame.Scene;
+            _floors = _scene is null ? [] : GrassFloor.Garages(_scene);
+        }
+
         var (feet, tick, rate, blend) = frame.Vegetation;
         _motion = rate > 0 && MaterialCVars.Grass.Value && !GraphicsPresetRegistry.Default.IsVanillaLook
             ? _trail.Sample(feet, frame.Camera.Position, tick, rate, blend)
@@ -65,7 +74,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
         }
     }
 
-    internal void Draw(in Camera3D camera, long frame, ReadOnlySpan<float> density)
+    internal void Draw(in Camera3D camera, long frame, TerrainTileTextures tiles)
     {
         if (_visible.Count == 0)
         {
@@ -88,7 +97,8 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
             {
                 if (!_cache.TryGetValue(entry, out var patch))
                 {
-                    _builder.Build(entry.Geometry, origin, density);
+                    _builder.Profile = tiles.Grass;
+                    _builder.Build(entry.Geometry, origin, tiles.GrassDensity, _floors);
                     try
                     {
                         patch = _builder.Indices.IsEmpty ? new Patch(default, 0)

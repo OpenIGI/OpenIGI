@@ -122,8 +122,7 @@ public sealed partial class GraphicsDevice
         // Rasterised with this frame's own projection, jitter included, so the depth test covers the
         // fragments the draw did. The motion itself is measured between UNJITTERED positions, as the
         // camera's is: the current jitter is applied to the previous end below as well, which keeps the
-        // coverage and cancels the jitter out of the vector. The rig carries a jitter only under an NVIDIA
-        // reconstruction (see SetProjection), and then is measured exactly as the world is.
+        // coverage and cancels the jitter out of the vector, including on the first-person rig.
         bool rigJittered = firstPerson && RigJittered;
         Matrix4f rasterNow = _projection * modelView;
         Matrix4f motionNow = (firstPerson ? _unjitteredProjection : _temporalProjection) * modelView;

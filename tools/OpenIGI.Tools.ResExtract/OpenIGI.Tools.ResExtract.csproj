@@ -5,6 +5,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/Game/OpenIGI.Presentation/Rendering/TreeTextures.cs" Link="TreeTextures.cs" />
+    <Compile Include="../../src/Game/OpenIGI.Presentation.Igi1/World/GrassProfile.cs" Link="GrassProfile.cs" />
     <ProjectReference Include="..\..\src\Core\OpenIGI.Core\OpenIGI.Core.csproj" />
     <ProjectReference Include="..\..\src\Core\OpenIGI.Formats\OpenIGI.Formats.csproj" />
     <ProjectReference Include="..\OpenIGI.Tools.Common\OpenIGI.Tools.Common.csproj" />

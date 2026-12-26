@@ -3,7 +3,7 @@ using OpenIGI.Formats.Textures;
 
 namespace OpenIGI.Presentation.Rendering;
 
-/// <summary>Small tileable bark and cutout branchlets built once per level, independent of the installed pack.</summary>
+/// <summary>Shared source for the HD pack's tree maps and the runtime fallback for older packs.</summary>
 internal static class TreeTextures
 {
     internal static (TextureImage Colour, Bgra32[] Detail) Bark()

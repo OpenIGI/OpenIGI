@@ -1,6 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.Textures;
 using OpenIGI.Game.World;
 using OpenIGI.Rendering;
@@ -8,7 +9,7 @@ using OpenIGI.Rendering;
 namespace OpenIGI.Presentation.Rendering;
 
 /// <summary>Level-local tree prototypes. Only the presentation changes, never the placement or its collision.</summary>
-internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger) : IDisposable
+internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, ResourceRegistry resources) : IDisposable
 {
     private readonly Dictionary<(MeshGeometry Source, int Variant, bool Far), ResolvedWorldModel?> _models = [];
     private TextureHandle _wood;
@@ -43,16 +44,28 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger) 
             ref TextureHandle crown = ref (pine ? ref _pine : ref _leaf);
             if (!crown.IsValid)
             {
-                crown = Upload(TreeTextures.Spray(pine), TextureAddressMode.Clamp);
+                var spray = Packed(pine ? "pine" : "leaves", bark: false);
+                crown = spray?.Compressed is { } branches
+                    ? UploadBlocks(branches, TextureAddressMode.Clamp)
+                    : Upload(TreeTextures.Spray(pine), TextureAddressMode.Clamp);
             }
 
             if (!_wood.IsValid)
             {
-                var (colour, detail) = TreeTextures.Bark();
-                _wood = Upload(colour, TextureAddressMode.Repeat);
-                var (chain, levels) = LinearMipChain.Build(detail, colour.Width, colour.Height);
-                _barkDetail = device.CreateTexture(new TextureDescription(colour.Width, colour.Height,
-                    levels, TextureFilter.Linear, TextureAddressMode.Repeat) { HoldsData = true }, chain);
+                if (Packed("bark", bark: true) is { Compressed: { } wood, CompressedSurface: { } surface })
+                {
+                    _wood = UploadBlocks(wood, TextureAddressMode.Repeat);
+                    _barkDetail = UploadBlocks(surface, TextureAddressMode.Repeat, data: true);
+                }
+                else
+                {
+                    var (colour, detail) = TreeTextures.Bark();
+                    _wood = Upload(colour, TextureAddressMode.Repeat);
+                    var (chain, levels) = LinearMipChain.Build(detail, colour.Width, colour.Height);
+                    _barkDetail = device.CreateTexture(new TextureDescription(colour.Width, colour.Height,
+                        levels, TextureFilter.Linear, TextureAddressMode.Repeat) { HoldsData = true }, chain);
+                }
+
                 if (_barkDetail.IsValid)
                 {
                     device.SetTextureDetail(_wood, _barkDetail);
@@ -87,7 +100,45 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger) 
     private TextureHandle Upload(TextureImage image, TextureAddressMode address) =>
         device.CreateTexture(new TextureDescription(image.Width, image.Height, image.MipLevels, TextureFilter.Linear, address), image.Pixels);
 
-    public void Dispose()
+    private PackPicture.Frame? Packed(string name, bool bark)
+    {
+        if (!device.Capabilities.SupportsBlockCompression ||
+            !AuthoredSurface.TryMaterialFile(resources.Overrides, $"Vegetation/{name}.tex", out var bytes))
+        {
+            return null;
+        }
+
+        try
+        {
+            var frame = PackPicture.ReadFirstFrame(bytes);
+            if (frame.Compressed is not { Width: 512, Height: 512, MipLevels: 10 } image
+                || image.Format != (bark ? BlockFormat.Bc1 : BlockFormat.Bc7)
+                || (bark && frame.CompressedSurface is not { Width: 512, Height: 512, MipLevels: 10, Format: BlockFormat.Bc7 }))
+            {
+                throw new InvalidDataException("Unexpected tree texture format.");
+            }
+
+            logger.Information(WorldRenderer.LogCategory, $"Packed vegetation: {name} ({image.Format}).");
+            return frame;
+        }
+        catch (Exception ex) when (ex is TextureFormatException or InvalidDataException)
+        {
+            logger.Warning(WorldRenderer.LogCategory, $"Generating {name} locally: {ex.Message}");
+            return null;
+        }
+    }
+
+    private TextureHandle UploadBlocks(CompressedTextureImage image, TextureAddressMode address, bool data = false)
+    {
+        var proxy = image.Proxy;
+        return device.CreateCompressedTexture(new TextureDescription(image.Width, image.Height, image.MipLevels,
+            TextureFilter.Linear, address) { HoldsData = data }, image.Format, image.Levels.Span,
+            proxy is null ? default : proxy.GetLevel(0), proxy?.Width ?? 0, proxy?.Height ?? 0);
+    }
+
+    public void Dispose() => Clear();
+
+    internal void Clear()
     {
         foreach (var model in _models.Values)
         {

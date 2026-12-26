@@ -119,6 +119,24 @@ void computeMain(uint3 id : SV_DispatchThreadID)
     }
 
     int2 prevPixel = int2(prevRasterUv * p.resolution.xy);
+    // The view model uses a separate projection in the foreground depth range. Its stamped
+    // velocity already accounts for pose changes. Applying camera translation to this depth
+    // would reject even a stationary sight when the player walks. Require overlapping rig
+    // coverage in the previous bilinear footprint before allowing history.
+    if (d >= 0.9)
+    {
+        int2 base = int2(floor(prevRasterUv * p.resolution.xy - 0.5));
+        float nearest = 0.0;
+        OPENIGI_UNROLL for (int t = 0; t < 4; t++)
+        {
+            int2 at = clamp(base + int2(t & 1, t >> 1), int2(0, 0), limit);
+            nearest = max(nearest, uPrevDepth.Load(int3(at, 0)).r);
+        }
+
+        uRejection.Store(px, float4(nearest >= 0.9 ? 1.0 : 0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
     const int2 kCross[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
 
     // How much the occluder test has to forgive: the depth spread across neighbours that move with this

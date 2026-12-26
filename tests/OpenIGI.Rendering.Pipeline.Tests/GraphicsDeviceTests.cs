@@ -442,6 +442,37 @@ public sealed class GraphicsDeviceTests
     }
 
     [Fact]
+    public void Matte_gloves_keep_their_authored_channels_on_the_lit_rig()
+    {
+        using RecordingRhiDevice rhi = new();
+        using GraphicsDevice device = Open(rhi);
+        Assert.True(device.BeginSceneCapture(new SceneTargetDescription(64, 64, Deferred: true)));
+        device.BeginPass(ScenePass.Geometry);
+        World(device);
+        device.EndPass();
+        device.BeginPass(ScenePass.Forward);
+        device.SetLighting(SceneLighting.Baked with { Model = LightingModel.Dynamic });
+        device.SetFirstPersonGeometry(true);
+        device.SetMaterialOverride(SurfaceMaterial.Body with { AuthoredDetail = true });
+        World(device);
+        device.SetMaterialOverride(SurfaceMaterial.Default with { AuthoredDetail = true });
+        World(device);
+        device.SetMaterialOverride(SurfaceMaterial.Body);
+        World(device);
+        device.EndPass();
+        device.EndSceneCapture();
+        device.SwapBuffers();
+
+        var markers = rhi.Commands
+            .SkipWhile(command => command is not RecordedRhiCommand.BeginRenderPass { Label: "forward" })
+            .TakeWhile(command => command is not RecordedRhiCommand.EndPass)
+            .OfType<RecordedRhiCommand.SetPushData>()
+            .Where(push => push.Bytes.Count == ForwardPushBlock.Floats * sizeof(float))
+            .Select(push => BitConverter.ToSingle(push.Bytes.ToArray(), 16 * sizeof(float)));
+        Assert.Equal([ForwardDrawMarker.AuthoredMatteFirstPerson, ForwardDrawMarker.AuthoredFirstPerson, ForwardDrawMarker.LitFirstPerson], markers);
+    }
+
+    [Fact]
     public void The_forward_pass_draws_over_the_lit_image_after_the_light()
     {
         // The view model, the muzzle flash and every translucent draw: after the shading, over the lit

@@ -118,6 +118,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     private readonly MagicObjectRegistry _magic;
     private readonly IOpenIgiLogger _logger;
     private TexTextureCache? _textureCache;
+    private WeaponModel? _replacement;
+    private int? _replacementGeneration;
     private readonly List<Part> _parts = [];
 
     private string _modelName = string.Empty;
@@ -306,6 +308,15 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         }
 
         float flameStrength = CombatEffectCVars.MuzzleFlash.Value;
+        WeaponModel? replacement = FirstPerson && parts != WeaponDrawParts.FlameOnly ? Replacement() : null;
+        if (replacement?.Belt is { } belt && magazineAttachment is { } box)
+        {
+            Vector3d local = attachment.Rotation.Transform(box.Position - attachment.Position) / WorldScene.UnitsPerMetre;
+            Matrix3f turn = attachment.Rotation.Transposed() * box.Rotation;
+            belt.Advance(FeedTime, shotSequence, Rounds, Reloading,
+                new Vector3f((float)local.X, (float)local.Y, (float)local.Z), turn,
+                attachment.Rotation.Transform(new Vector3f(0, 0, -9.81f)), Reserve);
+        }
 
         foreach (Part part in _parts)
         {
@@ -322,11 +333,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
                 continue;
             }
 
-            if (!EnsureMesh(part, flameStrength))
-            {
-                continue;
-            }
-
             (Vector3d position, Matrix3f modelOrientation) = Placed(part, attachment, magazineAttachment, movingPartAttachment);
             Matrix4f modelView = camera.CreateModelView(position, modelOrientation);
 
@@ -335,10 +341,21 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
             _device.SetDepthState(part.IsGunFlame ? DepthState.TestOnly : DepthState.TestAndWrite);
 
-            (TextureHandle[] textures, SurfaceMaterial[] materials) = Resolve(part);
-            for (int s = 0; s < part.Geometry.Subsets.Length; s++)
+            if (replacement is not null && !part.IsGunFlame)
             {
-                MeshSubset subset = part.Geometry.Subsets[s];
+                replacement.Draw(part.Name, modelView, magazineAttachment.HasValue);
+                continue;
+            }
+
+            (TextureHandle[] textures, SurfaceMaterial[] materials) = Resolve(part);
+            if (!EnsureMesh(part, flameStrength, FirstPerson && part.HasSurface))
+            {
+                continue;
+            }
+
+            for (int s = 0; s < part.DrawSubsets.Length; s++)
+            {
+                MeshSubset subset = part.DrawSubsets[s];
                 if (subset.IndexCount == 0)
                 {
                     continue;
@@ -375,13 +392,13 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         float flameStrength = CombatEffectCVars.MuzzleFlash.Value;
         foreach (Part part in _parts)
         {
-            if (part.IsGunFlame || !EnsureMesh(part, flameStrength))
+            if (part.IsGunFlame || !EnsureMesh(part, flameStrength, part.HasBevels))
             {
                 continue;
             }
 
             ranges.Clear();
-            foreach (MeshSubset subset in part.Geometry.Subsets)
+            foreach (MeshSubset subset in part.DrawSubsets)
             {
                 if (subset.IndexCount > 0)
                 {
@@ -405,11 +422,11 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
     // A part's mesh on the device, made the first time it is drawn. The flame's brightness (r_muzzle_flash) is baked into its
     // vertex colours, so its mesh has to follow the setting: a change rebuilds it at the new strength. False if it did not upload.
-    private bool EnsureMesh(Part part, float flameStrength)
+    private bool EnsureMesh(Part part, float flameStrength, bool bevels)
     {
         if (part.Mesh.IsValid
-            && part.IsGunFlame
-            && MathF.Abs(part.FlameStrength - flameStrength) >= FlameStrengthStep)
+            && (part.HasBevels != bevels
+                || (part.IsGunFlame && MathF.Abs(part.FlameStrength - flameStrength) >= FlameStrengthStep)))
         {
             _device.DestroyMesh(part.Mesh);
             part.Mesh = MeshHandle.None;
@@ -422,11 +439,14 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
         try
         {
+            MeshGeometry draw = bevels ? WeaponBevels.Build(part.Geometry) : part.Geometry;
             part.Mesh = _device.CreateMesh(
                 part.IsGunFlame && flameStrength < 1f
-                    ? Dimmed(part.Geometry.Vertices, flameStrength)
-                    : part.Geometry.Vertices,
-                part.Geometry.Indices);
+                    ? Dimmed(draw.Vertices, flameStrength)
+                    : draw.Vertices,
+                draw.Indices);
+            part.HasBevels = bevels;
+            part.DrawSubsets = draw.Subsets;
             part.FlameStrength = flameStrength;
             return true;
         }
@@ -515,6 +535,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             }
         }
 
+        part.HasSurface = FirstPerson && !part.IsGunFlame && Array.Exists(materials, static m => m.AuthoredDetail && !m.Matte);
         part.SubsetTextures = textures;
         part.SubsetMaterials = materials;
         part.ResolvedFrom = cache;
@@ -591,8 +612,43 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     private static (LoadedPack Pack, MtpInstance Instance)? FindInstance(LoadedMission mission, string modelName) =>
         mission.TryFindInstance(modelName, out LoadedPack? pack, out MtpInstance instance, modelled: true) ? (pack, instance) : null;
 
+    private WeaponModel? Replacement()
+    {
+        if (DetailMaps is null || !AuthoredSurface.Enabled || _resources.Overrides is not { IsActive: true } layers)
+        {
+            return null;
+        }
+
+        if (_replacementGeneration == _resources.OverrideGeneration)
+        {
+            return _replacement;
+        }
+
+        _replacement?.Dispose();
+        _replacement = null;
+        _replacementGeneration = _resources.OverrideGeneration;
+        try
+        {
+            var names = _parts.Where(p => !p.IsGunFlame).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _replacement = WeaponModel.Load(layers, _modelName, _device, DetailMaps, names);
+            if (_replacement is not null)
+            {
+                _logger.Information(LogCategory, $"Loaded view model {_modelName} with {names.Count} attached parts.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or GraphicsDeviceException)
+        {
+            _logger.Warning(LogCategory, $"Could not load view model {_modelName}: {ex.Message}");
+        }
+
+        return _replacement;
+    }
+
     private void Release()
     {
+        _replacement?.Dispose();
+        _replacement = null;
+        _replacementGeneration = null;
         foreach (Part part in _parts)
         {
             if (part.Mesh.IsValid)
@@ -670,6 +726,9 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         public WeaponAttachSlot Slot { get; } = slot;
 
         public MeshHandle Mesh { get; set; } = MeshHandle.None;
+        public MeshSubset[] DrawSubsets { get; set; } = geometry.Subsets;
+        public bool HasSurface { get; set; }
+        public bool HasBevels { get; set; }
         public float FlameStrength { get; set; } = 1f;
 
         // What each subset is drawn with, resolved once rather than looked up by name per draw: valid while the cache and
@@ -707,6 +766,12 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
     // The textures the models name, loaded on first use.
     internal MaterialDetailPack? DetailMaps { get; init; }
+    internal bool FirstPerson { get; init; }
+
+    internal double FeedTime { get; set; }
+    internal bool Reloading { get; set; }
+    internal int Rounds { get; set; }
+    internal int Reserve { get; set; }
 
     internal bool WarmWeaponTextures { get; init; }
 

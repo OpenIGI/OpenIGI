@@ -2,6 +2,10 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenIGI.Formats.Ilff;
+using OpenIGI.Core.Graphics;
+using OpenIGI.Formats.Textures;
+using OpenIGI.Presentation.Igi1.World;
+using OpenIGI.Presentation.Rendering;
 
 namespace OpenIGI.Tools.ResExtract;
 
@@ -30,6 +34,20 @@ internal static class MaterialArchive
             {
                 Build(root, output, group, ctx, encoder);
             }
+
+            BuildVegetation(output, ctx, encoder);
+            BuildViewModels(root, output, ctx, encoder);
+            string skins = Path.Combine(root, "PlayerModels");
+            if (Directory.Exists(skins))
+            {
+                var files = Directory.EnumerateFiles(skins, "*.bin").Order(StringComparer.Ordinal)
+                    .Select(path => new IresWriter.Entry($"LOCAL:PlayerModels~{Path.GetFileName(path)}",
+                        IresEntryKind.Body, File.ReadAllBytes(path))).ToArray();
+                if (files.Length > 0)
+                {
+                    File.WriteAllBytes(Path.Combine(output, "player-models.res"), IresWriter.Write(files));
+                }
+            }
         }
         catch (Exception ex) when (ex is AggregateException or InvalidDataException or JsonException or KeyNotFoundException
             or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
@@ -38,6 +56,73 @@ internal static class MaterialArchive
         }
 
         return ToolExitCode.Ok;
+    }
+
+    private static void BuildViewModels(string root, string output, ToolContext ctx, IspcEncoder? encoder)
+    {
+        string directory = Path.Combine(root, "ViewModels");
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (string folder in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
+        {
+            string model = Path.GetFileName(folder);
+            string prefix = $"ViewModels/{model}";
+            var spec = JsonNode.Parse(File.ReadAllBytes(Path.Combine(folder, "finish.json")))
+                ?? throw new InvalidDataException(prefix);
+            MaterialBake bake = MaterialBake.Create(prefix, spec);
+            byte[] surface = bake.Encode(root, encoder);
+            byte[] mesh = File.ReadAllBytes(Path.Combine(folder, "mesh.bin"));
+            using var bundle = new MemoryStream();
+            using var writer = new BinaryWriter(bundle);
+            writer.Write(bake.Width);
+            writer.Write(bake.Height);
+            writer.Write(SHA256.HashData(surface));
+            writer.Write(mesh);
+            List<IresWriter.Entry> entries =
+            [
+                new($"LOCAL:ViewModels~{model}~model.bin", IresEntryKind.Body, bundle.ToArray()),
+                new($"LOCAL:ViewModels~{model}~surface.tex", IresEntryKind.Body, surface),
+            ];
+            string belt = Path.Combine(folder, "belt.bin");
+            if (File.Exists(belt))
+            {
+                entries.Add(new($"LOCAL:ViewModels~{model}~belt.bin", IresEntryKind.Body, File.ReadAllBytes(belt)));
+            }
+
+            File.WriteAllBytes(Path.Combine(output, $"view-{model}.res"), IresWriter.Write(entries));
+            ctx.Out.WriteLine($"ViewModels: {model} with compressed surface.");
+        }
+    }
+
+    private static void BuildVegetation(string output, ToolContext ctx, IspcEncoder? encoder)
+    {
+        var (bark, detail) = TreeTextures.Bark();
+        List<IresWriter.Entry> entries = [];
+        void Tree(string name, TextureImage image, TextureImage? surface = null)
+        {
+            var frame = new PackPicture.Frame(image, image.Width, image.Height, Surface: surface);
+            var packed = PackCompression.Compress(frame, BlockQuality.Balanced, encoder: encoder);
+            var bytes = PackPicture.Write(new PackPicture.Content([packed], image.Width, image.Height, 0, 0, default));
+            var check = PackPicture.ReadFirstFrame(bytes.AsMemory());
+            if (check.Compressed?.Format != (surface is null ? BlockFormat.Bc7 : BlockFormat.Bc1)
+                || (surface is not null && check.CompressedSurface?.Format != BlockFormat.Bc7))
+            {
+                throw new InvalidDataException($"Invalid vegetation blocks for {name}.");
+            }
+
+            entries.Add(new($"LOCAL:Vegetation~{name}.tex", IresEntryKind.Body, bytes));
+        }
+
+        Tree("bark", bark, TextureImage.FromPixels(bark.Width, bark.Height, detail));
+        Tree("pine", TreeTextures.Spray(true));
+        Tree("leaves", TreeTextures.Spray(false));
+        entries.Add(new("LOCAL:" + GrassProfile.Path.Replace('/', '~'), IresEntryKind.Body,
+            JsonSerializer.SerializeToUtf8Bytes(GrassProfile.Default, GrassJson.Default.GrassProfile)));
+        File.WriteAllBytes(Path.Combine(output, "vegetation-00.res"), IresWriter.Write(entries));
+        ctx.Out.WriteLine("Vegetation: bark, pine, leaves and grass in 1 archive.");
     }
 
     private static void Build(string root, string output, string group, ToolContext ctx, IspcEncoder? encoder)
