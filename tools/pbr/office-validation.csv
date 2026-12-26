@@ -1,7 +1,0 @@
-"Pass","Frame","OnOffMAD","PreviousOnMAD","Previous","On","Off"
-"Lit","85","6.4148","0.13442","pbr-office-light01/live.f000085.bmp","pbr-fixture-rays01/office-on.f000085.webp","pbr-fixture-rays01/office-off.f000085.webp"
-"Lighting","93","7.41175","0.04328","pbr-office-light01/live.f000093.bmp","pbr-fixture-rays01/office-on.f000093.webp","pbr-fixture-rays01/office-off.f000093.webp"
-"Lamp light","101","2.61306","0.02295","pbr-office-light01/live.f000101.bmp","pbr-fixture-rays01/office-on.f000101.webp","pbr-fixture-rays01/office-off.f000101.webp"
-"SSGI","109","7.36402","0.00904","pbr-office-light01/live.f000109.bmp","pbr-fixture-rays01/office-on.f000109.webp","pbr-fixture-rays01/office-off.f000109.webp"
-"Probes","117","0.08019","0.00106","pbr-office-light01/live.f000117.bmp","pbr-fixture-rays01/office-on.f000117.webp","pbr-fixture-rays01/office-off.f000117.webp"
-"SSR","125","0.20762","0.00194","pbr-office-light01/live.f000125.bmp","pbr-fixture-rays01/office-on.f000125.webp","pbr-fixture-rays01/office-off.f000125.webp"

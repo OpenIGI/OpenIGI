@@ -147,7 +147,6 @@ Settings are saved to `settings.cfg` beside the executable if one exists there, 
 - **HD materials for Project I.G.I.** Install or update **High Resolution Textures** to version 1.1.0 or later
   from the launcher and enable it for the first game. Select Enhanced, High or Ultra and enable PBR. With the default
   controls, backslash toggles PBR, comma cycles the ground finish and F8 switches all overrides on or off.
-  The [packaging guide](tools/pbr/PACKAGING.md) covers building and checking the optional archives.
 - **Mods.** A mod can ship files that stand in for the game's, whole new missions and campaigns, C# code, and shader
   passes over the picture, before the tone map or after it. Its code is one `Configure` that says, top to bottom, what
   it changes through a builder: settings, level systems, task types, script constants, the games' events and HUD

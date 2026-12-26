@@ -5,28 +5,13 @@
 artifacts/
 TestResults/
 
-# Keep PBR authoring scenes and Blender backups local.
-/tools/pbr/**/*.blend
-/tools/pbr/**/*.blend[0-9]*
+# Keep the entire PBR authoring workspace local.
+/tools/pbr/
 
 # HD overlay inputs and local review outputs. Publish the maps via the content store.
 /apps/OpenIGI.Composition/Assets/Pbr/
 /apps/OpenIGI.Composition/Assets/Ground/
 /apps/OpenIGI.Composition/Assets/Vehicles/
-/tools/pbr/**/*.png
-/tools/pbr/**/*.jpg
-/tools/pbr/**/*.zip
-/tools/pbr/igi1-prompt.txt
-/tools/pbr/*.html
-!/tools/pbr/*.template.html
-/tools/pbr/*-evidence.csv
-/tools/pbr/*-geometry.csv
-/tools/pbr/*-slots.csv
-/tools/pbr/*-bindings.csv
-/tools/pbr/clear-materials.csv
-/tools/pbr/bindings.csv
-/tools/pbr/progress.csv
-/tools/pbr/W[0-9][0-9].json
 
 # IDE
 .vs/
@@ -118,8 +103,6 @@ gamedata/
 !apps/OpenIGI.Composition/Assets/**/README.md
 # What someone running a co-op relay for the project reads.
 !tools/turn/OPERATORS.md
-!tools/pbr/PACKAGING.md
-!tools/pbr/facade/README.md
 
 # Debug captures written next to the executable by the terrain/birdseye dumps.
 /out_*.bmp
