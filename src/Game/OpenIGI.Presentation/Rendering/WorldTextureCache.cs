@@ -23,7 +23,7 @@ internal sealed class WorldTextureCache
     private readonly Dictionary<string, TextureHandle> _textures = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _missingTextures = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MaterialLabelGrid.Upload> _uploads = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, MaterialLabelGrid.Upload> _scaledUploads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<TextureHandle, MaterialLabelGrid.Upload> _scaledUploads = [];
     private readonly Dictionary<TextureHandle, ((int Lower, int Upper) Bounds, string? HousingOn)> _authored = [];
     private readonly Dictionary<TextureHandle, TextureHandle> _finishes = [];
     private readonly Dictionary<TextureHandle, GroundChoices> _ground = [];
@@ -31,6 +31,7 @@ internal sealed class WorldTextureCache
     private readonly Dictionary<TextureHandle, VehicleFinish> _models = [];
     private readonly Dictionary<string, WindowFrame> _windowFrames;
     private readonly HashSet<TextureHandle> _vary = [];
+    private readonly Dictionary<TextureHandle, (int U, int V)> _detailRepeats = [];
     private int _groundMode = MaterialCVars.GroundMode.Value;
     private bool _useAuthored = AuthoredSurface.Supported;
     private bool _repairCutouts = GraphicsPresetRegistry.Default.Look != GraphicsPreset.Vanilla;
@@ -80,6 +81,7 @@ internal sealed class WorldTextureCache
                 AuthoredDetail = true, Matte = false, PorousAlbedoScale = null,
                 EmissionBounds = surface.Bounds.Upper > 0 ? surface.Bounds : original.EmissionBounds,
                 GroundOrigin = _vary.Contains(texture) ? (0f, 0f) : null,
+                MeshDetailRepeats = _detailRepeats.GetValueOrDefault(texture),
             }
             : original;
 
@@ -87,9 +89,9 @@ internal sealed class WorldTextureCache
         _authored.TryGetValue(texture, out var surface)
         && string.Equals(surface.HousingOn, model, StringComparison.OrdinalIgnoreCase);
 
-    internal MaterialLabelGrid.Upload UploadFor(string? name)
+    internal MaterialLabelGrid.Upload UploadFor(string? name, TextureHandle handle)
     {
-        if (_showDetail && name is not null && _scaledUploads.TryGetValue(name, out var scaled))
+        if (_showDetail && _scaledUploads.TryGetValue(handle, out var scaled))
         {
             return scaled;
         }
@@ -177,6 +179,7 @@ internal sealed class WorldTextureCache
 
         _ground.Clear();
         _vary.Clear();
+        _detailRepeats.Clear();
         _finishes.Clear();
         _uploads.Clear();
         _scaledUploads.Clear();
@@ -425,15 +428,17 @@ internal sealed class WorldTextureCache
                 {
                     _models.Add(handle, model);
                     _authored.Add(model.Handle, default);
+                    _scaledUploads[model.Handle] = model.UploadInfo;
                 }
 
-                // Vehicle and ground companions are baked at the original HD dimensions.
+                // Companions bind to the original HD dimensions, even with higher-resolution maps.
                 // A scaled mission-specific binding owns its finish on shared keys.
                 bool originalSize = surface.Width == width && surface.Height == height;
                 if (originalSize && VehicleFinish.TryUpload(name, surface, _device, maps, _logger) is { } vehicle)
                 {
                     _vehicles.Add(handle, vehicle);
                     _authored.Add(vehicle.Handle, default);
+                    _scaledUploads[vehicle.Handle] = vehicle.UploadInfo;
                 }
 
                 if (originalSize
@@ -442,6 +447,12 @@ internal sealed class WorldTextureCache
                     _ground.Add(handle, choices);
                     _authored.Add(choices.Blend, default);
                     _authored.Add(choices.Scans, default);
+                    _scaledUploads[choices.Blend] = _scaledUploads[choices.Scans] = choices.UploadInfo;
+                    if (choices.DetailRepeats != default)
+                    {
+                        _detailRepeats.Add(choices.Blend, choices.DetailRepeats);
+                        _detailRepeats.Add(choices.Scans, choices.DetailRepeats);
+                    }
                     if (choices.Vary)
                     {
                         _vary.Add(choices.Blend);
@@ -452,7 +463,7 @@ internal sealed class WorldTextureCache
                 RecordUpload(name, width, height, true);
                 if (surface.Width != width || surface.Height != height)
                 {
-                    _scaledUploads[name] = new(surface.Width, surface.Height, true, true);
+                    _scaledUploads[handle] = new(surface.Width, surface.Height, true, true);
                 }
 
                 _logger.Information(LogCategory, $"Authored surface {name} ({surface.Width}x{surface.Height}){(surface.IsCompressed ? " BC" : "")}.");

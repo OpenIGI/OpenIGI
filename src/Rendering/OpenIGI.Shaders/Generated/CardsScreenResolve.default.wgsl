@@ -28,6 +28,7 @@ struct Globals_std140_0
     @align(8) uProbeStep_0 : i32,
     @align(4) uProbeFrame_0 : i32,
     @align(16) uHasVelocity_0 : i32,
+    @align(4) uUpsampleOnly_0 : i32,
 };
 
 @binding(49) @group(0) var<uniform> g_0 : Globals_std140_0;
@@ -404,8 +405,6 @@ fn UpsampleProbe_0( uv_4 : vec2<f32>,  pixelWorld_0 : vec3<f32>,  pixelViewZ_0 :
 @workgroup_size(8, 8, 1)
 fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
 {
-    var nNormal_0 : vec3<f32>;
-    var off_0 : vec2<f32>;
     var _S19 : vec2<i32> = vec2<i32>(id_0.xy);
     var ownMotion_0 : bool;
     if((_S19.x) >= (g_0.uScreenWidth_0))
@@ -434,9 +433,7 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     var viewPosition_1 : vec3<f32> = ViewPositionAt_0(uv_5, depth_4);
     var _S23 : f32 = viewPosition_1.z;
     var world_0 : vec3<f32> = g_0.uCameraToCache_0 + g_0.uViewToWorld0_0 * vec3<f32>(viewPosition_1.x) + g_0.uViewToWorld1_0 * vec3<f32>(viewPosition_1.y) + g_0.uViewToWorld2_0 * vec3<f32>(_S23);
-    var _S24 : vec3<f32> = vec3<f32>(2.0f);
-    var _S25 : vec3<f32> = vec3<f32>(1.0f);
-    var storedNormal_0 : vec3<f32> = ComputeSample_0(uSceneNormal_1, uSceneNormalSampler_0, uv_5).xyz * _S24 - _S25;
+    var storedNormal_0 : vec3<f32> = ComputeSample_0(uSceneNormal_1, uSceneNormalSampler_0, uv_5).xyz * vec3<f32>(2.0f) - vec3<f32>(1.0f);
     var storedLength_0 : f32 = length(storedNormal_0);
     var pixelNormal_1 : vec3<f32>;
     if(storedLength_0 > 0.00100000004749745f)
@@ -447,13 +444,19 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     {
         pixelNormal_1 = vec3<f32>(0.0f, 0.0f, 0.0f);
     }
-    var current_0 : vec3<f32> = UpsampleProbe_0(uv_5, world_0, _S23, pixelNormal_1);
-    var _S26 : vec2<f32> = vec2<f32>(1.0f) / vec2<f32>(f32(g_0.uScreenWidth_0), f32(g_0.uScreenHeight_0));
-    var probeSpan_0 : f32 = f32(max(g_0.uProbeStep_0, i32(2)));
-    var _S27 : vec3<f32> = current_0 * current_0;
+    if((g_0.uUpsampleOnly_0) != i32(0))
+    {
+        textureStore((uAccum_0), (vec2<u32>(_S19)), (vec4<f32>(UpsampleProbe_0(uv_5, world_0, _S23, pixelNormal_1), 1.0f)));
+        return;
+    }
+    var _S24 : vec3<i32> = vec3<i32>(_S19, i32(0));
+    var current_0 : vec3<f32> = (textureLoad((uProbe_1), ((_S24)).xy, ((_S24)).z)).xyz;
+    var _S25 : vec3<f32> = current_0 * current_0;
+    var _S26 : i32 = max(g_0.uProbeStep_0, i32(2));
+    var _S27 : vec2<i32> = vec2<i32>(g_0.uScreenWidth_0 - i32(1), g_0.uScreenHeight_0 - i32(1));
     var s_0 : i32 = i32(0);
     var m1_0 : vec3<f32> = current_0;
-    var m2_0 : vec3<f32> = _S27;
+    var m2_0 : vec3<f32> = _S25;
     var samples_0 : f32 = 1.0f;
     for(;;)
     {
@@ -464,59 +467,43 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         {
             break;
         }
+        var off_0 : vec2<i32>;
         if(s_0 == i32(0))
         {
-            off_0 = vec2<f32>(1.0f, 0.0f);
+            off_0 = vec2<i32>(_S26, i32(0));
         }
         else
         {
             if(s_0 == i32(1))
             {
-                off_0 = vec2<f32>(-1.0f, 0.0f);
+                off_0 = vec2<i32>(- _S26, i32(0));
             }
             else
             {
                 if(s_0 == i32(2))
                 {
-                    off_0 = vec2<f32>(0.0f, 1.0f);
+                    off_0 = vec2<i32>(i32(0), _S26);
                 }
                 else
                 {
-                    off_0 = vec2<f32>(0.0f, -1.0f);
+                    off_0 = vec2<i32>(i32(0), - _S26);
                 }
             }
         }
-        var nuv_0 : vec2<f32> = clamp(uv_5 + off_0 * _S26 * vec2<f32>(probeSpan_0), vec2<f32>(0.0f, 0.0f), vec2<f32>(1.0f, 1.0f));
-        var nDepth_0 : f32 = DepthComputeSample_0(uSceneDepth_1, uSceneDepthSampler_0, nuv_0);
-        if(IsSkyDepth_0(nDepth_0))
-        {
-            s_0 = s_0 + i32(1);
-            continue;
-        }
-        var nView_0 : vec3<f32> = ViewPositionAt_0(nuv_0, nDepth_0);
-        var _S28 : f32 = nView_0.z;
-        var nWorld_0 : vec3<f32> = g_0.uCameraToCache_0 + g_0.uViewToWorld0_0 * vec3<f32>(nView_0.x) + g_0.uViewToWorld1_0 * vec3<f32>(nView_0.y) + g_0.uViewToWorld2_0 * vec3<f32>(_S28);
-        var nNormal_1 : vec3<f32> = ComputeSample_0(uSceneNormal_1, uSceneNormalSampler_0, nuv_0).xyz * _S24 - _S25;
-        var nLength_0 : f32 = length(nNormal_1);
-        if(nLength_0 > 0.00100000004749745f)
-        {
-            nNormal_0 = nNormal_1 / vec3<f32>(nLength_0);
-        }
-        else
-        {
-            nNormal_0 = vec3<f32>(0.0f, 0.0f, 0.0f);
-        }
-        var neighbour_0 : vec3<f32> = UpsampleProbe_0(nuv_0, nWorld_0, _S28, nNormal_0);
-        var m2_1 : vec3<f32> = m2_0 + neighbour_0 * neighbour_0;
-        var samples_1 : f32 = samples_0 + 1.0f;
-        m1_0 = m1_0 + neighbour_0;
+        var _S28 : vec3<i32> = vec3<i32>(clamp(_S19 + off_0, vec2<i32>(i32(0), i32(0)), _S27), i32(0));
+        var neighbour_0 : vec4<f32> = (textureLoad((uProbe_1), ((_S28)).xy, ((_S28)).z));
+        var _S29 : vec3<f32> = neighbour_0.xyz;
+        var m1_1 : vec3<f32> = m1_0 + _S29;
+        var m2_1 : vec3<f32> = m2_0 + _S29 * _S29;
+        var samples_1 : f32 = samples_0 + neighbour_0.w;
+        s_0 = s_0 + i32(1);
+        m1_0 = m1_1;
         m2_0 = m2_1;
         samples_0 = samples_1;
-        s_0 = s_0 + i32(1);
     }
     var mean_0 : vec3<f32> = m1_0 / vec3<f32>(samples_0);
-    const _S29 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
-    var radius_0 : vec3<f32> = max(vec3<f32>(1.5f) * sqrt(max(m2_0 / vec3<f32>(samples_0) - mean_0 * mean_0, _S29)), vec3<f32>(0.11999999731779099f) * mean_0);
+    const _S30 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    var radius_0 : vec3<f32> = max(vec3<f32>(1.5f) * sqrt(max(m2_0 / vec3<f32>(samples_0) - mean_0 * mean_0, _S30)), vec3<f32>(0.11999999731779099f) * mean_0);
     var clampLo_0 : vec3<f32> = mean_0 - radius_0;
     var clampHi_0 : vec3<f32> = mean_0 + radius_0;
     var accumulated_0 : vec3<f32>;
@@ -524,48 +511,49 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
     if((g_0.uHasHistory_0) != i32(0))
     {
         var prevView_0 : vec3<f32> = g_0.uPrevWorldToView0_0 * vec3<f32>((world_0.x - g_0.uPrevCameraToCache_0.x)) + g_0.uPrevWorldToView1_0 * vec3<f32>((world_0.y - g_0.uPrevCameraToCache_0.y)) + g_0.uPrevWorldToView2_0 * vec3<f32>((world_0.z - g_0.uPrevCameraToCache_0.z));
-        var _S30 : f32 = prevView_0.z;
-        if(_S30 > 0.0f)
+        var _S31 : f32 = prevView_0.z;
+        if(_S31 > 0.0f)
         {
-            var prevUv_0 : vec2<f32> = vec2<f32>(prevView_0.x * g_0.uPrevUnproject_0.x / _S30, -1.0f * (prevView_0.y * g_0.uPrevUnproject_0.y) / _S30) * _S20 + _S20;
+            var prevUv_0 : vec2<f32> = vec2<f32>(prevView_0.x * g_0.uPrevUnproject_0.x / _S31, -1.0f * (prevView_0.y * g_0.uPrevUnproject_0.y) / _S31) * _S20 + _S20;
+            var prevUv_1 : vec2<f32>;
             if((g_0.uHasVelocity_0) != i32(0))
             {
                 var motion_0 : vec2<f32> = (textureSampleLevel((uVelocity_1), (uVelocitySampler_0), (uv_5), (0.0f))).xy;
                 var apart_1 : vec2<f32> = (motion_0 - (uv_5 - prevUv_0)) * vec2<f32>(f32(g_0.uScreenWidth_0), f32(g_0.uScreenHeight_0));
-                var _S31 : bool = (dot(apart_1, apart_1)) > 2.25f;
-                if(_S31)
+                var _S32 : bool = (dot(apart_1, apart_1)) > 2.25f;
+                if(_S32)
                 {
-                    off_0 = uv_5 - motion_0;
+                    prevUv_1 = uv_5 - motion_0;
                 }
                 else
                 {
-                    off_0 = prevUv_0;
+                    prevUv_1 = prevUv_0;
                 }
-                ownMotion_0 = _S31;
+                ownMotion_0 = _S32;
             }
             else
             {
-                off_0 = prevUv_0;
+                prevUv_1 = prevUv_0;
                 ownMotion_0 = false;
             }
-            var _S32 : bool;
-            if((all((off_0 >= vec2<f32>(0.0f, 0.0f)))))
+            var _S33 : bool;
+            if((all((prevUv_1 >= vec2<f32>(0.0f, 0.0f)))))
             {
-                _S32 = (all((off_0 <= vec2<f32>(1.0f, 1.0f))));
+                _S33 = (all((prevUv_1 <= vec2<f32>(1.0f, 1.0f))));
             }
             else
             {
-                _S32 = false;
+                _S33 = false;
             }
-            if(_S32)
+            if(_S33)
             {
                 var sizeF_0 : vec2<f32> = vec2<f32>(f32(g_0.uScreenWidth_0), f32(g_0.uScreenHeight_0));
-                var tc_0 : vec2<f32> = off_0 * sizeF_0 - _S20;
+                var tc_0 : vec2<f32> = prevUv_1 * sizeF_0 - _S20;
                 var tcBase_0 : vec2<f32> = floor(tc_0);
-                var _S33 : vec2<f32> = tc_0 - tcBase_0;
-                var _S34 : f32 = 2.0f * _S23 / (g_0.uUnproject_0.y * f32(g_0.uScreenHeight_0));
+                var _S34 : vec2<f32> = tc_0 - tcBase_0;
+                var _S35 : f32 = 2.0f * _S23 / (g_0.uUnproject_0.y * f32(g_0.uScreenHeight_0));
                 var t_0 : i32 = i32(0);
-                nNormal_0 = _S29;
+                var historySum_0 : vec3<f32> = _S30;
                 var frameSum_0 : f32 = 0.0f;
                 var weightSum_0 : f32 = 0.0f;
                 for(;;)
@@ -577,75 +565,75 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
                     {
                         break;
                     }
-                    var _S35 : i32 = (t_0 & (i32(1)));
-                    var _S36 : i32 = (t_0 >> (u32(1)));
-                    var tap_0 : vec2<i32> = vec2<i32>(tcBase_0) + vec2<i32>(_S35, _S36);
+                    var _S36 : i32 = (t_0 & (i32(1)));
+                    var _S37 : i32 = (t_0 >> (u32(1)));
+                    var tap_0 : vec2<i32> = vec2<i32>(tcBase_0) + vec2<i32>(_S36, _S37);
                     if((any((tap_0 < vec2<i32>(i32(0), i32(0))))))
                     {
-                        _S32 = true;
+                        _S33 = true;
                     }
                     else
                     {
-                        _S32 = (any((tap_0 >= vec2<i32>(g_0.uScreenWidth_0, g_0.uScreenHeight_0))));
+                        _S33 = (any((tap_0 >= vec2<i32>(g_0.uScreenWidth_0, g_0.uScreenHeight_0))));
                     }
-                    if(_S32)
+                    if(_S33)
                     {
                         t_0 = t_0 + i32(1);
                         continue;
                     }
-                    var _S37 : vec3<i32> = vec3<i32>(tap_0, i32(0));
-                    var tapPos_0 : vec4<f32> = (textureLoad((uHistoryPosition_1), ((_S37)).xy, ((_S37)).z));
+                    var _S38 : vec3<i32> = vec3<i32>(tap_0, i32(0));
+                    var tapPos_0 : vec4<f32> = (textureLoad((uHistoryPosition_1), ((_S38)).xy, ((_S38)).z));
                     if((tapPos_0.w) <= 0.0f)
                     {
                         t_0 = t_0 + i32(1);
                         continue;
                     }
                     var planeDistance_1 : f32 = abs(dot(tapPos_0.xyz + g_0.uPrevCameraToCache_0 - world_0, pixelNormal_1));
-                    var _S38 : bool;
+                    var _S39 : bool;
                     if(!ownMotion_0)
                     {
-                        _S38 = planeDistance_1 > (max(0.01999999955296516f, 4.0f * _S34));
+                        _S39 = planeDistance_1 > (max(0.01999999955296516f, 4.0f * _S35));
                     }
                     else
                     {
-                        _S38 = false;
+                        _S39 = false;
                     }
-                    if(_S38)
+                    if(_S39)
                     {
                         t_0 = t_0 + i32(1);
                         continue;
                     }
-                    if(_S35 == i32(0))
-                    {
-                        samples_0 = 1.0f - _S33.x;
-                    }
-                    else
-                    {
-                        samples_0 = _S33.x;
-                    }
                     if(_S36 == i32(0))
                     {
-                        frames_0 = 1.0f - _S33.y;
+                        samples_0 = 1.0f - _S34.x;
                     }
                     else
                     {
-                        frames_0 = _S33.y;
+                        samples_0 = _S34.x;
+                    }
+                    if(_S37 == i32(0))
+                    {
+                        frames_0 = 1.0f - _S34.y;
+                    }
+                    else
+                    {
+                        frames_0 = _S34.y;
                     }
                     var w_0 : f32 = samples_0 * frames_0;
-                    var tapHistory_0 : vec4<f32> = (textureLoad((uHistory_1), ((_S37)).xy, ((_S37)).z));
+                    var tapHistory_0 : vec4<f32> = (textureLoad((uHistory_1), ((_S38)).xy, ((_S38)).z));
                     var frameSum_1 : f32 = frameSum_0 + tapHistory_0.w * w_0;
                     var weightSum_1 : f32 = weightSum_0 + w_0;
-                    nNormal_0 = nNormal_0 + tapHistory_0.xyz * vec3<f32>(w_0);
+                    historySum_0 = historySum_0 + tapHistory_0.xyz * vec3<f32>(w_0);
                     frameSum_0 = frameSum_1;
                     weightSum_0 = weightSum_1;
                     t_0 = t_0 + i32(1);
                 }
                 if(weightSum_0 > 0.00999999977648258f)
                 {
-                    var history_0 : vec4<f32> = vec4<f32>(nNormal_0 / vec3<f32>(weightSum_0), frameSum_0 / weightSum_0);
-                    var _S39 : f32 = min(history_0.w + 1.0f, mix(f32(g_0.uMaxFrames_0), min(3.0f, f32(g_0.uMaxFrames_0)), smoothstep(0.5f, probeSpan_0, length((off_0 - uv_5) * sizeF_0))));
-                    accumulated_0 = mix(clamp(history_0.xyz, clampLo_0, clampHi_0), current_0, vec3<f32>((1.0f / (1.0f + _S39))));
-                    frames_0 = _S39;
+                    var history_0 : vec4<f32> = vec4<f32>(historySum_0 / vec3<f32>(weightSum_0), frameSum_0 / weightSum_0);
+                    var _S40 : f32 = min(history_0.w + 1.0f, mix(f32(g_0.uMaxFrames_0), min(3.0f, f32(g_0.uMaxFrames_0)), smoothstep(0.5f, f32(_S26), length((prevUv_1 - uv_5) * sizeF_0))));
+                    accumulated_0 = mix(clamp(history_0.xyz, clampLo_0, clampHi_0), current_0, vec3<f32>((1.0f / (1.0f + _S40))));
+                    frames_0 = _S40;
                 }
                 else
                 {
@@ -670,9 +658,9 @@ fn computeMain(@builtin(global_invocation_id) id_0 : vec3<u32>)
         accumulated_0 = current_0;
         frames_0 = 0.0f;
     }
-    var _S40 : vec2<u32> = vec2<u32>(_S19);
-    textureStore((uAccum_0), (_S40), (vec4<f32>(accumulated_0, frames_0)));
-    textureStore((uAccumPosition_0), (_S40), (vec4<f32>(world_0 - g_0.uCameraToCache_0, 1.0f)));
+    var _S41 : vec2<u32> = vec2<u32>(_S19);
+    textureStore((uAccum_0), (_S41), (vec4<f32>(accumulated_0, frames_0)));
+    textureStore((uAccumPosition_0), (_S41), (vec4<f32>(world_0 - g_0.uCameraToCache_0, 1.0f)));
     return;
 }
 

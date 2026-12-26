@@ -599,7 +599,9 @@ float4 ShadePixel(Varyings input, out float meterDelta)
             1.0);
     }
 
-    float3 normal = DecodeGBufferNormal(OPENIGI_GBUFFER(uNormal));
+    float4 packedNormal = OPENIGI_GBUFFER(uNormal);
+    float3 normal = DecodeGBufferNormal(packedNormal);
+    float leaf = packedNormal.a;
     float scale = light.sunColourScale.w;
     int model = int(light.sunDirectionModel.w + 0.5);
 
@@ -691,10 +693,26 @@ float4 ShadePixel(Varyings input, out float meterDelta)
         return float4(ApplyFog((albedo * baked) + flashDiffuse, vUv, viewPos.z), 1.0);
     }
 
+    float3 worldView = normalize(-mul(gi.viewToWorld, float4(viewPos, 0.0)).xyz);
     float ndotl = max(dot(normal, sunDirection), 0.0);
+    // The soft canopy normal points outward. Evaluate reflection on the side
+    // we see and transmission on the opposite side, with a forward lobe when
+    // looking through leaves towards the sun. Both use the same shadow sample.
+    float3 leafResponse = float3(0.0);
+    if (leaf > 0.0)
+    {
+        // A spray represents many leaves. Soften the transition as its
+        // averaged normal passes through grazing incidence during a turn.
+        float side = smoothstep(-0.32, 0.32, dot(normal, worldView));
+        float facing = dot(normal, sunDirection) * (2.0 * side - 1.0);
+        float through = saturate(-dot(worldView, sunDirection));
+        float wrap = saturate((facing + 0.26) / 1.26);
+        float back = saturate((0.32 - facing) / 1.32);
+        leafResponse = wrap + float3(0.75, 1.0, 0.49) * back * leaf * (0.36 + 0.65 * through * through);
+    }
 
     float visibility = 1.0;
-    if (ndotl > 0.0 || debugView == 12 || snowCover > 0.0)
+    if (ndotl > 0.0 || leaf > 0.0 || debugView == 12 || snowCover > 0.0)
     {
         if (gi.probeMisc.w > 0.5)
         {
@@ -702,7 +720,7 @@ float4 ShadePixel(Varyings input, out float meterDelta)
         }
         else
         {
-            visibility = SunVisibility(viewPos, normal, input.position.xy);
+            visibility = SunVisibility(viewPos, leaf > 0.0 ? sunDirection : normal, input.position.xy);
             if (visibility > 0.0 && gi.shadowConfig.x > 0.5)
             {
                 float3 viewSun = mul(float4(sunDirection, 0.0), gi.viewToWorld).xyz;
@@ -720,7 +738,7 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     {
         float3 sun = light.sky.z > 0.5
             ? float3(0.0, 0.0, 0.0)
-            : light.sunColourScale.rgb * ndotl * visibility;
+            : light.sunColourScale.rgb * (leaf > 0.0 ? leafResponse : float3(ndotl)) * visibility;
 
         // Hybrid.
         float3 reflected = albedo * (baked + sun) * scale;
@@ -740,7 +758,6 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     specularLevel = lerp(specularLevel, 0.5, snowCover);
     roughness = lerp(roughness, kSnowRoughness, snowCover);
 
-    float3 worldView = normalize(-mul(gi.viewToWorld, float4(viewPos, 0.0)).xyz);
     float3 worldRayToPixel = -worldView;
 
     float waterMask = 0.0;
@@ -799,6 +816,11 @@ float4 ShadePixel(Varyings input, out float meterDelta)
         surfaceSpecular *= OvercastGlint(Weather(), waterMask);
     }
 
+    if (leaf > 0.0)
+    {
+        surfaceDiffuse = albedo * leafResponse * 0.3183098862;
+        surfaceSpecular = float3(0.0);
+    }
     float3 sunLight = (surfaceDiffuse + surfaceSpecular) * sunIlluminance * visibility;
 
     // The crystals' glimmer, where fresh snow lies in sunlight. Snow a boot or a body has packed down has lost the
@@ -1028,6 +1050,17 @@ float4 ShadePixel(Varyings input, out float meterDelta)
     float3 diffuse = gathered
         ? diffuseColour * 0.3183098862 * indirect
         : albedo * indirect * scale + SkyDiffuseIrradiance(normal) * diffuseColour;
+    if (leaf > 0.0 && !enclosed)
+    {
+        // The GI and shadow queries see the first cutout as fully opaque.
+        // Approximate the diffuse light scattered through overlapping layers
+        // with a small share of incident daylight, separate from the direct ray.
+        float3 sky = SkyDiffuseIrradiance(float3(0.0, 0.0, 1.0));
+        float exposureToSky = saturate(0.5 + 0.5 * normal.z);
+        float3 scatter = sunIlluminance * (0.046 * smoothstep(0.0, 0.35, sunDirection.z));
+        float openness = (0.54 + 0.46 * ambientVisibility) * (0.48 + 0.52 * exposureToSky);
+        diffuse = max(diffuse, max(0.34 * sky, scatter) * diffuseColour * (leaf * openness));
+    }
     if (enclosed && gathered)
     {
         // Keep the gathered bounce on lit surfaces. In deep shafts where it misses,

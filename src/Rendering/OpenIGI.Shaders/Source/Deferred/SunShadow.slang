@@ -160,14 +160,20 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    float3 normal = normalize((uNormal.SampleLevel(uNormalSampler, uv, 0.0).xyz * 2.0) - 1.0);
+    float4 packedNormal = uNormal.SampleLevel(uNormalSampler, uv, 0.0);
+    float3 normal = normalize((packedNormal.xyz * 2.0) - 1.0);
     float3 sunDirection = p.sunAndCamera.xyz;
 
-    // Facing away from the sun: the surface shadows itself completely and no ray need be fired.
+    // Leaves can transmit light from the back. Offset their ray towards the
+    // light so a folded cutout doesn't shadow itself at the origin.
     if (dot(normal, sunDirection) <= 0.0)
     {
-        uShadow.Store(px, float4(0.0, 0.0, 0.0, 0.0));
-        return;
+        if (packedNormal.a == 0.0)
+        {
+            uShadow.Store(px, float4(0.0, 0.0, 0.0, 0.0));
+            return;
+        }
+        normal = -normal;
     }
 
     // Where this pixel's depth was actually measured, which is NOT its centre: the frame was rasterised
@@ -205,7 +211,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         : sunDirection;
 
     RayDesc ray;
-    ray.Origin = worldPos + (normal * offset);
+    ray.Origin = worldPos + ((packedNormal.a > 0.0 ? sunDirection : normal) * offset);
     ray.TMin = 0.01;
     ray.Direction = traceDirection;
     ray.TMax = p.sunAndCamera.w;

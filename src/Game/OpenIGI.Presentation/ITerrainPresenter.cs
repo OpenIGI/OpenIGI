@@ -42,7 +42,11 @@ public readonly record struct TerrainFrame(
     bool OcclusionCulling,
     bool CastsIntoCascades = false,
     Rendering.MaterialLabelGrid? Labels = null,
-    bool DeferShadowCaster = false);
+    bool DeferShadowCaster = false)
+{
+    /// <summary>Simulated body contact in world metres and the presentation clock for moving vegetation.</summary>
+    public (Vector3d? Feet, int Tick, int Rate, float Blend) Vegetation { get; init; }
+}
 
 /// <summary>Draws a title's ground.</summary>
 /// <remarks>

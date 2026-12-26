@@ -215,7 +215,11 @@ public sealed partial class GameHost
             // built here for the next frame's cascades.
             CastsIntoCascades: cascadesRead && cascadeCount > 0,
             Labels: labels,
-            DeferShadowCaster: true));
+            DeferShadowCaster: true)
+        {
+            Vegetation = (Viewpoint?.BodyPositionUnits / WorldScene.UnitsPerMetre,
+                _loop.Clock.TickCount, _loop.Clock.TickRate, tickBlend),
+        });
         EndStageIfSlow("the terrain");
 
         // The lying snow's own surface over the ground and everything on it, into the same G-buffer.

@@ -7,6 +7,46 @@ namespace OpenIGI.Rendering.Tests;
 /// <summary>That the G-buffer push block's mode slot says what the draw is.</summary>
 public sealed class GBufferPushBlockTests
 {
+    [Fact]
+    public void MeshGrainUsesTheAuthoredMetallicSlotOnly()
+    {
+        var material = SurfaceMaterial.Default with { MeshDetailRepeats = (20, 18), AuthoredDetail = true };
+        var state = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, material);
+        Span<float> block = stackalloc float[GBufferPushBlock.Floats];
+        GBufferPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque);
+        Assert.Equal(GBufferPushBlock.AuthoredDetailMode, block[19]);
+        Assert.Equal(-1298f, block[29]);
+        state = state with { Material = material with { AuthoredDetail = false } };
+        GBufferPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque);
+        Assert.Equal(material.Metallic, block[29]);
+    }
+
+    /// <summary>Grass translates feet into patch space without borrowing the terrain or skinning modes.</summary>
+    [Fact]
+    public void GrassCarriesLocalContactInRotationColumns()
+    {
+        var trail = new GrassMotion(new(8, 3, 1), new(7, 3, 1), new(6, 2, 1), 0.75f);
+        var material = new SurfaceMaterial(Roughness: 0.96f, Matte: true) { Grass = trail };
+        var state = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, material, TerrainCameraOffset: new(6, 3, 2));
+        Span<float> block = stackalloc float[GBufferPushBlock.Floats];
+        GBufferPushBlock.Write(block, state, Matrix4f.Identity, BlendMode.Opaque);
+        Assert.Equal(new float[] { 2, 0, -1, -1.375f, 1, 0, -1, 0.75f, 0, -1, -1, 0 }, block[16..28].ToArray());
+        Assert.Equal(0.96f, block[28]);
+        Assert.Equal(GBufferPushBlock.GroundBakeMode, Mode(state, BlendMode.Modulate2X));
+    }
+
+    /// <summary>Two-sided leaf lighting must not apply to ordinary matte materials.</summary>
+    [Fact]
+    public void FoliageUsesItsOwnMode()
+    {
+        var state = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, SurfaceMaterial.Body);
+        Assert.Equal(GBufferPushBlock.MatteMode, Mode(state, BlendMode.Opaque));
+        var leaves = state with { Material = state.Material with { Foliage = true } };
+        Assert.Equal(-1.25f, Mode(leaves, BlendMode.Opaque));
+        Assert.Equal(GBufferPushBlock.GroundDetailMode, Mode(leaves with { GroundDetail = true }, BlendMode.Opaque));
+        Assert.Equal(GBufferPushBlock.GroundBakeMode, Mode(leaves, BlendMode.Modulate2X));
+    }
+
     /// <summary>An authored material is pushed as its own mode, and the ground's modes still win over it.</summary>
     [Fact]
     public void An_authored_material_is_its_own_mode_below_the_grounds()

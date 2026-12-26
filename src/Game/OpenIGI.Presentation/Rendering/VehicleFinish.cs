@@ -20,6 +20,7 @@ internal sealed class VehicleFinish
     }
 
     internal TextureHandle Handle { get; }
+    internal MaterialLabelGrid.Upload UploadInfo { get; private init; }
 
     internal bool Matches(string model, int slot) => _slots.TryGetValue(model, out var ids) && ids.Contains(slot);
 
@@ -45,7 +46,10 @@ internal sealed class VehicleFinish
                 throw new InvalidDataException("Cannot attach vehicle detail.");
             }
 
-            var result = new VehicleFinish(handle, entry.GetProperty("Bindings"));
+            var result = new VehicleFinish(handle, entry.GetProperty("Bindings"))
+            {
+                UploadInfo = new(finish.Width, finish.Height, true, true),
+            };
             logger.Information("Materials", $"Vehicle finish {name} ({finish.Width}x{finish.Height}).");
             return result;
         }

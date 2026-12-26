@@ -12,7 +12,7 @@
 OPENIGI_COMPUTE_IMAGE(0) [[vk::image_format("rgba16f")]] WTexture2D<float4> uAccum;
 OPENIGI_COMPUTE_IMAGE(1) [[vk::image_format("rgba16f")]] WTexture2D<float4> uAccumPosition;
 
-// the sparse probe atlas (the gather's filtered output).
+// The sparse probe atlas during upsampling, then the full-resolution result during accumulation.
 OPENIGI_COMPUTE_TEXTURE(0) Texture2D<float4> uProbe;
 OPENIGI_COMPUTE_SAMPLER(0) SamplerState uProbeSampler;
 
@@ -93,6 +93,7 @@ struct Globals
 
     // Whether uVelocity holds this frame's motion field.
     int uHasVelocity;
+    int uUpsampleOnly;
 };
 
 OPENIGI_COMPUTE_GLOBALS ConstantBuffer<Globals> g;
@@ -324,44 +325,31 @@ void computeMain(uint3 id : SV_DispatchThreadID)
         : float3(0.0, 0.0, 0.0);
     float3 worldNormal = pixelNormal;
 
-    float3 current = UpsampleProbe(uv, world, viewPosition.z, pixelNormal);
+    // Resolve each surface only once. Thin grass blades frequently need the expensive
+    // 16-probe fallback. The temporal pass reads the resolved pixels for its four taps.
+    if (g.uUpsampleOnly != 0)
+    {
+        uAccum.Store(pixel, float4(UpsampleProbe(uv, world, viewPosition.z, pixelNormal), 1.0));
+        return;
+    }
 
-    // The neighbourhood the history is allowed to sit in, measured a whole PROBE apart rather than a
-    // pixel: neighbouring pixels share their probes, so a pixel-wide box describes the upsample's own
-    // interpolation instead of the light around it and clamps the history to itself. Each neighbour is
-    // upsampled at its own surface, so the box describes the light there rather than this pixel's plane.
-    float2 texel = 1.0 / float2(float(g.uScreenWidth), float(g.uScreenHeight));
-    float probeSpan = float(max(g.uProbeStep, 2));
-
+    float3 current = uProbe.Load(int3(pixel, 0)).rgb;
     float3 m1 = current;
     float3 m2 = current * current;
     float samples = 1.0;
+    int span = max(g.uProbeStep, 2);
+    int2 last = int2(g.uScreenWidth - 1, g.uScreenHeight - 1);
     for (int s = 0; s < 4; s++)
     {
-        float2 off = s == 0 ? float2(1.0, 0.0)
-            : s == 1 ? float2(-1.0, 0.0)
-            : s == 2 ? float2(0.0, 1.0)
-            : float2(0.0, -1.0);
-        float2 nuv = clamp(uv + (off * texel * probeSpan), float2(0.0, 0.0), float2(1.0, 1.0));
-        float nDepth = DepthComputeSample(uSceneDepth, uSceneDepthSampler, nuv);
-        if (IsSkyDepth(nDepth))
-        {
-            continue;
-        }
-
-        float3 nView = ViewPositionAt(nuv, nDepth);
-        float3 nWorld = g.uCameraToCache
-            + (g.uViewToWorld0 * nView.x)
-            + (g.uViewToWorld1 * nView.y)
-            + (g.uViewToWorld2 * nView.z);
-        float3 nNormal = (ComputeSample(uSceneNormal, uSceneNormalSampler, nuv).xyz * 2.0) - 1.0;
-        float nLength = length(nNormal);
-        nNormal = nLength > 0.001 ? (nNormal / nLength) : float3(0.0, 0.0, 0.0);
-
-        float3 neighbour = UpsampleProbe(nuv, nWorld, nView.z, nNormal);
-        m1 += neighbour;
-        m2 += neighbour * neighbour;
-        samples += 1.0;
+        int2 off = s == 0 ? int2(span, 0)
+            : s == 1 ? int2(-span, 0)
+            : s == 2 ? int2(0, span)
+            : int2(0, -span);
+        float4 neighbour = uProbe.Load(int3(clamp(pixel + off, int2(0, 0), last), 0));
+        // Sky is cleared to zero in the first pass, including its validity flag.
+        m1 += neighbour.rgb;
+        m2 += neighbour.rgb * neighbour.rgb;
+        samples += neighbour.a;
     }
 
     float3 mean = m1 / samples;
@@ -456,7 +444,7 @@ void computeMain(uint3 id : SV_DispatchThreadID)
                     float4 history = float4(historySum / weightSum, frameSum / weightSum);
                     float3 clamped = clamp(history.rgb, clampLo, clampHi);
                     float travel = length((prevUv - uv) * sizeF);
-                    float moving = smoothstep(0.5, probeSpan, travel);
+                    float moving = smoothstep(0.5, float(span), travel);
                     float limit = lerp(float(g.uMaxFrames), min(3.0, float(g.uMaxFrames)), moving);
                     frames = min(history.w + 1.0, limit);
                     float alpha = 1.0 / (1.0 + frames);

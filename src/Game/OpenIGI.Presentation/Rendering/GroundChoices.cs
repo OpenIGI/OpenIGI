@@ -19,11 +19,30 @@ public sealed class GroundChoices
         _models = policy.GetProperty("Models").EnumerateArray().Select(e => e.GetString()!).ToArray();
         _flat = policy.GetProperty("Flat").GetBoolean();
         Vary = policy.GetProperty(nameof(Vary)).GetBoolean();
+        DetailRepeats = ReadRepeats(policy);
     }
 
     internal TextureHandle Blend { get; }
     internal TextureHandle Scans { get; }
     internal bool Vary { get; }
+    internal (int U, int V) DetailRepeats { get; }
+    internal MaterialLabelGrid.Upload UploadInfo { get; private init; }
+
+    internal static (int U, int V) ReadRepeats(JsonElement entry)
+    {
+        if (!entry.TryGetProperty(nameof(DetailRepeats), out var repeat))
+        {
+            return default;
+        }
+
+        if (repeat.GetArrayLength() != 2 || !repeat[0].TryGetInt32(out int u)
+            || !repeat[1].TryGetInt32(out int v) || u is < 1 or > 63 || v is < 1 or > 63)
+        {
+            throw new InvalidDataException("Invalid mesh detail repeats.");
+        }
+
+        return (u, v);
+    }
 
     /// <summary>Returns the active comparison handle or the original PBR upload.</summary>
     public TextureHandle Select(TextureHandle original) => MaterialCVars.GroundMode.Value switch
@@ -81,7 +100,8 @@ public sealed class GroundChoices
             || !entry.GetProperty("PriorBases").EnumerateArray().Any(v => v.GetString() == source.BaseDigest)
             || entry.GetProperty("Width").GetInt32() != source.Width
             || entry.GetProperty("Height").GetInt32() != source.Height
-            || entry.GetProperty("Revision").GetInt32() != mode || entry.TryGetProperty("MapScale", out _))
+            || entry.GetProperty("Revision").GetInt32() != mode
+            || (terrain && (entry.TryGetProperty("MapScale", out _) || ReadRepeats(entry) != default)))
         {
             throw new InvalidDataException("Stale ground material.");
         }
@@ -115,10 +135,22 @@ public sealed class GroundChoices
                 throw new InvalidDataException("Expected two ground choices.");
             }
 
-            Upload(ReadChoice(source, root, entries[0], 1, terrain), ref blend);
-            Upload(ReadChoice(source, root, entries[1], 2), ref scans);
-            var choices = new GroundChoices(blend, scans, entries[0]);
-            logger.Information("Materials", $"Ground choices {label} ({fingerprint[..8]}).");
+            // Mesh UVs are normalized. Terrain still requires the source tile dimensions.
+            var first = ReadChoice(source, root, entries[0], 1, terrain);
+            var second = ReadChoice(source, root, entries[1], 2, terrain);
+            if (first.Width != second.Width || first.Height != second.Height
+                || ReadRepeats(entries[0]) != ReadRepeats(entries[1]))
+            {
+                throw new InvalidDataException("Ground choice dimensions differ.");
+            }
+
+            Upload(first, ref blend);
+            Upload(second, ref scans);
+            var choices = new GroundChoices(blend, scans, entries[0])
+            {
+                UploadInfo = new(first.Width, first.Height, true, true),
+            };
+            logger.Information("Materials", $"Ground choices {label} ({fingerprint[..8]}) {first.Width}x{first.Height}.");
             return choices;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException

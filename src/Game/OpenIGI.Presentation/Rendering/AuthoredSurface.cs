@@ -226,7 +226,7 @@ public sealed record AuthoredSurface
             || entry.GetProperty("PriorBase").GetString() != BaseDigest
             || entry.GetProperty(nameof(Width)).GetInt32() != Width
             || entry.GetProperty(nameof(Height)).GetInt32() != Height
-            || entry.TryGetProperty("MapScale", out _))
+            || entry.TryGetProperty("DetailRepeats", out _))
         {
             throw new InvalidDataException("Stale vehicle finish.");
         }
@@ -305,15 +305,18 @@ public sealed record AuthoredSurface
         Bgra32[] packed = new Bgra32[width * height];
         // OpenGL (+Y) in Blender. The existing glTF packer performs the only Y inversion.
         Bgra32[] orm = Map("ORM");
-        MaterialMapGenerator.PackAuthoredDetail(new(Map("Normal"), width), new(orm, width),
+        Bgra32[] normal = Map("Normal");
+        MaterialMapGenerator.PackAuthoredDetail(new(normal, width), new(orm, width),
             1f, 1f, packed, width, height);
         // Blended terrain is dielectric. Use its spare metal channel for
         // measured ambient visibility before constructing the linear mips.
-        if (terrainOcclusion)
+        // Independently tiled dielectric detail carries neutral-centred grain in normal alpha.
+        bool grain = GroundChoices.ReadRepeats(variant) != default;
+        if (terrainOcclusion || grain)
         {
             for (int i = 0; i < packed.Length; i++)
             {
-                packed[i] = packed[i].WithAlpha(orm[i].R);
+                packed[i] = packed[i].WithAlpha(grain ? normal[i].A : orm[i].R);
             }
         }
 

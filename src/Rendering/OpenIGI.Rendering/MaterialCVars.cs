@@ -8,6 +8,16 @@ namespace OpenIGI.Rendering;
 [CVarContainer]
 public static class MaterialCVars
 {
+    /// <summary>Replace first-game crossed tree sheets with generated crowns and branches.</summary>
+    public static readonly BoolCVar Trees = Presets.Define(
+        CVar.Bool("r_trees", true, CVarOptions.None, "Draw 3D trees in Project I.G.I. outside Vanilla."),
+        vanilla: "0", enhanced: "1", high: "1", ultra: "1");
+
+    /// <summary>Draw grass following the first game's terrain material weights.</summary>
+    public static readonly BoolCVar Grass = Presets.Define(
+        CVar.Bool("r_grass", true, CVarOptions.None, "Draw grass on vegetated ground in Project I.G.I. outside Vanilla."),
+        vanilla: "0", enhanced: "1", high: "1", ultra: "1");
+
     /// <summary>Live comparison for verified HD ground pages. The original PBR switch takes precedence.</summary>
     public static readonly NumericCVar<int> GroundMode = CVar.Int(
         "r_ground", 1, 0, 2, CVarOptions.None,

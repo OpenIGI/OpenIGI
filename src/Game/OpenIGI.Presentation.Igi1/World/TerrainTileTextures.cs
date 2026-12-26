@@ -24,6 +24,7 @@ internal sealed class TerrainTileTextures
     private readonly Engine.Resources.ResourceOverrides? _overrides;
     private readonly IWorkScheduler _work;
     private TerrainMaterial[] _profiles = [];
+    internal float[] GrassDensity { get; private set; } = [];
     private TextureHandle[] _corrected = [];
     private TextureHandle[] _authored = [];
     private GroundChoices?[] _ground = [];
@@ -127,6 +128,7 @@ internal sealed class TerrainTileTextures
 
         TextureHandle[] handles = new TextureHandle[atlas.Tiles.Count];
         _profiles = new TerrainMaterial[handles.Length];
+        GrassDensity = new float[handles.Length];
         _corrected = new TextureHandle[handles.Length];
         _authored = new TextureHandle[handles.Length];
         _ground = new GroundChoices?[handles.Length];
@@ -196,6 +198,7 @@ internal sealed class TerrainTileTextures
             }
 
             _profiles[i] = _materials.TerrainFor(tile.GetLevel(0));
+            GrassDensity[i] = GrassPatch.Density(_profiles[i].Label);
             if (_profiles[i].HighlightKnee != 0)
             {
                 // Keep the original available for live switches to Vanilla.
@@ -301,6 +304,7 @@ internal sealed class TerrainTileTextures
 
         _tiles = [];
         _profiles = [];
+        GrassDensity = [];
         _corrected = [];
         _authored = [];
         foreach (var choice in _ground)

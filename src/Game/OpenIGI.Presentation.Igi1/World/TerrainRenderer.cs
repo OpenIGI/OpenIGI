@@ -98,6 +98,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private readonly List<TerrainBatchPage> _drawPages = [];
     private readonly List<TerrainBatchPage> _queryPages = [];
     private readonly TerrainTileTextures _tiles;
+    private readonly TerrainGrass _grass;
 
     // The level's terrain lightmap pages, uploaded through its light ramp the first time a chunk names one.
     private readonly Dictionary<int, TextureHandle> _lightPages = [];
@@ -171,6 +172,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _logger = logger ?? NullLogger.Instance;
         DetailMaps = detailMaps;
         _batcher = new TerrainBatcher(device, _cache, _geometryPool);
+        _grass = new TerrainGrass(device, _logger);
         _tiles = new TerrainTileTextures(device, _logger, detailMaps, surface.Terrain.Tiles, derivedDetail, materials,
             surface.Terrain.TileOverride, overrides, work, deferAuthored);
 
@@ -355,6 +357,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         ArgumentNullException.ThrowIfNull(into);
 
         into.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"tiles {TileCount}   chunks drawn {LastChunkCount}"));
+        into.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"grass blades {_grass.DrawnBlades}"));
         into.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"triangles {LastTriangleCount}   passes {LastPassCount}   batches {LastBatchCount}"));
         into.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -382,6 +385,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         CacheLimit = GeometryCVars.TerrainCache.Value;
         Smoothing = (GeometryCVars.TerrainSmooth.Value, GeometryCVars.TerrainSmoothRelax.Value, GeometryCVars.TerrainSmoothLimit.Value);
         _castsIntoCascades = frame.CastsIntoCascades;
+        _grass.UpdateMotion(frame);
 
         Draw(
             frame.Camera,
@@ -518,6 +522,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             }
         }
 
+        bool grass = _grass.Begin(_frame);
         if (!batching)
         {
             // The original's own way where the device can: a draw per texture per pass. Otherwise, and for a second
@@ -535,6 +540,19 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             // its holes as the black the texture keeps in them.
             _device.SetMaterialOverride(SurfaceMaterial.Default);
             _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
+            if (grass)
+            {
+                foreach (var chunk in _chunks)
+                {
+                    if (chunk.LodExponent == TerrainTraversal.MaximumExponent && TryGetEntry(chunk, out var entry))
+                    {
+                        var origin = chunk.Position / WorldScene.UnitsPerMetre;
+                        _grass.Queue(entry, origin, (origin - camera.Position).Length);
+                    }
+                }
+
+                _grass.Draw(camera, _frame, _tiles.GrassDensity);
+            }
             _batcher.Trim(_frame, CacheLimit);
             return;
         }
@@ -584,6 +602,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
                 continue;
             }
 
+            _grass.Queue(entry, centreMetres, distance);
             foreach (TerrainBatchedLayer layer in entry.Layers)
             {
                 if (layer.Page.Queue(layer.Range, distance))
@@ -663,6 +682,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _device.SetMaterialOverride(SurfaceMaterial.Default);
         _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
 
+        _grass.Draw(camera, _frame, _tiles.GrassDensity);
         LastChunkCount = result.Emitted - occludedChunks;
         LastPassCount = passes;
         LastBatchCount = batches;
@@ -1067,6 +1087,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         }
 
         _caster.Dispose();
+        _grass.Dispose();
         if (_inspectionMesh.IsValid)
         {
             _device.DestroyMesh(_inspectionMesh);
@@ -1135,7 +1156,11 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     /// every frame.
     /// </para>
     /// </remarks>
-    public void ReloadTiles(TexAtlasFile? tiles, string? tileOverride = null) => _tiles.Reload(tiles, tileOverride);
+    public void ReloadTiles(TexAtlasFile? tiles, string? tileOverride = null)
+    {
+        _grass.Clear();
+        _tiles.Reload(tiles, tileOverride);
+    }
 
     /// <inheritdoc/>
     public void PrepareForPlay()
@@ -1143,6 +1168,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         _caster.WarmForPlay();
         if (_terrain.Tiles is { Tiles.Count: > 0 } atlas)
         {
+            _grass.Clear();
             _tiles.PrepareMaterials(atlas, _terrain.TileOverride);
             atlas.ReleasePixels();
         }

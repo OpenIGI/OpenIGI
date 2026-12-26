@@ -104,6 +104,53 @@ float3 TerrainDirection(float2 encoded)
     return float3(2.0 * p, max(0.0, 1.0 - r2)) / (1.0 + r2);
 }
 
+// Contact sweeps between samples instead of stamping a circle per frame. The first
+// 180 ms maintain pressure, then the blade eases back to its rest pose by 560 ms.
+float3 GrassContact(float3 root, float3 start, float3 end, float age0, float age1)
+{
+    float3 path = end - start;
+    float along = saturate(dot(root - start, path) / max(dot(path, path), 0.0001));
+    float3 delta = root - (start + along * path);
+    float age = lerp(age0, age1, along);
+    float weight = (1.0 - smoothstep(0.13, 0.63, length(delta.xy)))
+                 * (1.0 - smoothstep(0.25, 0.65, abs(delta.z)))
+                 * (1.0 - smoothstep(0.035, 0.56, age));
+    // Part to either side. Directly underfoot the grass follows the stride.
+    float2 away = delta.xy - path.xy * (0.12 * rsqrt(0.04 + dot(path.xy, path.xy)));
+    return float3(away * rsqrt(0.003 + dot(away, away)), weight);
+}
+
+float3 BendGrass(float3 vertex, float3 root, float phase)
+{
+    float3 stem = vertex - root;
+    if (stem.z <= 0.0)
+        return vertex;
+
+    // Two travelling waves share the same world phase across patch boundaries.
+    float time = push.normal1.w;
+    float breeze = 0.093 * sin(phase - time) + 0.038 * sin(phase * 3.0 - time * 4.0);
+    float flex = stem.z * saturate(0.35 + stem.z * 1.8);
+    vertex.xy += float2(1.0, 0.42) * (flex * breeze);
+
+    float3 feet = push.normal0.xyz;
+    float3 recent = push.normal1.xyz;
+    float3 oldest = push.normal2.xyz;
+    float3 offset = feet - root;
+    if (dot(offset, offset) > 64.0)
+        return vertex;
+
+    float3 touch = GrassContact(root, feet, recent, 0.0, 0.18);
+    float3 wake = GrassContact(root, recent, oldest, 0.18, 0.56);
+    float2 direction = lerp(touch.xy, wake.xy, smoothstep(-0.15, 0.15, wake.z - touch.z));
+    float pressure = max(touch.z, wake.z);
+    // Keep the lower stalk stiffer. The mesh begins 22 mm below the soil, so a
+    // uniform bend would bury most of a short blade. Let the longer tips fold over.
+    float pliancy = smoothstep(0.04, 0.38, stem.z);
+    vertex.xy += (direction * flex * 0.86 - stem.xy * 0.48) * pressure;
+    vertex.z -= stem.z * pressure * (0.32 + 0.32 * pliancy);
+    return vertex;
+}
+
 /// The vertex stage: clip position, world normal, and the terrain's level-of-detail morph.
 [shader("vertex")]
 Varyings vertexMain(VertexInput input)
@@ -123,13 +170,18 @@ Varyings vertexMain(VertexInput input)
     // Written as base + t * delta rather than as a mix: the delta is exactly zero for every mesh that
     // does not animate, so at any blend those come out as input.position to the bit and the world's
     // picture cannot depend on what the last animated draw left set.
-    float poseBlend = push.normal1.w;
+    bool grass = terrain == -1.375;
+    float poseBlend = grass ? 0.0 : push.normal1.w;
     float3 poseDelta = input.previousPosition - input.position;
     float3 localPosition = input.position + poseBlend * poseDelta;
     float morph = 0.0;
     output.fade = 1.0;
 
-    if (ramped)
+    if (grass)
+    {
+        localPosition = BendGrass(localPosition, float3(input.diffuseUv, input.lightmapUv.x), input.lightmapUv.y);
+    }
+    else if (ramped)
     {
         // scale, offset, slope.
         float3 ramp = push.normal0.xyz;
@@ -196,13 +248,13 @@ Varyings vertexMain(VertexInput input)
 
     // A terrain page is drawn unrotated, so its normal is already the world one and the rows that
     // would have rotated it are carrying the ramp instead.
-    output.worldNormal = ramped
+    output.worldNormal = (ramped || grass)
         ? localNormal
         : ((rotate0 * localNormal.x) + (rotate1 * localNormal.y) + (rotate2 * localNormal.z));
 
     // A terrain page is drawn unrotated and knows where it sits relative to the eye, so its own
     // camera-relative position is already in world axes; everything else is rotated into them.
-    output.surfacePosition = ramped
+    output.surfacePosition = grass ? localPosition : ramped
         ? localPosition + push.normal1.xyz
         : ((rotate0 * localPosition.x) + (rotate1 * localPosition.y) + (rotate2 * localPosition.z));
 
@@ -343,6 +395,7 @@ GBufferTargets fragmentMain(Varyings input)
     bool worldScan = groundTile && abs(push.normal2.z) >= 4.0;
     bool hdLandscape = groundTile && push.normal2.z > 0.5;
     bool varyGround = (groundTile && !worldScan) || (push.normal0.w == -2.0 && push.material.y == -1.0);
+    bool tiledMesh = push.normal0.w == -2.0 && push.material.y <= -65.0;
     float2 uvDx = ddx(input.diffuseUv);
     float2 uvDy = ddy(input.diffuseUv);
     float2 primary = input.diffuseUv;
@@ -533,7 +586,8 @@ GBufferTargets fragmentMain(Varyings input)
 
     // Both body modes stay matte. AuthoredMatteMode (-2.5) also needs the
     // authored tangent normal and packing, unlike the derived body mode (-1).
-    bool matte = push.normal0.w == -1.0 || push.normal0.w == -2.5;
+    bool foliage = push.normal0.w == -1.25;
+    bool matte = foliage || push.normal0.w == -1.375 || push.normal0.w == -1.0 || push.normal0.w == -2.5;
 
     float roughness = push.material.x;
     float metallic = push.material.y;
@@ -566,7 +620,30 @@ GBufferTargets fragmentMain(Varyings input)
     float detailStrength = authored ? 1.0 : frame.surface.x;
     if (detailStrength > 0.0)
     {
-        float4 detail = worldScan ? scanDetail : uDetail.SampleGrad(uDetailSampler, primary, uvDx, uvDy);
+        float4 detail;
+        if (tiledMesh)
+        {
+            // Leave road paint, slab joints and wear in the diffuse UVs. The BC7
+            // chain holds relief, roughness and mid-grey grain at scan scale.
+            float code = -push.material.y;
+            float u = floor(code / 64.0);
+            float2 repeatCount = float2(u, code - 64.0 * u);
+            float2 micro = primary * repeatCount;
+            float2 dx = uvDx * repeatCount;
+            float2 dy = uvDy * repeatCount;
+            detail = uDetail.SampleGrad(uDetailSampler, micro, dx, dy);
+            // Use periodic offsets with identical mip footprints across UV joins.
+            float2 p = primary * 6.2831853;
+            float weight = smoothstep(-0.9, 0.9, sin(dot(p, float2(3, 2))) + 0.7 * sin(dot(p, float2(-5, 7))));
+            detail = lerp(detail, uDetail.SampleGrad(uDetailSampler, micro + pageShift, dx, dy), weight);
+            float grain = detail.w * 2.0 - 1.0;
+            albedo *= max(0.15, 1.0 + grain * (1.0 - 0.55 * smoothstep(0.35, 0.70, albedo.g)));
+            detail.w = 0.0;
+        }
+        else
+        {
+            detail = worldScan ? scanDetail : uDetail.SampleGrad(uDetailSampler, primary, uvDx, uvDy);
+        }
         if (varyGround)
         {
             detail = lerp(detail, uDetail.SampleGrad(uDetailSampler, shifted, uvDx, uvDy), phase);
@@ -713,7 +790,10 @@ GBufferTargets fragmentMain(Varyings input)
     // term has to be -- putting occlusion through a gamma curve would darken every crease in the game
     // by about a stop.
     output.baseColour = float4(albedo, occlusion);
-    output.normal = EncodeGBufferNormal(normal, 0.0);
+    // Two spare bits on the normal target carry leaf transmission to both the
+    // visibility and lighting passes. The brown twigs on the same sheet stay opaque.
+    float transmission = foliage ? saturate(6.0 * (diffuse.g - diffuse.r) / max(diffuse.g, 0.001)) : 0.0;
+    output.normal = EncodeGBufferNormal(normal, transmission);
 
     // The sky dome is light rather than a lit surface, and that is said with the shading model rather
     // than with a separate channel -- so the flag the material carries becomes an unlit shading model

@@ -448,6 +448,12 @@
         "offset": 272,
         "size": 4,
         "hlslOffset": 272
+      },
+      {
+        "name": "uUpsampleOnly",
+        "offset": 276,
+        "size": 4,
+        "hlslOffset": 276
       }
     ],
     "hlslSize": 288

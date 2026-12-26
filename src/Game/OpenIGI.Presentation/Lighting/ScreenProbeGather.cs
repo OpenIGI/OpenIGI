@@ -37,6 +37,9 @@ internal sealed class ScreenProbeGather
     private ComputeShaderHandle _pixelGather;
     private ComputeShaderHandle _screenGatherFilter;
     private ComputeShaderHandle _screenResolve;
+    private TextureHandle _upsampled;
+    private int _upsampledWidth;
+    private int _upsampledHeight;
 
     /// <summary>Initializes the gather over the surface cache it reads.</summary>
     /// <param name="device">The device to dispatch on.</param>
@@ -549,7 +552,19 @@ internal sealed class ScreenProbeGather
                 ShaderModuleId.CardsScreenResolve, ShaderVariant.Default, "cards.screen.resolve");
         }
 
-        _device.BindImage(0, accum, ImageAccess.Write);
+        if (_upsampledWidth != screenWidth || _upsampledHeight != screenHeight || !_upsampled.IsValid)
+        {
+            if (_upsampled.IsValid)
+            {
+                _device.DestroyTexture(_upsampled);
+            }
+
+            _upsampled = _device.CreateStorageTexture(screenWidth, screenHeight, VolumeFormat.Rgba16F, "gi.upsampled");
+            _upsampledWidth = screenWidth;
+            _upsampledHeight = screenHeight;
+        }
+
+        _device.BindImage(0, _upsampled, ImageAccess.Write);
         _device.BindImage(1, accumPosition, ImageAccess.Write);
 
         _device.SetTexture(1, probe);
@@ -598,6 +613,13 @@ internal sealed class ScreenProbeGather
         _device.SetComputeUniform(_screenResolve, "uHasHistory", hasHistory ? 1 : 0);
         _device.SetComputeUniform(_screenResolve, "uMaxFrames", Math.Max(maxFrames, 1));
 
+        // Share the depth-aware upsample across neighbouring temporal clamp taps.
+        _device.SetComputeUniform(_screenResolve, "uUpsampleOnly", 1);
+        _device.Dispatch(_screenResolve, (screenWidth + 7) / 8, (screenHeight + 7) / 8);
+        _device.MemoryBarrier(MemoryBarrierScope.Image | MemoryBarrierScope.TextureFetch);
+        _device.BindImage(0, accum, ImageAccess.Write);
+        _device.SetTexture(1, _upsampled);
+        _device.SetComputeUniform(_screenResolve, "uUpsampleOnly", 0);
         _device.Dispatch(_screenResolve, (screenWidth + 7) / 8, (screenHeight + 7) / 8);
         _device.MemoryBarrier(MemoryBarrierScope.Image | MemoryBarrierScope.TextureFetch);
     }
@@ -708,6 +730,11 @@ internal sealed class ScreenProbeGather
         if (_screenResolve.IsValid)
         {
             _device.DestroyComputeShader(_screenResolve);
+        }
+
+        if (_upsampled.IsValid)
+        {
+            _device.DestroyTexture(_upsampled);
         }
     }
 }

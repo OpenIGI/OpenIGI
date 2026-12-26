@@ -101,7 +101,10 @@ public sealed partial class WorldRenderer : IWorldPresenter
         _lightmapPages = new WorldLightmapPages(device, resources, formats, _logger);
         _subsets = new WorldSubsetResolver(device, _logger, _transforms, _textures, _lightmapPages);
         _frameState = new WorldFrameState(_transforms, _subsets, _occlusionSettle);
+        _trees = formats == AssetFormatProfile.Igi1 ? new TreeCanopy(device, _logger) : null;
     }
+
+    private readonly TreeCanopy? _trees;
 
     // How the title adds an additive face group: Project I.G.I. at ONE, ONE (0x49EC70), I.G.I. 2 at SRCALPHA, ONE.
     private readonly BlendMode _additiveFaceGroups;
@@ -374,6 +377,8 @@ public sealed partial class WorldRenderer : IWorldPresenter
         byte appliedReference = IGraphicsDevice.DefaultAlphaReference;
 
         bool cullBackFaces = GeometryCVars.WorldCull.Value != 0;
+        bool growTrees = _trees != null && !FaceGroupBlending && MaterialCVars.Trees.Value
+            && !OpenIGI.Core.Configuration.Presets.GraphicsPresetRegistry.Default.IsVanillaLook;
         CullMode appliedCull = CullMode.None;
         _device.SetCullMode(appliedCull);
 
@@ -475,18 +480,26 @@ public sealed partial class WorldRenderer : IWorldPresenter
             // The level this view draws the model at, as the original picks it for each view (0x4CFCB0); beyond its cutoff
             // it is not drawn at all.
             WorldPlacement displayed = entry.Displayed!;
-            if (Lod is { } lod && !entry.HasRotor && displayed.BentGeometry is null && entry.Variant < 0 && !entry.WasDestroyed)
+            ResolvedWorldModel? canopy = null;
+            if (!entry.HasRotor && displayed.BentGeometry is null && entry.Variant < 0 && !entry.WasDestroyed)
             {
-                int level = lod.Select(scene.Placements[index], entry.Position, camera, lodFieldOfView);
+                var lod = Lod;
+                int level = lod?.Select(scene.Placements[index], entry.Position, camera, lodFieldOfView) ?? 0;
                 if (level < 0)
                 {
                     continue;
                 }
 
+                // Custom replacements and failed uploads retain ordinary LOD selection and culling.
+                if (growTrees && TreeCanopy.Supports(displayed.Instance.Name))
+                {
+                    canopy = _trees!.Resolve(displayed, model.Geometry, index, camera.Position);
+                }
+
                 // Asked with the placement as authored: here it differs from the displayed one only in where it stands, which
                 // the draw takes from the entry, and the levels are kept per placement. A moving object asked as displayed was
                 // a new placement every frame -- its chain and resolved model built again and kept, without end.
-                if (level > 0 && lod.Level(scene.Placements[index], level) is { } lower && _subsets.ResolveLevel(lower) is { } lowerModel)
+                if (canopy is null && level > 0 && lod!.Level(scene.Placements[index], level) is { } lower && _subsets.ResolveLevel(lower) is { } lowerModel)
                 {
                     displayed = lower;
                     model = lowerModel;
@@ -513,6 +526,10 @@ public sealed partial class WorldRenderer : IWorldPresenter
             }
 
             Matrix4f baseModelView = camera.CreateModelView(entry.Position, entry.Orientation);
+            // Queries belong to placements. Generated meshes are shared across placements.
+            ResolvedWorldModel queryOwner = model;
+            model = canopy ?? model;
+
             BoundingSphere bounds = model.Geometry.Bounds;
 
             // The original's look fogs each object along its own sphere (Fog_SetRange).
@@ -566,16 +583,16 @@ public sealed partial class WorldRenderer : IWorldPresenter
 
                 if (!cameraInside)
                 {
-                    if (!model.Query.IsValid)
+                    if (!queryOwner.Query.IsValid)
                     {
-                        model.Query = _device.CreateOcclusionQuery();
+                        queryOwner.Query = _device.CreateOcclusionQuery();
                     }
 
-                    bool visible = bypassOcclusion || _device.OcclusionVisible(model.Query);
+                    bool visible = bypassOcclusion || _device.OcclusionVisible(queryOwner.Query);
 
                     // Hidden placements retest every frame so they reappear the moment a doorway
                     // opens onto them; visible ones only occasionally, staggered to spread out.
-                    if (!visible || ((_frameState.FrameNumber + model.Query.Id) % VisibleRetestInterval) == 0)
+                    if (!visible || ((_frameState.FrameNumber + queryOwner.Query.Id) % VisibleRetestInterval) == 0)
                     {
                         _queryQueue.Add(index);
                     }
@@ -609,7 +626,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
             // look (CCW: Direct3DRender_SetLitState 0x49D480, Direct3DRender_SetUnlitState 0x49D810). A building's shell and its
             // room share the plane of each door and window from opposite sides; drawn two-sided, the two fight over every pixel of
             // it. I.G.I. 2's lightmapped geometry, which stores no normals, is wound and culled the same.
-            CullMode cull = cullBackFaces ? CullMode.CounterClockwise : CullMode.None;
+            CullMode cull = cullBackFaces && canopy is null ? CullMode.CounterClockwise : CullMode.None;
             if (cull != appliedCull)
             {
                 _device.SetCullMode(cull);
@@ -681,6 +698,11 @@ public sealed partial class WorldRenderer : IWorldPresenter
                 // A rotor is the smear of a blade whatever its texture is listed as: the original blends every copy of it
                 // (0x42C630), and a blade drawn as a pane is a fan of solid mirrored sheets.
                 SurfaceMaterial material = subset.IsLamp && glow < 1f ? WorldSubsetResolver.Dimmed(subset.Material, glow) : subset.Material;
+                // Procedural bark shares its albedo across the live PBR toggle.
+                if (canopy != null && material.AuthoredDetail && !AuthoredSurface.Enabled)
+                {
+                    material = material with { AuthoredDetail = false };
+                }
                 _device.SetMaterialOverride(rotorsOnly && material.Glass ? material with { Glass = false } : material);
 
                 // A bake is multiplied by the title's gain on top of whatever headroom it was encoded
@@ -723,8 +745,8 @@ public sealed partial class WorldRenderer : IWorldPresenter
                         ? subset.Blend == SubsetBlend.Additive ? _additiveFaceGroups : BlendMode.AlphaBlend
                         : rotorsOnly || glassOnly ? BlendMode.AlphaBlend : BlendMode.Opaque;
                     labels?.Add(model.Geometry.Vertices, model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount),
-                        modelView, subset.TextureName, material, _textures.UploadFor(subset.TextureName));
-                    if (captureView && subset.TextureName is { } key && material.AuthoredDetail && _textures.UploadFor(key).Replaced)
+                        modelView, subset.TextureName, material, _textures.UploadFor(subset.TextureName, subset.Diffuse));
+                    if (captureView && subset.TextureName is { } key && material.AuthoredDetail && _textures.UploadFor(key, subset.Diffuse).Replaced)
                     {
                         LogPatch(index, key, model.Geometry.Vertices,
                             model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount), modelView);
@@ -948,6 +970,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
 
         _subsets.DestroyResolvedQueries();
         _subsets.DestroyMeshes();
+        _trees?.Dispose();
         ReleaseModelCell();
         if (_inspectionMesh.IsValid)
         {

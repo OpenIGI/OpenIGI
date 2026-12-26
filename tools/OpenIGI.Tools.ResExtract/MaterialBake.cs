@@ -6,7 +6,7 @@ using OpenIGI.Formats.Textures;
 namespace OpenIGI.Tools.ResExtract;
 
 /// <summary>One colour and one linear data chain, shared by every binding of the same revision.</summary>
-internal sealed record MaterialBake(string Path, int Width, int Height, string Base, string Normal, string Mask, bool Scan)
+internal sealed record MaterialBake(string Path, int Width, int Height, string Base, string Normal, string Mask, bool Scan, bool Grain)
 {
     public static MaterialBake Create(string path, JsonNode spec, bool scan = false)
     {
@@ -19,7 +19,15 @@ internal sealed record MaterialBake(string Path, int Width, int Height, string B
         string Digest(string key) => spec[key]?.GetValue<string>() ?? throw new InvalidDataException($"Missing {path} {key}.");
         int scale = spec["MapScale"]?.GetValue<int>() ?? 1;
         int Edge(string key) => scan ? 1024 : checked(scale * (spec[key]?.GetValue<int>() ?? 0));
-        return new(path, Edge("Width"), Edge("Height"), Digest("Base"), Digest("Normal"), Digest(scan ? "ARH" : "ORM"), scan);
+        bool grain = spec["DetailRepeats"] is not null;
+        if (grain && (scan || !path.StartsWith("Ground/", StringComparison.Ordinal)
+            || spec["DetailRepeats"] is not JsonArray { Count: 2 } repeats
+            || repeats.Any(v => v?.GetValue<int>() is not (>= 1 and <= 63))))
+        {
+            throw new InvalidDataException($"Invalid detail repeats for {path}.");
+        }
+
+        return new(path, Edge("Width"), Edge("Height"), Digest("Base"), Digest("Normal"), Digest(scan ? "ARH" : "ORM"), scan, grain);
     }
 
     public byte[] Encode(string root, IspcEncoder? encoder)
@@ -77,6 +85,13 @@ internal sealed record MaterialBake(string Path, int Width, int Height, string B
         else
         {
             MaterialMapGenerator.PackAuthoredDetail(new(normal, Width), new(mask, Width), 1f, 1f, detail, Width, Height);
+            if (Grain)
+            {
+                for (int i = 0; i < detail.Length; i++)
+                {
+                    detail[i] = detail[i].WithAlpha(normal[i].A);
+                }
+            }
         }
 
         var frame = new PackPicture.Frame(image, Width, Height, Surface: TextureImage.FromPixels(Width, Height, detail));

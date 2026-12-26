@@ -236,6 +236,35 @@ public sealed class AuthoredSurfaceTests : IDisposable
         Assert.Throws<InvalidDataException>(() => GroundChoices.ReadChoice(prior with { HdDigest = "old" }, _root, spec, 1));
         Assert.Throws<InvalidDataException>(() => GroundChoices.ReadChoice(prior with { BaseDigest = "old" }, _root, spec, 1));
         Assert.Throws<InvalidDataException>(() => GroundChoices.ReadChoice(prior with { Fingerprint = "old" }, _root, spec, 1));
+
+        foreach (var channel in new[] { "Base", "Normal", "ORM" })
+        {
+            PngWriter.Write(Path.Combine(folder, channel + ".png"), Enumerable.Repeat(Bgra32.White, 16).ToArray(), 4, 4);
+        }
+
+        string scaled = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, "Base.png"))));
+        var mesh = JsonSerializer.SerializeToElement(new
+        {
+            Source = hash, Width = 1, Height = 1, MapScale = 4, Revision = 1,
+            Base = scaled, Normal = scaled, ORM = scaled, Png = "hd", PriorBases = new[] { digest },
+        });
+        Assert.Equal(4, GroundChoices.ReadChoice(prior, _root, mesh, 1).Width);
+        Assert.Throws<InvalidDataException>(() => GroundChoices.ReadChoice(prior, _root, mesh, 1, terrain: true));
+        var finish = JsonSerializer.SerializeToElement(new
+        {
+            Source = hash, Width = 1, Height = 1, MapScale = 4, Revision = 1, Base = scaled, Normal = scaled,
+            ORM = scaled, Png = "hd", PriorBase = digest,
+        });
+        Assert.Equal(4, prior.ReadVehicle(_root, finish).Width);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 64)]
+    public void GroundRejectsInvalidDetailPeriods(int u, int v)
+    {
+        var spec = JsonSerializer.SerializeToElement(new { DetailRepeats = new[] { u, v } });
+        Assert.Throws<InvalidDataException>(() => GroundChoices.ReadRepeats(spec));
     }
 
     [Theory]
@@ -266,6 +295,16 @@ public sealed class AuthoredSurfaceTests : IDisposable
         var detail = GroundChoices.ReadChoice(prior, _root, spec, mode, terrain).Detail[0];
         Assert.Equal(prior.Detail[0].WithAlpha((byte)expected), detail);
         Assert.Equal(204, detail.B);
+        var mesh = JsonSerializer.SerializeToElement(new
+        {
+            Source = hash, Width = 1, Height = 1, Revision = mode, Base = digest,
+            Normal = Write("Normal", new Bgra32(255, 128, 128, 163)),
+            ORM = Write("ORM", new Bgra32(0, 204, 183, 255)), Png = "hd", PriorBases = new[] { digest },
+            DetailRepeats = RunwayRepeats,
+        });
+        Assert.Equal((20, 18), GroundChoices.ReadRepeats(mesh));
+        Assert.Equal(163, GroundChoices.ReadChoice(prior, _root, mesh, mode).Detail[0].A);
+        Assert.Throws<InvalidDataException>(() => GroundChoices.ReadChoice(prior, _root, mesh, mode, terrain: true));
     }
 
     [Fact]
@@ -320,6 +359,7 @@ public sealed class AuthoredSurfaceTests : IDisposable
         Assert.Throws<InvalidDataException>(() => prior.ReadVehicle(_root, spec));
     }
 
+    private static readonly int[] RunwayRepeats = [20, 18];
     private static readonly int[] LampRegion = [74, 255, 166, 224, 166, 224];
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

@@ -66,6 +66,12 @@ public static class GBufferPushBlock
     /// </remarks>
     public const float MatteMode = -1f;
 
+    /// <summary>Thin leaves, separate from matte bodies and the authored map range.</summary>
+    public const float FoliageMode = -1.25f;
+
+    /// <summary>Untextured grass. The three rotation columns contain patch-local player samples.</summary>
+    public const float GrassMode = -1.375f;
+
     /// <summary>The mode that says this draw's detail map was authored (<see cref="SurfaceMaterial.AuthoredDetail"/>).</summary>
     /// <remarks>Below <see cref="MatteMode"/>, so a shader that predates it reads it as matte, which is the safe fallback.</remarks>
     public const float AuthoredDetailMode = -2f;
@@ -101,6 +107,18 @@ public static class GBufferPushBlock
             modelView.M31, modelView.M32, modelView.M33);
 
         Matrix3f normalMatrix = state.ViewToWorld * modelViewRotation;
+
+        if (state.Material.Grass is { } grass && !state.GroundDetail && blend == BlendMode.Opaque)
+        {
+            WriteContact(block[16..], grass.Feet - state.TerrainCameraOffset);
+            WriteContact(block[20..], grass.Recent - state.TerrainCameraOffset);
+            WriteContact(block[24..], grass.Oldest - state.TerrainCameraOffset);
+            block[19] = GrassMode;
+            block[23] = grass.Phase;
+            block[28] = state.Material.Roughness;
+            block[31] = state.LightmapScale;
+            return;
+        }
 
         if (state.DetailFade.Active && IsIdentity(normalMatrix))
         {
@@ -139,6 +157,7 @@ public static class GBufferPushBlock
             block[19] = blend == BlendMode.Modulate2X
                 ? GroundBakeMode
                 : state.GroundDetail ? GroundDetailMode
+                : state.Material.Foliage ? FoliageMode
                 : state.Material.AuthoredDetail && state.Material.Matte ? AuthoredMatteMode
                 : state.Material.AuthoredDetail ? AuthoredDetailMode
                 : state.Material.Matte ? MatteMode
@@ -174,6 +193,13 @@ public static class GBufferPushBlock
         // Their spare scalar controls normal relief in both scan modes.
         block[29] = authoredTerrain && state.Material.GroundOrigin.HasValue ? MaterialCVars.GroundNormalStrength.Value
             : block[19] == AuthoredDetailMode && state.Material.GroundOrigin.HasValue ? -1f : state.Material.Metallic;
+        // Two six-bit repeat counts in the unused metallic scalar of a mapped mesh.
+        // -1 remains the existing unstructured ground mode.
+        if (block[19] == AuthoredDetailMode && state.Material.MeshDetailRepeats is
+            { U: >= 1 and <= 63, V: >= 1 and <= 63 } repeat)
+        {
+            block[29] = -(repeat.U * 64 + repeat.V);
+        }
         if (block[19] is 0f or AuthoredDetailMode or AuthoredMatteMode && state.Material.Emissive > 0f && state.Material.EmissionBounds.Upper > 0)
         {
             if (block[19] == 0f)
@@ -198,6 +224,13 @@ public static class GBufferPushBlock
             : state.Material.Emissive;
 
         block[31] = state.LightmapScale;
+    }
+
+    private static void WriteContact(Span<float> row, Vector3f contact)
+    {
+        row[0] = contact.X;
+        row[1] = contact.Y;
+        row[2] = contact.Z;
     }
 
     /// <summary>Where a terrain page's origin sits relative to the camera, in world axes.</summary>

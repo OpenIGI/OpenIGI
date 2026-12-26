@@ -1,4 +1,9 @@
+using OpenIGI.Core.Numerics;
+
 namespace OpenIGI.Rendering;
+
+/// <summary>One shared grass draw input per view. Feet are camera-relative in world axes, phase is in radians.</summary>
+public sealed record GrassMotion(Vector3f Feet, Vector3f Recent, Vector3f Oldest, float Phase);
 
 /// <summary>
 /// How a surface responds to light, beyond the colour its texture gives it.
@@ -128,11 +133,20 @@ public readonly record struct SurfaceMaterial(
     /// </remarks>
     public bool AuthoredDetail { get; init; }
 
+    /// <summary>Thin, two-sided leaf tissue on cutout branchlets.</summary>
+    public bool Foliage { get; init; }
+
+    /// <summary>Grass only. Its unrotated meshes use the spare normal matrix for a short trail.</summary>
+    public GrassMotion? Grass { get; init; }
+
     /// <summary>Stable XY origin for phase variation on seamless ground pages only, in metres.</summary>
     public (float X, float Y)? GroundOrigin { get; init; }
 
     /// <summary>World-space terrain repeats per 256 metres. Zero selects page UVs.</summary>
     public int GroundRepeats { get; init; }
+
+    /// <summary>Integral detail cycles per diffuse UV period on dielectric mesh surfaces.</summary>
+    public (int U, int V) MeshDetailRepeats { get; init; }
 
     /// <summary>Two packed UV limits for the luminous inserts of a mapped lamp. Zero means unrestricted.</summary>
     public (int Lower, int Upper) EmissionBounds { get; init; }

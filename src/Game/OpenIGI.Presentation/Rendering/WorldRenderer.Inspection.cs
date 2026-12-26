@@ -140,7 +140,7 @@ public sealed partial class WorldRenderer
             _device.SetMaterialOverride(draw.Material);
             _device.DrawMesh(_cellMesh, part.IndexOffset, part.IndexCount, view, draw.Diffuse, TextureHandle.None, blend);
             labels?.Add(mesh.Vertices, mesh.Indices.AsSpan(part.IndexOffset, part.IndexCount),
-                view, name, draw.Material, _textures.UploadFor(name));
+                view, name, draw.Material, _textures.UploadFor(name, draw.Diffuse));
         }
 
         _device.SetMaterialOverride(SurfaceMaterial.Default);
@@ -175,7 +175,7 @@ public sealed partial class WorldRenderer
                 }
 
                 var draw = draws[n++];
-                if (draw.TextureName is { } name && draw.Diffuse.IsValid && _textures.UploadFor(name).Replaced)
+                if (draw.TextureName is { } name && draw.Diffuse.IsValid && _textures.UploadFor(name, draw.Diffuse).Replaced)
                 {
                     rows.TryAdd(name, (draw, placed.Instance.Name, subset.MaterialSlot));
                 }
@@ -227,7 +227,7 @@ public sealed partial class WorldRenderer
                 continue;
             }
 
-            MaterialLabelGrid.Upload image = _textures.UploadFor(name);
+            MaterialLabelGrid.Upload image = _textures.UploadFor(name, row.Draw.Diffuse);
             _logger.Information(LogCategory, $"Inspection {_inspectionItems.Count} {name} {row.Model} {row.Slot} "
                 + $"{image.Width} {image.Height} {row.Draw.Material.AuthoredDetail} {row.Draw.Blend} {source}");
             _inspectionItems.Add(row.Draw);
@@ -264,7 +264,7 @@ public sealed partial class WorldRenderer
             var view = camera.CreateModelView(camera.Position + delta);
             _device.SetMaterialOverride(draw.Material);
             _device.DrawMesh(_inspectionMesh, 0, indices.Length, view, draw.Diffuse, TextureHandle.None, BlendMode.Opaque);
-            labels?.Add(vertices, indices, view, draw.TextureName, draw.Material, _textures.UploadFor(draw.TextureName));
+            labels?.Add(vertices, indices, view, draw.TextureName, draw.Material, _textures.UploadFor(draw.TextureName, draw.Diffuse));
         }
 
         if (labels is not null && _loggedPage != page && MaterialCVars.MaterialLabels.Value == 1)
