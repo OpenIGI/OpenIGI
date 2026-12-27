@@ -6,6 +6,7 @@ using OpenIGI.Game.World;
 using OpenIGI.Presentation.Igi1.World;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
+using OpenIGI.TestSupport;
 using Xunit;
 
 namespace OpenIGI.Game.Igi1.Tests;
@@ -257,28 +258,116 @@ public sealed class VegetationTests
         Assert.InRange(tissue, spray.Width * spray.Height / 10, spray.Width * spray.Height / 2);
     }
 
-    /// <summary>A rotated garage masks the slab while leaving surrounding and lower terrain intact.</summary>
+    /// <summary>Check real placements, including rotated buildings and mission-specific interiors.</summary>
+    [RequiresGameDataFact]
+    public void GrassMaskCoversBuildingSurfacesAcrossTheCampaign()
+    {
+        for (int mission = 1; mission <= 14; ++mission)
+        {
+            var scene = RetailIgi1RenderGroupTests.SceneFor(mission);
+            var mask = GrassFloorMask.Build(scene);
+            int samples = 0;
+            foreach (var placement in scene.Placements)
+            {
+                if (placement.Owner.Type.Name is not ("Building" or "EditRigidObj")
+                    || !ShelterHeightField.IsStaticShelter(placement))
+                {
+                    continue;
+                }
+
+                var vertices = placement.Model.Vertices;
+                var rotation = placement.Orientation.Transposed();
+                foreach (var (a, b, c) in placement.Model.Triangles())
+                {
+                    var x = vertices[a].Position.ToVector3d();
+                    var y = vertices[b].Position.ToVector3d();
+                    var z = vertices[c].Position.ToVector3d();
+                    var normal = rotation.Transform(Vector3d.Cross(y - x, z - x));
+                    if (Math.Abs(normal.Z) < WorldScene.UnitsPerMetre * WorldScene.UnitsPerMetre
+                        || Math.Abs(normal.Z) < 0.95 * normal.Length)
+                    {
+                        continue;
+                    }
+
+                    var centre = placement.Position + WorldScene.ToMetres(rotation.Transform((x + y + z) / 3));
+                    Assert.True(mask.Covers(centre - (Vector3d.UnitZ * 0.25)),
+                        $"Mission {mission}, {placement.TaskName}, {placement.Instance.Name} at {centre}");
+                    ++samples;
+                }
+            }
+
+            Assert.True(samples > 0);
+            if (mission == 1)
+            {
+                Assert.True(mask.Covers(new Vector3d(6005.44, -13735.19, 42581.4)));
+            }
+            else if (mission == 2)
+            {
+                Assert.True(mask.Covers(new Vector3d(30754.75, -9228.05, 42826.99)));
+            }
+            else if (mission == 3)
+            {
+                Assert.True(mask.Covers(new Vector3d(5924.16, -13295.41, 42662.56)));
+                Assert.False(mask.Covers(new Vector3d(5928.645, -13295.98, 42662.477)));
+            }
+        }
+    }
+
     [Fact]
-    public void GarageFootprintExcludesOnlyCoveredGrass()
+    public void LargeSlabsStillRespectTheirEdgesAndHeight()
+    {
+        GrassFloorMask mask = new();
+        mask.Add(new(-1000, -1000, 0), new(1000, -1000, 0), new(-1000, 1000, 0));
+        Assert.True(mask.Covers(new(-5, -5, 0)));
+        Assert.False(mask.Covers(new(5, 5, 0)));
+        Assert.False(mask.Covers(new(-5, -5, -2)));
+    }
+
+    [Fact]
+    public void GrassFollowsSlopedSlabsAndLeavesOpenGroundBetweenThem()
+    {
+        GrassFloorMask mask = new();
+        mask.Add(new(-4, -4, 0), new(-4, 4, 0), new(0, -4, 2));
+        mask.Add(new(0, 4, 0), new(0, -4, 0), new(4, 4, 0));
+        Assert.True(mask.Covers(new(-3, -2, 0)));
+        Assert.True(mask.Covers(new(-4.1, 0, 0)));
+        Assert.False(mask.Covers(new(-1, -3, 0)));
+        Assert.True(mask.Covers(new(-1, -3, 0), 1.6));
+        Assert.True(mask.Covers(new(1, 2, 0)));
+        Assert.False(mask.Covers(new(-1, 2, 0)));
+        Assert.False(mask.Covers(new(3, -2, 0)));
+        Assert.False(mask.Covers(new(1, 2, 1)));
+    }
+
+    [Fact]
+    public void GrassScatterSkipsTheSlabButKeepsGrassUnderRaisedStructures()
     {
         var origin = new Vector3d(5666, -13428, 42581);
-        var floor = new GrassFloor(origin, Matrix3f.RotationZ(MathF.PI / 2),
-            new Vector3d(-3, -1, 0.15), new Vector3d(3, 1, 4));
-        Assert.True(floor.Covers(origin + (Vector3d.UnitY * 2)));
-        Assert.False(floor.Covers(origin + (Vector3d.UnitX * 2)));
         var patch = new GrassPatch();
         var ground = Ground(0);
         patch.Build(ground, origin, [1]);
         var original = patch.Vertices.ToArray();
-        patch.Build(ground, origin, [1], [floor]);
+        patch.Build(ground, origin, [1], Slab(0.15));
         Assert.InRange(patch.Vertices.Length, 1, original.Length - 1);
         foreach (var vertex in patch.Vertices)
         {
             Assert.True(Math.Abs(vertex.DiffuseU) >= 1f);
         }
 
-        patch.Build(ground, origin, [1], [floor with { Origin = origin + (Vector3d.UnitZ * 3) }]);
+        patch.Build(ground, origin, [1], Slab(3.15));
         Assert.Equal(original, patch.Vertices.ToArray());
+
+        GrassFloorMask Slab(double z)
+        {
+            GrassFloorMask mask = new();
+            var a = origin + new Vector3d(-1, -3, z);
+            var b = origin + new Vector3d(1, -3, z);
+            var c = origin + new Vector3d(-1, 3, z);
+            var d = origin + new Vector3d(1, 3, z);
+            mask.Add(a, b, c);
+            mask.Add(b, c, d);
+            return mask;
+        }
     }
 
     /// <summary>Streaming a chunk again reproduces every blade at the terrain height.</summary>

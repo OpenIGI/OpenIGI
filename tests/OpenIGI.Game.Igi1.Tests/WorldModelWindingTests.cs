@@ -63,6 +63,12 @@ public sealed class WorldModelWindingTests
     }
 
     [RequiresGameDataTheory]
+    [InlineData(3, "500_01_1")]
+    [InlineData(3, "500_01_2")]
+    [InlineData(3, "500_01_3")]
+    [InlineData(1, "500_01_1")]
+    [InlineData(14, "500_01_1")]
+    [InlineData(3, "505_01_1")]
     [InlineData(12, "506_01_1")]
     [InlineData(13, "506_01_1")]
     [InlineData(14, "506_01_1")]
@@ -72,7 +78,7 @@ public sealed class WorldModelWindingTests
     [InlineData(14, "480_02_1")]
     [InlineData(14, "481_02_1")]
     [InlineData(14, "482_02_1")]
-    public void Underground_lamp_rays_start_on_the_visible_side(int mission, string name)
+    public void Lamp_rays_start_on_the_visible_side(int mission, string name)
     {
         MefModel model = Model(name, mission);
         MeshGeometry original = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre))!;
@@ -95,6 +101,33 @@ public sealed class WorldModelWindingTests
             Vector3f face = Vector3f.Cross(b.Position - a.Position, c.Position - a.Position);
             Assert.True(Vector3f.Dot(face, a.Normal + b.Normal + c.Normal) > 0f);
         }
+    }
+
+    [RequiresGameDataTheory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Cabinet_lower_drawer_has_a_flat_front(int mission)
+    {
+        const string name = "206_01_1";
+        MefModel model = Model(name, mission);
+        MeshGeometry original = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre))!;
+        MeshGeometry mesh = WorldSubsetResolver.BuildGeometry(name, model)!;
+        Assert.Equal(original.Indices, mesh.Indices);
+        int changes = 0;
+        for (int i = 0; i < mesh.Vertices.Length; i++)
+        {
+            Vertex3D before = original.Vertices[i], after = mesh.Vertices[i];
+            Assert.Equal(before.Position, after.Position);
+            Assert.Equal((before.DiffuseU, before.DiffuseV), (after.DiffuseU, after.DiffuseV));
+            if (!before.Normal.Equals(after.Normal))
+            {
+                Assert.InRange(after.Position.Z, .695f, .697f);
+                Assert.Equal(new Vector3f(0, 1, 0), after.Normal);
+                changes++;
+            }
+        }
+
+        Assert.Equal(1, changes);
     }
 
     private static (int, int, int) Canonical(int a, int b, int c) =>

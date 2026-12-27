@@ -547,13 +547,18 @@ internal sealed class WorldSubsetResolver
     internal static MeshGeometry? BuildGeometry(string name, MefModel model)
     {
         MeshGeometry? mesh = MefMeshBuilder.Build(model, (float)(1.0 / WorldScene.UnitsPerMetre));
+        if (mesh is { HasDerivedNormals: false } && name == "206_01_1")
+        {
+            RepairCabinetFront(mesh);
+        }
+
         if (mesh is null || mesh.HasDerivedNormals || !InvertedLightmapModels.Contains(name))
         {
             return mesh;
         }
 
-        // The tunnel door and several underground room shells have inward-facing normals.
-        // The floor then receives no light from above, and lamp rays start inside the solid.
+        // Some doors and room shells have inward-facing normals. Lamp rays then
+        // start inside the solid and direct lighting hits the wrong side.
         // Keep smoothing and winding. The entrance includes a few correctly oriented faces,
         // so only flip vertices whose incident faces all disagree with their normals.
         Vertex3D[] vertices = mesh.Vertices;
@@ -596,8 +601,46 @@ internal sealed class WorldSubsetResolver
         return mesh;
     }
 
+    // The lower drawer's upper corner carries the underside normal. Only repair
+    // that perpendicular corner on a forward-facing panel. The pull shares its UVs.
+    private static void RepairCabinetFront(MeshGeometry mesh)
+    {
+        foreach (MeshSubset subset in mesh.Subsets)
+        {
+            if (subset.MaterialSlot != 3)
+            {
+                continue;
+            }
+
+            for (int i = subset.IndexOffset; i < subset.IndexOffset + subset.IndexCount; i += 3)
+            {
+                Vertex3D a = mesh.Vertices[mesh.Indices[i]];
+                Vertex3D b = mesh.Vertices[mesh.Indices[i + 1]];
+                Vertex3D c = mesh.Vertices[mesh.Indices[i + 2]];
+                if (a.Position.Y != b.Position.Y || a.Position.Y != c.Position.Y ||
+                    a.Normal.Y + b.Normal.Y + c.Normal.Y < 1.99f)
+                {
+                    continue;
+                }
+
+                for (int j = i; j < i + 3; j++)
+                {
+                    ref Vertex3D v = ref mesh.Vertices[mesh.Indices[j]];
+                    if (v.Normal.Z < -0.99f)
+                    {
+                        v = new Vertex3D(v.Position, new Vector3f(0, 1, 0), v.DiffuseU, v.DiffuseV,
+                            v.LightmapU, v.LightmapV, v.Colour, v.SurfaceNormal);
+                    }
+                }
+            }
+        }
+    }
+
     private static readonly HashSet<string> InvertedLightmapModels = new(StringComparer.OrdinalIgnoreCase)
     {
+        "500_01_1", // Panelled office door and its lower detail meshes
+        "500_01_2",
+        "500_01_3",
         "506_01_1", // Sliding tunnel door
         "462_03_1", // Underground divider room
         "462_04_1", // Ammunition room

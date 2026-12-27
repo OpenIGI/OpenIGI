@@ -13,7 +13,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
     private const float Range = 30;
     private readonly GrassPatch _builder = new();
     private WorldScene? _scene;
-    private GrassFloor[] _floors = [];
+    private GrassFloorMask? _floors;
     private readonly GrassTrail _trail = new();
     private GrassMotion? _motion;
     private readonly Dictionary<TerrainChunkEntry, Patch> _cache = [];
@@ -35,7 +35,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
         {
             Clear();
             _scene = frame.Scene;
-            _floors = _scene is null ? [] : GrassFloor.Garages(_scene);
+            _floors = null;
         }
 
         var (feet, tick, rate, blend) = frame.Vegetation;
@@ -80,6 +80,11 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
         if (_visible.Count == 0)
         {
             return;
+        }
+
+        if (_floors is null && _scene is not null)
+        {
+            _floors = GrassFloorMask.Build(_scene);
         }
 
         // A live PBR switch can turn meadow back into gravel under a cached patch.

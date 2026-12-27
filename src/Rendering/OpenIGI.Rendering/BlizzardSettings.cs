@@ -165,7 +165,7 @@ public sealed record BlizzardSettings
     public float DriftAlpha { get; init; } = 0.5f;
 
     /// <summary>How far above a flake cover is searched for, in metres; 0 disables the shelter test.</summary>
-    public float ShelterHeightMetres { get; init; } = 12f;
+    public float ShelterHeightMetres { get; init; } = PrecipitationSettings.DefaultShelterHeightMetres;
 
     /// <summary>The blizzard's strength mapped onto its consequences.</summary>
     /// <param name="intensity">How hard it is snowing, 0 to 1.</param>

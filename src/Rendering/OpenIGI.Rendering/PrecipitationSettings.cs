@@ -325,12 +325,11 @@ public sealed record PrecipitationSettings
     /// </remarks>
     public float GeometryFadeMetres { get; init; } = 1f;
 
+    /// <summary>Match the camera's roof map reach, including tall domes but excluding separate altitude layers.</summary>
+    public const float DefaultShelterHeightMetres = 100f;
+
     /// <summary>How far above a drop cover is searched for, in metres; 0 disables the shelter test.</summary>
-    /// <remarks>
-    /// Kept modest on purpose. A generous search finds the surrounding hillside from inside a valley
-    /// and shelters the whole level; the useful range is roof height, not sky height.
-    /// </remarks>
-    public float ShelterHeightMetres { get; init; } = 12f;
+    public float ShelterHeightMetres { get; init; } = DefaultShelterHeightMetres;
 
     /// <summary>Whether the ground answers the rain with splashes.</summary>
     public bool Splashes { get; init; } = true;
