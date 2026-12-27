@@ -100,15 +100,22 @@ public static class HudCrosshair
         }
 
         UiPainter painter = context.Painter;
-        UiVec2 c = new(MathF.Round(context.Width * 0.5f) + 0.5f, MathF.Round(context.Height * 0.5f) + 0.5f);
+        UiVec2 c = new(context.Width * 0.5f, context.Height * 0.5f);
         float u = MathF.Max(0.75f, context.Px(1f));
 
-        // Through the sights the sights are the crosshair: it fades out as the weapon comes up, and is gone on them.
+        // The hip ticks give way to a fine aiming point. The scope has its own reticle.
         float hip = 1f - Math.Clamp(model.Aim.Sights, 0f, 1f);
+        CrosshairStyle style = CrosshairStyle.Current;
         if (hip > 0.01f)
         {
-            CrosshairStyle style = CrosshairStyle.Current;
             Paint(painter, c, u, shape, Opening(shape, state, frame, u), style with { Ink = HudDrawContext.Fade(style.Ink, hip) });
+        }
+
+        if (hip < 0.99f && shape != CrosshairShape.Sniper)
+        {
+            float radius = MathF.Max(1f, u);
+            painter.FillRect(new UiRect(c.X - radius - 1f, c.Y - radius - 1f, (radius * 2f) + 2f, (radius * 2f) + 2f), HudDrawContext.Fade(Edge, 1f - hip));
+            painter.FillRect(new UiRect(c.X - radius, c.Y - radius, radius * 2f, radius * 2f), HudDrawContext.Fade(style.Ink, 1f - hip));
         }
 
         if (HudCVars.ShowsHitMarkers)
@@ -198,7 +205,7 @@ public static class HudCrosshair
             return;
         }
 
-        UiVec2 c = new(MathF.Round(width * 0.5f) + 0.5f, MathF.Round(height * 0.5f) + 0.5f);
+        UiVec2 c = new(width * 0.5f, height * 0.5f);
         float u = MathF.Max(0.75f, designPixel);
         Marks(painter, c, u, MathF.Max(1.1f, 1.25f * u), state);
     }
@@ -206,14 +213,11 @@ public static class HudCrosshair
     // A kill's red cross, held and punched on a repeat; else a hit's small white one, blinking off.
     private static void Marks(UiPainter painter, UiVec2 c, float u, float width, HudCrosshairState state)
     {
-        if (state.KillShowing)
+        if (state.KillShowing || state.HitShowing)
         {
-            float scale = state.KillScale;
-            XMark(painter, c, MarkInner * u * scale, MarkOuter * u * scale, width * 1.3f, KillInk);
-        }
-        else if (state.HitShowing)
-        {
-            XMark(painter, c, MarkInner * u * HudCrosshairState.HitScale, MarkOuter * u * HudCrosshairState.HitScale, width, White);
+            (float inner, float outer, float opacity) = state.Marker(MarkInner, MarkOuter);
+            Bgra32 ink = HudDrawContext.Fade(state.KillShowing ? KillInk : White, opacity);
+            XMark(painter, c, inner * u, outer * u, state.KillShowing ? width * 1.3f : width, ink);
         }
     }
 

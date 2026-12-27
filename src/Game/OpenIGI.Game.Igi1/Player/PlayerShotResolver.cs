@@ -311,7 +311,8 @@ internal sealed class PlayerShotResolver
     /// <param name="weapons">The weapon machine.</param>
     /// <param name="view">The first-person rig, already committed for this tick.</param>
     /// <param name="scoped">Whether the Dragunov's scope is open.</param>
-    internal void Fire(PlayerWeapons weapons, HumanView view, bool scoped)
+    /// <param name="onSights">Whether a single round follows the modern sight line exactly.</param>
+    internal void Fire(PlayerWeapons weapons, HumanView view, bool scoped, bool onSights = false)
     {
         // The gun task's matrix (+0x70) is where the last tick's rig left it: the fire message hands it over before this
         // tick's pose moves it (measured: retail's grenade frame is the port's held pose one tick earlier, to 1e-6).
@@ -340,7 +341,7 @@ internal sealed class PlayerShotResolver
         // A scoped rifle is braced: 0x472E50 multiplies the round's sampled kick by 0.05 before the
         // accumulators see it, and this is the same factor at the same point.
         float recoilScale = scoped ? DragunovScope.ScopedRecoilFactor : 1f;
-        if (!weapons.ResolveFire(view.Eye, forward, right, up, recoilScale))
+        if (!weapons.ResolveFire(view.Eye, forward, right, up, recoilScale, onSights))
         {
             if (weapons.MinePlacement is { } placement && weapons.InHand?.Weapon is { } mineWeapon && LayMine(placement, mineWeapon))
             {

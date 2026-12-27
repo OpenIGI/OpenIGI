@@ -169,6 +169,14 @@ internal sealed class Igi1FirstPersonView(
             // rig is drawn at the newest tick (blend 1) from the same eye the camera uses, the original's 7.5% extra drop with it.
             bool displaced = !frame.Smooth && mission.Player.IsViewDisplaced;
             bool modernAim = mission.Player.ModernAim.Enabled;
+            // Select the sight measurements from the mesh that will actually draw this frame.
+            if (frame.LoadedForWeapon is { } missionForWeapon && frame.Held is { } heldToFollow)
+            {
+                FollowHeldWeapon(heldToFollow, missionForWeapon);
+            }
+
+            bool replacement = modernAim && mission.Player.Ads.Profile?.Replacement is not null
+                && frame.Held is World.HeldWeaponRenderer { UsesReplacement: true };
             float rigBlend = frame.Smooth ? frame.TickBlend : 1f;
             RigOffset motion = Motion(mission.Player, eye, rigBlend, modernAim);
             if ((frame.Smooth || displaced || modernAim) && mission.Player.HasViewTickPair)
@@ -179,7 +187,7 @@ internal sealed class Igi1FirstPersonView(
                     BoneAttachment? smoothedWeapon,
                     BoneAttachment? smoothedMagazine,
                     BoneAttachment? smoothedMovingPart) =
-                    modernAim ? mission.Player.SmoothedRig(rigBlend, motion) : mission.Player.SmoothedRig(rigBlend);
+                    modernAim ? mission.Player.SmoothedRig(rigBlend, motion, replacement) : mission.Player.SmoothedRig(rigBlend);
                 rigOriginUnits = smoothedOrigin;
                 rigOrientation = smoothedOrientation;
                 weaponAttachment = smoothedWeapon ?? weaponAttachment;
@@ -225,13 +233,6 @@ internal sealed class Igi1FirstPersonView(
             }
 
             frame.Arms?.Draw(rig, rigEye, viewModelProjection, rigOriginUnits, previousPoseShare, rigOrientation);
-
-            // Cycling weapons changes the model as well as the animations, so the renderer has to
-            // follow whatever the cycle put in hand.
-            if (frame.LoadedForWeapon is { } missionForWeapon && frame.Held is { } heldToFollow)
-            {
-                FollowHeldWeapon(heldToFollow, missionForWeapon);
-            }
 
             // Through the sights the flame is drawn a third of its size, so it does not hide what the round is aimed at.
             if (frame.Held is World.HeldWeaponRenderer flame)

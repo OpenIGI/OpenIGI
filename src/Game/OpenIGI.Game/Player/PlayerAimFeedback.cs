@@ -56,8 +56,7 @@ public readonly record struct PlayerAimFeedback(
     /// <summary>No crosshair and nothing to report.</summary>
     public static PlayerAimFeedback None => default;
 
-    /// <summary>Gets how far the weapon is up on its sights, nought (hip) to one, eased: the crosshair fades out as it rises.</summary>
-    /// <remarks>Modern aim's; nought whenever it is off, and the hit and kill marks are drawn whatever it is.</remarks>
+    /// <summary>Gets how far the weapon is up on its sights, from zero at the hip to one on the sights or in the scope.</summary>
     public float Sights { get; init; }
 
     /// <summary>Gets how wide the weapon's rounds stray when it is settled, the cone's half-angle in radians.</summary>

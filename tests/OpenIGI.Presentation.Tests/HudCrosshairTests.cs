@@ -1,6 +1,10 @@
 using OpenIGI.Game.Player;
 using OpenIGI.Presentation.Hud.Remastered;
 using OpenIGI.Presentation.Hud.Remastered.Widgets;
+using OpenIGI.UI;
+using OpenIGI.UI.Layout;
+using OpenIGI.UI.Skia;
+using SkiaSharp;
 using Xunit;
 
 namespace OpenIGI.Presentation.Tests;
@@ -8,6 +12,59 @@ namespace OpenIGI.Presentation.Tests;
 /// <summary>The remastered crosshair's motion and its size on the screen.</summary>
 public sealed class HudCrosshairTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AimedMarksDrawFourArmsWithoutCoveringThePoint(bool kill)
+    {
+        HudCrosshairState state = new();
+        state.Update(Aim() with { Sights = 1f }, 0f, 0f);
+        state.Update(Aim(hits: 1, kills: kill ? 1 : 0) with { Sights = 1f }, 0.1f, 0.1f);
+        using SKSurface surface = SKSurface.Create(new SKImageInfo(96, 96, SKColorType.Rgba8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(SKColors.Transparent);
+        using SkiaImageStore images = new();
+        using SkiaFontCache fonts = new();
+        using (SkiaUiRenderer renderer = new(surface.Canvas, images, fonts))
+        {
+            UiPainter painter = new(renderer, new LayoutContext(96, 96));
+            HudCrosshair.DrawMarks(painter, 96, 96, 2f, state);
+            renderer.Flush();
+        }
+
+        using SKImage image = surface.Snapshot();
+        using SKBitmap bitmap = SKBitmap.FromImage(image);
+        foreach (int x in new[] { -1, 1 })
+        {
+            foreach (int y in new[] { -1, 1 })
+            {
+                Assert.Equal(0, bitmap.GetPixel(48 + (8 * x), 48 + (8 * y)).Alpha);
+                SKColor stroke = bitmap.GetPixel(48 + (17 * x), 48 + (17 * y));
+                Assert.True(stroke.Alpha > 100 && stroke.Red > 150);
+                Assert.Equal(kill, stroke.Green < 100);
+            }
+        }
+    }
+
+    [Fact]
+    public void AimingLeavesThePostClearAndANewHitReplacesThePreviousKill()
+    {
+        HudCrosshairState state = new();
+        state.Update(Aim() with { Sights = 1f }, 0f, 0f);
+        state.Update(Aim(hits: 1, kills: 1) with { Sights = 1f }, 0.1f, 0.1f);
+        var kill = state.Marker(HudCrosshair.MarkInner, HudCrosshair.MarkOuter);
+        Assert.True(kill.Inner >= 10f);
+        Assert.Equal(1f, kill.Opacity);
+        state.Update(Aim(hits: 2, kills: 1) with { Sights = 1f }, 0.2f, 0.1f);
+        Assert.True(state.HitShowing);
+        var hit = state.Marker(HudCrosshair.MarkInner, HudCrosshair.MarkOuter);
+        Assert.Equal(kill.Inner, hit.Inner);
+        Assert.True(kill.Outer > hit.Outer);
+        state.Update(Aim(hits: 2, kills: 1) with { Sights = 1f }, 0.4f, 0.2f);
+        Assert.InRange(state.Marker(HudCrosshair.MarkInner, HudCrosshair.MarkOuter).Opacity, 0.1f, 0.9f);
+        state.Update(Aim(hits: 2, kills: 1), 0.5f, 0.1f);
+        Assert.Equal(0f, state.Marker(HudCrosshair.MarkInner, HudCrosshair.MarkOuter).Opacity);
+    }
+
     private static PlayerAimFeedback Aim(long shots = 0, int hits = 0, int kills = 0, bool enemy = false, float spread = 0.02f, bool head = false) =>
         new(CrosshairShape.Rifle, spread, enemy, shots, hits, kills, head, head);
 

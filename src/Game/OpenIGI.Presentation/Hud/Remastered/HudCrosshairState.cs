@@ -45,6 +45,8 @@ public sealed class HudCrosshairState
     private float _killAt = float.NegativeInfinity;
     private bool _punch;
     private float _seconds;
+    private float _sights;
+    private float _sightsAtImpact;
 
     /// <summary>Gets the crosshair in hand.</summary>
     public CrosshairShape Shape => _shape < 0 ? CrosshairShape.None : _shape;
@@ -79,6 +81,19 @@ public sealed class HudCrosshairState
     /// <summary>Gets a value indicating whether a hit's mark shows: never over a kill's.</summary>
     public bool HitShowing => Hit > 0f && !KillShowing;
 
+    /// <summary>Inner and outer radii in design pixels, and opacity for the active confirmation.</summary>
+    public (float Inner, float Outer, float Opacity) Marker(float inner, float outer)
+    {
+        float scale = KillShowing ? KillScale : HitScale;
+        // Keep the post clear, including during a repeated kill's pulse.
+        float gap = float.Lerp(inner * scale, 10f, _sights);
+        float length = (outer - inner) * scale;
+        float remaining = KillShowing ? Kill : Hit;
+        float fade = Math.Clamp((remaining - 0.35f) * 2.5f, 0f, 1f);
+        // Lowering the weapon must not bring a faded confirmation back to full brightness.
+        return (gap, gap + length + (2f * _sights), float.Lerp(1f, fade, _sightsAtImpact));
+    }
+
     /// <summary>Gets the kill's mark's scale: held, or easing back from a punch over its whole time.</summary>
     public float KillScale => _punch ? KillPunchScale - ((KillPunchScale - KillHeldScale) * (1f - Kill)) : KillHeldScale;
 
@@ -93,6 +108,7 @@ public sealed class HudCrosshairState
     public void Update(in PlayerAimFeedback aim, float seconds, float elapsed)
     {
         _seconds = seconds;
+        _sights = Math.Clamp(aim.Sights, 0f, 1f);
         if (aim.Shape != _shape)
         {
             bool first = _shape < 0;
@@ -124,7 +140,13 @@ public sealed class HudCrosshairState
         _enemy.Update(elapsed);
         if (aim.Hits > _hits)
         {
+            if (_sights > 0f && aim.Kills == _kills)
+            {
+                _killAt = float.NegativeInfinity;
+            }
+
             _hitAt = seconds;
+            _sightsAtImpact = _sights;
             HitHead = aim.LastHitHead;
         }
 
@@ -134,6 +156,7 @@ public sealed class HudCrosshairState
             // A kill hides the hit's mark; one landing while the last kill's still shows punches it out again.
             _punch = KillShowing;
             _killAt = seconds;
+            _sightsAtImpact = _sights;
             _hitAt = float.NegativeInfinity;
             KillHead = aim.LastKillHead;
         }

@@ -216,6 +216,7 @@ public sealed class HeldGun
     /// <param name="up">The view's <c>+Z</c> axis, the cone's other axis.</param>
     /// <param name="random">The stream every sample is drawn from, in order.</param>
     /// <param name="speedOverrideMetresPerSecond">Optional charged-throw speed; otherwise the weapon speed is used.</param>
+    /// <param name="onSights">Send a single projectile down the committed eye axis. Pellets still form a cone.</param>
     /// <returns>What happened.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="random"/> is <see langword="null"/>.</exception>
     /// <remarks>
@@ -237,7 +238,8 @@ public sealed class HeldGun
         Vector3f right,
         Vector3f up,
         IgiRandom random,
-        float? speedOverrideMetresPerSecond = null)
+        float? speedOverrideMetresPerSecond = null,
+        bool onSights = false)
     {
         ArgumentNullException.ThrowIfNull(random);
 
@@ -279,8 +281,12 @@ public sealed class HeldGun
                     random.NextSingle(),
                 ];
 
-                (float radius, float bearing) = GunFiring.SampleCone(cone, samples);
-                direction = GunFiring.RetailConeDirection(forward, radius, bearing);
+                // Consume the same four draws even for a precise shot. The recoil sample follows them.
+                if (!onSights || Weapon.BulletsPerRound > 1)
+                {
+                    (float radius, float bearing) = GunFiring.SampleCone(cone, samples);
+                    direction = GunFiring.RetailConeDirection(forward, radius, bearing);
+                }
             }
 
             _projectiles.Add(new GunProjectile(

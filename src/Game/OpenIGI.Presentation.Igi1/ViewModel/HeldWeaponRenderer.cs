@@ -153,6 +153,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     /// <summary>Gets the model currently in hand, or an empty string.</summary>
     public string ModelName => _modelName;
 
+    internal bool UsesReplacement => FirstPerson && Replacement() is not null;
+
     /// <summary>Gets whether a model is loaded and ready to draw.</summary>
     public bool IsReady => _parts.Count > 0;
 

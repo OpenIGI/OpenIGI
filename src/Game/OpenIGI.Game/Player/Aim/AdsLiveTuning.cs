@@ -200,6 +200,7 @@ public static class AdsLiveTuning
         {
             RearSight = profile.RearSight + shift,
             FrontSight = profile.FrontSight + shift + tilt,
+            Replacement = profile.Replacement is { } mesh ? Tuned(mesh, tune) : null,
             EyeReliefMetres = MathF.Max(0.06f, profile.EyeReliefMetres + tune.Relief),
             ViewModelTanX = MathF.Max(0.2f, profile.ViewModelTanX + tune.ViewModelTan),
             Magnification = MathF.Max(1f, profile.Magnification + tune.Zoom),

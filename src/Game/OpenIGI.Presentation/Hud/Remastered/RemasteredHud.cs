@@ -241,7 +241,11 @@ public sealed class RemasteredHud : IDisposable
         HudAmmoCue.Draw(context, model);
 
         // The remastered crosshair, shaped to the weapon and answering the aim; without it, the plain mark the frame opens.
-        if (HudCVars.Crosshair.Value)
+        if (model.Aim is { Shape: Game.Player.CrosshairShape.Sniper, Sights: >= 1f })
+        {
+            HudCrosshair.DrawMarks(context.Painter, context.Width, context.Height, context.Px(1f), _reactive.Crosshair);
+        }
+        else if (HudCVars.Crosshair.Value)
         {
             HudCrosshair.Draw(context, model, frame);
         }

@@ -368,7 +368,7 @@ public static class HudReadouts
         float gap = context.Px(spread);
         float length = context.Px(7f);
         float t = MathF.Max(1f, context.Px(1.5f));
-        Bgra32 colour = HudDrawContext.Fade(palette.Primary, 0.9f);
+        Bgra32 colour = HudDrawContext.Fade(palette.Primary, 0.9f * (1f - model.Aim.Sights));
         context.Painter.FillRect(new UiRect(cx - gap - length, cy - (t * 0.5f), length, t), colour);
         context.Painter.FillRect(new UiRect(cx + gap, cy - (t * 0.5f), length, t), colour);
         context.Painter.FillRect(new UiRect(cx - (t * 0.5f), cy - gap - length, t, length), colour);

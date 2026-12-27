@@ -1063,14 +1063,23 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <summary>The rig for a frame between two ticks, with modern aim's sights and the frame's motion laid over it.</summary>
     /// <param name="alpha">How far the frame sits between the last two ticks, 0 to 1.</param>
     /// <param name="motion">The frame's view-model motion (<see cref="ViewModelMotion"/>), or the identity for none.</param>
+    /// <param name="replacement">Whether this frame draws the replacement weapon mesh.</param>
     /// <returns>As <see cref="SmoothedRig(float)"/>.</returns>
     public (
         Vector3d OriginUnits,
         Matrix3f Orientation,
         BoneAttachment? HeldWeapon,
         BoneAttachment? Magazine,
-        BoneAttachment? MovingPart) SmoothedRig(float alpha, RigOffset motion) =>
-        _firstPerson.SmoothedRig(AimPitch, alpha, AimRig(alpha, motion));
+        BoneAttachment? MovingPart) SmoothedRig(float alpha, RigOffset motion, bool replacement = false)
+    {
+        RigAim aim = AimRig(alpha, motion);
+        if (replacement && aim.Profile?.Replacement is { } mesh)
+        {
+            aim = aim with { Profile = mesh, Reference = _replacementReference };
+        }
+
+        return _firstPerson.SmoothedRig(AimPitch, alpha, aim);
+    }
 
     /// <inheritdoc cref="PlayerLadderController.DecideStep"/>
     public LadderStepResult DecideLadderStep(bool up, bool down, bool slide) =>
@@ -1143,7 +1152,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
             return;
         }
 
-        _shots.Fire(_weapons, view, _optics.IsSniperScoped);
+        _shots.Fire(_weapons, view, _optics.IsSniperScoped, _modernAim.Enabled && (_ads.IsOnSights || _optics.IsSniperScoped));
     }
 
     /// <inheritdoc cref="PlayerShotResolver.KnifeReachInUnits"/>

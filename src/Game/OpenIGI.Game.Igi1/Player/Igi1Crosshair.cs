@@ -80,7 +80,7 @@ public static class Igi1Crosshair
 
         return PlayerAimFeedback.Of(shape, spread * weapons.AimSpreadScale, onEnemy, weapons.ShotSequence, player.Shots) with
         {
-            Sights = player.ModernAim.Enabled ? OpenIGI.Game.Player.Aim.AimDownSights.Shape(player.Ads.Progress) : 0f,
+            Sights = player.IsSniperScoped ? 1f : OpenIGI.Game.Player.Aim.AimDownSights.Shape(player.Ads.Progress),
             RestSpreadRadians = rest * weapons.AimSpreadScale,
         };
     }

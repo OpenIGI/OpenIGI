@@ -297,10 +297,11 @@ internal sealed class PlayerViewInterpolator
             SmoothedAimPitch(bodyPitch, aimPitch, alpha) + shakePitch,
             shakeRoll + SmoothedLeanRoll(0f, alpha),
             -bodyYaw + shakeYaw);
+        float free = aim.Profile?.Kind == AdsKind.Sights ? 1f - aim.Amount : 1f;
         Matrix3f look = eyeLook * Matrix3f.FromEngineEulerAngles(
-                Interpolation.LerpAngle(_prevTickSwayPitch, _tickSwayPitch, alpha),
+                free * Interpolation.LerpAngle(_prevTickSwayPitch, _tickSwayPitch, alpha),
                 0f,
-                Interpolation.LerpAngle(_prevTickSwayYaw, _tickSwayYaw, alpha));
+                free * Interpolation.LerpAngle(_prevTickSwayYaw, _tickSwayYaw, alpha));
 
         Vector3d eye = Vector3d.Lerp(_prevTickEye, _tickEye, alpha);
 
@@ -316,7 +317,7 @@ internal sealed class PlayerViewInterpolator
         Vector3d origin = new(
             eye.X + held.X + (eyeLook.M12 * wallPullback),
             eye.Y + held.Y + (eyeLook.M22 * wallPullback),
-            eye.Z + held.Z + (eyeLook.M32 * wallPullback) + _prevTickRigDip + ((_tickRigDip - _prevTickRigDip) * alpha));
+            eye.Z + held.Z + (eyeLook.M32 * wallPullback) + (free * (_prevTickRigDip + ((_tickRigDip - _prevTickRigDip) * alpha))));
 
         return (
             origin,
@@ -334,7 +335,8 @@ internal sealed class PlayerViewInterpolator
         if (aim.Profile is { } profile && aim.Amount > 0f)
         {
             RigOffset steady = aim.Reference;
-            if (_weaponBone.TrySample(alpha, out Vector3f bonePosition, out Matrix3f boneRotation))
+            ref ViewBonePair sights = ref (profile.SlideSights ? ref _movingPartBone : ref _weaponBone);
+            if (sights.TrySample(alpha, out Vector3f bonePosition, out Matrix3f boneRotation))
             {
                 steady = SightAlignment.Hold(profile, aim.Reference, hold, bonePosition, boneRotation);
             }

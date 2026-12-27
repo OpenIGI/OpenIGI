@@ -15,6 +15,7 @@ public sealed partial class PlayerCamera
     private bool _aimWasHeld;
     private bool _aimHeld;
     private RigOffset _adsReference = RigOffset.Identity;
+    private RigOffset _replacementReference = RigOffset.Identity;
     private AdsProfile? _adsReferenceFor;
     private PlayerInputFrame _lastRawFrame;
 
@@ -65,8 +66,14 @@ public sealed partial class PlayerCamera
             frame[(int)PlayerInputSlot.Mount] = (ulong)PlayerAction.Mount;
         }
 
-        _lastRawFrame = frame;
         _modernAim = ModernAimSource?.Invoke() ?? ModernAimOptions.Current;
+        // The Dragunov uses the scope's alternate-fire edge instead of the iron-sight controller.
+        if (_modernAim.Enabled && AdsTuningCVars.Force.Value && _weapons is { IsWeaponReady: true, InHand.Weapon.ScriptId: "WEAPON_ID_DRAGUNOV" })
+        {
+            frame[(int)PlayerInputSlot.AlternateFire] = (ulong)PlayerAction.AlternateFire;
+        }
+
+        _lastRawFrame = frame;
         _aimWasHeld = _aimHeld;
         _aimHeld = false;
         if (!_modernAim.Enabled || !AimProfiles.TryGet(_weapons?.InHand?.Weapon.ScriptId, out _))
@@ -105,9 +112,15 @@ public sealed partial class PlayerCamera
         if (!Equals(profile, _adsReferenceFor))
         {
             _adsReferenceFor = profile;
-            _adsReference = profile is not null && _firstPerson.Rig is { } rig && _weapons?.InHand?.Weapon is { } weapon
-                ? SightAlignment.Reference(profile, rig.Bones.Set, weapon.StandAnimation)
-                : RigOffset.Identity;
+            _adsReference = _replacementReference = RigOffset.Identity;
+            if (profile is not null && _firstPerson.Rig is { } rig && _weapons?.InHand?.Weapon is { } weapon)
+            {
+                _adsReference = SightAlignment.Reference(profile, rig.Bones.Set, weapon.StandAnimation);
+                if (profile.Replacement is { } mesh)
+                {
+                    _replacementReference = SightAlignment.Reference(mesh, rig.Bones.Set, weapon.StandAnimation);
+                }
+            }
         }
 
         float progress = _ads.Progress;

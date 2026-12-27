@@ -223,6 +223,74 @@ public sealed class ModernAimTests
     }
 
     [Fact]
+    public void EverySightStaysCentredThroughTurnStrafeBraceAndResidualHipKick()
+    {
+        foreach (AdsProfile profile in AdsProfileTable.Igi1.Profiles.Where(static p => p.Kind == AdsKind.Sights))
+        {
+            ViewModelMotion motion = new();
+            motion.Advance(new ViewModelMotionFrame(0.02f, 0f, 0f, 0f, 0, profile, 0f));
+            motion.Advance(new ViewModelMotionFrame(0.02f, 0.1f, 0.1f, 1f, 1, profile, 0f));
+            for (int i = 1; i <= 30; i++)
+            {
+                RigOffset kick = motion.Advance(new ViewModelMotionFrame(
+                    1f / 60f, i * 0.1f, i * 0.02f, -1f, 2 + (i / 5), profile, 1f, i > 5, i / 6));
+                foreach (float depth in new[] { profile.EyeReliefMetres, profile.EyeReliefMetres + (profile.FrontSight - profile.RearSight).Length })
+                {
+                    Vector3f sight = kick.Apply(new Vector3f(0f, depth * UnitsPerMetre, 0f));
+                    Assert.InRange(MathF.Abs(sight.X) + MathF.Abs(sight.Z), 0f, 0.001f);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public void SightedFireUsesTheKickedAxisAndPreservesPelletsAndRandomStream(int pellets)
+    {
+        Weapons.WeaponType weapon = new()
+        {
+            Category = Weapons.WeaponCategory.Gun,
+            BulletsPerRound = pellets, RoundsPerMinute = 600, RoundsPerClip = 30,
+            MaximumRoundsPerBurst = 30, MinimumSpread = 4f, MaximumSpread = 6f,
+            FixedRecoilX = 0.03f, EffectiveRange = 80f,
+        };
+        Weapons.HeldGun aimed = new(weapon);
+        Weapons.HeldGun hip = new(weapon);
+        IgiRandom a = new(13);
+        IgiRandom b = new(13);
+        int fired = 0;
+        float pitch = 0.1f;
+        for (int tick = 0; tick < 30; tick++)
+        {
+            aimed.Tick(true);
+            hip.Tick(true);
+            Vector3f forward = new(0f, MathF.Cos(pitch), MathF.Sin(pitch));
+            Weapons.GunFireResult shot = aimed.Fire(true, default, forward, Vector3f.UnitX, Vector3f.UnitZ, a, onSights: true);
+            Weapons.GunFireResult other = hip.Fire(true, default, forward, Vector3f.UnitX, Vector3f.UnitZ, b);
+            Assert.Equal(other.Fired, shot.Fired);
+            if (shot.Fired)
+            {
+                fired++;
+                Assert.Equal(other.RecoilX, shot.RecoilX);
+                Assert.Equal(other.RecoilZ, shot.RecoilZ);
+                Assert.Contains(other.Projectiles, p => p.Direction != forward);
+                if (pellets == 1)
+                {
+                    Assert.Equal(forward, Assert.Single(shot.Projectiles).Direction);
+                }
+                else
+                {
+                    Assert.Equal(other.Projectiles, shot.Projectiles);
+                }
+                pitch += shot.RecoilX;
+            }
+        }
+        Assert.True(fired > 1);
+        Assert.Equal(a.NextSingle(), b.NextSingle());
+    }
+
+    [Fact]
     public void TheSpreadScaleNeverReachesNoughtSoTheRandomDrawsAreTheOriginals()
     {
         Weapons.HeldGun gun = new(new Weapons.WeaponType()) { SpreadScale = 0f };

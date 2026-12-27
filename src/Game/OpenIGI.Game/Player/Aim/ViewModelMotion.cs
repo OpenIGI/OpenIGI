@@ -142,12 +142,15 @@ public sealed class ViewModelMotion
             }
         }
 
+        // The camera already carries the shot's angular recoil. Fade off-axis motion at the
+        // output so even a spring still settling from hip fire cannot pull the sights away.
+        float free = frame.Profile?.Kind == AdsKind.Sights ? 1f - aim : 1f;
         Vector3f shift = new(
-            _springs[0].Value + _kick[0].Value,
+            (_springs[0].Value + _kick[0].Value) * free,
             _springs[1].Value + _kick[1].Value,
-            _springs[2].Value + _kick[2].Value);
-        Matrix3f turn = Matrix3f.RotationZ(_springs[4].Value + _kick[4].Value)
-            * Matrix3f.RotationX(_springs[3].Value + _kick[3].Value)
+            (_springs[2].Value + _kick[2].Value) * free);
+        Matrix3f turn = Matrix3f.RotationZ((_springs[4].Value + _kick[4].Value) * free)
+            * Matrix3f.RotationX((_springs[3].Value + _kick[3].Value) * free)
             * Matrix3f.RotationY(_springs[5].Value + _kick[5].Value);
 
         // About the hand at the hip and the rear sight on the sights.

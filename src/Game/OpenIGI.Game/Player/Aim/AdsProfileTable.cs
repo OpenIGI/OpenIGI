@@ -122,6 +122,8 @@ public sealed class AdsProfileTable
                 "kind" => profile with { Kind = Enum.Parse<AdsKind>(value.Value.GetString() ?? nameof(AdsKind.Sights), ignoreCase: true) },
                 "rear" => profile with { RearSight = Vector(value.Value) },
                 "front" => profile with { FrontSight = Vector(value.Value) },
+                "slide" => profile with { SlideSights = value.Value.GetBoolean() },
+                "replacement" => profile,
                 "relief" => profile with { EyeReliefMetres = value.Value.GetSingle() },
                 "focus" => profile with { FocusOffsetMetres = Vector(value.Value) },
                 "in" => profile with { InSeconds = value.Value.GetSingle() },
@@ -140,7 +142,9 @@ public sealed class AdsProfileTable
             };
         }
 
-        return profile;
+        return entry.TryGetProperty("replacement", out JsonElement mesh)
+            ? profile with { Replacement = Apply(profile, mesh) }
+            : profile;
     }
 
     private static Vector3f Vector(JsonElement value)

@@ -88,7 +88,7 @@ public static class SightAlignment
         }
 
         BonePose pose = bones.Pose(Matrix3f.Identity);
-        int bone = HumanAttachPoints.FirstPersonWeapon;
+        int bone = profile.SlideSights ? HumanAttachPoints.FirstPersonTertiary : HumanAttachPoints.FirstPersonWeapon;
         return bone < pose.BoneCount
             ? Solve(profile, bones.SampleRootMotion(), pose.Positions[bone], pose.Rotations[bone])
             : RigOffset.Identity;

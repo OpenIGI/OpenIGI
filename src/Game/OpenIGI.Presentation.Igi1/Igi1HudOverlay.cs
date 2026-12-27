@@ -67,7 +67,7 @@ internal sealed class Igi1HudOverlay(IGraphicsDevice device, Igi1Gameplay gamepl
 
         // The original's crosshair marks a hit and a kill as the remastered one does: a soldier's, and in a session a
         // player's, which its server tells of.
-        if (!mission.Player.IsBinocularsOpen && !mission.Player.IsSniperScoped && HudCVars.ShowsHitMarkers && (_remastered ??= CreateRemastered()).IsReady)
+        if (!mission.Player.IsBinocularsOpen && HudCVars.ShowsHitMarkers && (_remastered ??= CreateRemastered()).IsReady)
         {
             _remastered.DrawHitMarks(
                 batch,

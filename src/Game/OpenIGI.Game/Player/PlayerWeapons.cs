@@ -648,6 +648,7 @@ public sealed class PlayerWeapons
     /// What the round's sampled kick is multiplied by before it accumulates — the Dragunov's scoped
     /// 0.05, or one.
     /// </param>
+    /// <param name="onSights">Whether the player's modern sights are fully raised for this shot.</param>
     /// <returns><see langword="true"/> when a round went off.</returns>
     /// <remarks>
     /// <para>
@@ -659,7 +660,7 @@ public sealed class PlayerWeapons
     /// is the whole of the model: no clamp, no separate recovery curve.
     /// </para>
     /// </remarks>
-    public bool ResolveFire(Vector3d eye, Vector3f forward, Vector3f right, Vector3f up, float recoilScale = 1f)
+    public bool ResolveFire(Vector3d eye, Vector3f forward, Vector3f right, Vector3f up, float recoilScale = 1f, bool onSights = false)
     {
         _shots.Clear();
         _m203Shots.Clear();
@@ -750,7 +751,7 @@ public sealed class PlayerWeapons
         held.Gun.Tick(_machine.WantFire);
 
         held.Gun.SpreadScale = AimSpreadScale * _cheats.AimScale;
-        GunFireResult result = held.Gun.Fire(_machine.WantFire, eye, forward, right, up, _random);
+        GunFireResult result = held.Gun.Fire(_machine.WantFire, eye, forward, right, up, _random, onSights: onSights);
         _firedThisTick = result.Fired;
 
         // 0x478BA0 clears its trigger for a finished burst and an empty magazine, but not for the cooldown between rounds.

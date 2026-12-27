@@ -40,6 +40,12 @@ public sealed record AdsProfile
     /// <summary>Gets how the weapon is raised.</summary>
     public AdsKind Kind { get; init; } = AdsKind.Sights;
 
+    /// <summary>Whether the sights ride the animated slide instead of the primary attachment.</summary>
+    public bool SlideSights { get; init; }
+
+    /// <summary>Alternate sight measurements when the renderer actually loaded a replacement mesh.</summary>
+    public AdsProfile? Replacement { get; init; }
+
     /// <summary>Gets the rear sight, in metres in the weapon bone's frame.</summary>
     public Vector3f RearSight { get; init; }
 

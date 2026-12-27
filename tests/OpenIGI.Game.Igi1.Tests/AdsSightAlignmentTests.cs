@@ -30,21 +30,58 @@ public sealed class AdsSightAlignmentTests
         return roster;
     });
 
+    private static IEnumerable<AdsProfile> SightProfiles()
+    {
+        foreach (AdsProfile profile in AdsProfileTable.Igi1.Profiles.Where(static p => p.Kind == AdsKind.Sights))
+        {
+            yield return profile;
+            if (profile.Replacement is { } replacement)
+            {
+                yield return replacement;
+            }
+        }
+    }
+
+    [RequiresGameDataFact]
+    public void EveryAimedGunFiresOnTheCurrentViewAxisOrKeepsItsPelletPattern()
+    {
+        Vector3f forward = new(0f, 0.8f, 0.6f);
+        Vector3f up = new(0f, -0.6f, 0.8f);
+        foreach (string id in AdsProfileTable.Igi1.Profiles.Select(static p => p.ScriptId).Append("WEAPON_ID_DRAGUNOV"))
+        {
+            WeaponType weapon = Assert.Single(Roster.Value.Weapons, w => w.ScriptId == id);
+            HeldGun gun = new(weapon);
+            gun.Tick(true);
+            GunFireResult shot = gun.Fire(true, default, forward, Vector3f.UnitX, up, new IgiRandom(42), onSights: true);
+            Assert.True(shot.Fired, id);
+            Assert.Equal(weapon.BulletsPerRound, shot.Projectiles.Count);
+            if (weapon.BulletsPerRound == 1)
+            {
+                Assert.Equal(forward, Assert.Single(shot.Projectiles).Direction);
+            }
+            else
+            {
+                Assert.Contains(shot.Projectiles, p => p.Direction != forward);
+            }
+        }
+    }
+
     [RequiresGameDataFact]
     public void EveryAimableWeaponIsInTheRosterAndItsSightsLandOnTheLineOfSight()
     {
         BoneAnimationSet set = BoneAnimationSet.Read(File.ReadAllBytes(
             Path.Combine(GameData.RequireRoot(), "common", "anims", "005.iff")));
         float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
-        foreach (AdsProfile profile in AdsProfileTable.Igi1.Profiles.Where(static p => p.Kind == AdsKind.Sights))
+        foreach (AdsProfile profile in SightProfiles())
         {
             WeaponType weapon = Assert.Single(Roster.Value.Weapons, w => w.ScriptId == profile.ScriptId);
             BoneObject bones = new(set);
             Assert.NotNull(bones.Play(0, weapon.StandAnimation, loops: true));
             BonePose pose = bones.Pose(Matrix3f.Identity);
             Vector3f hold = bones.SampleRootMotion();
-            Vector3f bone = hold + pose.Positions[HumanAttachPoints.FirstPersonWeapon];
-            Matrix3f rotation = pose.Rotations[HumanAttachPoints.FirstPersonWeapon];
+            int index = profile.SlideSights ? HumanAttachPoints.FirstPersonTertiary : HumanAttachPoints.FirstPersonWeapon;
+            Vector3f bone = hold + pose.Positions[index];
+            Matrix3f rotation = pose.Rotations[index];
 
             RigOffset move = SightAlignment.Reference(profile, set, weapon.StandAnimation);
             Vector3f rear = move.Apply(bone + RigOffset.Multiply(rotation, profile.RearSight * unitsPerMetre)) / unitsPerMetre;
@@ -68,7 +105,7 @@ public sealed class AdsSightAlignmentTests
             Path.Combine(GameData.RequireRoot(), "common", "anims", "005.iff")));
         float unitsPerMetre = (float)WorldScene.UnitsPerMetre;
         float thrownMost = 0f;
-        foreach (AdsProfile profile in AdsProfileTable.Igi1.Profiles.Where(static p => p.Kind == AdsKind.Sights))
+        foreach (AdsProfile profile in SightProfiles())
         {
             WeaponType weapon = Assert.Single(Roster.Value.Weapons, w => w.ScriptId == profile.ScriptId);
             RigOffset reference = SightAlignment.Reference(profile, set, weapon.StandAnimation);
@@ -82,8 +119,9 @@ public sealed class AdsSightAlignmentTests
             {
                 BonePose pose = bones.Pose(Matrix3f.Identity);
                 Vector3f hold = bones.SampleRootMotion();
-                Vector3f bone = hold + pose.Positions[HumanAttachPoints.FirstPersonWeapon];
-                Matrix3f rotation = pose.Rotations[HumanAttachPoints.FirstPersonWeapon];
+                int index = profile.SlideSights ? HumanAttachPoints.FirstPersonTertiary : HumanAttachPoints.FirstPersonWeapon;
+                Vector3f bone = hold + pose.Positions[index];
+                Matrix3f rotation = pose.Rotations[index];
                 Vector3f rearSight = bone + RigOffset.Multiply(rotation, profile.RearSight * unitsPerMetre);
                 Vector3f frontSight = bone + RigOffset.Multiply(rotation, profile.FrontSight * unitsPerMetre);
 
