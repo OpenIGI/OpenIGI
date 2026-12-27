@@ -64,7 +64,7 @@ public sealed class SoldierAgent(SoldierView view, Vector3d position)
     /// <summary>Whether a round left this soldier's barrel on the current simulation tick.</summary>
     public bool FiredThisTick { get; set; }
 
-    /// <summary>Monotonic round serial used to vary the retail gun-flame attachment.</summary>
+    /// <summary>Round serial that starts the muzzle flame when it changes.</summary>
     public int ShotSequence { get; set; }
 
     /// <summary>The weapon's table row, which the AI reads its clip size and burst length from.</summary>

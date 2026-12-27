@@ -1,4 +1,7 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
+using OpenIGI.Game.Igi1.Player;
+using OpenIGI.Presentation.Igi1;
 using OpenIGI.Presentation;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
@@ -14,6 +17,7 @@ using OpenIGI.Game.World;
 using OpenIGI.TestSupport;
 using Xunit;
 using OpenIGI.Presentation.Igi1.World;
+using OpenIGI.Rendering;
 using OpenIGI.Rendering.Headless;
 
 namespace OpenIGI.Game.Igi1.Tests;
@@ -47,6 +51,83 @@ public sealed class HeldWeaponAttachmentTests
         roster.Load(fileSystem, resources, loop.Natives);
         return roster;
     });
+
+    [RequiresGameDataFact]
+    public void PlayerFlameSurvivesAQuietTickAndExpiresOnTheNextPresentation()
+    {
+        (LoadedMission mission, MagicObjectRegistry magic) = Load();
+        using RecordingGraphicsDevice device = new();
+        using HeldWeaponRenderer renderer = new(device, Resources(), magic);
+        PlayerCamera player = new();
+        player.UseViewRig(BoneAnimationSet.Read(File.ReadAllBytes(GameData.Resolve("common/anims/005.iff"))));
+        player.UseWeaponCycle([Glock.WeaponId]);
+        PlayerWeapons weapons = player.Weapons!;
+        HeldGun gun = weapons.Carry(Glock);
+        PlayerInputState input = new();
+        for (int tick = 0; tick < 4 * HumanViewSway.TicksToTravel; tick++)
+        {
+            weapons.Tick(input, clipEnded: true, onGround: true);
+            weapons.Sway.Advance();
+        }
+
+        Assert.Same(gun, weapons.InHand!.Value.Gun);
+        Assert.NotNull(player.View!.PlayWeaponAnimation(Glock.FireAnimation1, loops: false));
+        Igi1FirstPersonView view = new(device, () => player, () => null, NullLogger.Instance);
+        Camera3D eye = new(Vector3d.Zero, Matrix3f.Identity);
+        FirstPersonFrame frame = new(true, 0.58f, false, 1f, 1000f, null, null, renderer, mission);
+        Assert.True(view.Draw(eye, frame).DrewRig);
+        Assert.DoesNotContain(device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+
+        device.SwapBuffers();
+        Assert.True(gun.Fire(true, default, Vector3f.UnitY, Vector3f.UnitX, Vector3f.UnitZ, new IgiRandom()).Fired);
+        weapons.ResolveFire(default, Vector3f.UnitY, Vector3f.UnitX, Vector3f.UnitZ);
+        Assert.False(weapons.FiredThisTick);
+        view.Draw(eye, frame);
+        Assert.Single(device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+
+        // A second view on the same frame uses the same phase and its own hand pose.
+        device.MeshDraws.Clear();
+        view.DrawWorldFlame(renderer, new BoneAttachment(default, Matrix3f.Identity), eye, Matrix4f.Identity);
+        Assert.Single(device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+        device.SwapBuffers();
+        device.MeshDraws.Clear();
+        view.Draw(eye, frame);
+        Assert.DoesNotContain(device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+    }
+
+    [RequiresGameDataFact]
+    public void GlockFlameKeepsItsAuthoredTransformAcrossRoundsAndPasses()
+    {
+        (LoadedMission mission, MagicObjectRegistry magic) = Load();
+        using RecordingGraphicsDevice device = new();
+        using HeldWeaponRenderer renderer = new(device, Resources(), magic);
+        Assert.True(renderer.Load(mission, Glock.GunModel));
+        Camera3D camera = new(Vector3d.Zero, Matrix3f.Identity);
+        BoneAttachment hand = new(new Vector3d(300, 400, 500), Matrix3f.RotationY(0.7f));
+
+        renderer.Draw(hand, camera, Matrix4f.Identity, true, 1, WeaponDrawParts.BodyOnly);
+        Assert.DoesNotContain(device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+        Matrix4f? initial = null;
+        for (int shot = 1; shot <= 12; shot++)
+        {
+            device.SwapBuffers();
+            device.MeshDraws.Clear();
+            renderer.Draw(hand, camera, Matrix4f.Identity, true, shot,
+                shot == 1 ? WeaponDrawParts.All : WeaponDrawParts.FlameOnly);
+            RecordingGraphicsDevice.MeshDrawCall flame = Assert.Single(
+                device.MeshDraws, draw => draw.Blend == BlendMode.AddColourCutout);
+            Assert.Same(flame, device.MeshDraws[^1]);
+            Assert.Equal(DepthState.TestOnly, flame.DepthState);
+            Assert.Equal(Vector3f.Zero, flame.VertexSun);
+            initial ??= flame.ModelView;
+            Assert.Equal(initial.Value, flame.ModelView);
+            Assert.Equal(DepthState.TestAndWrite, device.DepthState);
+        }
+
+        device.MeshDraws.Clear();
+        renderer.Draw(hand, camera, Matrix4f.Identity, false, 12, WeaponDrawParts.FlameOnly);
+        Assert.Empty(device.MeshDraws);
+    }
 
     [RequiresGameDataFact]
     public void TheGlocksMagazineLeavesTheGunOverTheReload()
@@ -167,13 +248,13 @@ public sealed class HeldWeaponAttachmentTests
                 view.HeldWeapon,
                 camera,
                 Matrix4f.Identity,
-                firedThisTick: false,
+                showFlame: false,
                 shotSequence: 0,
                 WeaponDrawParts.All,
                 boneDriven ? view.HeldWeaponSecondary : null,
                 boneDriven ? view.HeldWeaponTertiary : null);
 
-            // The parts draw in magic-object tree order, one mesh each however many subsets they have.
+            // The opaque parts draw in magic-object tree order, one mesh each however many subsets they have.
             // The Glock's tree is body, muzzle flame, moving part, magazine; the flame is unfired here.
             Matrix4f[] drawn = [.. PartTransforms(device)];
             Assert.Equal(3, drawn.Length);

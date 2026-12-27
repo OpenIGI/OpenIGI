@@ -231,7 +231,7 @@ public interface ISoldierBodies : IDisposable
     /// </remarks>
     void DrawPlayerBody(in Camera3D camera, in Matrix4f projection);
 
-    /// <summary>Draws the one-tick muzzle flames of every soldier that fired, additively.</summary>
+    /// <summary>Draws the soldiers' visible muzzle flames additively.</summary>
     /// <param name="camera">The eye the scene is drawn from.</param>
     /// <param name="projection">The world's view-to-clip transform.</param>
     /// <remarks>

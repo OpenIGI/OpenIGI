@@ -66,6 +66,9 @@ public sealed partial class GraphicsDevice : IGraphicsDevice
     private bool _surfaceStale;
     private bool _depthStale;
     private ulong _frameCounter;
+
+    /// <inheritdoc/>
+    public ulong RenderFrame => _frameCounter;
     private bool _disposed;
 
     /// <summary>Initialises a new instance of the <see cref="GraphicsDevice"/> class.</summary>

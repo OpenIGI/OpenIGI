@@ -5,7 +5,6 @@ using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Physics;
 using OpenIGI.Game.Player;
-using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
@@ -97,7 +96,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         ["TASKTYPE_CACLIP"] = WeaponAttachSlot.MovingPart,
     };
 
-    private static readonly float[] GunFlameRolls = [0f, 4f, 7f];
     private static readonly SurfaceMaterial GunFlameMaterial = new(
         Roughness: 1f,
         Metallic: 0f,
@@ -120,16 +118,14 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     private TexTextureCache? _textureCache;
     private WeaponModel? _replacement;
     private int? _replacementGeneration;
-    private readonly List<Part> _parts = [];
+    private List<Part> _parts = [];
 
     private string _modelName = string.Empty;
     private MaterialLibrary _materials = MaterialLibrary.Empty;
-    private Matrix3f _gunFlameRotation = Matrix3f.Identity;
 
     /// <summary>Gets or sets how big the gun flame is drawn: one, the original's, unless modern aim's sights shrink it.</summary>
     /// <remarks>Through the sights the flame stands in front of the very thing being aimed at; it is drawn smaller there.</remarks>
     public float FlameScale { get; set; } = 1f;
-    private int _lastShotSequence = -1;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="HeldWeaponRenderer"/> class.</summary>
@@ -246,6 +242,10 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             return false;
         }
 
+        // Sorted additive faces run after the opaque gun, including the slide and magazine.
+        // Keep tree order within each pass and do the partition only when loading the model.
+        _parts = _parts.OrderBy(static part => part.IsGunFlame).ToList();
+
         // The soldier roster shares one presenter per weapon model. Resolve the visible
         // parts at mission hand-over so the first encounter avoids synchronous HD uploads.
         if (WarmWeaponTextures && DetailMaps is not null && AuthoredSurface.Enabled)
@@ -267,7 +267,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     /// <param name="attachment">Where the bone puts it, in engine units.</param>
     /// <param name="camera">The eye the scene is drawn from.</param>
     /// <param name="projection">The view-to-clip transform.</param>
-    /// <param name="firedThisTick">Whether the held gun fired on the current simulation tick.</param>
+    /// <param name="showFlame">Whether the flame is visible on this rendered frame.</param>
     /// <param name="shotSequence">The serial of the last round fired.</param>
     /// <param name="parts">Which parts this call draws; see <see cref="WeaponDrawParts"/>.</param>
     /// <param name="magazineAttachment">
@@ -283,7 +283,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         BoneAttachment attachment,
         in Camera3D camera,
         in Matrix4f projection,
-        bool firedThisTick,
+        bool showFlame,
         int shotSequence,
         WeaponDrawParts parts = WeaponDrawParts.All,
         BoneAttachment? magazineAttachment = null,
@@ -298,14 +298,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         _device.SetProjection(projection);
         _device.SetCullMode(CullMode.None);
         _device.SetDepthState(DepthState.TestAndWrite);
-
-        if (firedThisTick && shotSequence != _lastShotSequence)
-        {
-            _lastShotSequence = shotSequence;
-            float degrees = GunFlameRolls[Random.Shared.Next(GunFlameRolls.Length)];
-            _gunFlameRotation = Matrix3f.RotationY(degrees * WeaponTaskParameters.DegreesToRadians)
-                * _gunFlameRotation;
-        }
 
         float flameStrength = CombatEffectCVars.MuzzleFlash.Value;
         WeaponModel? replacement = FirstPerson && parts != WeaponDrawParts.FlameOnly ? Replacement() : null;
@@ -323,7 +315,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             if (part.IsGunFlame)
             {
                 // A strength of zero is "no flash", not "a black flash" -- skip the draw outright.
-                if (!firedThisTick || parts == WeaponDrawParts.BodyOnly || flameStrength <= 0f)
+                if (!showFlame || parts == WeaponDrawParts.BodyOnly || flameStrength <= 0f)
                 {
                     continue;
                 }
@@ -370,7 +362,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
                     modelView,
                     diffuse,
                     TextureHandle.None,
-                    part.IsGunFlame ? BlendMode.Additive : BlendMode.Opaque);
+                    part.IsGunFlame ? BlendMode.AddColourCutout : BlendMode.Opaque);
             }
         }
 
@@ -489,14 +481,13 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             (partAttachment.Position.X / WorldScene.UnitsPerMetre) + offset.X,
             (partAttachment.Position.Y / WorldScene.UnitsPerMetre) + offset.Y,
             (partAttachment.Position.Z / WorldScene.UnitsPerMetre) + offset.Z);
-        if (part.IsGunFlame)
+
+        // The move handler (0x4776C0) rebuilds the frame after the random roll in
+        // 0x4778E0. Only the authored local rotation survives into the draw.
+        if (part.IsGunFlame && FlameScale != 1f)
         {
-            partOrientation = _gunFlameRotation * partOrientation;
-            if (FlameScale != 1f)
-            {
-                float s = FlameScale;
-                partOrientation = Matrix3f.FromRows(partOrientation.Row1 * s, partOrientation.Row2 * s, partOrientation.Row3 * s);
-            }
+            float s = FlameScale;
+            partOrientation = Matrix3f.FromRows(partOrientation.Row1 * s, partOrientation.Row2 * s, partOrientation.Row3 * s);
         }
 
         return (position, partAttachment.Rotation * partOrientation);
@@ -659,8 +650,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
         _parts.Clear();
         _modelName = string.Empty;
-        _gunFlameRotation = Matrix3f.Identity;
-        _lastShotSequence = -1;
     }
 
     /// <summary>One node's place in the attachment tree, accumulated on the way down.</summary>

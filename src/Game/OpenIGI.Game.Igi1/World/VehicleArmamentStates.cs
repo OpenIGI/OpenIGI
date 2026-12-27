@@ -38,7 +38,7 @@ internal sealed class VehicleGunState(VehicleGun gun)
     /// <summary>Gets or sets how many rounds the gun fired this tick.</summary>
     public int RoundsFiredThisTick { get; set; }
 
-    /// <summary>Gets or sets a serial that advances once per round fired, for the gun flame's roll.</summary>
+    /// <summary>Gets or sets a serial that advances once per round fired, for the gun flame's frame timing.</summary>
     public int ShotSequence { get; set; }
 
     /// <summary>Gets or sets the mount's position as the last seat left it (<c>+32</c>), which the gun aims from.</summary>

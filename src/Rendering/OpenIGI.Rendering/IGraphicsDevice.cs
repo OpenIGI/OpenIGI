@@ -47,6 +47,9 @@ public interface IGraphicsDevice :
     ITerrainArenaDevice,
     IDisposable
 {
+    /// <summary>Gets the current rendered frame, shared by every draw between presentations.</summary>
+    ulong RenderFrame { get; }
+
     /// <summary>Replaces an animated mesh's vertices; the ones replaced become its previous pose.</summary>
     /// <param name="mesh">A mesh from <see cref="IMeshDevice.CreateAnimatedMesh"/>.</param>
     /// <param name="vertices">

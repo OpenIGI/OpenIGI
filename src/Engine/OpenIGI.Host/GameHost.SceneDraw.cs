@@ -289,7 +289,8 @@ public sealed partial class GameHost
     }
 
     /// <summary>Draws the soldiers, the tasks' own presenters, the player's fallen body and what the characters hold, then the marks rounds left.</summary>
-    private void DrawCharacters(Camera3D eye, Matrix4f projection, float tickBlend, bool thirdPersonBody, bool captured)
+    /// <returns>The hand pose for the player's third-person muzzle flash, when the gun was drawn.</returns>
+    private BoneAttachment? DrawCharacters(Camera3D eye, Matrix4f projection, float tickBlend, bool thirdPersonBody, bool captured)
     {
         Debug.Assert(_scene is not null && _world is not null, "Drawn only while a level is up; see RenderWorld.");
 
@@ -321,6 +322,7 @@ public sealed partial class GameHost
         // rides -- under the WORLD projection rather than the view model's magnified one. Body
         // only, as a soldier's is: the muzzle flame is light, and the deferred pass would shade it
         // like scenery.
+        BoneAttachment? playerGun = null;
         if (thirdPersonBody
             && _soldiers is { } handBody
             && _heldWeapon is { IsReady: true } thirdPersonGun
@@ -335,11 +337,12 @@ public sealed partial class GameHost
 
             if (handBody.PlayerBodyHandAttachment() is { } handAttachment)
             {
+                playerGun = handAttachment;
                 thirdPersonGun.Draw(
                     handAttachment,
                     eye,
                     projection,
-                    firedThisTick: false,
+                    showFlame: false,
                     heldShotSequence,
                     WeaponDrawParts.BodyOnly);
             }
@@ -352,6 +355,8 @@ public sealed partial class GameHost
         {
             WorldView?.DrawMarks(eye, projection, _world.DrawPoses);
         }
+
+        return playerGun;
     }
 
     /// <summary>Draws the co-op look being chosen, held in front of the menu's camera and over everything else in the picture.</summary>
@@ -430,7 +435,8 @@ public sealed partial class GameHost
     /// <summary>Draws what the forward pass owns over the lit picture: the translucent world, the water, the light streaks, the effects and the weather.</summary>
     private void DrawForwardPass(
         HostConsole console, bool captured, Camera3D eye, Matrix4f projection, MapSceneView? mapScene, RenderResolution resolution,
-        SceneTargetDescription sceneTarget, bool smoothPresentation, float tickBlend, bool cameraIndoors, bool remasteredOptics)
+        SceneTargetDescription sceneTarget, bool smoothPresentation, float tickBlend, bool cameraIndoors, bool remasteredOptics,
+        BoneAttachment? playerGun)
     {
         Debug.Assert(_scene is not null && _world is not null, "Drawn only while a level is up; see RenderWorld.");
 
@@ -530,6 +536,10 @@ public sealed partial class GameHost
         // landed in the G-buffer and shaded as scenery -- the one-frame black square at a
         // firing guard's muzzle. Light draws over the lit scene.
         (_soldiers ?? _menuBackdrop.Soldiers)?.DrawMuzzleFlashes(eye, projection);
+        if (playerGun is { } hand && _heldWeapon is { } held)
+        {
+            FirstPersonView?.DrawWorldFlame(held, hand, eye, projection);
+        }
 
         // And another game's: the title's own models and those its presenters stand in the level.
         DrawTitleMuzzleFlashes(eye, projection);

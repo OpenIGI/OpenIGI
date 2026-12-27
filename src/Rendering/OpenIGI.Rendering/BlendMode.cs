@@ -9,7 +9,7 @@ public enum BlendMode
     /// <summary>Standard source-alpha blending: <c>src * srcA + dst * (1 - srcA)</c>.</summary>
     AlphaBlend,
 
-    /// <summary>Additive blending: <c>src * srcA + dst</c>. Used by muzzle flashes, glows and lens effects.</summary>
+    /// <summary>Additive blending: <c>src * srcA + dst</c>. Used by glows and lens effects.</summary>
     Additive,
 
     /// <summary>Doubled modulation: <c>src * dst + dst * src</c>, which is <c>2 * src * dst</c>.</summary>
@@ -52,4 +52,7 @@ public enum BlendMode
     /// burns at a fraction of its brightness.
     /// </remarks>
     AddColour,
+
+    /// <summary>Full additive colour with the gun flame's texture alpha test (greater than 1/255).</summary>
+    AddColourCutout,
 }

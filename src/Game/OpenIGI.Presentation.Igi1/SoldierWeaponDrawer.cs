@@ -105,6 +105,7 @@ internal sealed class SoldierWeaponDrawer(
         {
             foreach (SoldierMember member in group.Soldiers)
             {
+                member.DrewWeapon = false;
                 if (member.Wounds is { } wounds)
                 {
                     wounds.Drawn = false;
@@ -279,7 +280,7 @@ internal sealed class SoldierWeaponDrawer(
                     new BoneAttachment(gun.GunPosition, gun.GunOrientation),
                     camera,
                     projection,
-                    firedThisTick: false,
+                    showFlame: false,
                     shotSequence: 0,
                     WeaponDrawParts.BodyOnly);
             }
@@ -313,7 +314,7 @@ internal sealed class SoldierWeaponDrawer(
                     new BoneAttachment(gun.PositionUnits, gun.Orientation),
                     camera,
                     projection,
-                    firedThisTick: false,
+                    showFlame: false,
                     shotSequence: 0,
                     WeaponDrawParts.BodyOnly);
             }
@@ -324,7 +325,7 @@ internal sealed class SoldierWeaponDrawer(
         }
     }
 
-    /// <summary>Draws the muzzle flames of every gun that fired this tick, in the forward pass.</summary>
+    /// <summary>Draws the muzzle flames visible this frame in the forward pass.</summary>
     /// <param name="camera">The eye.</param>
     /// <param name="projection">The current world projection.</param>
     public void DrawMuzzleFlashes(in Camera3D camera, in Matrix4f projection)
@@ -333,11 +334,10 @@ internal sealed class SoldierWeaponDrawer(
         {
             foreach (SoldierMember member in group.Soldiers)
             {
-                if (!member.Agent.FiredThisTick
-                    || !member.HasWeaponFrameState
-                    || member.Weapon is not { } weapon
-                    || weapon.Presentation is not { } presentation
-                    || (Visibility is { } cull && !IsDrawn(cull, group, member)))
+                member.Flame.Observe(_device.RenderFrame, member.Agent.ShotSequence);
+                if (!member.DrewWeapon
+                    || member.Weapon?.Presentation is not { } presentation
+                    || !member.Flame.Visible(_device.RenderFrame))
                 {
                     continue;
                 }
@@ -348,7 +348,7 @@ internal sealed class SoldierWeaponDrawer(
                         member.DrawnWeaponRotation),
                     camera,
                     projection,
-                    firedThisTick: true,
+                    showFlame: true,
                     member.Agent.ShotSequence,
                     WeaponDrawParts.FlameOnly);
             }
@@ -357,7 +357,9 @@ internal sealed class SoldierWeaponDrawer(
         // A gun the player is firing from its stand flames at the same pose DrawStationaryGuns drew.
         foreach ((AiStationaryGun gun, SoldierHeldWeapon? visual) in _armoury.StationaryWeaponVisuals)
         {
-            if (gun.IsHandedOver || !gun.FiredThisTick || visual?.Presentation is not { } gunPresentation)
+            GunFlame flame = _armoury.MountedFlame(gun);
+            flame.Observe(_device.RenderFrame, gun.ShotSequence);
+            if (gun.IsHandedOver || visual?.Presentation is not { } gunPresentation || !flame.Visible(_device.RenderFrame))
             {
                 continue;
             }
@@ -366,18 +368,20 @@ internal sealed class SoldierWeaponDrawer(
                 new BoneAttachment(gun.GunPosition, gun.GunOrientation),
                 camera,
                 projection,
-                firedThisTick: true,
+                showFlame: true,
                 gun.ShotSequence,
                 WeaponDrawParts.FlameOnly);
         }
 
-        // A vehicle's gun flames on the ticks it puts a round out, on the weapon object DrawVehicleGuns drew. Only a
+        // A vehicle gun's flame rides the weapon object DrawVehicleGuns drew. Only a
         // weapon model with a gun-flame child has one: a T80's M2HB does, its cannon does not.
         if (_armoury.VehicleGuns is { } vehicleGuns)
         {
             foreach (VehicleGunVisual gun in vehicleGuns())
             {
-                if (!gun.FiredThisTick
+                GunFlame flame = _armoury.MountedFlame(gun.Vehicle, gun.Index);
+                flame.Observe(_device.RenderFrame, gun.ShotSequence);
+                if (!flame.Visible(_device.RenderFrame)
                     || !_armoury.TryGetVehicleWeapon(gun.WeaponModel, out SoldierHeldWeapon? visual)
                     || visual?.Presentation is not { } vehiclePresentation)
                 {
@@ -388,7 +392,7 @@ internal sealed class SoldierWeaponDrawer(
                     new BoneAttachment(gun.PositionUnits, gun.Orientation),
                     camera,
                     projection,
-                    firedThisTick: true,
+                    showFlame: true,
                     gun.ShotSequence,
                     WeaponDrawParts.FlameOnly);
             }
@@ -426,6 +430,7 @@ internal sealed class SoldierWeaponDrawer(
 
         if (weapon.Presentation is { } presentation)
         {
+            member.DrewWeapon = true;
             presentation.Sun = Sun?.Invoke();
             // Body only: the muzzle flame is LIGHT, and drawing it here put it into the deferred
             // G-buffer to be shaded like scenery -- a one-frame dark square at the muzzle. It is
@@ -436,7 +441,7 @@ internal sealed class SoldierWeaponDrawer(
                     member.DrawnWeaponRotation),
                 camera,
                 projection,
-                firedThisTick: false,
+                showFlame: false,
                 member.Agent.ShotSequence,
                 WeaponDrawParts.BodyOnly);
             return;
@@ -456,7 +461,7 @@ internal sealed class SoldierWeaponDrawer(
         if (weapon.Presentation is { } presentation)
         {
             presentation.Sun = Sun?.Invoke();
-            presentation.Draw(hand, camera, projection, firedThisTick: false, shotSequence, WeaponDrawParts.BodyOnly);
+            presentation.Draw(hand, camera, projection, showFlame: false, shotSequence, WeaponDrawParts.BodyOnly);
             return;
         }
 

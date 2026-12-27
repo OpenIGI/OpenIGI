@@ -14,6 +14,9 @@ public sealed partial class RecordingGraphicsDevice
     public int SwapCount { get; private set; }
 
     /// <inheritdoc/>
+    public ulong RenderFrame => (ulong)SwapCount;
+
+    /// <inheritdoc/>
     public GraphicsCapabilities Capabilities { get; } = new(2, 4096, true, "recording")
     {
         SupportsSceneCapture = true,

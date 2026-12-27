@@ -259,7 +259,7 @@ public interface IHeldWeaponPresenter : IDisposable
     /// <param name="attachment">Where the weapon hangs on the arms.</param>
     /// <param name="camera">Where it is seen from.</param>
     /// <param name="projection">The view-model projection.</param>
-    /// <param name="firedThisTick">Whether the shot animation starts this tick.</param>
+    /// <param name="showFlame">Whether to draw the muzzle flame this frame.</param>
     /// <param name="shotSequence">Which shot this is, so a repeating animation can vary.</param>
     /// <param name="parts">Which parts of the weapon to draw.</param>
     /// <param name="magazineAttachment">Where the magazine hangs, or null to leave it on the weapon.</param>
@@ -268,7 +268,7 @@ public interface IHeldWeaponPresenter : IDisposable
         BoneAttachment attachment,
         in Camera3D camera,
         in Matrix4f projection,
-        bool firedThisTick,
+        bool showFlame,
         int shotSequence,
         WeaponDrawParts parts = WeaponDrawParts.All,
         BoneAttachment? magazineAttachment = null,

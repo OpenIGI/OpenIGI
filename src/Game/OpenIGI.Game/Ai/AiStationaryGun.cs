@@ -81,10 +81,10 @@ public sealed class AiStationaryGun
     /// <summary>Gets the traverse the barrel is shown and fired at: the aim plus the kick (<c>+516</c>).</summary>
     public float DisplayYaw { get; private set; }
 
-    /// <summary>Gets whether the gun put a round out on its last tick, for the muzzle flame.</summary>
+    /// <summary>Gets whether the gun put a round out on its last tick.</summary>
     public bool FiredThisTick { get; private set; }
 
-    /// <summary>Gets a serial that advances once per round fired, for the muzzle flame's roll.</summary>
+    /// <summary>Gets a serial that advances once per round fired, for the muzzle flame's frame timing.</summary>
     public int ShotSequence { get; private set; }
 
     /// <summary>Gets the stand's orientation turned by the traverse: <c>0x474420</c> writes it to <c>+112</c>.</summary>

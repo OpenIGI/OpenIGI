@@ -124,7 +124,7 @@ internal sealed class GunPickupRenderer : IGunPickupPresenter
                     new BoneAttachment(entry.Pickup.DrawPosition, entry.Pickup.DrawOrientation),
                     camera,
                     projection,
-                    firedThisTick: false,
+                    showFlame: false,
                     shotSequence: 0);
             }
         }

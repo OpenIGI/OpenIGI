@@ -77,13 +77,10 @@ public sealed partial class SoldierRenderer
         }
     }
 
-    // The race ghost's flame on the tick its runner fired, in the forward pass with the soldiers' and the partners'.
+    // The race ghost's visible flame, in the forward pass with the soldiers' and the partners'.
     private void DrawGhostMuzzleFlash(in Camera3D camera, in Matrix4f projection)
     {
-        if (!_partnersHidden)
-        {
-            _raceGhost?.DrawFlame(camera, projection);
-        }
+        _raceGhost?.DrawFlame(camera, projection);
     }
 
     // The ghosts let go of with the level.

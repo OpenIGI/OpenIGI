@@ -28,7 +28,7 @@ public sealed partial class SoldierRenderer
         private SoldierHeldWeapon? _gun;
         private byte? _shots;
         private int _shotSequence;
-        private bool _fired;
+        private GunFlame _flame = new();
 
         /// <summary>Gets a value indicating whether it is posed and shown.</summary>
         public bool Shown { get; private set; }
@@ -58,12 +58,19 @@ public sealed partial class SoldierRenderer
             }
 
             // Fired on the tick its shot count moved, as a client's partner is.
-            _fired = _shots is { } before && before != human.Shots;
+            bool fired = _shots is { } before && before != human.Shots;
             _shots = human.Shots;
-            _shotSequence += _fired ? 1 : 0;
             WeaponType? weapon = Game.Igi1.Multiplayer.Igi1ReplicatedWorld.HeldWeapon(human.Weapon, weapons);
-            _gun = weapon?.GunModel is { Length: > 0 } model ? owner._armoury.HeldWeaponFor(load.Mission, model) : null;
-            PartnerBody pose = PartnerBody.FromReplicated(_key, human, weapon, _fired);
+            SoldierHeldWeapon? gun = weapon?.GunModel is { Length: > 0 } model ? owner._armoury.HeldWeaponFor(load.Mission, model) : null;
+            if (_gun != gun)
+            {
+                _gun = gun;
+                _flame = new GunFlame();
+                _shotSequence = 0;
+            }
+
+            _shotSequence += fired ? 1 : 0;
+            PartnerBody pose = PartnerBody.FromReplicated(_key, human, weapon, fired);
             if (_body is null)
             {
                 PlayerBodyRenderer body = new(owner, owner._device, owner._sim, owner._logger, new SoldierPlayerBody());
@@ -132,14 +139,16 @@ public sealed partial class SoldierRenderer
             }
         }
 
-        /// <summary>Draws its flame on the tick it fired, in the forward pass with the soldiers' and the partners'.</summary>
+        /// <summary>Draws its visible flame, in the forward pass with the soldiers' and the partners'.</summary>
         /// <param name="camera">The eye.</param>
         /// <param name="projection">The projection.</param>
         public void DrawFlame(in Camera3D camera, in Matrix4f projection)
         {
-            if (Shown && _fired && !_fallen && _gun?.Presentation is { } presentation && _body?.HandAttachment() is { } hand)
+            _flame.Observe(owner._device.RenderFrame, _shotSequence);
+            if (Shown && !owner._partnersHidden && !_fallen && _gun?.Presentation is { } presentation
+                && _body?.HandAttachment() is { } hand && _flame.Visible(owner._device.RenderFrame))
             {
-                presentation.Draw(hand, camera, projection, firedThisTick: true, _shotSequence, WeaponDrawParts.FlameOnly);
+                presentation.Draw(hand, camera, projection, showFlame: true, _shotSequence, WeaponDrawParts.FlameOnly);
             }
         }
 
@@ -152,7 +161,8 @@ public sealed partial class SoldierRenderer
             _fallen = false;
             _gun = null;
             _shots = null;
-            _fired = false;
+            _shotSequence = 0;
+            _flame = new GunFlame();
         }
     }
 }

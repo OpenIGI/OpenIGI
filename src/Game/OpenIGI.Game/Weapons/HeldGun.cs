@@ -63,6 +63,9 @@ public sealed class HeldGun
     /// </summary>
     public bool MadeAtRunTime { get; init; }
 
+    /// <summary>Rounds fired by this gun, excluding separate actions such as the M203 launch.</summary>
+    public int ShotSequence { get; internal set; }
+
     /// <summary>Gets or sets what the cone a round strays in is multiplied by: one, the original's, unless the sights are up.</summary>
     /// <remarks>
     /// Never nought: a cone of exactly nought fires down the barrel without sampling (see <see cref="Fire"/>), which would take
@@ -288,6 +291,7 @@ public sealed class HeldGun
         }
 
         State.OnRoundFired(Weapon, DrawsFromMagazine);
+        ShotSequence = unchecked(ShotSequence + 1);
 
         (float recoilX, float recoilZ) = SampleRecoil(Weapon, random);
         return new GunFireResult(true, GunFireBlock.None, recoilX, recoilZ, _projectiles.ToArray());

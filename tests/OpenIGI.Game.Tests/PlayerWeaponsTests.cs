@@ -38,6 +38,7 @@ public sealed class PlayerWeaponsTests
 
         int rounds = Run(weapons, fire: true, ticks: 60);
         Assert.Equal(1, rounds);
+        Assert.Equal(1, held.Gun.ShotSequence);
         Assert.Equal(before - 1, held.Gun.RoundsInClip);
     }
 
@@ -455,6 +456,7 @@ public sealed class PlayerWeaponsTests
         Assert.Equal(5f, shot.ExplosionRadiusMetres);
         Assert.Equal(1f, shot.ActivateRadiusMetres);
         Assert.Equal(1, weapons.Ammunition.Count(M203Ammo.AmmoId));
+        Assert.Equal(0, weapons.InHand.Value.Gun.ShotSequence);
         Assert.Equal(rifleRounds, weapons.InHand.Value.Gun.RoundsInClip);
         Assert.Empty(weapons.Shots);
     }

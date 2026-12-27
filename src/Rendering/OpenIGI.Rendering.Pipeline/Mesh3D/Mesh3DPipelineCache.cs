@@ -332,7 +332,7 @@ public sealed class Mesh3DPipelineCache : IDisposable
             new RhiBlendComponent(RhiBlendFactor.Zero, RhiBlendFactor.One, RhiBlendOperation.Add)),
 
         // ONE, ONE: src + dst, the source's alpha ignored.
-        BlendMode.AddColour => new RhiBlendState(
+        BlendMode.AddColour or BlendMode.AddColourCutout => new RhiBlendState(
             new RhiBlendComponent(RhiBlendFactor.One, RhiBlendFactor.One, RhiBlendOperation.Add),
             new RhiBlendComponent(RhiBlendFactor.One, RhiBlendFactor.One, RhiBlendOperation.Add)),
         _ => throw new ArgumentOutOfRangeException(nameof(blend), blend, "There is no world pipeline for that blend mode."),

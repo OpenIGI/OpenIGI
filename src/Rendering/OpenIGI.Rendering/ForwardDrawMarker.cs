@@ -25,7 +25,10 @@ namespace OpenIGI.Rendering;
 /// </remarks>
 public static class ForwardDrawMarker
 {
-    /// <summary>Anything not opaque: the draw keeps its own alpha, because the blend reads it.</summary>
+    /// <summary>Unlit additive geometry with a hard alpha test before blending.</summary>
+    public const float AddColourCutout = -2f;
+
+    /// <summary>Other translucent draws keep their own alpha for blending.</summary>
     public const float Translucent = -1f;
 
     /// <summary>The first-person rig, shaded by the remaster's studio key.</summary>
@@ -47,9 +50,14 @@ public static class ForwardDrawMarker
     /// <param name="blend">How the draw is blended.</param>
     /// <param name="firstPerson">Whether the draw is bracketed as first-person geometry.</param>
     /// <param name="lighting">The lighting model in force.</param>
-    /// <returns>One of the four markers.</returns>
+    /// <returns>The shading marker.</returns>
     public static float For(BlendMode blend, bool firstPerson, LightingModel lighting)
     {
+        if (blend == BlendMode.AddColourCutout)
+        {
+            return AddColourCutout;
+        }
+
         if (blend != BlendMode.Opaque)
         {
             return Translucent;

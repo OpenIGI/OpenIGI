@@ -14,6 +14,19 @@ namespace OpenIGI.Rendering.Tests;
 /// </remarks>
 public sealed class ForwardPushBlockTests
 {
+    [Theory]
+    [InlineData(true, false, 1f)]
+    [InlineData(false, false, 1f)]
+    [InlineData(true, true, 0.5f)]
+    public void GunFlamesKeepTheAlphaTestAndIgnoreTheLevelLightmapGain(bool firstPerson, bool linear, float gain)
+    {
+        Span<float> push = stackalloc float[ForwardPushBlock.Floats];
+        ForwardDrawState state = World with { FirstPerson = firstPerson, LinearScene = linear, Exposure = 2f, LightmapScale = 3f };
+        ForwardPushBlock.Write(push, state, Matrix4f.Identity, BlendMode.AddColourCutout, hasLightmap: false);
+        Assert.Equal(-2f, push[16]);
+        Assert.Equal(gain, push[17]);
+    }
+
     [Fact]
     public void EnclosedLevelLightsTheRigWithoutSunSkyOrNearbyLamps()
     {
@@ -90,6 +103,7 @@ public sealed class ForwardPushBlockTests
     /// <summary>Project I.G.I.'s added face groups are drawn with fog off (0x49EC70); an alpha-weighted add still fogs to black.</summary>
     [Theory]
     [InlineData(BlendMode.AddColour, 0f)]
+    [InlineData(BlendMode.AddColourCutout, 0f)]
     [InlineData(BlendMode.Additive, 0.002f)]
     public void Project_IGIs_added_face_groups_are_not_fogged(BlendMode blend, float density)
     {

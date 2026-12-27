@@ -154,11 +154,13 @@ public static class ForwardPushBlock
         // is decoded there before it lands: the lightmap scale goes with it through the curve's own power,
         // which is what scaling the encoded colour comes to once decoded.
         float inverseExposure = 1f / MathF.Max(state.Exposure, 1e-3f);
+        // The gun flame selects the texture alone, independent of the level's lightmap gain.
+        float gain = blend == BlendMode.AddColourCutout ? 1f : state.LightmapScale;
         block[17] = litRig
             ? inverseExposure
             : state.LinearScene
-                ? MathF.Pow(MathF.Max(state.LightmapScale, 0f), 2.2f) * inverseExposure
-                : state.LightmapScale;
+                ? MathF.Pow(MathF.Max(gain, 0f), 2.2f) * inverseExposure
+                : gain;
 
         block[18] = state.PoseBlend;
 
@@ -287,7 +289,7 @@ public static class ForwardPushBlock
         block[30] = colour.Z;
         // Project I.G.I.'s added face groups -- the FireBall's among them -- are drawn with fog off (set_alpha_states, 0x49EC70),
         // so they keep their whole colour however far off they burn.
-        block[31] = blend == BlendMode.AddColour ? 0f : state.Fog.DensityPerMetre;
+        block[31] = blend is BlendMode.AddColour or BlendMode.AddColourCutout ? 0f : state.Fog.DensityPerMetre;
     }
 
     /// <summary>Turns the frame's exponential fog into the straight line an object is fogged along, where the draw names one.</summary>

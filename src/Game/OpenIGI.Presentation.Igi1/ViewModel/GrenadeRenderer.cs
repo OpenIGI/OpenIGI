@@ -89,7 +89,7 @@ internal sealed class GrenadeRenderer : IGrenadePresenter
                 new BoneAttachment(position, tumble),
                 camera,
                 projection,
-                firedThisTick: false,
+                showFlame: false,
                 shotSequence: 0,
                 WeaponDrawParts.BodyOnly);
         }
@@ -104,7 +104,7 @@ internal sealed class GrenadeRenderer : IGrenadePresenter
                     new BoneAttachment(laid.Position, laid.Orientation),
                     camera,
                     projection,
-                    firedThisTick: false,
+                    showFlame: false,
                     shotSequence: 0,
                     WeaponDrawParts.BodyOnly);
             }

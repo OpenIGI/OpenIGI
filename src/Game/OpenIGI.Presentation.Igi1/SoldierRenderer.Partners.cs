@@ -96,7 +96,7 @@ public sealed partial class SoldierRenderer
         return marks;
     }
 
-    private readonly Dictionary<object, (SoldierHeldWeapon? Gun, int ShotSequence, bool Fired)> _partnerGuns = [];
+    private readonly Dictionary<object, (SoldierHeldWeapon? Gun, int ShotSequence, GunFlame Flame)> _partnerGuns = [];
 
     // The partners carrying the bomb modes' bomb, and what draws it on their backs (made the first time one does).
     private readonly HashSet<object> _partnerBombs = [];
@@ -236,13 +236,13 @@ public sealed partial class SoldierRenderer
                 _partnerHolding.Remove(partner.Key);
             }
 
-            int shots = _partnerGuns.TryGetValue(partner.Key, out (SoldierHeldWeapon? Gun, int ShotSequence, bool Fired) before)
-                ? before.ShotSequence
-                : 0;
-            _partnerGuns[partner.Key] = (
-                partner.Weapon?.GunModel is { Length: > 0 } model ? _armoury.HeldWeaponFor(load.Mission, model) : null,
-                partner.Fired ? shots + 1 : shots,
-                partner.Fired);
+            SoldierHeldWeapon? held = partner.Weapon?.GunModel is { Length: > 0 } model
+                ? _armoury.HeldWeaponFor(load.Mission, model)
+                : null;
+            _partnerGuns.TryGetValue(partner.Key, out var before);
+            GunFlame flame = before.Gun == held && before.Flame is not null ? before.Flame : new GunFlame();
+            int shots = before.Gun == held ? before.ShotSequence : 0;
+            _partnerGuns[partner.Key] = (held, partner.Fired ? shots + 1 : shots, flame);
         }
 
         foreach (object gone in _partners.Keys.Where(key => !present.Contains(key)).ToArray())
@@ -351,7 +351,7 @@ public sealed partial class SoldierRenderer
             DrawGarrote(body, in camera, in projection);
 
             // The weapon in its hand, drawn as a soldier's is: the gun's body only, its flame being light.
-            if (_partnerGuns.TryGetValue(key, out (SoldierHeldWeapon? Gun, int ShotSequence, bool Fired) gun)
+            if (_partnerGuns.TryGetValue(key, out var gun)
                 && gun.Gun is { } held
                 && body.HandAttachment() is { } hand)
             {
@@ -383,22 +383,21 @@ public sealed partial class SoldierRenderer
         }
     }
 
-    // The flames of the partners that fired this tick, in the forward pass with the soldiers'.
+    // The partners' visible flames, in the forward pass with the soldiers'.
     private void DrawPartnerMuzzleFlashes(in Camera3D camera, in Matrix4f projection)
     {
-        if (_partnersHidden)
-        {
-            return;
-        }
-
         foreach ((object key, PlayerBodyRenderer body) in _partners)
         {
-            if (_partnerGuns.TryGetValue(key, out (SoldierHeldWeapon? Gun, int ShotSequence, bool Fired) gun)
-                && gun.Fired
-                && gun.Gun?.Presentation is { } presentation
-                && body.HandAttachment() is { } hand)
+            if (!_partnerGuns.TryGetValue(key, out var gun))
             {
-                presentation.Draw(hand, camera, projection, firedThisTick: true, gun.ShotSequence, WeaponDrawParts.FlameOnly);
+                continue;
+            }
+
+            gun.Flame.Observe(_device.RenderFrame, gun.ShotSequence);
+            if (!_partnersHidden && gun.Gun?.Presentation is { } presentation
+                && body.HandAttachment() is { } hand && gun.Flame.Visible(_device.RenderFrame))
+            {
+                presentation.Draw(hand, camera, projection, showFlame: true, gun.ShotSequence, WeaponDrawParts.FlameOnly);
             }
         }
     }

@@ -34,7 +34,9 @@ public sealed class Igi1HostedLevelPresenter : ITaskPresenter
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(level);
         MagicObjectRegistry? magic = content.Guest.Session.Services.TryGet(out MagicObjectRegistry? table) ? table : null;
-        _renderer = new SoldierRenderer(device, content.Guest.Resources, logger, magic, simulation: level.Soldiers);
+        _renderer = new SoldierRenderer(device, content.Guest.Resources, logger, magic,
+            heldWeapons: magic is null ? null : () => new HeldWeaponRenderer(device, content.Guest.Resources, magic, logger),
+            simulation: level.Soldiers);
         _renderer.Present(content.Mission, level.Groups);
         _renderer.Arm(content.Mission, content.Arsenal.Weapons);
 

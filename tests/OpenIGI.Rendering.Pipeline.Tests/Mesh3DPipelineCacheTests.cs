@@ -13,6 +13,14 @@ namespace OpenIGI.Rendering.Pipeline.Tests;
 public sealed class Mesh3DPipelineCacheTests
 {
     [Fact]
+    public void FlameAddsFullColourWithoutWeightingBySourceAlpha()
+    {
+        RhiBlendComponent sum = new(RhiBlendFactor.One, RhiBlendFactor.One, RhiBlendOperation.Add);
+        Assert.Equal(new RhiBlendState(sum, sum), Mesh3DPipelineCache.BlendFor(BlendMode.AddColourCutout));
+        Assert.NotEqual(Mesh3DPipelineCache.BlendFor(BlendMode.Additive), Mesh3DPipelineCache.BlendFor(BlendMode.AddColourCutout));
+    }
+
+    [Fact]
     public void A_variant_is_built_once_and_reused()
     {
         using RecordingRhiDevice device = new();

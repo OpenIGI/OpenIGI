@@ -75,7 +75,7 @@ internal sealed class MapShardRenderer : IMapShardPresenter
             }
 
             model.Sun = Sun;
-            model.Draw(new BoneAttachment(position, turn), camera, projection, firedThisTick: false, shotSequence: 0, WeaponDrawParts.BodyOnly);
+            model.Draw(new BoneAttachment(position, turn), camera, projection, showFlame: false, shotSequence: 0, WeaponDrawParts.BodyOnly);
         }
     }
 

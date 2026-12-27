@@ -161,6 +161,7 @@ struct Varyings
 
 // Match ForwardDrawMarker. Both authored modes need the same tangent frame
 // and reconstruction guides. Only their specular lighting differs.
+static const float kAddColourCutout = -2.0;
 static const float kMappedRig = 0.25;
 static const float kMatteRig = 0.375;
 bool IsMappedRig(float marker)
@@ -412,7 +413,14 @@ float4 fragmentMain(Varyings input) : SV_Target
     float marker = push.markerExposure.x;
     bool translucent = marker < 0.0;
 
-    // The cut-out test is on the TEXTURE alpha alone -- foliage and fencing carry strictly
+    // Gun flames use ONE, ONE after the fixed-function GREATER 1 test. Their
+    // vertex colour carries the optional brightness adjustment.
+    if (marker == kAddColourCutout && diffuse.a <= 1.0 / 255.0)
+    {
+        discard;
+    }
+
+    // The ordinary cut-out test is on the TEXTURE alpha alone -- foliage and fencing carry strictly
     // 0-or-255 texture alpha. And it is for OPAQUE draws only: a translucent draw carries its
     // shape in that same channel as a smooth ramp, and testing it threw away every rain
     // streak's soft edge and tapered tail. A translucent draw blends its alpha; it must never

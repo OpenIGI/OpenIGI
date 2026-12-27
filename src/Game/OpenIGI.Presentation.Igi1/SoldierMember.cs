@@ -44,6 +44,12 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
     /// <summary>What this soldier holds, or <see langword="null"/> when the level armed it with nothing.</summary>
     public SoldierHeldWeapon? Weapon { get; set; }
 
+    /// <summary>The flame belongs to the gun in this hand, even when the mesh is shared.</summary>
+    public GunFlame Flame { get; } = new();
+
+    /// <summary>Whether the current view drew this hand's weapon after visibility and LOD tests.</summary>
+    public bool DrewWeapon { get; set; }
+
     /// <summary>The carried weapon restored after a temporary stationary-gun mount ends.</summary>
     public SoldierHeldWeapon? CarriedWeapon { get; set; }
 

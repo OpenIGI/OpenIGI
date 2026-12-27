@@ -9,8 +9,8 @@ namespace OpenIGI.Game.World;
 /// <param name="WeaponModel">The weapon object's model (<c>614_03_1</c> for a T80's cannon, <c>123_01_1</c> for its M2HB).</param>
 /// <param name="PositionUnits">Where the weapon object sits, in world units (<c>+376</c>).</param>
 /// <param name="Orientation">The weapon object's orientation (<c>+400</c>).</param>
-/// <param name="FiredThisTick">Whether the gun put a round out on the last tick, which shows its gun flame.</param>
-/// <param name="ShotSequence">A serial that advances once per round fired, for the flame's roll.</param>
+/// <param name="FiredThisTick">Whether the gun put a round out on the last tick.</param>
+/// <param name="ShotSequence">A serial that advances once per round fired, for the flame's frame timing.</param>
 public readonly record struct VehicleGunVisual(
     GameTask Vehicle,
     int Index,

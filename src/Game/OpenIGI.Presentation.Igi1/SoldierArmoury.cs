@@ -33,6 +33,19 @@ internal sealed class SoldierArmoury(
     private readonly Dictionary<string, SoldierHeldWeapon?> _vehicleWeaponVisuals = new(StringComparer.OrdinalIgnoreCase);
     private Func<IEnumerable<VehicleGunVisual>>? _vehicleGuns;
     private readonly HashSet<int> _reportedStationaryVisuals = [];
+    private readonly Dictionary<(object Mount, int Index), GunFlame> _mountedFlames = [];
+
+    /// <summary>The independent flame clock of a stand or one barrel on a vehicle.</summary>
+    public GunFlame MountedFlame(object mount, int index = 0)
+    {
+        if (!_mountedFlames.TryGetValue((mount, index), out GunFlame? flame))
+        {
+            flame = new GunFlame();
+            _mountedFlames.Add((mount, index), flame);
+        }
+
+        return flame;
+    }
 
     /// <summary>Gets the weapon model each stationary gun is drawn as, or <see langword="null"/> for one with none.</summary>
     public Dictionary<AiStationaryGun, SoldierHeldWeapon?> StationaryWeaponVisuals => _stationaryWeaponVisuals;
@@ -90,6 +103,7 @@ internal sealed class SoldierArmoury(
 
         Dictionary<string, SoldierHeldWeapon?> cache = new(StringComparer.OrdinalIgnoreCase);
         _stationaryWeaponVisuals.Clear();
+        _mountedFlames.Clear();
         _vehicleWeaponVisuals.Clear();
         _vehicleGuns = null;
         _reportedStationaryVisuals.Clear();
@@ -175,6 +189,7 @@ internal sealed class SoldierArmoury(
     public void Release()
     {
         _heldWeaponsByModel.Clear();
+        _mountedFlames.Clear();
         _vehicleWeaponVisuals.Clear();
         _vehicleGuns = null;
     }

@@ -544,6 +544,18 @@ fn fragmentMain( _S26 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     var marker_1 : f32 = push_0.markerExposure_0.x;
     var translucent_0 : bool = marker_1 < 0.0f;
     var _S29 : bool;
+    if(marker_1 == -2.0f)
+    {
+        _S29 = (diffuse_0.w) <= 0.00392156885936856f;
+    }
+    else
+    {
+        _S29 = false;
+    }
+    if(_S29)
+    {
+        discard;
+    }
     if(!translucent_0)
     {
         _S29 = (diffuse_0.w) < cAlphaReference_0;

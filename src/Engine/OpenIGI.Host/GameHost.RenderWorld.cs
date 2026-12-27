@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Host.DevTools;
 using OpenIGI.Host.Lighting;
@@ -84,6 +85,7 @@ public sealed partial class GameHost
         // shell does, and so does the remastered computer's map, read in clear air (ComputerMapClear).
         bool cameraIndoors = IsCameraInsideBuilding(view.Eye.Position) || TitlePlayer?.IsWeatherHidden == true || ComputerMapClear;
 
+        BoneAttachment? playerGun;
         try
         {
             DrawSceneGeometry(
@@ -93,7 +95,7 @@ public sealed partial class GameHost
             ResolveFrameHud(ref view);
             ShadeViewModelSunlight(view);
 
-            DrawCharacters(view.Eye, view.Projection, view.TickBlend, view.ThirdPersonBody, captured);
+            playerGun = DrawCharacters(view.Eye, view.Projection, view.TickBlend, view.ThirdPersonBody, captured);
         }
         finally
         {
@@ -107,7 +109,7 @@ public sealed partial class GameHost
 
         DrawForwardPass(
             console, captured, view.Eye, view.Projection, view.MapScene, view.Resolution, view.SceneTarget, view.SmoothPresentation,
-            view.TickBlend, cameraIndoors, view.RemasteredOptics);
+            view.TickBlend, cameraIndoors, view.RemasteredOptics, playerGun);
 
         // Drawn straight to the back buffer there is no resolve to sweep a bomb's after-blast over the picture: it is drawn over
         // the frame here instead, while the depth still holds the world it places its front by.

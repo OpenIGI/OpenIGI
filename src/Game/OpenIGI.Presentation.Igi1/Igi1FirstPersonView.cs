@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
@@ -6,6 +7,7 @@ using OpenIGI.Game.Igi1.Multiplayer;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Player.Aim;
+using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
@@ -26,6 +28,7 @@ internal sealed class Igi1FirstPersonView(
     // What draws the charge in the planter's hand, made the first time one plants.
     private BombRenderer? _charges;
     private GarroteRenderer? _garrote;
+    private readonly ConditionalWeakTable<HeldGun, GunFlame> _flames = new();
 
     // Modern aim's motion over the weapon -- the lag, the lean, the swing to the eye, the kick -- stepped once a drawn frame.
     private readonly ViewModelMotion _motion = new();
@@ -34,10 +37,40 @@ internal sealed class Igi1FirstPersonView(
     /// <inheritdoc/>
     public InspectableWeapon? Inspectable => player()?.Inspectable;
 
+    // A launcher on the rifle has its own trigger path (0x473510). Only rounds from
+    // the held gun advance this serial, even if several updates precede one draw.
+    private GunFlame? ObserveGun(PlayerCamera? owner)
+    {
+        if (owner?.Weapons?.InHand is not { } held)
+        {
+            return null;
+        }
+
+        GunFlame flash = _flames.GetOrCreateValue(held.Gun);
+        flash.Observe(_device.RenderFrame, held.Gun.ShotSequence);
+        return flash;
+    }
+
+    /// <inheritdoc/>
+    public void DrawWorldFlame(IHeldWeaponPresenter held, BoneAttachment hand, in Camera3D eye, in Matrix4f projection)
+    {
+        if (player() is { } owner && ObserveGun(owner)?.Visible(_device.RenderFrame) == true)
+        {
+            if (held is World.HeldWeaponRenderer weapon)
+            {
+                weapon.FlameScale = 1f;
+            }
+
+            held.Draw(hand, eye, projection, true, owner.ShotSequence, WeaponDrawParts.FlameOnly);
+        }
+    }
+
     /// <inheritdoc/>
     public FirstPersonResult Draw(in Camera3D eye, in FirstPersonFrame frame)
     {
         Rig mission = new(player(), solids());
+        GunFlame? flash = ObserveGun(mission.Player);
+
         // The first-person view goes last, and in 0x4644A0's own order: pose the rig, draw the arms,
         // then ask the human where the weapon is and draw that. Only in player mode, because the
         // original draws it out of the human's own render and the free camera is not a human -- and
@@ -227,10 +260,7 @@ internal sealed class Igi1FirstPersonView(
                     attachment,
                     rigEye,
                     viewModelProjection,
-                    // 0x473510 is a separate GunM16A2 task: it does not pass through the
-                    // ordinary Gun_Fire/GUNFLAME path. Do not show the rifle muzzle flame on
-                    // an M203 launch; the launcher task owns its own launch report/effect.
-                    mission.Player.FiredThisTick && !mission.Player.M203LaunchedThisTick,
+                    flash?.Visible(_device.RenderFrame) == true,
                     mission.Player.ShotSequence,
                     WeaponDrawParts.All,
                     magazineAttachment,

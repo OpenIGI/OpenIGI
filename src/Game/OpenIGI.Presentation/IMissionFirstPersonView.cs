@@ -58,6 +58,15 @@ public interface IMissionFirstPersonView
     /// <returns>What it drew.</returns>
     FirstPersonResult Draw(in Camera3D eye, in FirstPersonFrame frame);
 
+    /// <summary>Draws the same gun's flame when the camera shows the player's body.</summary>
+    /// <param name="held">The presenter that drew the gun.</param>
+    /// <param name="hand">The body's hand pose.</param>
+    /// <param name="eye">The world camera.</param>
+    /// <param name="projection">The world projection.</param>
+    void DrawWorldFlame(IHeldWeaponPresenter held, Game.Player.BoneAttachment hand, in Camera3D eye, in Matrix4f projection)
+    {
+    }
+
     /// <summary>Keeps the drawn weapon on whatever the cycle has put in hand; it only does anything on the tick the weapon changed.</summary>
     /// <param name="held">The weapon's presenter.</param>
     /// <param name="loadedMission">The mission whose packs the model is read from.</param>

@@ -253,8 +253,8 @@ public sealed class PlayerWeapons
 
     /// <summary>Gets a serial that advances once for every round that actually fires.</summary>
     /// <remarks>
-    /// Presentation uses this to choose one muzzle-flash roll per shot rather than once per uncapped
-    /// render. It does not consume the gameplay random stream.
+    /// This includes secondary actions. The muzzle flame uses <see cref="HeldGun.ShotSequence"/>
+    /// to follow just the rounds that leave the barrel.
     /// </remarks>
     public int ShotSequence => _shotSequence;
 
@@ -626,6 +626,7 @@ public sealed class PlayerWeapons
         }
 
         held.Gun.State.RoundsInClip += rounds;
+        held.Gun.ShotSequence = unchecked(held.Gun.ShotSequence - 1);
         _shots.Clear();
         _firedThisTick = false;
         if (_shotSequence > 0)
