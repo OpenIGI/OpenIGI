@@ -35,7 +35,7 @@ internal static class MaterialArchive
                 Build(root, output, group, ctx, encoder);
             }
 
-            BuildVegetation(output, ctx, encoder);
+            BuildVegetation(root, output, ctx, encoder);
             BuildViewModels(root, output, ctx, encoder);
             string skins = Path.Combine(root, "PlayerModels");
             if (Directory.Exists(skins))
@@ -97,17 +97,19 @@ internal static class MaterialArchive
         }
     }
 
-    private static void BuildVegetation(string output, ToolContext ctx, IspcEncoder? encoder)
+    private static void BuildVegetation(string root, string output, ToolContext ctx, IspcEncoder? encoder)
     {
         var (bark, detail) = TreeTextures.Bark();
         List<IresWriter.Entry> entries = [];
         void Tree(string name, TextureImage image, TextureImage? surface = null)
         {
+            ctx.Out.WriteLine($"Vegetation: encoding {name} ({image.Width}x{image.Height}).");
             var frame = new PackPicture.Frame(image, image.Width, image.Height, Surface: surface);
             var packed = PackCompression.Compress(frame, BlockQuality.Balanced, encoder: encoder);
             var bytes = PackPicture.Write(new PackPicture.Content([packed], image.Width, image.Height, 0, 0, default));
             var check = PackPicture.ReadFirstFrame(bytes.AsMemory());
-            if (check.Compressed?.Format != (surface is null ? BlockFormat.Bc7 : BlockFormat.Bc1)
+            bool opaque = name == "bark" || name.EndsWith("-bark", StringComparison.Ordinal);
+            if (check.Compressed?.Format != (opaque ? BlockFormat.Bc1 : BlockFormat.Bc7)
                 || (surface is not null && check.CompressedSurface?.Format != BlockFormat.Bc7))
             {
                 throw new InvalidDataException($"Invalid vegetation blocks for {name}.");
@@ -119,6 +121,48 @@ internal static class MaterialArchive
         Tree("bark", bark, TextureImage.FromPixels(bark.Width, bark.Height, detail));
         Tree("pine", TreeTextures.Spray(true));
         Tree("leaves", TreeTextures.Spray(false));
+        // Keep the smaller procedural maps in the same archive for older clients.
+        string trees = Path.Combine(root, "Vegetation");
+        if (Directory.Exists(trees))
+        {
+            void Include(string name) => entries.Add(new($"LOCAL:Vegetation~{name}", IresEntryKind.Body,
+                File.ReadAllBytes(Path.Combine(trees, name))));
+
+            Include("LICENSE.txt");
+            foreach (string species in new[] { "oak", "spruce" })
+            {
+                foreach (string kind in new[] { "bark", "leaf" })
+                {
+                    string name = $"{species}-{kind}";
+                    byte[] data = File.ReadAllBytes(Path.Combine(trees, name + ".rgba"));
+                    const int Size = 1024;
+                    if (data.Length != Size * Size * 8)
+                    {
+                        throw new InvalidDataException($"Invalid tree maps for {name}.");
+                    }
+
+                    var pixels = new Bgra32[Size * Size];
+                    var surface = new Bgra32[pixels.Length];
+                    for (int i = 0; i < pixels.Length; i++)
+                    {
+                        int p = i * 8;
+                        pixels[i] = new(data[p + 2], data[p + 1], data[p], data[p + 3]);
+                        surface[i] = new(data[p + 6], data[p + 5], data[p + 4], data[p + 7]);
+                    }
+
+                    Tree(name, TextureImage.FromPixels(Size, Size, pixels), TextureImage.FromPixels(Size, Size, surface));
+                }
+
+                for (int variant = 0; variant < 2; variant++)
+                {
+                    for (int level = 0; level < 4; level++)
+                    {
+                        Include($"{species}-{variant}-{level}.tree");
+                    }
+                }
+            }
+        }
+
         entries.Add(new("LOCAL:" + GrassProfile.Path.Replace('/', '~'), IresEntryKind.Body,
             JsonSerializer.SerializeToUtf8Bytes(GrassProfile.Default, GrassJson.Default.GrassProfile)));
         File.WriteAllBytes(Path.Combine(output, "vegetation-00.res"), IresWriter.Write(entries));

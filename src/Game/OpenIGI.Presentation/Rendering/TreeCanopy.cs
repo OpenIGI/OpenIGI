@@ -12,6 +12,8 @@ namespace OpenIGI.Presentation.Rendering;
 internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, ResourceRegistry resources) : IDisposable
 {
     private readonly Dictionary<(MeshGeometry Source, int Variant, bool Far), ResolvedWorldModel?> _models = [];
+    private readonly Dictionary<(MeshGeometry Source, int Variant, int Level), ResolvedWorldModel?> _packed = [];
+    private readonly Dictionary<string, (TextureHandle Colour, TextureHandle Detail)> _species = [];
     private TextureHandle _wood;
     private TextureHandle _barkDetail;
     private TextureHandle _pine;
@@ -23,8 +25,14 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, 
     {
         bool grove = placement.Instance.Name == "902_01_1";
         bool pine = placement.Instance.Name != "905_01_1";
-        bool far = (placement.Position - eye).Length > (grove ? 170 : pine ? 105 : 70);
+        double distance = (placement.Position - eye).Length;
         int variant = grove ? 0 : index & 3;
+        if (ResolvePacked(source, pine, grove, variant, distance) is { } tree)
+        {
+            return tree;
+        }
+
+        bool far = distance > (grove ? 170 : pine ? 105 : 70);
         var key = (source, variant, far);
         if (_models.TryGetValue(key, out var cached))
         {
@@ -45,9 +53,16 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, 
             if (!crown.IsValid)
             {
                 var spray = Packed(pine ? "pine" : "leaves", bark: false);
-                crown = spray?.Compressed is { } branches
-                    ? UploadBlocks(branches, TextureAddressMode.Clamp)
-                    : Upload(TreeTextures.Spray(pine), TextureAddressMode.Clamp);
+                if (spray?.Compressed is { } branches)
+                {
+                    crown = UploadBlocks(branches, TextureAddressMode.Clamp);
+                }
+                else
+                {
+                    var image = TreeTextures.Spray(pine);
+                    image.PreserveAlphaCoverage(TextureDecodeCache.AlphaTestCutoff);
+                    crown = Upload(image, TextureAddressMode.Clamp);
+                }
             }
 
             if (!_wood.IsValid)
@@ -89,11 +104,126 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, 
         }
     }
 
-    private WorldSubsetDraw Draw(MeshSubset part, TextureHandle texture, string name) =>
+    private ResolvedWorldModel? ResolvePacked(MeshGeometry source, bool pine, bool grove, int variant, double distance)
+    {
+        if (!device.Capabilities.SupportsBlockCompression)
+        {
+            return null;
+        }
+
+        // Groves share a placement. Their ten crowns are batched together at
+        // forest detail, leaving the full leaf meshes for nearby single trees.
+        int level = grove ? (distance < 110 ? 2 : 3)
+            : distance < 20 ? 0 : distance < 55 ? 1 : distance < 125 ? 2 : 3;
+        var key = (source, variant, level);
+        if (_packed.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        string species = pine ? "spruce" : "oak";
+        bool Read(int seed, out ReadOnlyMemory<byte> data) =>
+            AuthoredSurface.TryMaterialFile(resources.Overrides, $"Vegetation/{species}-{seed}-{level}.tree", out data);
+
+        ReadOnlyMemory<byte> second = default;
+        if (TreeGeometry.Sites(source, grove ? 10 : 1) is not { } sites ||
+            !Read(variant & 1, out var first) || (grove && !Read(1, out second)))
+        {
+            return _packed[key] = null;
+        }
+
+        List<ResolvedWorldModel> batches = [];
+        try
+        {
+            var pieces = PackedTree.Place(sites, variant, first, second);
+            var bark = SpeciesTexture(species + "-bark", bark: true);
+            var leaves = SpeciesTexture(species + "-leaf", bark: false);
+            var subsets = new WorldSubsetDraw[pieces.Length];
+            var centre = source.Bounds.Centre;
+            float radius = 0;
+            int triangles = 0;
+            foreach (var piece in pieces)
+            {
+                foreach (var vertex in piece.Vertices)
+                {
+                    radius = MathF.Max(radius, (vertex.Position - centre).LengthSquared);
+                }
+
+                bool leaf = piece.Subsets[0].Blend == SubsetBlend.AlphaTested;
+                subsets[batches.Count] = Draw(piece.Subsets[0], leaf ? leaves : bark,
+                    leaf ? species + "-leaf" : species + "-bark", mapped: true);
+                batches.Add(new(piece, device.CreateMesh(piece.Vertices, piece.Indices)));
+                triangles += piece.TriangleCount;
+            }
+
+            logger.Information(WorldRenderer.LogCategory,
+                $"Packed {species} level {level}: {sites.Length} tree(s), {triangles} triangles in {pieces.Length} batches.");
+            return _packed[key] = new ResolvedWorldModel(pieces[0], batches[0].Mesh)
+            {
+                Subsets = subsets,
+                TreeBatches = [.. batches],
+                DrawBounds = new(centre, MathF.Sqrt(radius)),
+            };
+        }
+        catch (Exception ex) when (ex is GraphicsDeviceException or InvalidDataException or TextureFormatException)
+        {
+            foreach (var batch in batches)
+            {
+                device.DestroyMesh(batch.Mesh);
+            }
+
+            logger.Warning(WorldRenderer.LogCategory, $"Using procedural fallback for {species}: {ex.Message}");
+            return _packed[key] = null;
+        }
+    }
+
+    private TextureHandle SpeciesTexture(string name, bool bark)
+    {
+        if (_species.TryGetValue(name, out var stored))
+        {
+            return stored.Colour;
+        }
+
+        if (!AuthoredSurface.TryMaterialFile(resources.Overrides, $"Vegetation/{name}.tex", out var bytes))
+        {
+            throw new InvalidDataException($"Missing {name}.");
+        }
+
+        var frame = PackPicture.ReadFirstFrame(bytes);
+        if (frame.Compressed is not { Width: 1024, Height: 1024, MipLevels: 11 } image
+            || image.Format != (bark ? BlockFormat.Bc1 : BlockFormat.Bc7)
+            || frame.CompressedSurface is not { Width: 1024, Height: 1024, MipLevels: 11, Format: BlockFormat.Bc7 } surface)
+        {
+            throw new InvalidDataException($"Unexpected maps for {name}.");
+        }
+
+        var address = bark ? TextureAddressMode.Repeat : TextureAddressMode.Clamp;
+        var colour = UploadBlocks(image, address);
+        var detail = TextureHandle.None;
+        try
+        {
+            detail = UploadBlocks(surface, address, data: true);
+            device.SetTextureDetail(colour, detail);
+            _species.Add(name, (colour, detail));
+            return colour;
+        }
+        catch
+        {
+            device.DestroyTexture(colour);
+            if (detail.IsValid)
+            {
+                device.DestroyTexture(detail);
+            }
+
+            throw;
+        }
+    }
+
+    private WorldSubsetDraw Draw(MeshSubset part, TextureHandle texture, string name, bool mapped = false) =>
         new(part.IndexOffset, part.IndexCount, part.TriangleCount, texture,
             part.Blend == SubsetBlend.AlphaTested
-                ? new SurfaceMaterial(Roughness: 1, Matte: true) { Foliage = true }
-                : new SurfaceMaterial(Roughness: 0.85f) { AuthoredDetail = _barkDetail.IsValid },
+                ? new SurfaceMaterial(Roughness: 1, Matte: true) { Foliage = true, AuthoredDetail = mapped }
+                : new SurfaceMaterial(Roughness: 0.85f) { AuthoredDetail = mapped || _barkDetail.IsValid },
             TextureHandle.None,
             Blend: part.Blend, TextureName: name);
 
@@ -149,6 +279,25 @@ internal sealed class TreeCanopy(IGraphicsDevice device, IOpenIgiLogger logger, 
         }
 
         _models.Clear();
+        foreach (var tree in _packed.Values)
+        {
+            if (tree?.TreeBatches is { } batches)
+            {
+                foreach (var batch in batches)
+                {
+                    device.DestroyMesh(batch.Mesh);
+                }
+            }
+        }
+
+        _packed.Clear();
+        foreach (var (colour, detail) in _species.Values)
+        {
+            device.DestroyTexture(colour);
+            device.DestroyTexture(detail);
+        }
+
+        _species.Clear();
         foreach (var texture in new[] { _wood, _barkDetail, _pine, _leaf })
         {
             if (texture.IsValid)

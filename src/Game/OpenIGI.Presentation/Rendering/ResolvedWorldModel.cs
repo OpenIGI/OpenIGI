@@ -11,6 +11,12 @@ internal sealed class ResolvedWorldModel(MeshGeometry geometry, MeshHandle mesh)
 
     public MeshHandle Mesh { get; } = mesh;
 
+    // A dense tree can span several 16-bit meshes. Each subset draws its own
+    // batch, but visibility is decided once against the complete canopy.
+    internal ResolvedWorldModel[]? TreeBatches { get; init; }
+
+    internal OpenIGI.Core.Graphics.BoundingSphere DrawBounds { get; init; } = geometry.Bounds;
+
     public WorldSubsetDraw[]? Subsets { get; set; }
 
     /// <summary>Gets or sets whether any of those subsets is glazing.</summary>

@@ -60,6 +60,16 @@ public sealed class GBufferPushBlockTests
     }
 
     [Fact]
+    public void MappedLeavesRetainTransmissionAndUseAuthoredDetail()
+    {
+        var leaf = SurfaceMaterial.Default with { Foliage = true, Matte = true };
+        var state = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, leaf);
+        Assert.Equal(GBufferPushBlock.FoliageMode, Mode(state, BlendMode.Opaque));
+        var mapped = state with { Material = leaf with { AuthoredDetail = true } };
+        Assert.Equal(GBufferPushBlock.AuthoredFoliageMode, Mode(mapped, BlendMode.Opaque));
+    }
+
+    [Fact]
     public void AuthoredBodyKeepsMatteResponseAndUsesAuthoredNormals()
     {
         var body = new GBufferDrawState(Matrix4f.Identity, Matrix3f.Identity, SurfaceMaterial.Body);

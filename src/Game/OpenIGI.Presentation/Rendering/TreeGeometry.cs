@@ -7,19 +7,23 @@ namespace OpenIGI.Presentation.Rendering;
 /// <summary>Tapered wood and folded sprays, all fixed in model space including the undersides of boughs.</summary>
 internal sealed class TreeGeometry(bool far)
 {
+    private const float ForkFraction = 0.39f;
+    private readonly List<Shoot> _shoots = [];
     private readonly List<Vertex3D> _vertices = [];
     private readonly List<ushort> _wood = [];
     private readonly List<ushort> _leaves = [];
     private static Vector3f Up => Vector3f.UnitZ;
 
-    internal static MeshGeometry? Grow(MeshGeometry source, int count, bool pine, int variant, bool far)
+    internal readonly record struct Site(Vector3f Root, float Height);
+
+    internal static Site[]? Sites(MeshGeometry source, int count)
     {
         if (count is not (1 or 10) || source.Vertices.Length != count * 36 || source.TriangleCount != count * 16)
         {
             return null;
         }
 
-        TreeGeometry tree = new(far);
+        var sites = new Site[count];
         for (int i = 0; i < count; ++i)
         {
             var sheets = source.Vertices.AsSpan(i * 36, 36);
@@ -33,7 +37,7 @@ internal sealed class TreeGeometry(bool far)
                 float dx = point.X - centre.X;
                 float dy = point.Y - centre.Y;
                 float radiusSquared = (dx * dx) + (dy * dy);
-                if (radiusSquared > 40f)
+                if (!float.IsFinite(radiusSquared) || !float.IsFinite(point.Z) || radiusSquared > 40f)
                 {
                     return null;
                 }
@@ -53,7 +57,23 @@ internal sealed class TreeGeometry(bool far)
             }
 
             var root = new Vector3f(centre.X, centre.Y, bottom);
-            tree.GrowTree(461 + (variant * 491) + (i * 73), root, top - bottom, pine);
+            sites[i] = new(root, top - bottom);
+        }
+
+        return sites;
+    }
+
+    internal static MeshGeometry? Grow(MeshGeometry source, int count, bool pine, int variant, bool far)
+    {
+        if (Sites(source, count) is not { } sites)
+        {
+            return null;
+        }
+
+        TreeGeometry tree = new(far);
+        for (int i = 0; i < sites.Length; ++i)
+        {
+            tree.GrowTree(461 + (variant * 491) + (i * 73), sites[i].Root, sites[i].Height, pine);
         }
 
         return new MeshGeometry([.. tree._vertices], [.. tree._wood, .. tree._leaves],
@@ -94,8 +114,10 @@ internal sealed class TreeGeometry(bool far)
         for (int ring = 0; ring < rings; ++ring)
         {
             float f = ring / (float)rings;
-            int count = pine ? 6 : 5;
-            phase += 2.4f;
+            // Vary the number of limbs in pairs of tiers without growing the mesh.
+            int change = ring == rings - 1 ? 0 : (ring % 2 == 0 ? 1 : -1);
+            int count = (pine ? 6 : 5) + change;
+            phase += 2.12f + (0.56f * rng.NextSingle());
             for (int j = 0; j < count; ++j)
             {
                 float t = pine ? 0.145f + (0.82f * f) : 0.235f + (0.535f * f);
@@ -104,19 +126,19 @@ internal sealed class TreeGeometry(bool far)
                 int lower = (int)segment;
                 var start = Vector3f.Lerp(stem[lower + 1].Centre, stem[lower + 2].Centre, segment - lower);
                 var trunk = new Parent((stem[lower + 2].Centre - stem[lower + 1].Centre).Normalized(), radius * (1 - t));
-                var dir = Radial(phase + ((j + (rng.NextSingle() * 0.55f)) * MathF.Tau / count));
+                float angle = phase + ((j + (rng.NextSingle() * 0.55f)) * MathF.Tau / count);
+                var dir = Radial(angle);
                 var side = Vector3f.Cross(Up, dir);
                 float spread = pine ? 0.237f * (1 - (0.84f * f)) : 0.378f * (1 - (0.64f * f * f));
-                float reach = height * spread * (0.69f + (rng.NextSingle() * 0.38f));
+                float lobe = MathF.Cos((angle * 3) + twist + (f * 2)) * (pine ? 0.08f : 0.16f);
+                float reach = height * spread * (0.69f + lobe + (rng.NextSingle() * 0.38f));
                 float rise = pine ? (0.056f * f) - 0.027f + ((rng.NextSingle() - 0.5f) * 0.05f)
                     : 0.09f + (rng.NextSingle() * 0.145f) - (f * 0.04f);
                 var end = start + (dir * reach) + (Up * (height * rise));
-                var fork = Vector3f.Lerp(start, end, 0.39f) - (Up * (0.044f * reach))
+                var fork = Vector3f.Lerp(start, end, ForkFraction) - (Up * (0.044f * reach))
                     + (side * (reach * (rng.NextSingle() - 0.5f) * 0.24f));
                 float thickness = radius * (pine ? 0.19f : 0.35f) * (1 - (f * 0.7f));
                 float tone = 0.79f + (rng.NextSingle() * 0.15f) + (0.06f * f);
-                float roll = (rng.NextSingle() - 0.5f) * 0.85f;
-                var across = (side * MathF.Cos(roll)) + (Up * MathF.Sin(roll));
                 if (pine)
                 {
                     if (!far)
@@ -124,19 +146,8 @@ internal sealed class TreeGeometry(bool far)
                         Sweep([new(start, thickness), new(fork, thickness * 0.52f),
                             new(Vector3f.Lerp(fork, end, 0.5f), thickness * 0.15f)], 5, trunk);
                     }
-                    // Drooping lateral sprays fan out below older limbs. Younger
-                    // boughs near the crown turn up towards the leader.
-                    float width = (0.30f * reach) + 0.15f;
-                    float lift = width * ((0.52f * f) + (foliage.NextSingle() * 0.42f) - 0.48f);
-                    float spreadSide = (foliage.NextSingle() > 0.5f ? 1 : -1) * width;
-                    Spray(start, end, across, dir, width, tone, true);
-                    Spray(fork, end + (Up * lift) + (side * (spreadSide * 0.63f)),
-                        (Up * 0.8f) + (across * 0.6f), dir, width * 0.82f, tone, true);
-                    if (!far)
-                    {
-                        Spray(fork, end - (side * (spreadSide * 0.65f)) + (Up * (lift + (width * 0.42f))),
-                            (across * 0.79f) - (Up * 0.61f), dir, width * 0.74f, tone, true);
-                    }
+                    float roll = (rng.NextSingle() - 0.5f) * 0.85f;
+                    PineBough(start, fork, end, Tilt(side, dir, roll), dir, reach, f, tone, foliage);
                 }
                 else
                 {
@@ -146,31 +157,8 @@ internal sealed class TreeGeometry(bool far)
                             + (dir * (rng.NextSingle() - 0.5f));
                         var shoulder = Vector3f.Lerp(fork, tip, 0.58f);
                         GrowFork(start, fork, shoulder, thickness, split == 0, trunk);
-                        // Form a clump around each shoulder. Two outer shoots hold
-                        // the silhouette and a shorter inner one fills the fork.
                         float scale = Math.Clamp(height / 9f, 0.65f, 1.36f);
-                        float clump = scale * (0.68f + (foliage.NextSingle() * 0.46f));
-                        for (int shoot = 0; shoot < 3; ++shoot)
-                        {
-                            var direction = Radial(phase + (shoot * 2.4f) + rng.NextSingle());
-                            float width = clump * (0.54f + (rng.NextSingle() * 0.28f));
-                            float extension = shoot == 2 ? 0.18f : 0.62f + (0.28f * foliage.NextSingle());
-                            var shootVector = ((tip - shoulder) * extension) + (direction * (clump * 0.76f))
-                                + (Up * (scale * (rng.NextSingle() - 0.43f)));
-                            var axis = shootVector.NormalizedOr(dir);
-                            // Keep a roughly leaf-sized aspect ratio even when a
-                            // long lateral and the shoot point the same way.
-                            float length = Math.Clamp(shootVector.Length, width * 1.08f, width * 2.12f);
-                            var apex = shoulder + (axis * length);
-                            var lateral = Vector3f.Cross(axis, Up).NormalizedOr(side, 0.01f);
-                            float tilt = (rng.NextSingle() - 0.5f) * 2.6f;
-                            var span = (lateral * MathF.Cos(tilt)) + (Vector3f.Cross(axis, lateral) * MathF.Sin(tilt));
-                            float tint = tone * (0.87f + (0.13f * foliage.NextSingle()));
-                            if (!far || shoot < 2)
-                            {
-                                Spray(shoulder, apex, span, (dir + direction).NormalizedOr(dir), width, tint, false);
-                            }
-                        }
+                        LeafCluster(shoulder, tip, dir, side, scale, tone, foliage);
                     }
                 }
             }
@@ -178,10 +166,82 @@ internal sealed class TreeGeometry(bool far)
 
         if (pine)
         {
-            Spray(Stem(0.905f), Stem(1.015f), Vector3f.UnitX, Up, 0.57f, 1, true);
-            Spray(Stem(0.905f), Stem(1.015f), Vector3f.UnitY, Up, 0.57f, 1, true);
+            Spray(Stem(0.905f), Stem(1.015f), Vector3f.UnitX, Up, 0.57f, 1);
+            Spray(Stem(0.905f), Stem(1.015f), Vector3f.UnitY, Up, 0.57f, 1);
+        }
+
+        ShadeCrown(root, height, pine);
+    }
+
+    // A folded leader and four simpler side shoots cost the same 24 triangles as
+    // three full sprays. Space the buds along the limb and bank them around its axis.
+    private void PineBough(Vector3f start, Vector3f fork, Vector3f end, Vector3f across,
+        Vector3f dir, float reach, float tier, float tone, Random rng)
+    {
+        float width = (0.30f * reach) + 0.15f;
+        var axis = (end - fork).NormalizedOr(dir);
+        var top = Vector3f.Cross(axis, across).NormalizedOr(Up);
+        Spray(start, end, across, dir, width * (far ? 1 : 0.80f), tone);
+        if (far)
+        {
+            // A second upright sheet keeps the bough visible edge-on in the distance.
+            Spray(fork, end + (top * width * (tier - 0.5f)), top, dir, width * 0.86f, tone);
+            return;
+        }
+
+        int flip = rng.Next(2) == 1 ? 1 : -1;
+        for (int bud = 0; bud < 4; ++bud)
+        {
+            int sign = (bud % 2 == 0 ? 1 : -1) * flip;
+            float t = 0.08f + (0.17f * bud) + (rng.NextSingle() * 0.08f);
+            var anchor = t < ForkFraction
+                ? Vector3f.Lerp(start, fork, t / ForkFraction)
+                : Vector3f.Lerp(fork, end, (t - ForkFraction) / (1 - ForkFraction));
+            float turn = sign * (0.94f - (t * 0.8f) + (0.32f * rng.NextSingle()));
+            float pitch = (0.55f * tier) - 0.52f + (0.56f * rng.NextSingle());
+            var shoot = (axis + (across * turn) + (top * pitch)).NormalizedOr(dir);
+            var span = Vector3f.Cross(top, shoot).NormalizedOr(across);
+            float bank = (sign * (bud < 2 ? -0.75f : 0.62f)) + ((rng.NextSingle() - 0.5f) * 0.8f);
+            float length = reach * (0.67f - (0.36f * t) + (0.14f * rng.NextSingle()));
+            Spray(anchor, anchor + (shoot * length), Tilt(span, shoot, bank), shoot,
+                width * (0.66f - (0.24f * t)), tone * (0.90f + (0.10f * rng.NextSingle())), lateral: true);
         }
     }
+
+    private void LeafCluster(Vector3f shoulder, Vector3f tip, Vector3f dir, Vector3f side,
+        float scale, float tone, Random rng)
+    {
+        var axis = (tip - shoulder).NormalizedOr(dir);
+        var across = Vector3f.Cross(Up, axis).NormalizedOr(side, 0.01f);
+        var top = Vector3f.Cross(axis, across);
+        float size = scale * (0.82f + (rng.NextSingle() * 0.46f));
+        float angle = rng.NextSingle() * MathF.Tau;
+        float length = Math.Clamp(Vector3f.Distance(shoulder, tip), 0.96f * size, 1.65f * size);
+        var end = shoulder + (axis * length);
+        Spray(shoulder, end, Tilt(across, axis, angle * 0.5f), dir, size * (far ? 0.82f : 0.63f), tone);
+
+        // Buds spiral around the terminal shoot. Keep the two longest on both
+        // detail levels, consuming the same random sequence throughout the tree.
+        for (int i = 0; i < 4; ++i)
+        {
+            angle += 2.4f + (rng.NextSingle() * 0.36f);
+            float t = (i * 0.15f) + (rng.NextSingle() * 0.12f);
+            var outward = (across * MathF.Cos(angle)) + (top * MathF.Sin(angle));
+            var shoot = (outward + (axis * (0.38f + t)) + (Up * (rng.NextSingle() * 0.42f))).NormalizedOr(dir);
+            var span = Vector3f.Cross(Up, shoot).NormalizedOr(across, 0.01f);
+            float roll = (rng.NextSingle() - 0.5f) * 2.85f;
+            float reach = size * (1.14f - (0.62f * t) + (0.23f * rng.NextSingle()));
+            if (!far || i == 0)
+            {
+                var basePoint = Vector3f.Lerp(shoulder, end, t);
+                Spray(basePoint, basePoint + (shoot * reach), Tilt(span, shoot, roll),
+                    (dir + shoot).NormalizedOr(dir), reach * (far ? 0.71f : 0.46f), tone, lateral: true);
+            }
+        }
+    }
+
+    private static Vector3f Tilt(Vector3f span, Vector3f axis, float angle) =>
+        (span * MathF.Cos(angle)) + (Vector3f.Cross(axis, span) * MathF.Sin(angle));
 
     private readonly record struct Ring(Vector3f Centre, float Radius);
     private readonly record struct Parent(Vector3f Axis, float Radius);
@@ -300,12 +360,66 @@ internal sealed class TreeGeometry(bool far)
         _wood.Add(checked((ushort)c));
     }
 
-    // A soft normal field across a twig keeps adjacent leaflets lit as part of one crown.
-    private void Spray(Vector3f basePoint, Vector3f tip, Vector3f span, Vector3f outward, float width, float tone, bool pine)
+    private readonly record struct Shoot(Vector3f Root, Vector3f Tip, Vector3f Span, Vector3f Outward,
+        float Width, float Tone, bool Lateral);
+
+    private void Spray(Vector3f root, Vector3f tip, Vector3f span, Vector3f outward, float width, float tone,
+        bool lateral = false) => _shoots.Add(new(root, tip, span, outward, width, tone, lateral));
+
+    // Estimate sky exposure once per prototype. Deposit the projected size of each
+    // shoot into a small grid, then diffuse overhead cover down through the crown.
+    // Use individual tree coordinates even in a ten-tree stand.
+    private void ShadeCrown(Vector3f root, float height, bool pine)
     {
-        // Curve the shoot around its midrib. Both LODs keep the attachment,
-        // tip and tilt. Only the near model needs the extra row at the bow.
-        int steps = far ? 1 : 2;
+        const int size = 14;
+        const int layer = size * size;
+        float scale = (size - 3) / height;
+        int Cell(Vector3f point)
+        {
+            var p = (point - root) * scale;
+            int x = Math.Clamp((int)(p.X + (size / 2)), 1, size - 2);
+            int y = Math.Clamp((int)(p.Y + (size / 2)), 1, size - 2);
+            int z = Math.Clamp((int)(p.Z + 1), 0, size - 1);
+            return x + (size * y) + (z * layer);
+        }
+
+        Span<float> cover = stackalloc float[size * layer];
+        cover.Clear();
+        foreach (var shoot in _shoots)
+        {
+            float area = Vector3f.Distance(shoot.Root, shoot.Tip) * shoot.Width;
+            cover[Cell(Vector3f.Lerp(shoot.Root, shoot.Tip, 0.5f))] += area * scale * scale;
+        }
+
+        for (int i = cover.Length - layer - 1; i >= 0; --i)
+        {
+            int above = i + layer;
+            if (i % size is 0 or size - 1 || i % layer < size || i % layer >= layer - size)
+            {
+                continue;
+            }
+
+            float neighbours = cover[above - 1] + cover[above + 1] + cover[above - size] + cover[above + size];
+            cover[i] += (cover[above] * 0.32f) + (neighbours * 0.13f);
+        }
+
+        foreach (var shoot in _shoots)
+        {
+            // Keep the response subtle under dynamic shadows. Average along the
+            // shoot so crossing a cell boundary never draws a line on a leaf.
+            float density = (cover[Cell(shoot.Root)] + cover[Cell(shoot.Tip)]) * 0.5f;
+            float exposure = 0.79f + (0.25f / (1 + (0.23f * density)));
+            EmitSpray(shoot, pine, MathF.Min(1, shoot.Tone * exposure));
+        }
+
+        _shoots.Clear();
+    }
+
+    // A soft normal field across a twig keeps adjacent leaflets lit as part of one crown.
+    private void EmitSpray(Shoot shoot, bool pine, float tone)
+    {
+        var (basePoint, tip, span, outward, width, _, lateral) = shoot;
+        int steps = far || lateral ? 1 : 2;
         var axis = (tip - basePoint).NormalizedOr(outward);
         span = (span - (axis * Vector3f.Dot(axis, span))).NormalizedOr(span, 0.01f);
         var bend = (Up - (axis * axis.Z)) * (width * (pine ? -0.21f : 0.26f));
@@ -320,7 +434,7 @@ internal sealed class TreeGeometry(bool far)
                 float drop = pine ? 0.24f : 0.36f;
                 var offset = (span * (width * k)) - (Up * (width * Math.Abs(k) * drop));
                 var normal = ((outward * (0.45f + (0.39f * t))) + (Up * 0.84f) + (span * (0.56f * k))).Normalized();
-                _vertices.Add(new Vertex3D(centre + offset, normal, 0.5f + (0.5f * k), 1 - t, colour: colour));
+                _vertices.Add(new Vertex3D(centre + offset, normal, 0.5f + ((outward.X < 0 ? -0.5f : 0.5f) * k), 1 - t, colour: colour));
                 if (row > 0 && k >= 0)
                 {
                     int v = _vertices.Count - 1;

@@ -531,7 +531,7 @@ public sealed partial class WorldRenderer : IWorldPresenter
             ResolvedWorldModel queryOwner = model;
             model = canopy ?? model;
 
-            BoundingSphere bounds = model.Geometry.Bounds;
+            BoundingSphere bounds = model.DrawBounds;
 
             // The original's look fogs each object along its own sphere (Fog_SetRange).
             if (FaceGroupBlending)
@@ -654,8 +654,10 @@ public sealed partial class WorldRenderer : IWorldPresenter
                 ? board.LevelOf(model.LampFixture)
                 : 1f;
 
-            foreach (WorldSubsetDraw subset in subsets)
+            for (int part = 0; part < subsets.Length; ++part)
             {
+                WorldSubsetDraw subset = subsets[part];
+                var batch = model.TreeBatches?[part] ?? model;
                 // Only the emitting diffuser breaks. The resolver excludes the metal housing.
                 if (subset.IsLamp && GlassGone(model))
                 {
@@ -751,15 +753,15 @@ public sealed partial class WorldRenderer : IWorldPresenter
                     BlendMode blend = blendedOnly
                         ? subset.Blend == SubsetBlend.Additive ? _additiveFaceGroups : BlendMode.AlphaBlend
                         : rotorsOnly || glassOnly ? BlendMode.AlphaBlend : BlendMode.Opaque;
-                    labels?.Add(model.Geometry.Vertices, model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount),
+                    labels?.Add(batch.Geometry.Vertices, batch.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount),
                         modelView, subset.TextureName, material, _textures.UploadFor(subset.TextureName, subset.Diffuse));
                     if (captureView && subset.TextureName is { } key && material.AuthoredDetail && _textures.UploadFor(key, subset.Diffuse).Replaced)
                     {
-                        LogPatch(index, key, model.Geometry.Vertices,
-                            model.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount), modelView);
+                        LogPatch(index, key, batch.Geometry.Vertices,
+                            batch.Geometry.Indices.AsSpan(subset.IndexOffset, subset.IndexCount), modelView);
                     }
 
-                    DrawSubset(model.Mesh, subset, modelView, blend, appliedCull);
+                    DrawSubset(batch.Mesh, subset, modelView, blend, appliedCull);
 
                     draws++;
                     triangles += subset.TriangleCount;
@@ -953,15 +955,16 @@ public sealed partial class WorldRenderer : IWorldPresenter
         float glow = model.LampFixture >= 0 && Switchboard is { } board
             ? board.LevelOf(model.LampFixture)
             : 1f;
-        foreach (WorldSubsetDraw subset in subsets)
+        for (int part = 0; part < subsets.Length; ++part)
         {
+            WorldSubsetDraw subset = subsets[part];
             if (subset.IsLamp && GlassGone(model))
             {
                 continue;
             }
 
             _device.SubmitTracedMesh(
-                model.Mesh,
+                model.TreeBatches?[part].Mesh ?? model.Mesh,
                 subset.IndexOffset,
                 subset.IndexCount,
                 modelView,

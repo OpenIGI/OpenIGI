@@ -13,7 +13,7 @@ const float cAlphaReference = SPIRV_CROSS_CONSTANT_ID_0;
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _1792 = (cSamplerDecodes != 0);
+const bool _1799 = (cSamplerDecodes != 0);
 
 layout(binding = 1, std140) uniform GBufferPush_std140
 {
@@ -63,67 +63,67 @@ void main()
         poseBlend = push.normal1.w;
     }
     vec3 localPosition_1 = input_position + ((input_previousPosition - input_position) * poseBlend);
-    float _4127 = 1.0;
+    float _4153 = 1.0;
     float morph;
     vec3 localPosition;
     if (grass)
     {
         vec3 _125 = vec3(input_diffuseUv, input_lightmapUv.x);
-        vec3 _2750;
+        vec3 _2776;
         {
-            vec3 _2751 = localPosition_1;
-            vec3 _2755 = localPosition_1 - _125;
-            float _2756 = _2755.z;
-            if (_2756 <= 0.0)
+            vec3 _2777 = localPosition_1;
+            vec3 _2781 = localPosition_1 - _125;
+            float _2782 = _2781.z;
+            if (_2782 <= 0.0)
             {
-                _2750 = _2751;
+                _2776 = _2777;
             }
             else
             {
-                float _2776 = _2756 * clamp(0.3499999940395355224609375 + (_2756 * 1.7999999523162841796875), 0.0, 1.0);
-                vec3 _2777 = _2751;
-                vec2 _2781 = _2777.xy + (vec2(1.0, 0.4199999868869781494140625) * (_2776 * ((0.093000002205371856689453125 * sin(input_lightmapUv.y - push.normal1.w)) + (0.0379999987781047821044921875 * sin((input_lightmapUv.y * 3.0) - (push.normal1.w * 4.0))))));
-                vec3 _4252 = _2777;
-                _4252.x = _2781.x;
-                _4252.y = _2781.y;
-                _2751 = _4252;
-                vec3 _2794 = push.normal0.xyz - _125;
-                if (dot(_2794, _2794) > 64.0)
+                float _2802 = _2782 * clamp(0.3499999940395355224609375 + (_2782 * 1.7999999523162841796875), 0.0, 1.0);
+                vec3 _2803 = _2777;
+                vec2 _2807 = _2803.xy + (vec2(1.0, 0.4199999868869781494140625) * (_2802 * ((0.093000002205371856689453125 * sin(input_lightmapUv.y - push.normal1.w)) + (0.0379999987781047821044921875 * sin((input_lightmapUv.y * 3.0) - (push.normal1.w * 4.0))))));
+                vec3 _4278 = _2803;
+                _4278.x = _2807.x;
+                _4278.y = _2807.y;
+                _2777 = _4278;
+                vec3 _2820 = push.normal0.xyz - _125;
+                if (dot(_2820, _2820) > 64.0)
                 {
-                    _2750 = _2751;
+                    _2776 = _2777;
                 }
                 else
                 {
-                    vec3 _2837 = push.normal1.xyz - push.normal0.xyz;
-                    float _2843 = clamp(dot(_125 - push.normal0.xyz, _2837) / max(dot(_2837, _2837), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
-                    vec3 _2846 = _125 - (push.normal0.xyz + (_2837 * _2843));
-                    vec2 _2848 = _2846.xy;
-                    vec2 _2860 = _2837.xy;
-                    vec2 _2866 = _2848 - (_2860 * (0.119999997317790985107421875 * inversesqrt(0.039999999105930328369140625 + dot(_2860, _2860))));
-                    vec3 _2871 = vec3(_2866 * inversesqrt(0.0030000000260770320892333984375 + dot(_2866, _2866)), ((1.0 - smoothstep(0.12999999523162841796875, 0.62999999523162841796875, length(_2848))) * (1.0 - smoothstep(0.25, 0.64999997615814208984375, abs(_2846.z)))) * (1.0 - smoothstep(0.0350000001490116119384765625, 0.560000002384185791015625, mix(0.0, 0.180000007152557373046875, _2843))));
-                    vec3 _2874 = push.normal2.xyz - push.normal1.xyz;
-                    float _2880 = clamp(dot(_125 - push.normal1.xyz, _2874) / max(dot(_2874, _2874), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
-                    vec3 _2883 = _125 - (push.normal1.xyz + (_2874 * _2880));
-                    vec2 _2885 = _2883.xy;
-                    vec2 _2897 = _2874.xy;
-                    vec2 _2903 = _2885 - (_2897 * (0.119999997317790985107421875 * inversesqrt(0.039999999105930328369140625 + dot(_2897, _2897))));
-                    vec3 _2908 = vec3(_2903 * inversesqrt(0.0030000000260770320892333984375 + dot(_2903, _2903)), ((1.0 - smoothstep(0.12999999523162841796875, 0.62999999523162841796875, length(_2885))) * (1.0 - smoothstep(0.25, 0.64999997615814208984375, abs(_2883.z)))) * (1.0 - smoothstep(0.0350000001490116119384765625, 0.560000002384185791015625, mix(0.180000007152557373046875, 0.560000002384185791015625, _2880))));
-                    float _2804 = _2908.z;
-                    float _2805 = _2871.z;
-                    float _2810 = max(_2805, _2804);
-                    vec3 _2812 = _2751;
-                    vec2 _2820 = _2812.xy + ((((mix(_2871.xy, _2908.xy, vec2(smoothstep(-0.1500000059604644775390625, 0.1500000059604644775390625, _2804 - _2805))) * _2776) * 0.86000001430511474609375) - (_2755.xy * 0.4799999892711639404296875)) * _2810);
-                    vec3 _4256 = _2812;
-                    _4256.x = _2820.x;
-                    _4256.y = _2820.y;
-                    _4256.z = _4256.z - ((_2756 * _2810) * (0.319999992847442626953125 + (0.319999992847442626953125 * smoothstep(0.039999999105930328369140625, 0.37999999523162841796875, _2756))));
-                    _2751 = _4256;
-                    _2750 = _4256;
+                    vec3 _2863 = push.normal1.xyz - push.normal0.xyz;
+                    float _2869 = clamp(dot(_125 - push.normal0.xyz, _2863) / max(dot(_2863, _2863), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
+                    vec3 _2872 = _125 - (push.normal0.xyz + (_2863 * _2869));
+                    vec2 _2874 = _2872.xy;
+                    vec2 _2886 = _2863.xy;
+                    vec2 _2892 = _2874 - (_2886 * (0.119999997317790985107421875 * inversesqrt(0.039999999105930328369140625 + dot(_2886, _2886))));
+                    vec3 _2897 = vec3(_2892 * inversesqrt(0.0030000000260770320892333984375 + dot(_2892, _2892)), ((1.0 - smoothstep(0.12999999523162841796875, 0.62999999523162841796875, length(_2874))) * (1.0 - smoothstep(0.25, 0.64999997615814208984375, abs(_2872.z)))) * (1.0 - smoothstep(0.0350000001490116119384765625, 0.560000002384185791015625, mix(0.0, 0.180000007152557373046875, _2869))));
+                    vec3 _2900 = push.normal2.xyz - push.normal1.xyz;
+                    float _2906 = clamp(dot(_125 - push.normal1.xyz, _2900) / max(dot(_2900, _2900), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
+                    vec3 _2909 = _125 - (push.normal1.xyz + (_2900 * _2906));
+                    vec2 _2911 = _2909.xy;
+                    vec2 _2923 = _2900.xy;
+                    vec2 _2929 = _2911 - (_2923 * (0.119999997317790985107421875 * inversesqrt(0.039999999105930328369140625 + dot(_2923, _2923))));
+                    vec3 _2934 = vec3(_2929 * inversesqrt(0.0030000000260770320892333984375 + dot(_2929, _2929)), ((1.0 - smoothstep(0.12999999523162841796875, 0.62999999523162841796875, length(_2911))) * (1.0 - smoothstep(0.25, 0.64999997615814208984375, abs(_2909.z)))) * (1.0 - smoothstep(0.0350000001490116119384765625, 0.560000002384185791015625, mix(0.180000007152557373046875, 0.560000002384185791015625, _2906))));
+                    float _2830 = _2934.z;
+                    float _2831 = _2897.z;
+                    float _2836 = max(_2831, _2830);
+                    vec3 _2838 = _2777;
+                    vec2 _2846 = _2838.xy + ((((mix(_2897.xy, _2934.xy, vec2(smoothstep(-0.1500000059604644775390625, 0.1500000059604644775390625, _2830 - _2831))) * _2802) * 0.86000001430511474609375) - (_2781.xy * 0.4799999892711639404296875)) * _2836);
+                    vec3 _4282 = _2838;
+                    _4282.x = _2846.x;
+                    _4282.y = _2846.y;
+                    _4282.z = _4282.z - ((_2782 * _2836) * (0.319999992847442626953125 + (0.319999992847442626953125 * smoothstep(0.039999999105930328369140625, 0.37999999523162841796875, _2782))));
+                    _2777 = _4282;
+                    _2776 = _4282;
                 }
             }
         }
         morph = 0.0;
-        localPosition = _2750;
+        localPosition = _2776;
     }
     else
     {
@@ -131,56 +131,56 @@ void main()
         {
             vec3 target = (localPosition_1 + push.normal1.xyz) + input_normal;
             float _324 = clamp(((max(abs(target.x), max(abs(target.y), abs(target.z))) * push.normal0.x) - push.normal0.y) * push.normal0.z, 0.0, 1.0);
-            float _2910;
+            float _2936;
             {
-                bool _2911;
+                bool _2937;
                 if (input_colorBgra.x > 0.999000012874603271484375)
                 {
-                    _2911 = input_colorBgra.y > 0.999000012874603271484375;
+                    _2937 = input_colorBgra.y > 0.999000012874603271484375;
                 }
                 else
                 {
-                    _2911 = false;
+                    _2937 = false;
                 }
-                if (_2911)
+                if (_2937)
                 {
-                    _2911 = input_colorBgra.z > 0.999000012874603271484375;
+                    _2937 = input_colorBgra.z > 0.999000012874603271484375;
                 }
                 else
                 {
-                    _2911 = false;
+                    _2937 = false;
                 }
-                if (_2911)
+                if (_2937)
                 {
-                    float _2932 = input_colorBgra.w * 3.0;
-                    float _2912;
-                    if (_2932 < 0.5)
+                    float _2958 = input_colorBgra.w * 3.0;
+                    float _2938;
+                    if (_2958 < 0.5)
                     {
-                        _2912 = 0.0;
+                        _2938 = 0.0;
                     }
                     else
                     {
-                        if (_2932 < 1.5)
+                        if (_2958 < 1.5)
                         {
-                            _2912 = _324;
+                            _2938 = _324;
                         }
                         else
                         {
-                            if (_2932 < 2.5)
+                            if (_2958 < 2.5)
                             {
-                                _2912 = 1.0 - _324;
+                                _2938 = 1.0 - _324;
                             }
                             else
                             {
-                                _2912 = 1.0;
+                                _2938 = 1.0;
                             }
                         }
                     }
-                    _2910 = _2912;
+                    _2936 = _2938;
                 }
                 else
                 {
-                    _2910 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _324);
+                    _2936 = input_colorBgra.z + ((input_colorBgra.y - input_colorBgra.x) * _324);
                 }
             }
             if (push.normal0.w > 2.5)
@@ -197,9 +197,9 @@ void main()
                 {
                     morph = _324;
                 }
-                morph = _2910 * morph;
+                morph = _2936 * morph;
             }
-            _4127 = morph;
+            _4153 = morph;
             morph = _324;
             localPosition = localPosition_1 + (input_normal * _324);
         }
@@ -212,20 +212,20 @@ void main()
     vec4 _433 = vec4(localPosition, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
     vec4 clip = _433;
     float _436 = _433.y;
-    float _2955;
+    float _2981;
     if (_447)
     {
-        _2955 = -_436;
+        _2981 = -_436;
     }
     else
     {
-        _2955 = _436;
+        _2981 = _436;
     }
-    vec4 _4262 = clip;
-    _4262.y = _2955;
-    _4262.z = (_4262.w - _4262.z) * 0.5;
-    clip = _4262;
-    vec4 _4122 = _4262;
+    vec4 _4288 = clip;
+    _4288.y = _2981;
+    _4288.z = (_4288.w - _4288.z) * 0.5;
+    clip = _4288;
+    vec4 _4148 = _4288;
     vec3 localNormal;
     if (input_surfaceNormal.w > 0.5)
     {
@@ -254,11 +254,11 @@ void main()
     }
     if (_23)
     {
-        vec2 _2969 = ((input_surfaceNormal.xy * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
-        float _2970 = dot(_2969, _2969);
-        vec2 _2984 = ((input_surfaceNormal.zw * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
-        float _2985 = dot(_2984, _2984);
-        localNormal = mix(vec3(_2969 * 2.0, max(0.0, 1.0 - _2970)) / vec3(1.0 + _2970), vec3(_2984 * 2.0, max(0.0, 1.0 - _2985)) / vec3(1.0 + _2985), vec3(morph));
+        vec2 _2995 = ((input_surfaceNormal.xy * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
+        float _2996 = dot(_2995, _2995);
+        vec2 _3010 = ((input_surfaceNormal.zw * 255.0) - vec2(127.0)) * vec2(0.007936508394777774810791015625);
+        float _3011 = dot(_3010, _3010);
+        localNormal = mix(vec3(_2995 * 2.0, max(0.0, 1.0 - _2996)) / vec3(1.0 + _2996), vec3(_3010 * 2.0, max(0.0, 1.0 - _3011)) / vec3(1.0 + _3011), vec3(morph));
     }
     if (ramped)
     {
@@ -272,7 +272,7 @@ void main()
     {
         localNormal = ((push.normal0.xyz * localNormal.x) + (push.normal1.xyz * localNormal.y)) + (push.normal2.xyz * localNormal.z);
     }
-    vec3 _4126 = localNormal;
+    vec3 _4152 = localNormal;
     if (!grass)
     {
         if (ramped)
@@ -284,7 +284,7 @@ void main()
             localPosition = ((push.normal0.xyz * localPosition.x) + (push.normal1.xyz * localPosition.y)) + (push.normal2.xyz * localPosition.z);
         }
     }
-    vec3 _4128 = localPosition;
+    vec3 _4154 = localPosition;
     vec2 _25;
     if (ramped)
     {
@@ -294,8 +294,8 @@ void main()
     {
         _25 = input_diffuseUv;
     }
-    vec2 _4123 = _25;
-    vec2 _4124 = input_lightmapUv;
+    vec2 _4149 = _25;
+    vec2 _4150 = input_lightmapUv;
     vec4 _26;
     if (ramped)
     {
@@ -305,12 +305,12 @@ void main()
     {
         _26 = input_colorBgra.zyxw;
     }
-    gl_Position = _4122;
-    entryPointParam_vertexMain_diffuseUv = _4123;
-    entryPointParam_vertexMain_lightmapUv = _4124;
+    gl_Position = _4148;
+    entryPointParam_vertexMain_diffuseUv = _4149;
+    entryPointParam_vertexMain_lightmapUv = _4150;
     entryPointParam_vertexMain_color = _26;
-    entryPointParam_vertexMain_worldNormal = _4126;
-    entryPointParam_vertexMain_fade = _4127;
-    entryPointParam_vertexMain_surfacePosition = _4128;
+    entryPointParam_vertexMain_worldNormal = _4152;
+    entryPointParam_vertexMain_fade = _4153;
+    entryPointParam_vertexMain_surfacePosition = _4154;
 }
 

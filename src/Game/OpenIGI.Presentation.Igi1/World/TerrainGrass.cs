@@ -17,6 +17,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
     private readonly GrassTrail _trail = new();
     private GrassMotion? _motion;
     private readonly Dictionary<TerrainChunkEntry, Patch> _cache = [];
+    private float[]? _density;
     private readonly List<TerrainChunkEntry> _expired = [];
     private readonly List<(TerrainChunkEntry Entry, Vector3d Origin, float Distance)> _visible = [];
     private bool _enabled;
@@ -81,6 +82,13 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
             return;
         }
 
+        // A live PBR switch can turn meadow back into gravel under a cached patch.
+        if (!ReferenceEquals(_density, tiles.GrassDensity))
+        {
+            ClearMeshes();
+            _density = tiles.GrassDensity;
+        }
+
         // The terrain already casts. Keep short, distance-thinned blades out of the static ray scene.
         bool pause = device.AcceptsShadowCasters;
         if (pause)
@@ -98,7 +106,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
                 if (!_cache.TryGetValue(entry, out var patch))
                 {
                     _builder.Profile = tiles.Grass;
-                    _builder.Build(entry.Geometry, origin, tiles.GrassDensity, _floors);
+                    _builder.Build(entry.Geometry, origin, _density, _floors);
                     try
                     {
                         patch = _builder.Indices.IsEmpty ? new Patch(default, 0)
@@ -115,7 +123,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
 
                 patch.LastUsed = frame;
                 float fade = Math.Clamp((Range - distance) / (Range - 8), 0, 1);
-                int roots = (int)(patch.Roots * fade * fade);
+                int roots = (int)(patch.Roots * (fade * (0.55f + (0.45f * fade))));
                 if (roots > 0)
                 {
                     bool far = distance > 10;
@@ -147,7 +155,7 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
         }
     }
 
-    internal void Clear()
+    private void ClearMeshes()
     {
         foreach (var patch in _cache.Values)
         {
@@ -155,6 +163,12 @@ internal sealed class TerrainGrass(IGraphicsDevice device, IOpenIgiLogger logger
         }
 
         _cache.Clear();
+        _density = null;
+    }
+
+    internal void Clear()
+    {
+        ClearMeshes();
         _expired.Clear();
         _visible.Clear();
     }

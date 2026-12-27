@@ -89,7 +89,7 @@ internal static class TreeTextures
         var twig = new Bgra32(48, 62, 69, 255);
 
         // Tapered, two-tone leaves with a lighter edge on one side of the midrib.
-        void Stroke(float x, float y, float dx, float dy, float width, Bgra32 colour)
+        void Stroke(float x, float y, float dx, float dy, float width, Bgra32 colour, bool leaf = false)
         {
             float length = MathF.Sqrt((dx * dx) + (dy * dy));
             float inverse = 1 / length;
@@ -97,6 +97,12 @@ internal static class TreeTextures
             {
                 float f = t * inverse;
                 float breadth = width * MathF.Sqrt(4 * f * (1 - f));
+                if (leaf)
+                {
+                    // A broad base, serrated margin and pointed tip.
+                    breadth *= (1.32f - (0.72f * f)) * (0.94f + (0.06f * MathF.Cos(t * 2.4f)));
+                }
+
                 for (float s = -breadth; s <= breadth; s += 0.75f)
                 {
                     int px = (int)(x + (dx * f) - (dy * inverse * s));
@@ -110,7 +116,13 @@ internal static class TreeTextures
             }
         }
 
-        Stroke(256, 530, 0, -510, 5, twig);
+        // The centre twig meanders inside the spray, with a straight attachment
+        // at the root and a finer tip. All side branches start on this centreline.
+        static float Spine(float y) => 256 + (MathF.Sin((512 - y) * 0.023f) * 7);
+        for (int y = 520; y > 24; y -= 16)
+        {
+            Stroke(Spine(y), y + 3, Spine(y - 16) - Spine(y), -22, 1.4f + (y * 0.008f), twig);
+        }
         int sprays = pine ? 23 : 14;
         for (int k = 0; k < sprays; ++k)
         {
@@ -119,37 +131,48 @@ internal static class TreeTextures
             float reach = pine ? 1 - (0.74f * t) : MathF.Sqrt(1 - MathF.Pow((t * 1.65f) - 0.74f, 2));
             float side = (k % 2 == 0 ? 1 : -1) * reach * rng.Next(143, 207);
             float rise = -rng.Next(32, 95) * (1 - (t * 0.7f));
-            Stroke(256, y, side, rise, 2.4f, twig);
+            Stroke(Spine(y), y, side, rise, 2.4f, twig);
             int shoots = rng.Next(9, 15);
             for (int j = 0; j < shoots; ++j)
             {
                 float along = (j + rng.NextSingle()) / shoots;
-                float x0 = 256 + (along * side);
+                float x0 = Spine(y) + (along * side);
                 float y0 = y + (along * rise);
                 float dx = (side * 0.17f) + rng.Next(-21, 21);
                 float dy = (j % 2 == 0 ? -1 : 1) * rng.Next(19, 57) * (1 - (0.32f * t));
                 Stroke(x0, y0, dx, dy, 1.3f, twig);
-                int blades = pine ? 18 : rng.Next(4, 8);
+                int blades = pine ? 22 : rng.Next(4, 8);
                 float direction = MathF.Atan2(dy, dx);
                 int cluster = rng.Next(-14, 14) + (int)(along * 13);
                 for (int b = 0; b < blades; ++b)
                 {
                     // Alternate leaves along the shoot and narrow the angle
                     // towards the tip, with a terminal leaf along the midrib.
-                    float f = (b + rng.NextSingle()) / blades;
-                    float angle = direction + ((b % 2 == 0 ? 1 : -1) * (1 - f) * (0.87f + rng.NextSingle()));
-                    float length = pine ? rng.Next(10, 25) : rng.Next(17, 34);
-                    int green = (pine ? 110 : 83) + cluster + rng.Next(-12, 20);
+                    float f = pine ? ((b / 2) * 2f + 0.5f) / blades : (b + rng.NextSingle()) / blades;
+                    float sign = b % 2 == 0 ? 1 : -1;
+                    // Needles start in pairs, sweeping inwards at the bud. Broad
+                    // leaves alternate with space for a short stalk and a midrib.
+                    float sweep = pine ? (1.26f - (0.91f * f)) : (1 - f) * 1.48f;
+                    float angle = direction + (sign * sweep * (0.74f + (rng.NextSingle() * 0.56f)));
+                    float length = pine ? rng.Next(12, 26) : rng.Next(20, 36);
+                    int green = (pine ? 93 : 81) + cluster + (int)(f * 21) + rng.Next(-10, 15);
                     var colour = pine
-                        ? new Bgra32((byte)(green * 0.84f), (byte)green, (byte)(green * 0.78f), 255)
-                        : new Bgra32((byte)(green * 0.55f), (byte)green, (byte)(green * (0.74f + (0.12f * t))), 255);
+                        ? new Bgra32((byte)(green * 0.77f), (byte)green, (byte)(green * (0.71f + (0.13f * f))), 255)
+                        : new Bgra32((byte)(green * 0.52f), (byte)green, (byte)(green * (0.71f + (0.16f * t))), 255);
                     float x = x0 + (f * dx);
                     float y1 = y0 + (f * dy);
                     float vx = MathF.Cos(angle) * length;
                     float vy = MathF.Sin(angle) * length;
-                    Stroke(x, y1, vx, vy, pine ? 1.65f : length * 0.28f, colour);
-                    if (!pine)
+                    if (pine)
                     {
+                        Stroke(x, y1, vx, vy, 1.36f, colour);
+                    }
+                    else
+                    {
+                        Stroke(x, y1, vx * 0.15f, vy * 0.15f, 0.9f, twig);
+                        x += vx * 0.12f;
+                        y1 += vy * 0.12f;
+                        Stroke(x, y1, vx, vy, length * 0.26f, colour, leaf: true);
                         Stroke(x, y1, vx * 0.82f, vy * 0.82f, 0.68f,
                             new Bgra32(colour.B, (byte)(green + 12), (byte)(colour.R + 14), 255));
                     }

@@ -939,9 +939,18 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     {
         authored_0 = authoredTerrain_0;
     }
-    var foliage_0 : bool = (push_0.normal0_0.w) == -1.25f;
+    var mappedLeaf_0 : bool = (push_0.normal0_0.w) == -2.75f;
+    var foliage_0 : bool;
+    if((push_0.normal0_0.w) == -1.25f)
+    {
+        foliage_0 = true;
+    }
+    else
+    {
+        foliage_0 = mappedLeaf_0;
+    }
     var matte_0 : bool;
-    if(foliage_0)
+    if((push_0.normal0_0.w) == -1.25f)
     {
         matte_0 = true;
     }
@@ -1202,6 +1211,14 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     else
     {
         if(porous_0)
+        {
+            groundTile_0 = true;
+        }
+        else
+        {
+            groundTile_0 = mappedLeaf_0;
+        }
+        if(groundTile_0)
         {
             phase_1 = 0.2800000011920929f;
         }

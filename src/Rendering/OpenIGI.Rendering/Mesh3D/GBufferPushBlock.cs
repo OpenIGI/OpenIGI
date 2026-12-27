@@ -69,6 +69,9 @@ public static class GBufferPushBlock
     /// <summary>Thin leaves, separate from matte bodies and the authored map range.</summary>
     public const float FoliageMode = -1.25f;
 
+    /// <summary>Thin leaves with authored tangent normals and roughness.</summary>
+    public const float AuthoredFoliageMode = -2.75f;
+
     /// <summary>Untextured grass. The three rotation columns contain patch-local player samples.</summary>
     public const float GrassMode = -1.375f;
 
@@ -157,7 +160,7 @@ public static class GBufferPushBlock
             block[19] = blend == BlendMode.Modulate2X
                 ? GroundBakeMode
                 : state.GroundDetail ? GroundDetailMode
-                : state.Material.Foliage ? FoliageMode
+                : state.Material.Foliage ? (state.Material.AuthoredDetail ? AuthoredFoliageMode : FoliageMode)
                 : state.Material.AuthoredDetail && state.Material.Matte ? AuthoredMatteMode
                 : state.Material.AuthoredDetail ? AuthoredDetailMode
                 : state.Material.Matte ? MatteMode

@@ -586,8 +586,9 @@ GBufferTargets fragmentMain(Varyings input)
 
     // Both body modes stay matte. AuthoredMatteMode (-2.5) also needs the
     // authored tangent normal and packing, unlike the derived body mode (-1).
-    bool foliage = push.normal0.w == -1.25;
-    bool matte = foliage || push.normal0.w == -1.375 || push.normal0.w == -1.0 || push.normal0.w == -2.5;
+    bool mappedLeaf = push.normal0.w == -2.75;
+    bool foliage = push.normal0.w == -1.25 || mappedLeaf;
+    bool matte = push.normal0.w == -1.25 || push.normal0.w == -1.375 || push.normal0.w == -1.0 || push.normal0.w == -2.5;
 
     float roughness = push.material.x;
     float metallic = push.material.y;
@@ -813,7 +814,7 @@ GBufferTargets fragmentMain(Varyings input)
     // reflects nothing and lends the slot to how brightly it emits instead.
     float specular = shadingModel == kShadingModelUnlit
         ? EncodeEmissiveStrength(push.material.z)
-        : (porous ? 0.28 : 0.5);
+        : (porous || mappedLeaf ? 0.28 : 0.5);
 
     // Stock ground has no specular response. An authored terrain layer supplies its own roughness.
     //

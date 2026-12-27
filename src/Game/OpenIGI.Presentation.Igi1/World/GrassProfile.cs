@@ -15,6 +15,12 @@ internal sealed record GrassProfile(float Short, float Tall, IReadOnlyDictionary
 
     internal float Weight(string? label) => label is null ? 0 : Density.GetValueOrDefault(label);
 
+    // The HD meadow scan also covers a gravel page. Respect explicit opt-outs.
+    internal float ScanWeight(string? label, string surface) =>
+        surface == "meadow" && label == "Mossy gravel" && Weight(label) > 0
+            ? Math.Max(Weight(label), Weight("Grass path"))
+            : Weight(label);
+
     internal static GrassProfile Read(ReadOnlyMemory<byte> bytes)
     {
         var profile = JsonSerializer.Deserialize(bytes.Span, GrassJson.Default.GrassProfile);

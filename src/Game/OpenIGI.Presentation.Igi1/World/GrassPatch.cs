@@ -42,9 +42,10 @@ internal readonly record struct GrassFloor(Vector3d Origin, Matrix3f ToLocal, Ve
 /// <summary>Scatter in a world-anchored jittered grid. Sample the actual triangles, including terrain edits and smoothing.</summary>
 internal sealed class GrassPatch
 {
-    private const int CellsPerMetre = 4;
-    private const float TuftDensityScale = 1.2f;
-    private const int RootsPerTuft = 10;
+    // Spread smaller clumps over each 8 m leaf. Even 48² fully occupied
+    // cells use only 55,296 vertices, within one 16-bit mesh.
+    private const int CellsPerMetre = 6;
+    private const int RootsPerTuft = 4;
     internal const int VerticesPerRoot = 6;
     internal const int NearIndicesPerRoot = 12;
     internal const int FarIndicesPerRoot = 6;
@@ -176,9 +177,11 @@ internal sealed class GrassPatch
                 }
 
                 float weight = wa + (u * (wb - wa)) + (v * (wc - wa));
-                float patch = 0.73f + (0.25f * MathF.Sin((cellX + x) * 0.23f + MathF.Cos((cellY + y) * 0.35f)))
-                    + (0.23f * MathF.Cos((cellX + cellY + x + y) * 0.19f));
-                if (Next(ref state) < weight * patch * TuftDensityScale && _vertices.Count <= ushort.MaxValue - (RootsPerTuft * VerticesPerRoot))
+                // Keep the large-scale height variation, but avoid deep holes where
+                // a material transition coincides with a sparse part of the field.
+                float patch = 1.18f + (0.16f * MathF.Sin((cellX + x) * 0.15f + MathF.Cos((cellY + y) * 0.23f)))
+                    + (0.14f * MathF.Cos((cellX + cellY + x + y) * 0.13f));
+                if (Next(ref state) < weight * patch && _vertices.Count <= ushort.MaxValue - (RootsPerTuft * VerticesPerRoot))
                 {
                     var point = a + (ab * u) + (ac * v);
                     if (!floors.IsEmpty && Covered(origin + new Vector3d(point.X, point.Y, point.Z), floors))
@@ -246,35 +249,42 @@ internal sealed class GrassPatch
         {
             angle += 2.4f;
             var dir = new Vector3f(MathF.Cos(angle), MathF.Sin(angle), 0);
-            var side = new Vector3f(-dir.Y, dir.X, 0) * (0.005f + (0.007f * Next(ref state)));
+            var tangent = new Vector3f(-dir.Y, dir.X, 0);
+            float width = 0.005f + (0.007f * Next(ref state));
+            var side = tangent * width;
             var offset = dir * (0.074f * Next(ref state));
             var root = point + offset - (Vector3f.UnitZ * (0.022f + Vector3f.Dot(offset, slope)));
-            float length = height * (0.52f + (Next(ref state) * 0.66f));
-            float bend = 0.14f + ((0.86f - (0.32f * growth)) * Next(ref state));
-            var lean = (dir * bend) + (Vector3f.UnitX * 0.17f);
-            var middle = root + (((Vector3f.UnitZ * 0.59f) + (lean * 0.21f)) * length);
-            var tip = root + (((Vector3f.UnitZ * (1.1f - (bend * 0.42f))) + lean) * length);
-            var normal = (slope + (dir * 0.31f)).Normalized();
-            float shade = 0.77f + (Next(ref state) * 0.23f);
-            var baseColour = new Bgra32(19, 38, 34, 255);
-            var midColour = new Bgra32((byte)(43 * shade), (byte)((104 - (straw * 7)) * shade),
-                (byte)((78 + (straw * 30)) * shade), 255);
-            var colour = new Bgra32((byte)(80 * shade), (byte)((155 - (straw * 17)) * shade),
-                (byte)((120 + (straw * 45)) * shade), 255);
-            // Untextured blades carry a common hinge and wind phase in the two free UV pairs.
-            void Add(Vector3f vertex, Bgra32 tint) =>
-                _vertices.Add(new Vertex3D(vertex, normal, root.X, root.Y, root.Z, phase, tint));
-            Add(root - side, baseColour);
-            Add(root + side, baseColour);
-            Add(middle - (side * 0.76f), midColour);
-            Add(middle + (side * 0.76f), midColour);
-            Add(tip, colour);
-            // A second blade fans away from the curled one. Reuse its root edge and vary
-            // the parting angle without changing the existing tuft distribution.
-            var tangent = new Vector3f(-dir.Y, dir.X, 0);
+            // The core stays upright while older outer blades arc out and dry at the tips.
+            float outer = i / (RootsPerTuft - 1f);
+            float length = height * (0.65f + (Next(ref state) * 0.58f)) * (1 - (0.28f * outer * outer));
+            float bend = 0.12f + (0.24f * outer) + ((0.75f - (0.28f * growth)) * Next(ref state));
+            var lean = (dir * bend) + (Vector3f.UnitX * 0.12f);
+            var middle = root + (((Vector3f.UnitZ * 0.54f) + (lean * 0.24f)) * length);
+            var tip = root + (((Vector3f.UnitZ * (1.04f - (bend * bend * 0.38f))) + (lean * 0.83f)) * length);
+            float twist = (Next(ref state) - 0.5f) * 1.65f;
+            var span = (tangent + (dir * twist)).Normalized();
+            var half = span * (width * 0.71f);
+            var normal = (slope + (dir * (0.22f + (0.3f * bend)))).Normalized();
+            var fold = span * 0.34f;
+            float shade = 0.94f + (twist * 0.1f) - (0.08f * outer);
+            float dry = Math.Min(1, (0.82f * straw) + (0.34f * outer * outer));
+            var baseColour = new Bgra32(22, 43, 35, 255);
+            var midColour = new Bgra32((byte)(45 * shade), (byte)((110 - (dry * 9)) * shade),
+                (byte)((71 + (dry * 42)) * shade), 255);
+            var colour = new Bgra32((byte)(78 * shade), (byte)((160 - (dry * 14)) * shade),
+                (byte)((112 + (dry * 62)) * shade), 255);
+            // Shared hinge and wind phase for both LODs. Opposing edge normals
+            // suggest a folded midrib without extra vertices or a second draw.
+            void Add(Vector3f vertex, Vector3f facing, Bgra32 tint) =>
+                _vertices.Add(new Vertex3D(vertex, facing, root.X, root.Y, root.Z, phase, tint));
+            Add(root - side, normal, baseColour);
+            Add(root + side, normal, baseColour);
+            Add(middle - half, (normal - fold).Normalized(), midColour);
+            Add(middle + half, (normal + fold).Normalized(), midColour);
+            Add(tip, normal, colour);
             var second = root + (((Vector3f.UnitZ * (0.54f + (0.38f * bend))) + (dir * 0.22f)
                 + (tangent * ((i & 1) == 0 ? 0.46f : -0.46f))) * length);
-            Add(second, colour);
+            Add(second, normal, colour);
         }
     }
 

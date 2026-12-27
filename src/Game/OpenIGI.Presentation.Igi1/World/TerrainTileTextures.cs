@@ -24,7 +24,9 @@ internal sealed class TerrainTileTextures
     private readonly Engine.Resources.ResourceOverrides? _overrides;
     private readonly IWorkScheduler _work;
     private TerrainMaterial[] _profiles = [];
-    internal float[] GrassDensity { get; private set; } = [];
+    private float[] _grassDensity = [];
+    private float[]? _scanDensity;
+    internal float[] GrassDensity => _scanDensity is not null && UsesGround(0) ? _scanDensity : _grassDensity;
     internal GrassProfile Grass { get; private set; } = GrassProfile.Default;
     private TextureHandle[] _corrected = [];
     private TextureHandle[] _authored = [];
@@ -129,7 +131,7 @@ internal sealed class TerrainTileTextures
 
         TextureHandle[] handles = new TextureHandle[atlas.Tiles.Count];
         _profiles = new TerrainMaterial[handles.Length];
-        GrassDensity = new float[handles.Length];
+        _grassDensity = new float[handles.Length];
         _corrected = new TextureHandle[handles.Length];
         _authored = new TextureHandle[handles.Length];
         _ground = new GroundChoices?[handles.Length];
@@ -213,7 +215,7 @@ internal sealed class TerrainTileTextures
             }
 
             _profiles[i] = _materials.TerrainFor(tile.GetLevel(0));
-            GrassDensity[i] = Grass.Weight(_profiles[i].Label);
+            _grassDensity[i] = Grass.Weight(_profiles[i].Label);
             if (_profiles[i].HighlightKnee != 0)
             {
                 // Keep the original available for live switches to Vanilla.
@@ -245,6 +247,14 @@ internal sealed class TerrainTileTextures
         if (sources.All(source => source is not null))
         {
             _scans = TerrainScans.TryLoad(atlas, _device, _detailMaps, _logger, _overrides);
+            if (_scans is not null)
+            {
+                _scanDensity = new float[_profiles.Length];
+                for (int i = 0; i < _profiles.Length; ++i)
+                {
+                    _scanDensity[i] = Grass.ScanWeight(_profiles[i].Label, _scans[i].Name);
+                }
+            }
         }
 
         if (_scans is null)
@@ -319,7 +329,8 @@ internal sealed class TerrainTileTextures
 
         _tiles = [];
         _profiles = [];
-        GrassDensity = [];
+        _grassDensity = [];
+        _scanDensity = null;
         _corrected = [];
         _authored = [];
         foreach (var choice in _ground)

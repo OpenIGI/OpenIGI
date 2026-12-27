@@ -89,6 +89,85 @@ public sealed class VegetationTests
         Assert.Null(TreeGeometry.Grow(original, count, pine, 1, false));
     }
 
+    [Fact]
+    public void PackedCrownsScaleToEveryRootAndSeparateLeavesFromWood()
+    {
+        var prototype = TreeSample();
+        TreeGeometry.Site[] sites = [new(new(5, 6, 3), 9), new(new(-5, 6, 0), 14)];
+        var parts = PackedTree.Place(sites, 0, prototype, prototype);
+        Assert.Equal(2, parts.Length);
+        Assert.Equal(SubsetBlend.Opaque, parts[0].Subsets[0].Blend);
+        Assert.Equal(SubsetBlend.AlphaTested, parts[1].Subsets[0].Blend);
+        foreach (var piece in parts)
+        {
+            Assert.Equal(new ushort[] { 0, 1, 2, 3, 4, 5 }, piece.Indices);
+            Assert.Equal(sites[0].Root, piece.Vertices[0].Position);
+            Assert.Equal(sites[1].Root, piece.Vertices[3].Position);
+            Assert.Equal(12, piece.Vertices[1].Position.Z);
+            Assert.Equal(14, piece.Vertices[4].Position.Z);
+            Assert.Equal(new Bgra32(45, 136, 88, 255), piece.Vertices[1].Colour);
+            Assert.All(piece.Vertices, v => Assert.InRange(v.Normal.Length, 0.999f, 1.001f));
+            Assert.Equal(1, piece.Vertices[2].DiffuseU);
+        }
+    }
+
+    [Fact]
+    public void PackedTreeRejectsInvalidSizesTruncationOrOutOfRangeIndices()
+    {
+        TreeGeometry.Site[] sites = [new(Vector3f.Zero, 10)];
+        var bytes = TreeSample();
+        for (int length = 0; length < bytes.Length; length++)
+        {
+            Assert.Throws<InvalidDataException>(() => PackedTree.Place(sites, 0, bytes.AsMemory(0, length), default));
+        }
+
+        bytes[^2] = 3;
+        Assert.Throws<InvalidDataException>(() => PackedTree.Place(sites, 0, bytes, default));
+        bytes[15] = 127;
+        Assert.Throws<InvalidDataException>(() => PackedTree.Place(sites, 0, bytes, default));
+    }
+
+    [Fact]
+    public void PackedGrovesStartNewBatchesBeforeIndicesWrap()
+    {
+        var prototype = TreeSample(32768);
+        TreeGeometry.Site[] sites = [new(Vector3f.Zero, 10), new(Vector3f.UnitZ, 12)];
+        var parts = PackedTree.Place(sites, 0, prototype, prototype);
+        Assert.Equal(4, parts.Length);
+        Assert.All(parts, part => Assert.Equal(new ushort[] { 0, 1, 2 }, part.Indices));
+        Assert.Equal(2, parts.Count(p => p.Subsets[0].Blend == SubsetBlend.AlphaTested));
+        Assert.Equal(2, parts.Count(p => p.Vertices[0].Position == sites[1].Root));
+    }
+
+    private static byte[] TreeSample(int vertices = 3)
+    {
+        using MemoryStream data = new();
+        using BinaryWriter writer = new(data);
+        writer.Write("TRE1"u8);
+        writer.Write(2);
+        for (int kind = 0; kind < 2; kind++)
+        {
+            writer.Write(kind);
+            writer.Write(vertices);
+            writer.Write(3);
+            for (int v = 0; v < vertices; v++)
+            {
+                writer.Write((short)(v == 2 ? 4096 : 0));
+                writer.Write((short)0);
+                writer.Write((short)(v == 1 ? 24576 : 0));
+                writer.Write(new byte[] { 0, 127, 0, 88, 136, 45 });
+                writer.Write((short)(kind == 0 ? 1024 : 30000));
+                writer.Write((short)0);
+            }
+
+            writer.Write((ushort)0);
+            writer.Write((ushort)1);
+            writer.Write((ushort)2);
+        }
+
+        return data.ToArray();
+    }
+
     /// <summary>No open rims at bends, detached ends or shading seams down the bark.</summary>
     [Theory]
     [InlineData(true, false)]
@@ -229,6 +308,9 @@ public sealed class VegetationTests
         {
             var root = (blades[i].Position + blades[i + 1].Position) * 0.5f;
             Assert.InRange(root.Z - (0.25f * root.X), -0.023f, -0.021f);
+            Assert.NotEqual(blades[i + 2].Normal, blades[i + 3].Normal);
+            Assert.InRange(blades[i + 2].Normal.Length, 0.999f, 1.001f);
+            Assert.InRange(blades[i + 3].Normal.Length, 0.999f, 1.001f);
             Assert.True(blades[i + 4].Position.Z > root.Z);
             Assert.True(blades[i + 5].Position.Z > root.Z);
             for (int j = i; j < i + GrassPatch.VerticesPerRoot; ++j)
@@ -309,11 +391,43 @@ public sealed class VegetationTests
         Assert.Equal(0.4f, GrassPatch.Weight(new Bgra32(0, 0, 102, 255)));
     }
 
-    private static TerrainChunkGeometry Ground(float slope)
+    [Fact]
+    public void MeadowCoverageFollowsTheScanAndRespectsPackExclusions()
+    {
+        var grass = GrassProfile.Default;
+        Assert.Equal(grass.Weight("Grass path"), grass.ScanWeight("Mossy gravel", "meadow"));
+        Assert.Equal(grass.Weight("Mossy gravel"), grass.ScanWeight("Mossy gravel", "gravel"));
+        Assert.Equal(0, grass.ScanWeight("Wet mud A", "mud"));
+        Assert.Equal(0, grass.ScanWeight(null, "meadow"));
+        var disabled = GrassProfile.Read("""{"Short":0.1,"Tall":0.3,"Density":{"Grass path":1,"Mossy gravel":0}}"""u8.ToArray());
+        Assert.Equal(0, disabled.ScanWeight("Mossy gravel", "meadow"));
+    }
+
+    [Fact]
+    public void FullMeadowCoversTheEntireEightMetreLeafWithoutWrappingIndices()
+    {
+        GrassPatch patch = new();
+        patch.Build(Ground(0, 4), Vector3d.Zero, [1]);
+        var blades = patch.Vertices;
+        int roots = blades.Length / GrassPatch.VerticesPerRoot;
+        Assert.InRange(roots, 8400, ushort.MaxValue / GrassPatch.VerticesPerRoot);
+        Assert.True(patch.Indices.ToArray().Max() < blades.Length);
+        int[] counts = new int[64];
+        for (int i = 0; i < blades.Length; i += GrassPatch.VerticesPerRoot)
+        {
+            int x = Math.Clamp((int)(blades[i].DiffuseU + 4), 0, 7);
+            int y = Math.Clamp((int)(blades[i].DiffuseV + 4), 0, 7);
+            counts[(y * 8) + x]++;
+        }
+
+        Assert.All(counts, n => Assert.True(n > 90));
+    }
+
+    private static TerrainChunkGeometry Ground(float slope, float r = 2)
     {
         Vertex3D Corner(float x, float y) => new(new Vector3f(x, y, x * slope), Vector3f.UnitZ, 0, 0,
             colour: new Bgra32(255, 255, 255, 255));
-        Vertex3D[] pass = [Corner(-2, -2), Corner(2, -2), Corner(-2, 2), Corner(2, 2)];
+        Vertex3D[] pass = [Corner(-r, -r), Corner(r, -r), Corner(-r, r), Corner(r, r)];
         return new TerrainChunkGeometry([.. pass, .. pass], [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7],
             [new(1, 0, 0, 6, true, false), new(1, 0, 6, 6, false, true)]);
     }
