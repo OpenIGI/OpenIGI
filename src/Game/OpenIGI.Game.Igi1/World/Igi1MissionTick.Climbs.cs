@@ -63,9 +63,16 @@ public sealed partial class Igi1MissionTick
 
         if (mission.Player is { IsInWorldInteraction: true } interacting)
         {
+            // A search takes its movement and drawer events from the body even without a renderer.
+            ILadderBody? body = soldiers is not null ? new PresentedLadderBody(soldiers) : null;
+            if (body is null && interacting.ActiveCabinet is not null && interacting.BodyAnimations is { } animations)
+            {
+                body = _ownLadderBody ??= new SimulatedLadderBody(animations);
+            }
+
             _ownInteraction.Tick(
                 interacting,
-                soldiers is null ? null : new PresentedLadderBody(soldiers),
+                body,
                 audio.PlayLadderStepSound,
                 audio.PlayBodyClipSounds);
             if (interacting.IsMountedStationaryGun)

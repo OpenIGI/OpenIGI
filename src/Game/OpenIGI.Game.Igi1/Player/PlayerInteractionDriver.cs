@@ -1,4 +1,5 @@
 ﻿using OpenIGI.Core.Numerics;
+using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
@@ -29,6 +30,8 @@ internal sealed class PlayerInteractionDriver
     private HeldGun? _mountedGun;
     private int _interactionTick;
     private bool _interactionUseArmed;
+    private int _cabinetAnimation;
+    private bool _cabinetOpeningEnded;
     private Vector3d _fenceRootDelta;
     private Vector3d _fenceAppliedDelta;
     private bool _fenceClipEnded;
@@ -132,6 +135,15 @@ internal sealed class PlayerInteractionDriver
     /// <param name="stepEventTime">The time of the step event (8) the clip crossed, if it crossed one.</param>
     internal void ApplyRootMotion(Vector3d rootDelta, bool clipEnded = false, float? stepEventTime = null)
     {
+        if (_activeInteraction?.Type == InteractionActivateType.Cabinet)
+        {
+            // Action_Begin enables exact motion. The renderer already adds the root's height above
+            // the floor, but the reach and the step back from the moving drawer are horizontal.
+            _body.Position += new Vector3d(rootDelta.X, rootDelta.Y, 0.0);
+            _cabinetOpeningEnded |= clipEnded;
+            return;
+        }
+
         if (_activeInteraction?.Type == InteractionActivateType.Wire)
         {
             // Both rides set exact motion (Human_SetExactMotion): the clip's root step moves the origin unscaled, the
@@ -159,7 +171,9 @@ internal sealed class PlayerInteractionDriver
     }
 
     /// <summary>Gets whether the active clip loops in the original state initializer.</summary>
-    internal bool AnimationLoops => LocomotionState is 30 or 32 or 35 or 36 or 42 or 43;
+    internal bool AnimationLoops => _activeInteraction?.Type == InteractionActivateType.Cabinet
+        ? _cabinetAnimation == InteractionClips.CabinetLoop
+        : LocomotionState is 30 or 32 or 35 or 36 or 42 or 43;
 
     /// <summary>Gets the retail held-interaction progress, or <see langword="null"/> outside a timed state.</summary>
     /// <remarks>
@@ -180,7 +194,7 @@ internal sealed class PlayerInteractionDriver
     internal int Animation => _activeInteraction?.Type switch
     {
         InteractionActivateType.Door => InteractionClips.PickLock,
-        InteractionActivateType.Cabinet => InteractionClips.Cabinet,
+        InteractionActivateType.Cabinet => _cabinetAnimation,
         InteractionActivateType.Terminal => InteractionClips.Terminal,
         InteractionActivateType.StationaryGun => 198,
         InteractionActivateType.Fence => HumanLocomotionStates.For(41).AnimationId,
@@ -326,6 +340,12 @@ internal sealed class PlayerInteractionDriver
                 _activeInteraction = interaction;
                 _interactionTick = 0;
                 _interactionUseArmed = false;
+                if (interaction.Type == InteractionActivateType.Cabinet)
+                {
+                    _cabinetAnimation = InteractionClips.Cabinet;
+                    _cabinetOpeningEnded = false;
+                }
+
                 double standingHeight = _body.Position.Z;
                 (Vector3d position, float facing) = interaction.BodyPose(_body.Position);
                 if (interaction.Type == InteractionActivateType.PlaceExplosive)
@@ -483,6 +503,11 @@ internal sealed class PlayerInteractionDriver
             return;
         }
 
+        if (interaction.Type == InteractionActivateType.Cabinet)
+        {
+            TickCabinet(interaction.DurationTicks);
+        }
+
         _interactionTick++;
         if (interaction.Type == InteractionActivateType.Fence)
         {
@@ -493,6 +518,22 @@ internal sealed class PlayerInteractionDriver
         if (_interactionTick >= interaction.DurationTicks)
         {
             End(completed: true, terrain);
+        }
+    }
+
+    // HumanPlayer_Use31Update (0x40C510) checks the previous advance's end bit, then on subsequent
+    // updates reserves the closing clip's length. The strict comparison precedes Action_Tick.
+    private void TickCabinet(int durationTicks)
+    {
+        if (_cabinetAnimation == InteractionClips.Cabinet && _cabinetOpeningEnded)
+        {
+            _cabinetAnimation = InteractionClips.CabinetLoop;
+        }
+        else if (_cabinetAnimation == InteractionClips.CabinetLoop
+            && _host.BodyAnimations?.TryGet(InteractionClips.CabinetEnd, out BoneAnimation end) == true
+            && _interactionTick > durationTicks - (int)MathF.Round(end.Duration / BoneAnimation.FrameStep))
+        {
+            _cabinetAnimation = InteractionClips.CabinetEnd;
         }
     }
 

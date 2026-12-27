@@ -4,8 +4,17 @@ namespace OpenIGI.Game.Igi1.Player;
 /// <remarks>Shared interaction clips from the state table at <c>0x538870</c>.</remarks>
 public static class InteractionClips
 {
-    /// <summary>Searching a cabinet.</summary>
+    /// <summary>Closing the cabinet drawer.</summary>
+    public const int CabinetEnd = 83;
+
+    /// <summary>Opening the cabinet drawer.</summary>
     public const int Cabinet = 84;
+
+    /// <summary>Searching the open drawer.</summary>
+    public const int CabinetLoop = 85;
+
+    internal static bool ContinuesSearch(int previous, int next) =>
+        (previous, next) is (Cabinet, CabinetLoop) or (CabinetLoop, CabinetEnd);
 
     /// <summary>Kneeling to pick a lock.</summary>
     public const int PickLock = 89;

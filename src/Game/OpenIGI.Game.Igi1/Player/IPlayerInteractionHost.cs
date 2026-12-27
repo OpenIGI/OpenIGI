@@ -10,6 +10,9 @@ namespace OpenIGI.Game.Igi1.Player;
 /// </summary>
 internal interface IPlayerInteractionHost
 {
+    /// <summary>Gets the player's clips for timing the end of a search.</summary>
+    Formats.Animation.BoneAnimationSet? BodyAnimations { get; }
+
     /// <summary>Gets the weapon machine, once the player has one.</summary>
     PlayerWeapons? Weapons { get; }
 

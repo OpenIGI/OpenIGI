@@ -789,6 +789,9 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <summary>Gets whether a non-ladder interaction currently owns locomotion.</summary>
     public bool IsInWorldInteraction => _interaction.Active is not null;
 
+    internal WorldInteraction? ActiveCabinet =>
+        _interaction.Active is { Type: InteractionActivateType.Cabinet } cabinet ? cabinet : null;
+
     /// <summary>Gets the active interaction's retail locomotion state, or -1.</summary>
     public int InteractionLocomotionState => _interaction.LocomotionState;
 
@@ -956,8 +959,8 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
         // A player killed mid-move lets the victim go, and drops what they were dragging.
         BreakOffCloseCombat();
 
-        // A player killed on a stand lets go of it, or the gun stays occupied and firing.
-        if (_interaction.Active?.Type == InteractionActivateType.StationaryGun)
+        // There is no next input tick to release a mounted gun or snap a cabinet drawer shut.
+        if (_interaction.Active?.Type is InteractionActivateType.StationaryGun or InteractionActivateType.Cabinet)
         {
             _interaction.End(completed: false, terrain: null);
         }

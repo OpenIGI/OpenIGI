@@ -28,6 +28,7 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
         ArgumentNullException.ThrowIfNull(placement);
         OpenIGI.Engine.Tasks.GameTask owner = placement.Owner;
         return _mission.Doors?.Claims(owner) == true
+            || IsDrawer(placement)
             || _mission.Elevators?.Claims(owner) == true
             || _mission.Cutscenes?.Claims(placement) == true
             || _mission.AlarmSpeakers?.ClaimsReflector(placement) == true
@@ -35,6 +36,9 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
             || _mission.Interactions?.ClaimsPlaced(owner) == true
             || _mission.MapLogic?.TryGetPose(owner, out _, out _) == true;
     }
+
+    private static bool IsDrawer(WorldPlacement placement) =>
+        placement.Owner is CabinetTask && placement.MagicTaskTypeName == "TASKTYPE_DRAWER";
 
     /// <inheritdoc/>
     public bool IsTaken(WorldPlacement placement)
@@ -139,6 +143,13 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
                 position += doorDisplacement;
             }
 
+            return true;
+        }
+
+        if (IsDrawer(placement) && _mission.Interactions?.TryGet(placement.Owner, out WorldInteraction? cabinet) == true)
+        {
+            double travel = cabinet!.DrawerOffset(smooth ? tickFraction : 1f) / WorldScene.UnitsPerMetre;
+            position += new Vector3d(orientation.M12, orientation.M22, orientation.M32) * travel;
             return true;
         }
 

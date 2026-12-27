@@ -109,6 +109,7 @@ public sealed partial class WorldInteraction : Saves.IExchangedState
         IsCompleted = s.IsCompleted;
         CompletedThisTick = s.CompletedThisTick;
         IsSearched = s.IsSearched;
+        ResetDrawer();
         IsPicked = s.IsPicked;
         IsLocked = s.IsLocked;
         IsDestroyed = s.IsDestroyed;
@@ -799,6 +800,11 @@ public sealed partial class WorldInteraction : Saves.IExchangedState
 
     public void CancelUse()
     {
+        if (Type == InteractionActivateType.Cabinet)
+        {
+            ResetDrawer();
+        }
+
         Hosted?.Cancel();
         StationaryGun?.Dismount(_userOccupant);
         if (!UseDecays)

@@ -95,11 +95,31 @@ public sealed partial class WorldInteraction
         }
     }
 
-    /// <summary>A cabinet's update (<c>0x444590</c>): its in-use byte cleared two ticks past its stamp.</summary>
+    private const float DrawerTravel = 1843.2f;
+    private float _previousDrawerOffset;
+    private float _drawerOffset;
+    private float _drawerStep;
+
+    /// <summary>Starts the drawer sliding on the search clip's open or close event (0x444940).</summary>
+    public void MoveDrawer(bool open) => _drawerStep = open ? 153.6f : -102.4f;
+
+    /// <summary>Gets the drawer's travel along its local Y axis in engine units.</summary>
+    public float DrawerOffset(float tickFraction) => float.Lerp(_previousDrawerOffset, _drawerOffset, tickFraction);
+
+    private void ResetDrawer() => _previousDrawerOffset = _drawerOffset = _drawerStep = 0f;
+
+    /// <summary>A cabinet's update (0x444590) advances the attached drawer (0x444260) and clears stale use.</summary>
     /// <param name="now">The level's tick.</param>
     public void RunCabinet(int now)
     {
         TakeOffset();
+        _previousDrawerOffset = _drawerOffset;
+        _drawerOffset = Math.Clamp(_drawerOffset + _drawerStep, 0f, DrawerTravel);
+        if (_drawerOffset is 0f or DrawerTravel)
+        {
+            _drawerStep = 0f;
+        }
+
         ClearUse(now);
     }
 

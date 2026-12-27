@@ -57,7 +57,8 @@ internal sealed partial class PlayerBodyRenderer
         bool eased = blendSeconds > 0f && (_state.Following || _state.Climbing) && _skinTick >= _sim.TickCount - 1;
         // A continuous take changes clip IDs at the phase boundaries. Keep the two
         // interpolation samples even though no cross-fade is needed there.
-        bool continuous = _state.Climbing && CloseCombatChoreography.ContinuesTake(view.CurrentAnimation, animation);
+        bool continuous = _state.Climbing && (CloseCombatChoreography.ContinuesTake(view.CurrentAnimation, animation)
+            || InteractionClips.ContinuesSearch(view.CurrentAnimation, animation));
         _state.StartTraversalAnimation(
             view,
             animation,

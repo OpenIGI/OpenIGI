@@ -87,11 +87,16 @@ internal sealed class SoldierPlayerBody
         bool suppressRootHeight,
         float blendSeconds = 0f)
     {
+        bool continuingSearch = Climbing && InteractionClips.ContinuesSearch(view.CurrentAnimation, animation);
         Climbing = true;
         HandBackSeconds = 0f;
         SuppressRootHeight = suppressRootHeight;
         view.StartLadderAnimation(animation, loops, backwards, paused, blendSeconds);
-        RootHeightAtStart = view.RootSample.Z;
+        // The loop starts at the end of the opening reach. Rebasing here drops the camera by 120 units.
+        if (!continuingSearch)
+        {
+            RootHeightAtStart = view.RootSample.Z;
+        }
     }
 
     /// <summary>Gets the interaction task position adjusted by the clip's visible root-height change.</summary>
