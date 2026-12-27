@@ -1,3 +1,5 @@
+using OpenIGI.Core.Titles;
+
 namespace OpenIGI.Frontend.Settings;
 
 /// <summary>
@@ -426,7 +428,47 @@ public static class GraphicsMenu
                     "Starts each frame as late as the GPU allows, so what you see answers the mouse sooner. "
                         + "Boost also keeps the GPU's clocks up."),
             ]),
+
+        new SettingsPanel(
+            "Weapon Models",
+            new SettingRow(
+                "r_weapon_models", "First-person models",
+                "In Auto, expand Choose weapons to turn individual HD models on or off. Original and HD override the list "
+                    + "without changing your choices. HD requires an active pack and Enhanced graphics or higher. "
+                    + "Unavailable models stay original.",
+                new Dictionary<string, string>
+                {
+                    ["auto"] = "Auto",
+                    ["original"] = "Original",
+                    ["hd"] = "HD",
+                }),
+            WeaponSwitch("glock", "Glock"),
+            WeaponSwitch("colt", "Colt"),
+            WeaponSwitch("deserteagle", "Desert Eagle"),
+            WeaponSwitch("uzi", "Uzi"),
+            WeaponSwitch("uzix2", "Dual Uzis"),
+            WeaponSwitch("mp5sd", "MP5 SD"),
+            WeaponSwitch("ak47", "AK-47"),
+            WeaponSwitch("m16a2", "M16A2"),
+            WeaponSwitch("dragunov", "Dragunov"),
+            WeaponSwitch("minimi", "Minimi"),
+            WeaponSwitch("spas12", "SPAS-12"),
+            WeaponSwitch("jackhammer", "Jackhammer"),
+            WeaponSwitch("rpg18", "RPG-18"),
+            WeaponSwitch("knife", "Knife"))
+        {
+            TitleId = GameTitle.Igi1.Id,
+            ExpanderCaption = "Choose weapons",
+            ExpanderHelp = "Turn HD models on or off individually. These switches only affect the weapon in your hands.",
+        },
     ];
+
+    private static SettingRow WeaponSwitch(string id, string name) =>
+        new($"r_weapon_model_{id}", name, $"Use the HD {name} model when available. Turn off to keep the original model.")
+        {
+            Advanced = true,
+            ShownWhen = new RowCondition("r_weapon_models") { Choice = "auto" },
+        };
 
     /// <summary>Gets every quality group on the page, in the order they are shown.</summary>
     public static IReadOnlyList<QualityGroup> Groups { get; } =

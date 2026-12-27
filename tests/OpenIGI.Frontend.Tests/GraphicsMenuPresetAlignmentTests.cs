@@ -155,6 +155,53 @@ public sealed class GraphicsMenuPresetAlignmentTests : IDisposable
                 + "a decision: " + string.Join(", ", adrift));
     }
 
+    [Theory]
+    [InlineData("r_weapon_model_glock", "117_01_1")]
+    [InlineData("r_weapon_model_colt", "101_01_1")]
+    [InlineData("r_weapon_model_deserteagle", "106_01_1")]
+    [InlineData("r_weapon_model_uzi", "111_01_1")]
+    [InlineData("r_weapon_model_uzix2", "111_04_1")]
+    [InlineData("r_weapon_model_mp5sd", "103_01_1")]
+    [InlineData("r_weapon_model_ak47", "100_01_1")]
+    [InlineData("r_weapon_model_m16a2", "108_01_1")]
+    [InlineData("r_weapon_model_dragunov", "105_01_1")]
+    [InlineData("r_weapon_model_minimi", "107_01_1")]
+    [InlineData("r_weapon_model_spas12", "109_01_1")]
+    [InlineData("r_weapon_model_jackhammer", "125_01_1")]
+    [InlineData("r_weapon_model_rpg18", "110_01_1")]
+    [InlineData("r_weapon_model_knife", "133_01_1")]
+    public void WeaponModelSwitchesAreSavedIndependentlyOfQuality(string variable, string mesh)
+    {
+        var mode = WeaponModelCVars.Mode;
+        Assert.Single(GraphicsMenu.Settings, row => row.Variable == variable);
+        Assert.True(CVarRegistry.Default.TryGet(variable, out ICVar? setting));
+        var enabled = Assert.IsType<BoolCVar>(setting);
+        Assert.True(enabled.Flags.HasFlag(CVarOptions.Archive));
+        Assert.DoesNotContain(enabled, GraphicsPresetRegistry.Default.Managed);
+        Assert.DoesNotContain(mode, GraphicsPresetRegistry.Default.Managed);
+        var previousMode = mode.Value;
+        bool previousValue = enabled.Value;
+        try
+        {
+            mode.Value = WeaponModelMode.Auto;
+            enabled.Value = false;
+            Assert.False(WeaponModelCVars.AllowsReplacement(mesh));
+            mode.Value = WeaponModelMode.Hd;
+            Assert.True(WeaponModelCVars.AllowsReplacement(mesh));
+            Assert.False(enabled.Value);
+            enabled.Value = true;
+            mode.Value = WeaponModelMode.Original;
+            Assert.False(WeaponModelCVars.AllowsReplacement(mesh));
+            mode.Value = WeaponModelMode.Auto;
+            Assert.True(WeaponModelCVars.AllowsReplacement(mesh));
+        }
+        finally
+        {
+            enabled.Value = previousValue;
+            mode.Value = previousMode;
+        }
+    }
+
     /// <summary>Every variable declared console-only is one the renderer actually has.</summary>
     [Fact]
     public void EveryConsoleOnlyVariableExists()

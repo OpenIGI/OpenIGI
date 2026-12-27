@@ -1,6 +1,6 @@
 namespace OpenIGI.Frontend.Settings;
 
-/// <summary>A row shown only while another setting is on, or only while it is off.</summary>
+/// <summary>Shows a row when another setting is on, off, or set to a particular choice.</summary>
 /// <param name="Variable">The setting the row follows.</param>
 /// <param name="WhileOff">Whether the row is shown while that setting is off, rather than while it is on.</param>
 /// <remarks>
@@ -9,10 +9,15 @@ namespace OpenIGI.Frontend.Settings;
 /// </remarks>
 public sealed record RowCondition(string Variable, bool WhileOff = false)
 {
+    /// <summary>For choice settings, show the row only for this stored value.</summary>
+    public string? Choice { get; init; }
+
     /// <summary>Whether a value of the followed setting shows the row.</summary>
     /// <param name="valueText">The setting's value, as stored.</param>
     /// <returns><see langword="true"/> to show the row.</returns>
-    public bool Shows(string valueText) => IsOn(valueText) != WhileOff;
+    public bool Shows(string valueText) => Choice is { } choice
+        ? string.Equals(valueText, choice, StringComparison.OrdinalIgnoreCase)
+        : IsOn(valueText) != WhileOff;
 
     /// <summary>
     /// Whether a stored value reads as on: anything but empty, nought, or a choice named off, none or false.

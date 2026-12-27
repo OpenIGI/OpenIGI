@@ -35,6 +35,11 @@ internal static class SettingsPanelBuilder
         var groups = new List<SettingsGroup>(panels.Count);
         foreach (SettingsPanel panel in panels)
         {
+            if (panel.TitleId is { } titleId && titleId != rowBuilder.Context.ActiveTitleId)
+            {
+                continue;
+            }
+
             if (Panel(rowBuilder, theme, $"{page}/{panel.Title}", panel, build) is { } group)
             {
                 groups.Add(group);
@@ -86,7 +91,7 @@ internal static class SettingsPanelBuilder
             ? null
             : new ExpanderRow(theme, string.Empty, IsExpanded(rowBuilder.Context, key))
             {
-                Tooltip = "Shows the panel's finer settings, which most players never need to change.",
+                Tooltip = panel.ExpanderHelp,
             };
 
         // The followed variables as this page reads them -- through the draft on a staged page -- so a row appears the
@@ -122,7 +127,7 @@ internal static class SettingsPanelBuilder
 
             if (expander is not null)
             {
-                expander.Caption = string.Create(CultureInfo.InvariantCulture, $"Advanced ({offered})");
+                expander.Caption = string.Create(CultureInfo.InvariantCulture, $"{panel.ExpanderCaption} ({offered})");
                 expander.Visibility = offered > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }

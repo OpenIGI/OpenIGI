@@ -9,6 +9,15 @@ public sealed record SettingsPanel(
     IReadOnlyList<QualityGroup> Groups,
     IReadOnlyList<SettingRow> Rows)
 {
+    /// <summary>Restricts the panel to the game that supports it.</summary>
+    public string? TitleId { get; init; }
+
+    /// <summary>Caption for the expandable list of secondary rows.</summary>
+    public string ExpanderCaption { get; init; } = "Advanced";
+
+    /// <summary>Help shown on the expander.</summary>
+    public string ExpanderHelp { get; init; } = "Shows the panel's finer settings, which most players never need to change.";
+
     /// <summary>Initializes a new instance of the <see cref="SettingsPanel"/> class with single rows only.</summary>
     /// <param name="title">The heading.</param>
     /// <param name="rows">The rows.</param>

@@ -42,7 +42,7 @@ internal static class GraphicsSettingsTab
             Title = "Quality preset",
             Line = registry.HeldPreset is { } held
                 ? $"This game plays the {held} preset for now: the remastered presets are being tuned for its missions and are coming soon."
-                : "Start here. Changing any setting below switches the preset to Custom.",
+                : "Changing a quality setting switches the preset to Custom.",
             Help = "Sets every graphics quality setting at once, when you apply. Custom is what the settings become as soon as "
                 + "you change any of them yourself — it is a reading, not a choice.",
             Captions = [.. presets.Select(static preset => preset.ToString())],

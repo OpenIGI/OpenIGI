@@ -12,6 +12,7 @@ using OpenIGI.UI.Layout;
 using OpenIGI.UI.Screens;
 using OpenIGI.UI.Skia;
 using OpenIGI.UI.Text;
+using OpenIGI.UI.Widgets;
 using SkiaSharp;
 using Xunit;
 
@@ -39,6 +40,7 @@ public sealed class ShellPageShots
         ("03-multiplayer-browse", static context => new MultiplayerScreen(context), false),
         ("04-multiplayer-host", static context => new MultiplayerScreen(context) { StartOnHost = true }, false),
         ("05-settings-graphics", static context => new SettingsScreen(context) { StartCategory = "graphics" }, false),
+        ("05-settings-graphics-weapons-open", static context => new SettingsScreen(context) { StartCategory = "graphics" }, false),
         ("06-settings-display", static context => new SettingsScreen(context) { StartCategory = "display" }, false),
         ("07-settings-audio", static context => new SettingsScreen(context) { StartCategory = "audio" }, false),
         ("08-settings-controls", static context => new SettingsScreen(context) { StartCategory = "controls" }, false),
@@ -220,6 +222,16 @@ public sealed class ShellPageShots
                 {
                     input.BeginFrame();
                     shell.Update(layout, input, 1f / 30f);
+                    if (frame == 10 && name == "05-settings-graphics-weapons-open")
+                    {
+                        var screen = context.Stack.Top!;
+                        var picker = screen.Root!.Descendants().OfType<Dropdown>()
+                            .Single(row => row.Label == "First-person models");
+                        screen.Focus!.Focus(picker);
+                        var scroll = screen.Root.Descendants().OfType<ScrollView>()
+                            .First(view => view.Descendants().Contains(picker));
+                        scroll.ScrollOffset = picker.Bounds.Y - scroll.Bounds.Y - (1.5f * picker.Bounds.Height);
+                    }
                 }
 
                 using SKSurface surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));

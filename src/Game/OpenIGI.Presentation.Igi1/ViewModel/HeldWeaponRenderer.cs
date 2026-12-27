@@ -607,7 +607,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 
     private WeaponModel? Replacement()
     {
-        if (DetailMaps is null || !AuthoredSurface.Enabled || _resources.Overrides is not { IsActive: true } layers)
+        if (DetailMaps is null || !AuthoredSurface.Enabled || _resources.Overrides is not { IsActive: true } layers
+            || !WeaponModelCVars.AllowsReplacement(_modelName))
         {
             return null;
         }

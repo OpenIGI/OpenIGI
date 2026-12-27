@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Configuration;
 using OpenIGI.Frontend.Screens;
+using OpenIGI.Rendering;
 using OpenIGI.UI;
 using OpenIGI.UI.Widgets;
 using Xunit;
@@ -10,6 +11,43 @@ namespace OpenIGI.Frontend.Tests;
 [Collection(ShellTestHarness.CollectionName)]
 public sealed class SettingsScreenShellTests : ShellTestHarness
 {
+    [Fact]
+    public void Weapon_model_choices_expand_and_apply_without_losing_individual_switches()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "openigi-shell-tests", Guid.NewGuid().ToString("N"));
+        var cvars = new CVarRegistry();
+        var mode = CVar.Choice("r_weapon_models", WeaponModelMode.Auto, CVarOptions.Archive, registry: cvars);
+        BoolCVar ak = CVar.Bool("r_weapon_model_ak47", true, CVarOptions.Archive, registry: cvars);
+        BoolCVar knife = CVar.Bool("r_weapon_model_knife", true, CVarOptions.Archive, registry: cvars);
+        (Shell shell, _) = BuildShell(dir, cvars: cvars);
+        Assert.True(shell.OpenOn("settings"));
+        Pump(shell);
+        var screen = Assert.IsType<SettingsScreen>(shell.Stack.Top);
+        var picker = Assert.IsType<Dropdown>(Find<Dropdown>(screen, row => row.Label == "First-person models"));
+        var expand = Assert.IsType<ExpanderRow>(Find<ExpanderRow>(screen, row => row.Caption == "Choose weapons (2)"));
+        var toggle = Assert.IsType<Toggle>(Find<Toggle>(screen, row => row.Label == "AK-47"));
+        Assert.Equal(Visibility.Collapsed, toggle.Visibility);
+        expand.Activate();
+        Assert.Equal(Visibility.Visible, toggle.Visibility);
+        toggle.Activate();
+        Assert.False(toggle.Value);
+        Assert.True(ak.Value);
+        picker.SelectedIndex = (int)WeaponModelMode.Original;
+        Assert.Equal(Visibility.Collapsed, expand.Visibility);
+        Assert.Equal(Visibility.Collapsed, toggle.Visibility);
+        picker.SelectedIndex = (int)WeaponModelMode.Auto;
+        Assert.Equal(Visibility.Visible, toggle.Visibility);
+        Assert.False(toggle.Value);
+        Find<Button>(screen, b => b.Text == "Apply")!.Activate();
+        Assert.False(ak.Value);
+        Assert.True(knife.Value);
+        picker.SelectedIndex = (int)WeaponModelMode.Hd;
+        Find<Button>(screen, b => b.Text == "Revert")!.Activate();
+        Assert.Equal(WeaponModelMode.Auto, mode.Value);
+        Assert.Equal(Visibility.Visible, toggle.Visibility);
+        Assert.False(toggle.Value);
+    }
+
     /// <summary>
     /// Settings open on one graphics page: the preset, then a row per subject, and no second half.
     /// </summary>
