@@ -36,6 +36,13 @@ public interface IShootableBodies
     /// <param name="struck">The task it struck, or <see langword="null"/> for none.</param>
     void RoundPassed(Vector3d origin, Vector3d target, GameTask? struck);
 
+    /// <summary>Visits the unobstructed part of the first segment before damage can turn a living target into a corpse.</summary>
+    /// <param name="origin">Start in world units.</param>
+    /// <param name="target">Unclipped end of the cast.</param>
+    /// <param name="stopDistance">Distance to the first body or solid surface.</param>
+    /// <param name="shooter">Who fired the round.</param>
+    void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter) { }
+
     /// <summary>A round is cast past these bodies, before it is known what it meets: whatever a cast does to the humans it visits.</summary>
     /// <param name="origin">Where the round starts.</param>
     /// <param name="target">Where it is cast to.</param>
@@ -180,6 +187,7 @@ public sealed class LevelBodies
             foreach (IShootableBodies source in sources)
             {
                 source.RoundPassed(origin, target, hit.IsExit ? null : struck?.Task);
+                source.RoundTravelled(origin, target, struck is null ? stopDistance : hit.Distance, shooter);
             }
         }
 

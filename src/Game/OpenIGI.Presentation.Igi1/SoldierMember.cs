@@ -50,6 +50,8 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
     /// <summary>The persistent buffer this soldier's pose is skinned into, allocated once.</summary>
     public Vertex3D[]? SkinScratch { get; set; }
 
+    internal BodyWounds? Wounds { get; set; }
+
     /// <summary>Gets or sets the lower level of detail <see cref="LevelMesh"/> is skinned at, or nought for none.</summary>
     public int Level { get; set; }
 

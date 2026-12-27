@@ -97,6 +97,7 @@ internal static class SoldierSkinning
 
         try
         {
+            member.Wounds?.RememberStream(skinned);
             MefSkinner.Skin(model, pose, (float)(1.0 / WorldScene.UnitsPerMetre), skinned);
             device.UpdateAnimatedMesh(member.Mesh, member.Detail?.Apply(skinned) ?? skinned);
         }

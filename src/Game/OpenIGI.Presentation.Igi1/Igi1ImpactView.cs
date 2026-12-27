@@ -3,6 +3,7 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Rendering;
+using OpenIGI.Rendering;
 
 namespace OpenIGI.Presentation.Igi1;
 
@@ -32,6 +33,14 @@ internal sealed class Igi1ImpactView(RetailImpactRenderer renderer, RetailExplos
     /// <inheritdoc/>
     public void Draw(in Camera3D camera, in Matrix4f projection, float blend)
     {
+        // The geometry pass alpha-tests decals and writes new normals. Blend over the
+        // shaded body here so the weave, folds and lighting survive the stain.
+        if (CombatEffectCVars.BulletMarks.Value && gameplay.Impacts.Runtime.BloodEnabled
+            && gameplay.World.SoldierPresenter is SoldierRenderer soldiers)
+        {
+            soldiers.DrawBloodMarks(camera, projection);
+        }
+
         renderer.Draw(gameplay.Impacts.Runtime, camera, projection, blend);
         explosions.Draw(gameplay.Impacts.Explosions, camera, projection, blend);
     }

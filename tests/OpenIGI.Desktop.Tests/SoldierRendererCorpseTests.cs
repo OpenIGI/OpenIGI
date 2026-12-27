@@ -2,6 +2,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game;
 using OpenIGI.Game.Igi1.Ai;
+using OpenIGI.Game.Igi1.Physics;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
@@ -24,6 +25,123 @@ namespace OpenIGI.Desktop.Tests;
 [Collection(SoldierRendererScenario.CollectionName)]
 public sealed class SoldierRendererCorpseTests
 {
+    [RequiresGameDataTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WoundSurvivesFallAndPoolsOnTheLevelFloor(bool simulate)
+    {
+        using RagdollScope ragdoll = new(enabled: simulate);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        renderer.BloodSpray = (owner, point, direction) => renderer.MarkWound((SoldierView)owner, point, direction);
+        var (_, member, ray, _) = KillPostRescueGuard(scenario, 429);
+        BodyWounds wounds = Assert.IsType<BodyWounds>(member.Wounds);
+        Assert.NotEmpty(wounds.Marks);
+        Assert.Empty(renderer.Pools);
+        for (int tick = 0; tick < 180; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.NotEmpty(renderer.Pools);
+        renderer.BeginFrame(tickFraction: 0.6f, smooth: true);
+        Camera3D eye = Watching(ray.Origin, ray.End);
+        renderer.Draw(eye, Matrix4f.Identity);
+        scenario.Device.MeshDraws.Clear();
+        scenario.Device.SetMaterialOverride(SurfaceMaterial.Default with { Glass = true });
+        renderer.DrawBloodMarks(eye, Matrix4f.Identity);
+        Assert.Equal(SurfaceMaterial.Default, scenario.Device.Materials[^1]);
+        Assert.Equal(3, scenario.Device.MeshDraws.Count);
+    }
+
+    [RequiresGameDataFact]
+    public void NormalPlayerRoundsKeepMarkingAfterThePoolSupplyRunsOut()
+    {
+        using RagdollScope ragdoll = new(enabled: true);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        int sprays = 0;
+        renderer.BloodSpray = (owner, point, direction) =>
+        {
+            sprays++;
+            renderer.MarkWound((SoldierView)owner, point, direction);
+        };
+        var (_, member, _, _) = KillPostRescueGuard(scenario, 429);
+        for (int tick = 0; tick < 180; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        BodyWounds wounds = Assert.IsType<BodyWounds>(member.Wounds);
+        Assert.Equal(0, wounds.PostDeathFeeds);
+        int living = wounds.Marks.Count;
+        int prior = sprays;
+        int pools = renderer.Pools.Count;
+        Assert.NotEmpty(renderer.Pools);
+        var corpse = member.Ragdoll!;
+        const double metre = WorldScene.UnitsPerMetre;
+        Vector3d aim = new[] { HumanRagdollProfile.Pelvis, HumanRagdollProfile.Head }.Select(corpse.PositionOf)
+            .MaxBy(p => renderer.Pools.Min(pool => (pool.Origin - (p / metre)).Length));
+        int other = aim == corpse.PositionOf(HumanRagdollProfile.Head)
+            ? HumanRagdollProfile.Pelvis
+            : HumanRagdollProfile.Head;
+        var level = new LevelBodies();
+        level.Add(renderer);
+        void Shoot(double stop, bool continuation = false)
+        {
+            bool stopped = level.Shoot(aim + (Vector3d.UnitZ * metre), aim - (Vector3d.UnitZ * metre),
+                renderer.Simulation.PlayerTask, stop, continuation, _ => throw new InvalidOperationException(), out _);
+            Assert.False(stopped);
+        }
+
+        Shoot(0.1 * metre);
+        Shoot(double.PositiveInfinity, continuation: true);
+        Assert.Equal(prior, sprays);
+        Shoot(double.PositiveInfinity);
+        Assert.Equal(living + 1, wounds.Marks.Count);
+        for (int i = 0; i < 12; i++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.Equal(pools + 1, renderer.Pools.Count);
+        BloodPool fresh = renderer.Pools[^1];
+        Assert.InRange(Math.Abs(fresh.Origin.X - (aim.X / metre)), 0, 0.06);
+        Assert.InRange(Math.Abs(fresh.Origin.Y - (aim.Y / metre)), 0, 0.06);
+        float first = fresh.Film.SuppliedMl;
+        for (int i = 1; i < BodyWounds.PostDeathFeedLimit; i++)
+        {
+            Shoot(double.PositiveInfinity);
+        }
+
+        for (int i = 0; i < 10; i++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.True(fresh.Film.SuppliedMl > first);
+        Assert.Empty(wounds.PendingFeeds);
+        float supplied = renderer.Pools.Sum(pool => pool.Film.SuppliedMl);
+        var previous = wounds.Marks[^1].Entry;
+        aim = corpse.PositionOf(other);
+        Shoot(double.PositiveInfinity);
+        Assert.Equal(living + 7, wounds.Marks.Count);
+        Assert.NotEqual(previous, wounds.Marks[^1].Entry);
+        for (int i = 0; i < BodyWounds.MarkCapacity; i++)
+        {
+            var last = wounds.Marks[^1];
+            Shoot(double.PositiveInfinity);
+            Assert.NotSame(last, wounds.Marks[^1]);
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.Equal(prior + 7 + BodyWounds.MarkCapacity, sprays);
+        Assert.Equal(BodyWounds.MarkCapacity, wounds.Marks.Count);
+        Assert.Empty(wounds.PendingFeeds);
+        Assert.Equal(pools + 1, renderer.Pools.Count);
+        Assert.Equal(supplied, renderer.Pools.Sum(pool => pool.Film.SuppliedMl));
+    }
+
     [RequiresGameDataFact]
     public void LethalDragunovHitKeepsTheLevelFourCorpseDrawable()
     {

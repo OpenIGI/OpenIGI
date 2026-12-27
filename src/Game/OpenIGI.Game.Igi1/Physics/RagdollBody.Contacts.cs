@@ -29,7 +29,15 @@ public sealed partial class RagdollBody
             return true;
         }
 
-        if (_missingFloor is not { } floor || at.Z + RagdollWorld.GroundSearchAboveInUnits < floor.Z)
+        return OnMissingFloor(_missingFloor, at, out height);
+    }
+
+    internal Vector3d? MissingFloor => _missingFloor;
+
+    internal static bool OnMissingFloor(Vector3d? standing, Vector3d at, out double height)
+    {
+        height = default;
+        if (standing is not { } floor || at.Z + RagdollWorld.GroundSearchAboveInUnits < floor.Z)
         {
             return false;
         }

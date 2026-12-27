@@ -105,6 +105,11 @@ internal sealed class SoldierWeaponDrawer(
         {
             foreach (SoldierMember member in group.Soldiers)
             {
+                if (member.Wounds is { } wounds)
+                {
+                    wounds.Drawn = false;
+                }
+
                 if (!ConditionalContainerGate.IsTaskActive(member.Agent.View.Soldier))
                 {
                     continue;
@@ -195,6 +200,10 @@ internal sealed class SoldierWeaponDrawer(
                 else
                 {
                     DrawSubsets(group, member, modelView);
+                    if (member.Wounds is { } drawnWounds)
+                    {
+                        drawnWounds.Drawn = true;
+                    }
                 }
 
                 _device.SetVertexSun(Vector3f.Zero);

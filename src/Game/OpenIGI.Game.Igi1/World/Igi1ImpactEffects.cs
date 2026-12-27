@@ -314,6 +314,13 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
         }
 
         Runtime.BloodEnabled = host.BloodWanted;
+        if (Runtime.BloodEnabled && owner is Player.SoldierView view
+            && mission.SoldierPresenter?.MarkWound(view, position, direction) == true)
+        {
+            // The individual drops now mark the surfaces they actually reach.
+            return new BloodReport(true, false, -1, false, 0);
+        }
+
         return Runtime.SpawnBlood(owner, position, direction, Walls, mission.Player?.Marks, mission.Materials);
     }
 

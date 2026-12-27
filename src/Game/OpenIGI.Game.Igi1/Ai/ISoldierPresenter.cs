@@ -29,6 +29,13 @@ public interface ISoldierPresenter : ISoldierBodies, IShootableBodies
     /// </remarks>
     Action<object, Vector3d, Vector3f>? BloodSpray { get; set; }
 
+    /// <summary>Attaches a visible wound at a blood-producing hit.</summary>
+    /// <param name="view">The struck body.</param>
+    /// <param name="position">The impact in world units.</param>
+    /// <param name="direction">The shot's direction.</param>
+    /// <returns>True when the presenter also supplies the blood spray and its landings.</returns>
+    bool MarkWound(SoldierView view, Vector3d position, Vector3f direction) => false;
+
     /// <summary>Gets a value indicating whether the player's third-person body is posed and drawing.</summary>
     /// <remarks>Set once the player has died and <see cref="KillPlayerBody"/> has run; the death camera reads it.</remarks>
     bool IsPlayerBodyActive { get; }

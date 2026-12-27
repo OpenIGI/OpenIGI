@@ -750,8 +750,12 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             struck => new Igi1WeaponHit(struck, origin, rayEnd, damageFactor, category, Shooter: null, FromPlayer: true).ToShared(),
             out hit);
 
-        // Whatever the round did to the living, any corpse it passed through on the way bleeds.
-        BleedCorpses(origin, rayEnd, met ? hit.Distance : stopDistance);
+        // The direct inspection shot suppresses the normal first-segment notifications.
+        if (alreadyHeard)
+        {
+            BleedCorpses(origin, rayEnd, met ? hit.Distance : stopDistance);
+        }
+
         return met;
     }
 
@@ -809,6 +813,11 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
 
     private void ReleaseDrawing()
     {
+        _bloodMarks?.Dispose();
+        _bloodMarks = null;
+        _pools.Clear();
+        _drops.Clear();
+
         foreach (SoldierGroup group in _groups)
         {
             if (group.Mesh.IsValid)
@@ -917,6 +926,11 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         }
 
         _shadowTick++;
+        _drops.Tick(_shadowTick, _sim.Cast, _sim.Terrain);
+        foreach (BloodPool pool in _pools)
+        {
+            pool.Film.Tick();
+        }
 
         foreach (SoldierGroup group in _groups)
         {
@@ -929,6 +943,21 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             {
                 BonePose drawn = SoldierFrameInterpolator.PoseToDraw(member);
                 member.DrawnPose = drawn;
+                if (member.Wounds is { } wounds)
+                {
+                    if (_sim.HealthOf(member.Agent.View).IsDead)
+                    {
+                        if (wounds.PendingFeeds.Count > 0)
+                        {
+                            FollowBleeding(group, member, wounds, drawn);
+                        }
+                    }
+                    else if (wounds.DeadTicks > 0 || wounds.PostDeathFeeds > 0)
+                    {
+                        member.Wounds = null;
+                    }
+                }
+
                 TickStyledBody(group, member);
 
                 // A stopped one-shot (death, interaction or paused ladder pose) needs one duplicate

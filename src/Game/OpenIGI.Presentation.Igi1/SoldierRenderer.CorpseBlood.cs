@@ -1,6 +1,9 @@
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi1;
 
@@ -20,6 +23,15 @@ namespace OpenIGI.Presentation.Igi1;
 /// </remarks>
 public sealed partial class SoldierRenderer
 {
+    /// <inheritdoc/>
+    public void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter)
+    {
+        if (ReferenceEquals(shooter, _sim.PlayerTask) && !GraphicsPresetRegistry.Default.IsVanillaLook)
+        {
+            BleedCorpses(origin, target, stopDistance);
+        }
+    }
+
     /// <inheritdoc/>
     public bool TryCorpseCentre(SoldierView view, out Vector3d centre)
     {
@@ -63,7 +75,7 @@ public sealed partial class SoldierRenderer
             foreach (SoldierMember member in group.Soldiers)
             {
                 SoldierView view = member.Agent.View;
-                if (!_sim.HealthOf(view).IsDead)
+                if (!ConditionalContainerGate.IsTaskActive(view.Soldier) || !_sim.HealthOf(view).IsDead)
                 {
                     continue;
                 }
