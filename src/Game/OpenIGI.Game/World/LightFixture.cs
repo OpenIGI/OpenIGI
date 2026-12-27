@@ -100,6 +100,15 @@ public readonly record struct LightFixture(
     /// <summary>Owning elevator task, when the surveyed position is relative to a moving car.</summary>
     public string? ElevatorName { get; init; }
 
+    /// <summary>Identifies the placement that supplied the emitting triangles, including after a cache reload.</summary>
+    public string? SourceKey { get; init; }
+
+    // One building can own many identical attachments. Use their authored transforms, which
+    // stay fixed even when a lift moves, and keep the key independent of scene enumeration order.
+    internal static string KeyOf(WorldPlacement placement) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{placement.Instance.Name} {placement.Position:R} {placement.Orientation:R}");
+
     /// <summary>Moves an authored fixture with the car, using the same presentation pose as its mesh.</summary>
     public LightFixture OnElevator(PlacedElevator elevator, float tickBlend, bool smooth)
     {

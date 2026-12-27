@@ -25,6 +25,12 @@ public interface IBlastEffectsHost
     /// <param name="atUnits">Where it was struck.</param>
     void GlassShatter(WorldPlacement placement, Vector3d atUnits);
 
+    /// <summary>Damages a lamp when a round struck its glass.</summary>
+    /// <param name="placement">The exact mesh struck by the round.</param>
+    /// <param name="contact">The entry contact in engine units.</param>
+    /// <param name="travel">The round's direction at the contact.</param>
+    void ShootLamp(WorldPlacement placement, WorldRayHit contact, Vector3f travel) { }
+
     /// <summary>
     /// Shows search and destroy's bomb going off, over and above the rocket's fire it is drawn with: the remastered blast's
     /// shockwave, fireball, light and shake, and the props and walls near it shattered until the level is put back.

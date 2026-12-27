@@ -24,6 +24,22 @@ public sealed class LampGlassTests
     }
 
     [Fact]
+    public void LargePanelsKeepSmallShardsAndABoundedParticleCount()
+    {
+        ImpactParticle[] shards = Pieces(Hit with { HalfLength = 1.8, HalfWidth = 0.6 });
+        Assert.InRange(shards.Length, 1, 160);
+        const double limit = 0.12 * WorldScene.UnitsPerMetre;
+        Assert.All(shards, p =>
+        {
+            Assert.True((p.GlassA - p.GlassB).Length < limit);
+            Assert.True((p.GlassB - p.GlassC).Length < limit);
+            Assert.True((p.GlassC - p.GlassA).Length < limit);
+        });
+        Assert.Contains(shards, p => p.Position.X < -WorldScene.UnitsPerMetre);
+        Assert.Contains(shards, p => p.Position.X > WorldScene.UnitsPerMetre);
+    }
+
+    [Fact]
     public void SpinPreservesShapeAndSweepReboundsThenSettles()
     {
         ImpactParticle p = Pieces(Hit)[0];

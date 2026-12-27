@@ -22,23 +22,28 @@ public sealed partial class GameHost
     {
         private readonly IgiRandom _lampDamage = new((uint)Random.Shared.Next());
 
-        public void ShootLamp(Vector3d origin, Vector3d limit)
+        public bool IsLampFrameRemoved(WorldPlacement placement) =>
+            host._gi.LampSwitchboard?.IsFrameRemoved(placement) == true && !GraphicsPresetRegistry.Default.IsVanillaLook;
+
+        public void ShootLamp(WorldPlacement placement, WorldRayHit contact, Vector3f travel)
         {
-            const double units = WorldScene.UnitsPerMetre;
             if (host._gi.LampSwitchboard is not { } board
-                || !board.TryShoot(GraphicsPresetRegistry.Default.Look, origin / units, limit / units,
-                    _lampDamage, out LampHit hit, host._mission.DropletWalls)
+                || !board.TryShoot(GraphicsPresetRegistry.Default.Look, placement, contact, _lampDamage, out LampHit hit)
                 || hit.FlickerOnly)
             {
                 return;
             }
 
-            string sound = hit.Destroyed ? $"glass_crush_{1 + _lampDamage.NextBounded(3)}" : "bul_glass_1";
-            PlayDefinition(sound, hit.Point * units, 100);
+            // The material already plays the bullet impact. Only the final shatter adds a sound.
+            if (hit.Destroyed)
+            {
+                PlayDefinition($"glass_crush_{1 + _lampDamage.NextBounded(3)}", contact.Position, 100);
+            }
+
             if (CombatEffectCVars.ImpactParticles.Value > 0f)
             {
                 host._effects.Particles?.SpawnLampGlass(hit, host._gi.LightFixtures[hit.Index].Position,
-                    (limit - origin).Normalized(), host._mission.EffectWalls);
+                    travel.ToVector3d(), host._mission.EffectWalls);
             }
         }
 
@@ -190,7 +195,11 @@ public sealed partial class GameHost
 
         public void WeaponRemoved(GunPickup pickup) => host.WorldView?.WeaponRemoved(pickup);
 
-        public void LevelWasReset() => host._effects.Clear();
+        public void LevelWasReset()
+        {
+            host._effects.Clear();
+            host._gi.LampSwitchboard?.Reset();
+        }
 
         public void TerrainRowRead(int? row) => host._mission.TerrainMaterialRow = row;
 

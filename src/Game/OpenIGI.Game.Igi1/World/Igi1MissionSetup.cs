@@ -642,7 +642,9 @@ public sealed class Igi1MissionSetup(
             random: mission.SoundRandom,
             made: cutscenes.Vehicles.VehiclePartMade,
             expressions: mission.LevelExpressions);
-        solids.PlacementDestroyed = placement => mission.Destructibles?.IsDestroyed(placement) == true;
+        // A building owns many attachments. Retire only the exact fitting that lost its frame.
+        solids.PlacementDestroyed = placement => mission.Destructibles?.IsDestroyed(placement) == true
+            || host.IsLampFrameRemoved(placement);
         cutscenes.Destructibles = mission.Destructibles;
     }
 

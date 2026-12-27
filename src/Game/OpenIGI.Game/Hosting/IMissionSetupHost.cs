@@ -12,6 +12,11 @@ namespace OpenIGI.Game.Hosting;
 /// <summary>What bringing up a title's cutscenes and objectives asks of whatever plays and shows them.</summary>
 public interface IMissionSetupHost : IGuardRoundHost
 {
+    /// <summary>Whether a shattered standalone lamp has left the collision world.</summary>
+    /// <param name="placement">The exact placed mesh being tested.</param>
+    /// <returns>False for intact fixtures and lights embedded in other objects.</returns>
+    bool IsLampFrameRemoved(WorldPlacement placement) => false;
+
     /// <summary>Gets the log.</summary>
     IOpenIgiLogger Logger { get; }
 

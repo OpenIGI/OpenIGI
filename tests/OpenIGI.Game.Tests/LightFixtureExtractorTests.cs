@@ -26,6 +26,32 @@ namespace OpenIGI.Game.Tests;
 public sealed class LightFixtureExtractorTests
 {
     [Fact]
+    public void AdjacentAttachmentsKeepTheirOwnSwitchesThroughCacheReload()
+    {
+        WorldPlacement first = new(default, Matrix3f.Identity, new("207_01_1", default, default), null!, null!, "building", null!);
+        WorldPlacement second = first with { Position = Vector3d.UnitX * 0.4 };
+        var lamp = Mesh("lamp", Quad(default, 0.1f));
+        var fixtures = LightFixtureExtractor.Propose(
+            [lamp with { Source = first }, lamp with { Source = second, Position = second.Position }], ["lamp"]);
+        Assert.Equal(2, fixtures.Count);
+        string path = Path.GetTempFileName();
+        try
+        {
+            LightFixtureStore.Save(path, fixtures);
+            Assert.True(LightFixtureStore.TryLoad(path, out var saved, out _));
+            LampSwitchboard board = new(saved);
+            Assert.Equal(fixtures, saved);
+            Assert.Equal(first.Position.X, saved[board.FixtureFor(first with { })].Position.X, precision: 9);
+            Assert.Equal(second.Position.X, saved[board.FixtureFor(second with { })].Position.X, precision: 9);
+            Assert.Equal(-1, board.FixtureFor(first with { Position = Vector3d.UnitX }));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void AdjacentElevatorsAndLandingKeepSeparateLampsThroughCacheReload()
     {
         var lamp = Mesh("lamp", Quad(default, 0.1f));

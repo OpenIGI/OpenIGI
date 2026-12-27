@@ -18,8 +18,7 @@ namespace OpenIGI.Presentation.Rendering;
 /// </remarks>
 internal sealed class WorldSubsetResolver
 {
-    /// <summary>How far a lamp placement may stand from the light it houses, in metres.</summary>
-    /// <remarks>See where it is used; the extractor's clustering is what sets the scale.</remarks>
+    /// <summary>Maximum binding distance in metres for lights without a source placement.</summary>
     private const double LampBindingRadius = 4.0;
 
     private readonly IGraphicsDevice _device;
@@ -464,20 +463,16 @@ internal sealed class WorldSubsetResolver
                 textureName);
         }
 
-        // Which of the level's lights this placement is the housing of, so that switching that light off
-        // stops this geometry glowing. Resolved here rather than in the switchboard because here is where
-        // the placement is already known to draw a lamp at all -- that is a fact about the model's
-        // sub-meshes, and asking every placement in the level how near a fixture it stands would ask it
-        // of five hundred crates as well.
-        //
-        // A generous radius: a fixture is the merged centroid of a whole cluster of emitting triangles,
-        // and a long batten's centroid can sit a couple of metres from the origin of the placement that
-        // draws part of it. Wrong only where two unrelated lamps stand within a few metres of each other
-        // and were still not merged, which is a lamp switching its neighbour off -- visible, harmless,
-        // and rarer than the alternative of a switch that does nothing.
-        model.LampFixture = anyLamp && Switchboard is { } board
-            ? board.NearestFixture(displayed.Position, LampBindingRadius)
-            : -1;
+        // Use the same switch as the bullet contact. Only unsourced glows need a distance lookup.
+        model.LampFixture = -1;
+        if (anyLamp && Switchboard is { } board)
+        {
+            model.LampFixture = board.FixtureFor(displayed);
+            if (model.LampFixture < 0)
+            {
+                model.LampFixture = board.NearestFixture(displayed.Position, LampBindingRadius);
+            }
+        }
 
         model.Subsets = subsets;
 

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Numerics;
 
@@ -20,117 +21,58 @@ public readonly record struct LampHit(int Index, Vector3d Point, Vector3d Normal
 
 public sealed partial class LampSwitchboard
 {
+    // The game thread publishes changes while background lighting casts can read the collision index.
+    private volatile ImmutableHashSet<WorldPlacement> _removedFrames =
+        ImmutableHashSet.Create<WorldPlacement>(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether the entire standalone fitting has shattered, including its frame.</summary>
+    /// <param name="placement">The authored level placement.</param>
+    /// <returns>False for embedded lights, which must keep their surrounding model.</returns>
+    public bool IsFrameRemoved(WorldPlacement placement) => _removedFrames.Contains(placement);
+
     /// <summary>Whether the fixture has lost its glass and can no longer be switched on.</summary>
     /// <param name="index">Fixture index.</param>
     /// <returns>True until the board is reset.</returns>
     public bool IsDestroyed(int index) => (uint)index < (uint)_lamps.Length && _lamps[index].Destroyed;
 
-    /// <summary>Damages the first intact light along a clear bullet segment.</summary>
+    /// <summary>Applies an already resolved glass impact to the struck placement's own switch.</summary>
     /// <param name="preset">The active look.</param>
-    /// <param name="start">Shot origin in metres.</param>
-    /// <param name="end">Nearest obstruction or range limit in metres.</param>
+    /// <param name="placement">The placement the bullet entered.</param>
+    /// <param name="contact">The bullet contact in engine units.</param>
     /// <param name="random">An effects stream independent of the mission simulation.</param>
     /// <param name="hit">Contact for the glass particles and sound.</param>
-    /// <param name="terrain">Optional ground trace in engine units, checked only on a fixture hit.</param>
     /// <returns>Whether a fixture took damage.</returns>
-    public bool TryShoot(GraphicsPreset preset, Vector3d start, Vector3d end, IgiRandom random, out LampHit hit,
-        WorldRayCast? terrain = null)
+    public bool TryShoot(GraphicsPreset preset, WorldPlacement placement, WorldRayHit contact, IgiRandom random, out LampHit hit)
     {
         ArgumentNullException.ThrowIfNull(random);
         hit = default;
-        if (preset == GraphicsPreset.Vanilla || _lamps.Length == 0 || start == end)
+        if (preset == GraphicsPreset.Vanilla || contact.IsExit || contact.OnTerrain)
         {
             return false;
         }
 
-        double closest = (end - start).Length;
-        Vector3d ray = (end - start) / closest;
-        int index = -1;
-        for (int i = 0; i < _lamps.Length; i++)
+        int index = FixtureFor(placement);
+        if (index < 0 || _lamps[index].Destroyed)
         {
-            LightFixture fixture = _fixtures[i];
-            Vector3d delta = fixture.Position - start;
-            double distance = Vector3d.Dot(delta, ray);
-            double radius = Math.Max(0.06, fixture.Extent);
-            if (_lamps[i].Destroyed || distance < 0 || distance > closest + radius
-                || delta.LengthSquared - (distance * distance) > (radius * radius) + 0.01)
-            {
-                continue;
-            }
-
-            Vector3d normal = fixture.IsDirectional ? fixture.Direction.ToVector3d().Normalized() : -ray;
-            if (Vector3d.Dot(normal, ray) > 0)
-            {
-                normal = -normal;
-            }
-
-            Vector3d along = fixture.Axis.ToVector3d();
-            if (along.LengthSquared < 0.5)
-            {
-                along = Vector3d.Cross(normal, Math.Abs(normal.Z) < 0.9 ? Vector3d.UnitZ : Vector3d.UnitX);
-            }
-
-            Vector3d across = Vector3d.Cross(normal, along).Normalized();
-            along = Vector3d.Cross(across, normal);
-            double length = fixture.HasRect ? fixture.HalfLength : radius;
-            double width = fixture.HasRect ? fixture.HalfWidth : radius;
-
-            // Intersect a thin glass cover, including grazing shots along long fluorescent tubes.
-            // Unlike the wall switch this has no distance-dependent aiming tolerance.
-            double enter = 0;
-            double leave = closest;
-            if (fixture.HasRect)
-            {
-                if (!Clip(along, length) || !Clip(across, width) || !Clip(normal, 0.045))
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                double square = (radius * radius) - (delta - (ray * distance)).LengthSquared;
-                if (square < 0)
-                {
-                    continue;
-                }
-
-                enter = Math.Max(0, distance - Math.Sqrt(square));
-                if (enter > closest)
-                {
-                    continue;
-                }
-            }
-
-            closest = enter;
-            index = i;
-            hit = new(i, start + (ray * enter), normal, along, length, width, false);
-
-            bool Clip(Vector3d axis, double extent)
-            {
-                double offset = Vector3d.Dot(delta, axis);
-                double speed = Vector3d.Dot(ray, axis);
-                if (Math.Abs(speed) < 1e-8)
-                {
-                    return Math.Abs(offset) <= extent;
-                }
-
-                double a = (offset - extent) / speed;
-                double b = (offset + extent) / speed;
-                enter = Math.Max(enter, Math.Min(a, b));
-                leave = Math.Min(leave, Math.Max(a, b));
-                return enter <= leave;
-            }
-        }
-
-        if (index < 0 || (terrain is not null &&
-            terrain(start * WorldScene.UnitsPerMetre, hit.Point * WorldScene.UnitsPerMetre, out _)))
-        {
-            hit = default;
             return false;
         }
+
+        // The collision supplies the contact. The fixture dimensions only shape the shards.
+        LightFixture fixture = _fixtures[index];
+        Vector3d normal = contact.Normal.ToVector3d().Normalized();
+        Vector3d across = Vector3d.Cross(normal, fixture.Axis.ToVector3d());
+        if (across.LengthSquared < 1e-8)
+        {
+            across = Vector3d.Cross(normal, Math.Abs(normal.Z) < 0.9 ? Vector3d.UnitZ : Vector3d.UnitX);
+        }
+
+        Vector3d along = Vector3d.Cross(across.Normalized(), normal);
+        double radius = Math.Max(0.06, fixture.Extent);
+        hit = new(index, contact.Position / WorldScene.UnitsPerMetre, normal, along,
+            fixture.HasRect ? fixture.HalfLength : radius, fixture.HasRect ? fixture.HalfWidth : radius, false);
 
         // The soda machine's advert has a backlight but no breakable diffuser.
-        if (string.Equals(_fixtures[index].Texture, "214_01_1", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(fixture.Texture, "214_01_1", StringComparison.OrdinalIgnoreCase))
         {
             if (!IsFaulty(index))
             {
@@ -149,6 +91,11 @@ public sealed partial class LampSwitchboard
 
         if (--lamp.HitsLeft == 0)
         {
+            if (LampDetector.IsNamedLightFixture(placement.Instance.Name))
+            {
+                _removedFrames = _removedFrames.Add(placement);
+            }
+
             lamp.Destroyed = true;
             lamp.Mode = LampMode.Off;
             lamp.WasBroken = false;

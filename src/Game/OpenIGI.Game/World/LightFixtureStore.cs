@@ -52,9 +52,10 @@ public static partial class LightFixtureStore
     /// ceiling strips and the corrected desk lamp texture selection. 11 keeps the
     /// car's task name so its lamps can follow it between floors. 12 corrects the
     /// emitting side of wall-mounted panels. 13 adds the cable car's ceiling tubes.
+    /// 14 separates adjacent placements and retains the source of each fixture.
     /// </para>
     /// </remarks>
-    public const int Version = 13;
+    public const int Version = 14;
 
     /// <summary>Writes a mission's fixtures and emitters to a file, creating the directory if needed.</summary>
     /// <param name="path">Where to write.</param>
@@ -206,6 +207,9 @@ public static partial class LightFixtureStore
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ElevatorName { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? SourceKey { get; init; }
+
         public double PositionX { get; init; }
 
         public double PositionY { get; init; }
@@ -246,6 +250,7 @@ public static partial class LightFixtureStore
         {
             Texture = fixture.Texture,
             ElevatorName = fixture.ElevatorName,
+            SourceKey = fixture.SourceKey,
             PositionX = fixture.Position.X,
             PositionY = fixture.Position.Y,
             PositionZ = fixture.Position.Z,
@@ -277,7 +282,7 @@ public static partial class LightFixtureStore
             new Vector3f(DirectionX, DirectionY, DirectionZ),
             new Vector3f(AxisX, AxisY, AxisZ),
             HalfLength,
-            HalfWidth) { ElevatorName = ElevatorName };
+            HalfWidth) { ElevatorName = ElevatorName, SourceKey = SourceKey };
     }
 
     [JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]

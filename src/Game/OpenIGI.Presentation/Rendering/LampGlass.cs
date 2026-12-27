@@ -1,7 +1,5 @@
-using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
-using OpenIGI.Game.World.Fracture;
 
 namespace OpenIGI.Presentation.Rendering;
 
@@ -34,54 +32,52 @@ internal static class LampGlass
     {
         Vector3d across = Vector3d.Cross(hit.Normal, hit.Along);
         Vector3d offset = hit.Point - centre;
-        float x = (float)hit.HalfLength;
-        float y = (float)hit.HalfWidth;
-        float u = Math.Clamp((float)Vector3d.Dot(offset, hit.Along), -x, x);
-        float v = Math.Clamp((float)Vector3d.Dot(offset, across), -y, y);
-        float reach = hit.Destroyed ? 2 * Math.Max(x, y) : 0.036f;
-        float left = Math.Max(-x, u - reach);
-        float right = Math.Min(x, u + reach);
-        float bottom = Math.Max(-y, v - reach);
-        float top = Math.Min(y, v + reach);
+        double x = hit.HalfLength;
+        double y = hit.HalfWidth;
+        double u = Math.Clamp(Vector3d.Dot(offset, hit.Along), -x, x);
+        double v = Math.Clamp(Vector3d.Dot(offset, across), -y, y);
+        double left = hit.Destroyed ? -x : Math.Max(-x, u - 0.036);
+        double right = hit.Destroyed ? x : Math.Min(x, u + 0.036);
+        double bottom = hit.Destroyed ? -y : Math.Max(-y, v - 0.036);
+        double top = hit.Destroyed ? y : Math.Min(y, v + 0.036);
 
-        // C4's Voronoi clipping, restricted to the glass face. Cluster a few sites at the
-        // puncture to get little splinters there and longer pieces out towards the rim.
-        FracturePolygon face = new([Corner(left, bottom), Corner(right, bottom), Corner(right, top), Corner(left, top)], 0);
-        int count = hit.Destroyed ? Math.Clamp((int)(x * y * 240), 9, 24) : 4;
-        Vector3f[] sites = new Vector3f[count];
-        for (int i = 0; i < count; i++)
-        {
-            float scale = i < count / 3 ? 0.25f : 1f;
-            sites[i] = new Vector3f(
-                u + ((left + ((right - left) * random.NextSingle()) - u) * scale),
-                v + ((bottom + ((top - bottom) * random.NextSingle()) - v) * scale), 0);
-        }
+        // Break each patch around a random point. Even the longest diagonal is under 12 cm.
+        // On very large panels sample across the face instead of growing the shards or
+        // filling the shared particle pool with a single lamp.
+        const double patchSize = 0.08;
+        const int maxPatches = 40;
+        int columns = Math.Max(1, (int)Math.Ceiling((right - left) / patchSize));
+        int rows = Math.Max(1, (int)Math.Ceiling((top - bottom) / patchSize));
+        double width = (right - left) / columns;
+        double height = (top - bottom) / rows;
+        int patches = columns * rows;
+        int samples = Math.Min(patches, maxPatches);
 
         // Release just clear of the front glass, away from the back plate.
         Vector3d front = centre + (hit.Normal * (Math.Max(0, Vector3d.Dot(offset, hit.Normal)) + 0.006));
         Vector3d tangent = travel - (hit.Normal * Vector3d.Dot(travel, hit.Normal));
-        foreach (Vector3f site in sites)
+        for (int sample = 0; sample < samples; sample++)
         {
-            FracturePolygon? cell = face;
-            foreach (Vector3f other in sites)
+            int first = sample * patches / samples;
+            int end = (sample + 1) * patches / samples;
+            int patch = first + (int)random.NextBounded((uint)(end - first));
+            Vector3d corner = front + (hit.Along * (left + (patch % columns * width)))
+                + (across * (bottom + (patch / columns * height)));
+            Vector3d horizontal = hit.Along * width;
+            Vector3d vertical = across * height;
+            Vector3d a = corner + (horizontal * (0.1 + (0.8 * random.NextDouble())))
+                + (vertical * (0.1 + (0.8 * random.NextDouble())));
+            Vector3d c = corner;
+            for (int edge = 0; edge < 4; edge++)
             {
-                if (site != other && cell is not null)
+                Vector3d b = c;
+                c = edge switch
                 {
-                    cell.Split(FracturePlane.Between(site, other), out cell, out _);
-                }
-            }
-
-            if (cell is null)
-            {
-                continue;
-            }
-
-            List<Vertex3D> vertices = cell.Vertices;
-            Vector3d a = World(vertices[0]);
-            for (int i = 2; i < vertices.Count; i++)
-            {
-                Vector3d b = World(vertices[i - 1]);
-                Vector3d c = World(vertices[i]);
+                    0 => corner + horizontal,
+                    1 => corner + horizontal + vertical,
+                    2 => corner + vertical,
+                    _ => corner,
+                };
                 double area = Vector3d.Cross(b - a, c - a).Length * 0.5;
                 if (area < 0.000002)
                 {
@@ -111,9 +107,6 @@ internal static class LampGlass
                 };
             }
         }
-
-        Vector3d World(Vertex3D vertex) => front + (hit.Along * vertex.Position.X) + (across * vertex.Position.Y);
-        static Vertex3D Corner(float a, float b) => new(new Vector3f(a, b, 0), Vector3f.UnitZ, 0, 0);
     }
 
     // Sweep from the last tick so even fast slivers cannot skip through a floor or thin wall.

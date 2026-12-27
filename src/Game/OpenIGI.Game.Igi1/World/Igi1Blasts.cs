@@ -828,6 +828,13 @@ public sealed partial class Igi1Blasts(
         {
             if (playerImpact.HitSomething)
             {
+                if (!playerImpact.Melee && playerImpact.Placement is { } placement
+                    && mission.Materials?.TryGet(playerImpact.Wall.Material, out GameMaterial material) == true
+                    && string.Equals(material.Name, "Glass", StringComparison.OrdinalIgnoreCase))
+                {
+                    host.ShootLamp(placement, playerImpact.Wall, playerImpact.Direction);
+                }
+
                 ApplyRoundContact(
                     playerImpact.Position,
                     playerImpact.Owner,

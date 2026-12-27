@@ -74,6 +74,7 @@ public sealed partial class LampSwitchboard
 
     private readonly Lamp[] _lamps;
     private readonly IReadOnlyList<LightFixture> _fixtures;
+    private readonly Dictionary<string, int> _byPlacement = new(StringComparer.Ordinal);
     private readonly List<LampEvent> _events = [];
 
     /// <summary>Initializes a new instance of the <see cref="LampSwitchboard"/> class.</summary>
@@ -104,6 +105,11 @@ public sealed partial class LampSwitchboard
             };
 
             Classify(ref _lamps[i], fixtures[i], seed, i);
+            if (fixtures[i].SourceKey is { } key)
+            {
+                // The renderer binds one switch per model. Proposals are strongest first.
+                _byPlacement.TryAdd(key, i);
+            }
         }
     }
 
@@ -438,6 +444,7 @@ public sealed partial class LampSwitchboard
     /// </remarks>
     public void Reset()
     {
+        _removedFrames = _removedFrames.Clear();
         for (int i = 0; i < _lamps.Length; i++)
         {
             ref Lamp lamp = ref _lamps[i];
@@ -601,17 +608,19 @@ public sealed partial class LampSwitchboard
         return index >= 0;
     }
 
-    /// <summary>Finds the lamp nearest a point, for binding a placement's glowing geometry to a light.</summary>
+    /// <summary>Finds the switch belonging to this exact placement.</summary>
+    /// <param name="placement">The placed model from the scene or a bullet contact.</param>
+    /// <returns>The fixture's index, or -1 if this placement supplies no light.</returns>
+    public int FixtureFor(WorldPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        return _byPlacement.GetValueOrDefault(LightFixture.KeyOf(placement), -1);
+    }
+
+    /// <summary>Finds a light without a source placement, such as a model-declared glow.</summary>
     /// <param name="position">Where to look from, in world metres.</param>
     /// <param name="within">How far to accept, in metres.</param>
     /// <returns>The fixture's index, or -1 when nothing is near enough.</returns>
-    /// <remarks>
-    /// The fixture list is the merged conclusion about a level's lamps and the placement list is the
-    /// level's own; there is no key joining them, because a fixture can be the emissive faces of several
-    /// placements at once and a placement can be nowhere near the fixture its texture contributed to.
-    /// Proximity is what actually relates them, and it is exact enough: two lamps closer together than
-    /// this were merged into one fixture in the first place.
-    /// </remarks>
     public int NearestFixture(Vector3d position, double within)
     {
         int found = -1;
@@ -622,7 +631,7 @@ public sealed partial class LampSwitchboard
             Vector3d offset = _fixtures[i].Position - position;
             double squared = offset.LengthSquared;
 
-            if (squared < best)
+            if (_fixtures[i].SourceKey is null && squared < best)
             {
                 best = squared;
                 found = i;

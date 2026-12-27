@@ -654,12 +654,13 @@ public sealed partial class WorldRenderer : IWorldPresenter
                 ? board.LevelOf(model.LampFixture)
                 : 1f;
 
+            bool shattered = LampShattered(model);
             for (int part = 0; part < subsets.Length; ++part)
             {
                 WorldSubsetDraw subset = subsets[part];
                 var batch = model.TreeBatches?[part] ?? model;
-                // Only the emitting diffuser breaks. The resolver excludes the metal housing.
-                if (subset.IsLamp && GlassGone(model))
+                // A light built into a larger object loses only its emitting surface.
+                if (shattered && subset.IsLamp)
                 {
                     continue;
                 }
@@ -955,10 +956,11 @@ public sealed partial class WorldRenderer : IWorldPresenter
         float glow = model.LampFixture >= 0 && Switchboard is { } board
             ? board.LevelOf(model.LampFixture)
             : 1f;
+        bool shattered = LampShattered(model);
         for (int part = 0; part < subsets.Length; ++part)
         {
             WorldSubsetDraw subset = subsets[part];
-            if (subset.IsLamp && GlassGone(model))
+            if (shattered && subset.IsLamp)
             {
                 continue;
             }
@@ -973,8 +975,8 @@ public sealed partial class WorldRenderer : IWorldPresenter
         }
     }
 
-    private bool GlassGone(ResolvedWorldModel model) =>
-        Switchboard?.IsDestroyed(model.LampFixture) == true && !GraphicsPresetRegistry.Default.IsVanillaLook;
+    private bool LampShattered(ResolvedWorldModel model) =>
+        model.LampFixture >= 0 && Switchboard?.IsDestroyed(model.LampFixture) == true && !GraphicsPresetRegistry.Default.IsVanillaLook;
 
     /// <inheritdoc/>
     public void Dispose()

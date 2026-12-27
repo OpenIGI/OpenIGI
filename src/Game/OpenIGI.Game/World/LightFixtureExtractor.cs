@@ -127,6 +127,9 @@ public static class LightFixtureExtractor
     {
         /// <summary>Task that carries the emitting triangles, if this mesh is a lift car.</summary>
         public string? ElevatorName { get; init; }
+
+        /// <summary>The placed object whose glass can be hit and switched independently.</summary>
+        public WorldPlacement? Source { get; init; }
     }
 
     /// <summary>Proposes a light for every cluster of emitter triangles among the given meshes.</summary>
@@ -183,9 +186,11 @@ public static class LightFixtureExtractor
 
         foreach (List<int> cluster in Cluster(triangles, clusterDistance, placed))
         {
+            PlacedMesh mesh = placed[triangles[cluster[0]].Mesh];
             LightFixture fixture = Describe(triangles, cluster, colour, radiusScale) with
             {
-                ElevatorName = placed[triangles[cluster[0]].Mesh].ElevatorName,
+                ElevatorName = mesh.ElevatorName,
+                SourceKey = mesh.Source is { } source ? LightFixture.KeyOf(source) : null,
             };
             // Winding gives a vertical panel's plane but can put the emitting side
             // inside its wall. Use a nearby, aligned mount to choose the sign only.
@@ -318,6 +323,7 @@ public static class LightFixtureExtractor
                         : null)
             {
                 ElevatorName = placement.Owner is ElevatorTask car ? car.Name : null,
+                Source = placement,
             });
         }
 
@@ -447,9 +453,12 @@ public static class LightFixtureExtractor
 
                         foreach (int other in bucket)
                         {
-                            // A landing light can sit directly beside a car at level load.
+                            // Even touching lamps are independently switchable when placed separately.
+                            PlacedMesh current = placed[triangles[i].Mesh];
+                            PlacedMesh candidate = placed[triangles[other].Mesh];
                             if (Vector3d.DistanceSquared(at, centroids[other]) <= limit
-                                && placed[triangles[i].Mesh].ElevatorName == placed[triangles[other].Mesh].ElevatorName)
+                                && ReferenceEquals(current.Source, candidate.Source)
+                                && current.ElevatorName == candidate.ElevatorName)
                             {
                                 Union(parent, i, other);
                             }
