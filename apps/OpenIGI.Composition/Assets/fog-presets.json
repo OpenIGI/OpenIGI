@@ -73,12 +73,13 @@
       "uniformFraction": 0.03,
       "dust": 0.003,
       "dustIndoor": 0.005,
-      "moonlight": 0.35,
+      "moonlight": 0.23,
       "nightSky": 0.55,
       "nightAdaptation": 0.65,
-      "nightGlow": 12,
-      "nightBake": 0.012,
-      "nightExposureStops": -0.4,
+      "twilightScale": 0.48,
+      "nightGlow": 8,
+      "nightBake": 0.002,
+      "nightExposureStops": -0.8,
       "nightFog": 0.4
     },
     "2": {
