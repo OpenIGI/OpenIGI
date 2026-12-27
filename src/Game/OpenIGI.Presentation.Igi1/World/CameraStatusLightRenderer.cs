@@ -177,47 +177,8 @@ internal sealed class CameraStatusLightRenderer : ICameraStatusLightPresenter
         Flush(_glows, used, eye, projection);
     }
 
-    private void Flush(GlowQuadBatch batch, int used, in Camera3D eye, in Matrix4f projection)
-    {
-        if (used == 0)
-        {
-            return;
-        }
-
-        batch.Trim(used);
-        _device.SetProjection(projection);
-        _device.SetCullMode(CullMode.None);
-        _device.SetDepthState(DepthState.TestOnly);
-        _device.SetMaterialOverride(GlowMaterial);
-
-        try
-        {
-            if (!batch.Mesh.IsValid)
-            {
-                batch.Mesh = _device.CreateAnimatedMesh(batch.Vertices, batch.BuildIndices());
-            }
-
-            _device.UpdateAnimatedMesh(batch.Mesh, batch.Vertices.AsSpan(0, used));
-            _device.ClearPoseInterpolation();
-            _device.DrawMesh(
-                batch.Mesh,
-                0,
-                (used / GlowQuadBatch.VerticesPerQuad) * GlowQuadBatch.IndicesPerQuad,
-                eye.CreateModelView(eye.Position, Matrix3f.Identity),
-                _sprite!.Textures[_frame.TextureIndex],
-                TextureHandle.None,
-                BlendMode.Additive);
-        }
-        catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
-        {
-            _ = ex;
-        }
-        finally
-        {
-            _device.SetDepthState(DepthState.TestAndWrite);
-            _device.SetMaterialOverride(SurfaceMaterial.Default);
-        }
-    }
+    private void Flush(GlowQuadBatch batch, int used, in Camera3D eye, in Matrix4f projection) =>
+        batch.Draw(_device, used, eye, projection, _sprite!.Textures[_frame.TextureIndex], GlowMaterial);
 
     public void Dispose()
     {

@@ -796,6 +796,15 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         Release();
         _gunShotTracers?.Dispose();
         _gunShotTracers = null;
+        if (_scopeGlints.Mesh.IsValid)
+        {
+            _device.DestroyMesh(_scopeGlints.Mesh);
+        }
+
+        if (_glintTexture.IsValid)
+        {
+            _device.DestroyTexture(_glintTexture);
+        }
 
         _textureCache?.Clear();
         ReleaseShadows();

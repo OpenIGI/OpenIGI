@@ -436,7 +436,7 @@ public sealed partial class GameHost
     private void DrawForwardPass(
         HostConsole console, bool captured, Camera3D eye, Matrix4f projection, MapSceneView? mapScene, RenderResolution resolution,
         SceneTargetDescription sceneTarget, bool smoothPresentation, float tickBlend, bool cameraIndoors, bool remasteredOptics,
-        BoneAttachment? playerGun)
+        BoneAttachment? playerGun, bool showScopeGlints)
     {
         Debug.Assert(_scene is not null && _world is not null, "Drawn only while a level is up; see RenderWorld.");
 
@@ -536,6 +536,11 @@ public sealed partial class GameHost
         // landed in the G-buffer and shaded as scenery -- the one-frame black square at a
         // firing guard's muzzle. Light draws over the lit scene.
         (_soldiers ?? _menuBackdrop.Soldiers)?.DrawMuzzleFlashes(eye, projection);
+        if (showScopeGlints)
+        {
+            _soldiers?.DrawScopeGlints(eye, projection);
+        }
+
         if (playerGun is { } hand && _heldWeapon is { } held)
         {
             FirstPersonView?.DrawWorldFlame(held, hand, eye, projection);

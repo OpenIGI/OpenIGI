@@ -109,7 +109,8 @@ public sealed partial class GameHost
 
         DrawForwardPass(
             console, captured, view.Eye, view.Projection, view.MapScene, view.Resolution, view.SceneTarget, view.SmoothPresentation,
-            view.TickBlend, cameraIndoors, view.RemasteredOptics, playerGun);
+            view.TickBlend, cameraIndoors, view.RemasteredOptics, playerGun,
+            view.RemasterHud && view.ShowFirstPersonHud && Viewpoint?.IsBinocularsOpen != true && HudCVars.ScopeGlint.Value);
 
         // Drawn straight to the back buffer there is no resolve to sweep a bomb's after-blast over the picture: it is drawn over
         // the frame here instead, while the depth still holds the world it places its front by.

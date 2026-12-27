@@ -242,6 +242,11 @@ public interface ISoldierBodies : IDisposable
     /// </remarks>
     void DrawMuzzleFlashes(in Camera3D camera, in Matrix4f projection);
 
+    /// <summary>Draws rifle reflections against the world's depth buffer in the forward pass.</summary>
+    void DrawScopeGlints(in Camera3D camera, in Matrix4f projection)
+    {
+    }
+
     /// <summary>Draws the soldiers' rounds' tracers over the lit scene: one pass in eleven, and every pass through a wall.</summary>
     /// <param name="camera">The eye the scene is drawn from.</param>
     /// <param name="projection">The world's view-to-clip transform.</param>

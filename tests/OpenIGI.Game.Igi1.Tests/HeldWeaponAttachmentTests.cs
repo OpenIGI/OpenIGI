@@ -52,6 +52,39 @@ public sealed class HeldWeaponAttachmentTests
         return roster;
     });
 
+    [Fact]
+    public void GlintFadesWhenTheRifleTurnsAwayFromTheCamera()
+    {
+        Vector3d toLens = new(50, 0, 0);
+        Assert.Equal(1f, SoldierRenderer.ScopeAlignment(Matrix3f.RotationZ(MathF.PI / 2f), toLens));
+        Assert.InRange(SoldierRenderer.ScopeAlignment(Matrix3f.RotationZ(1.4f), toLens), 0.1f, 0.9f);
+        Assert.Equal(0f, SoldierRenderer.ScopeAlignment(Matrix3f.Identity, toLens));
+        Assert.Equal(0f, SoldierRenderer.ScopeAlignment(Matrix3f.RotationZ(-MathF.PI / 2f), toLens));
+    }
+
+    [RequiresGameDataFact]
+    public void GlintFollowsTheCentreOfTheDragunovObjectiveAsTheRifleTurns()
+    {
+        (LoadedMission mission, MagicObjectRegistry magic) = Load();
+        WeaponType rifle = Assert.Single(Roster.Value.Weapons, weapon => ScopedWeapons.IsScoped(weapon.ScriptId));
+        Assert.True(WorldObject.TryBuild(rifle.GunModel, mission.TryGetModel, magic, out WorldObject? model));
+
+        // The front rim is an octagon. Check the actual model's vertices in a rotated hand pose.
+        Vector3d origin = new(6020, -13667, 42601);
+        Vector3d lens = SoldierRenderer.ScopeLens(origin, Matrix3f.RotationZ(MathF.PI / 2f));
+        var rim = model!.Models.Highest.Vertices.ToArray()
+            .Select(vertex => vertex.Position / (float)WorldScene.UnitsPerMetre)
+            .Where(point => Math.Abs(point.Y - 0.2436f) < 0.0001f)
+            .Distinct()
+            .ToArray();
+        Assert.Equal(8, rim.Length);
+        foreach (Vector3f point in rim)
+        {
+            Vector3d rotated = origin + new Vector3d(-point.Y, point.X, point.Z);
+            Assert.InRange(Vector3d.Distance(lens, rotated), 0.0165, 0.0168);
+        }
+    }
+
     [RequiresGameDataFact]
     public void PlayerFlameSurvivesAQuietTickAndExpiresOnTheNextPresentation()
     {

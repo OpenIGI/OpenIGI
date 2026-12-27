@@ -428,9 +428,9 @@ internal sealed class SoldierWeaponDrawer(
             return;
         }
 
+        member.DrewWeapon = true;
         if (weapon.Presentation is { } presentation)
         {
-            member.DrewWeapon = true;
             presentation.Sun = Sun?.Invoke();
             // Body only: the muzzle flame is LIGHT, and drawing it here put it into the deferred
             // G-buffer to be shaded like scenery -- a one-frame dark square at the muzzle. It is

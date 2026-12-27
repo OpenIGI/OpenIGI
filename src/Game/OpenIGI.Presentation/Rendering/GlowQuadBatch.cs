@@ -116,4 +116,47 @@ public sealed class GlowQuadBatch(int capacity)
 
         return indices;
     }
+
+    /// <summary>Draws the batch additively against the current scene depth, leaving that depth intact.</summary>
+    public void Draw(IGraphicsDevice device, int used, in Camera3D eye, in Matrix4f projection, TextureHandle texture, SurfaceMaterial material)
+    {
+        if (used == 0)
+        {
+            return;
+        }
+
+        Trim(used);
+        device.SetProjection(projection);
+        device.SetCullMode(CullMode.None);
+        device.SetDepthState(DepthState.TestOnly);
+        device.SetMaterialOverride(material);
+
+        try
+        {
+            if (!Mesh.IsValid)
+            {
+                Mesh = device.CreateAnimatedMesh(Vertices, BuildIndices());
+            }
+
+            device.UpdateAnimatedMesh(Mesh, Vertices.AsSpan(0, used));
+            device.ClearPoseInterpolation();
+            device.DrawMesh(
+                Mesh,
+                0,
+                (used / VerticesPerQuad) * IndicesPerQuad,
+                eye.CreateModelView(eye.Position, Matrix3f.Identity),
+                texture,
+                TextureHandle.None,
+                BlendMode.Additive);
+        }
+        catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
+        {
+            _ = ex;
+        }
+        finally
+        {
+            device.SetDepthState(DepthState.TestAndWrite);
+            device.SetMaterialOverride(SurfaceMaterial.Default);
+        }
+    }
 }

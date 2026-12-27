@@ -6,6 +6,7 @@ using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Time;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Formats.Ai;
+using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Igi1;
@@ -17,6 +18,44 @@ namespace OpenIGI.Desktop.Tests;
 
 public sealed class SoldierRendererTests
 {
+    [RequiresGameDataFact]
+    public void TowerGlintRespondsToCoverBetweenTwoAiTicks()
+    {
+        (_, ResourceRegistry resources, LoadedMission mission, LevelTask root) = LoadRetailMission();
+        using RecordingGraphicsDevice device = new();
+        using SoldierRenderer renderer = new(device, resources);
+        Assert.True(renderer.Load(mission, root) > 0);
+        bool covered = false;
+        WorldTraceRequest last = default;
+        bool Trace(in WorldTraceRequest request, out WorldTraceHit hit)
+        {
+            last = request;
+            hit = new WorldTraceHit(default, default, 4096, 0.2, Material: 3, WorldTraceHitKind.StaticObject);
+            return covered;
+        }
+
+        SoldierSimulation sim = renderer.Simulation;
+        Assert.True(sim.Animate(new Dictionary<int, GraphFile>(), Trace, levelRoot: root) > 0);
+        var sniper = sim.SoldierViews.Single(view => view.Soldier.Id == 2000);
+        Igi1HumanAi brain = sim.BrainOf(sniper)!;
+        Vector3d eye = brain.Position + new Vector3d(0, 5 * WorldScene.UnitsPerMetre, Igi1HumanAi.DetectionMarkAboveFeet(false));
+        for (int tick = 1; tick <= 60 && !brain.SeesPlayer; tick++)
+        {
+            brain.Tick(tick, eye, rootMotionThisTick: 0);
+        }
+
+        Assert.True(brain.SeesPlayer);
+        Vector3d lens = brain.Position + new Vector3d(0, 1800, 6000);
+        Assert.True(sim.ScopeGlintStrength(sniper, eye, lens) > 0);
+        covered = true;
+        Assert.Equal(0f, sim.ScopeGlintStrength(sniper, eye, lens));
+        Assert.Equal(eye, last.Origin);
+        Assert.Equal(lens, last.End);
+        Assert.True(brain.SeesPlayer);
+        covered = false;
+        Assert.True(sim.ScopeGlintStrength(sniper, eye, lens) > 0);
+    }
+
     [RequiresGameDataFact]
     public void LivingSoldiersRemainQueryTargetsBeforeHealthIsCreated()
     {

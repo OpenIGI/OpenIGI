@@ -2,7 +2,6 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
-using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.Ai;
@@ -108,29 +107,20 @@ public sealed partial class SoldierSimulation
         return AnyAlarmOn ? PlayerAlertStatus.Alarm : alerted ? PlayerAlertStatus.Searching : PlayerAlertStatus.None;
     }
 
-    private readonly List<(Vector3d Position, float Strength)> _glints = [];
-
-    /// <summary>
-    /// The snipers aiming at the player: living soldiers holding a scoped rifle (<see cref="ScopedWeapons"/>) who see the
-    /// player now, each at his eye, as strong as he is sure of the player (<see cref="Threats"/>' sighting ramp).
-    /// </summary>
-    /// <returns>The scopes, refilled each call; call <see cref="Threats"/> first in the frame, which times the sightings.</returns>
-    public IReadOnlyList<(Vector3d Position, float Strength)> ScopeGlints()
+    // Detection can outlive a sightline. Check the actual camera-to-lens segment every frame,
+    // including the frames between AI sweeps, without changing the guard's perception.
+    internal float ScopeGlintStrength(SoldierView view, Vector3d eyeUnits, Vector3d lensUnits)
     {
-        _glints.Clear();
-        foreach ((SoldierView view, Igi1HumanAi brain) in Brains)
+        if (view.IsDead || !Brains.TryGetValue(view, out Igi1HumanAi? brain)
+            || !brain.PlayerIsEnemy || !brain.SeesPlayer
+            || (_context.SightTrace is { } trace && !SoldierSightQueries.HasLineOfSight(
+                trace, eyeUnits, lensUnits, Igi1HumanAi.MinimumSightVisibility)))
         {
-            if (view.IsDead || !brain.PlayerIsEnemy || !brain.SeesPlayer
-                || !ScopedWeapons.IsScoped(_context.FindAgent(view)?.WeaponType?.ScriptId))
-            {
-                continue;
-            }
-
-            float sure = _seenSince.TryGetValue(brain, out int since) ? Math.Clamp((float)(TickCount - since) / SureTicks, 0f, 1f) : 0f;
-            _glints.Add((brain.EyePosition(), 0.5f + (0.5f * sure)));
+            return 0f;
         }
 
-        return _glints;
+        float sure = _seenSince.TryGetValue(brain, out int since) ? Math.Clamp((float)(TickCount - since) / SureTicks, 0f, 1f) : 0f;
+        return 0.5f + (0.5f * sure);
     }
 
     /// <summary>Gets or sets the modern mind the level's guards are given, or <see langword="null"/> while they play as the original's. <b>Not retail.</b></summary>
