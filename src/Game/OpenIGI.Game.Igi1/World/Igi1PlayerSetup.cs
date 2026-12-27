@@ -616,7 +616,7 @@ public sealed partial class Igi1PlayerSetup(
                 stopDistance,
                 alreadyHeard,
                 struck => new Igi1WeaponHit(struck, origin, end, damageFactor, category, Shooter: null, FromPlayer: true, candidate.Shots, candidate.Weapons?.InHand?.Weapon.ScriptId).ToShared(),
-                out hit);
+                out hit, category, candidate.Weapons?.InHand?.Weapon.BulletsPerRound ?? 1);
         candidate.HumanProbes = guards.Simulation.Probe();
         HumanProximityCast soldierProximity = guards.Simulation.ProximityProbe();
         candidate.HumanProximityTargets = (Vector3d center, float radiusUnits, out HumanProximityTarget target) =>

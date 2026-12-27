@@ -33,6 +33,7 @@ public sealed class LevelBodiesTests
         Assert.Equal(0, far.Hits);
         Assert.Same(middle, first.PassedStruck);
         Assert.Same(middle, second.PassedStruck);
+        Assert.Equal((hit.Distance, WeaponCategory.Gun, 1), Assert.Single(first.Segments));
     }
 
     [Fact]
@@ -45,6 +46,21 @@ public sealed class LevelBodiesTests
         Assert.False(bodies.Shoot(Vector3d.Zero, new Vector3d(1, 0, 0), null, static _ => default, out _));
         Assert.True(only.Passed);
         Assert.Null(only.PassedStruck);
+    }
+
+    [Fact]
+    public void The_first_segment_carries_the_weapon_and_pellet_count_even_without_a_damage_hit()
+    {
+        Source source = new([]);
+        LevelBodies bodies = new();
+        bodies.Add(source);
+        foreach (bool continuation in new[] { false, true })
+        {
+            Assert.False(bodies.Shoot(Vector3d.Zero, Vector3d.UnitX * 100, null, 50, continuation,
+                _ => throw new InvalidOperationException(), out _, WeaponCategory.Shotgun, 8));
+        }
+
+        Assert.Equal((50.0, WeaponCategory.Shotgun, 8), Assert.Single(source.Segments));
     }
 
     [Fact]
@@ -93,9 +109,14 @@ public sealed class LevelBodiesTests
 
         public GameTask? PassedStruck { get; private set; }
 
+        public List<(double Stop, WeaponCategory Category, int Bullets)> Segments { get; } = [];
+
         public float DamageScale { get; init; } = 1f;
 
         public IEnumerable<IShootableBody> Bodies() => bodies;
+
+        public void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter,
+            WeaponCategory category, int bulletsPerRound) => Segments.Add((stopDistance, category, bulletsPerRound));
 
         public void RoundPassed(Vector3d origin, Vector3d target, GameTask? struck)
         {

@@ -43,6 +43,16 @@ public interface IShootableBodies
     /// <param name="shooter">Who fired the round.</param>
     void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter) { }
 
+    /// <summary>Visits the same segment with projectile details. Existing body sources receive their usual visit.</summary>
+    /// <param name="origin">Start in world units.</param>
+    /// <param name="target">Unclipped end of the cast.</param>
+    /// <param name="stopDistance">Distance to the first body or solid surface.</param>
+    /// <param name="shooter">Who fired the round.</param>
+    /// <param name="category">The firing weapon, even if no living target takes a hit.</param>
+    /// <param name="bulletsPerRound">How many projectiles share this round's momentum.</param>
+    void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter,
+        WeaponCategory category, int bulletsPerRound) => RoundTravelled(origin, target, stopDistance, shooter);
+
     /// <summary>A round is cast past these bodies, before it is known what it meets: whatever a cast does to the humans it visits.</summary>
     /// <param name="origin">Where the round starts.</param>
     /// <param name="target">Where it is cast to.</param>
@@ -84,7 +94,7 @@ public sealed class LevelBodies
     /// <summary>Removes every source, as a level is left.</summary>
     public void Clear() => _sources.Clear();
 
-    /// <summary>Offers a round to the level's bodies, as <see cref="Shoot(IReadOnlyList{IShootableBodies}, Vector3d, Vector3d, GameTask?, double, bool, Func{HumanHit, WeaponHit}, out HumanHit)"/>.</summary>
+    /// <summary>Offers a round to the level's bodies over the whole segment.</summary>
     /// <param name="origin">Where the round starts.</param>
     /// <param name="target">Where it stops.</param>
     /// <param name="shooter">Who fired it, which the bodies weigh it by.</param>
@@ -102,6 +112,8 @@ public sealed class LevelBodies
     /// <param name="alreadyHeard">Whether this round's near miss was already offered; see <see cref="HumanShot"/>.</param>
     /// <param name="hitFor">The hit the struck body is sent, made from where the round met it.</param>
     /// <param name="hit">Receives where the round met the body it struck.</param>
+    /// <param name="category">The weapon category reported to the bodies the round passes.</param>
+    /// <param name="bulletsPerRound">How many projectiles share this round's momentum.</param>
     /// <returns><see langword="true"/> when a body short of the stop met the round.</returns>
     public bool Shoot(
         Vector3d origin,
@@ -110,8 +122,10 @@ public sealed class LevelBodies
         double stopDistance,
         bool alreadyHeard,
         Func<HumanHit, WeaponHit> hitFor,
-        out HumanHit hit) =>
-        Shoot(_sources, origin, target, shooter, stopDistance, alreadyHeard, hitFor, out hit);
+        out HumanHit hit,
+        WeaponCategory category = WeaponCategory.Gun,
+        int bulletsPerRound = 1) =>
+        Shoot(_sources, origin, target, shooter, stopDistance, alreadyHeard, hitFor, out hit, category, bulletsPerRound);
 
     /// <summary>Offers a round to some bodies: the nearest that agrees to be struck takes it, and every source hears it pass.</summary>
     /// <param name="sources">The bodies' sources, in order: a tie goes to the first.</param>
@@ -131,6 +145,8 @@ public sealed class LevelBodies
     /// Receives where the round met the body it struck. An exit (<see cref="HumanHit.IsExit"/>) is the round leaving a body
     /// it went into: no handler runs for it (<c>0x47B750</c>), so it is reported and nothing is sent.
     /// </param>
+    /// <param name="category">The weapon category reported to the bodies the round passes.</param>
+    /// <param name="bulletsPerRound">How many projectiles share this round's momentum.</param>
     /// <returns><see langword="true"/> when a body short of the stop met the round.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
@@ -145,7 +161,9 @@ public sealed class LevelBodies
         double stopDistance,
         bool alreadyHeard,
         Func<HumanHit, WeaponHit> hitFor,
-        out HumanHit hit)
+        out HumanHit hit,
+        WeaponCategory category = WeaponCategory.Gun,
+        int bulletsPerRound = 1)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(hitFor);
@@ -187,7 +205,7 @@ public sealed class LevelBodies
             foreach (IShootableBodies source in sources)
             {
                 source.RoundPassed(origin, target, hit.IsExit ? null : struck?.Task);
-                source.RoundTravelled(origin, target, struck is null ? stopDistance : hit.Distance, shooter);
+                source.RoundTravelled(origin, target, struck is null ? stopDistance : hit.Distance, shooter, category, bulletsPerRound);
             }
         }
 

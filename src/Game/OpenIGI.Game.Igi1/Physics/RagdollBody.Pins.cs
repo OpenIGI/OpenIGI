@@ -104,6 +104,7 @@ public sealed partial class RagdollBody
         }
 
         IsAtRest = false;
+        _activeLimbs = 0;
         _stillTicks = 0;
         _restingTicks = 0;
         _wokenAt = _age;

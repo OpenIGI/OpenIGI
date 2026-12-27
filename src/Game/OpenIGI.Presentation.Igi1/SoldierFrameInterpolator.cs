@@ -74,6 +74,9 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
     /// <summary>Computes one soldier's drawn placement, pose blend and motion for this frame.</summary>
     internal void ResolveFrameState(SoldierMember member, float alpha, bool smooth)
     {
+        // A hit can arrive between ticks. The old stream still expects the clip's heading,
+        // which the newly seeded pose already includes. Blend again after the first step.
+        smooth = smooth && member.Ragdoll is not { IsLimp: true, Age: 0 };
         if (!member.HasTickState)
         {
             // Drawn before its first tick: stand exactly where the level put it.
@@ -367,8 +370,7 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
 
     /// <summary>Steps every soldier's corpse one tick, dropping any whose solver has gone wrong.</summary>
     /// <remarks>
-    /// With ragdoll deaths off the only corpses are the ones close quarters makes, which are bodies whatever the setting: one killed
-    /// or put out in someone's hands, and one taken hold of to drag, which is made a body the moment it is gripped.
+    /// With ragdoll deaths off, close combat, dragging, shots and blasts can still start physics.
     /// </remarks>
     public void StepRagdolls()
     {
@@ -384,7 +386,8 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
                 {
                     if (member.Ragdoll is not { } corpse)
                     {
-                        if (SeedDragged(member) is not { } gripped)
+                        SoldierView view = member.Agent.View;
+                        if (!view.IsDead || _sim.DragOf(view) is null || SeedLimp(member) is not { } gripped)
                         {
                             continue;
                         }
@@ -414,23 +417,38 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         }
     }
 
-    // A dead body taken hold of to drag with no corpse of its own yet, as one that died its canned death has none: made a limp body
-    // from the pose it lies in, for the grip to pull.
-    private RagdollBody? SeedDragged(SoldierMember member)
+    // A first grip, shot or blast takes over the death clip where it lies, without replaying the kill.
+    internal RagdollBody? SeedLimp(SoldierMember member)
     {
         SoldierView view = member.Agent.View;
-        if (!view.IsDead || _sim.DragOf(view) is null)
+        (Vector3d where, Matrix3f orientation) = TickPlacementOf(member);
+        MefModel? model = _sim.FindModel(view);
+        RagdollBody? body = CreateLimp(view, where * WorldScene.UnitsPerMetre, orientation, model);
+        if (body is null)
         {
             return null;
         }
 
-        Vector3d at = view.Position;
-        Vector3d origin = new(at.X, at.Y, _sim.SnapToGround(at.X, at.Y, at.Z) + view.RootSample.Z);
-        RagdollBody? body = SeedRagdoll(
-            view, origin, view.Orientation, -1, Vector3d.Zero, WeaponCategory.Knife, Vector3d.Zero, _sim.FindModel(view), weapon: null, always: true);
-        body?.RememberStandingFloor(_sim.RagdollWorldForCorpses(), at);
-        body?.GoLimp();
         member.Ragdoll = body;
+
+        // The ragdoll bakes the heading into the pose. Start interpolation with the same pose
+        // in that space, or the first frame blends a turned mesh with one facing forwards.
+        member.HasTickState = false;
+        BonePose seed = body.Pose();
+        member.DrawnPose = member.SkinnedPose = seed;
+        if (model is not null)
+        {
+            SoldierSkinning.Defer(member, model, seed);
+        }
+
+        return body;
+    }
+
+    internal RagdollBody? CreateLimp(SoldierView view, Vector3d origin, Matrix3f orientation, MefModel? model)
+    {
+        RagdollBody? body = CreateRagdoll(view, origin, orientation, model);
+        body?.RememberStandingFloor(_sim.RagdollWorldForCorpses(), view.Position);
+        body?.GoLimp();
         return body;
     }
 
@@ -514,15 +532,35 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
         bool always = false,
         BonePose? livingPose = null)
     {
-        if ((!GameplayCVars.Ragdoll.Value && !always) || _sim.RagdollRigFor(view.Bones.Set, model) is not { } rig)
+        if ((!GameplayCVars.Ragdoll.Value && !always)
+            || CreateRagdoll(view, originInUnits, orientation, model, weapon, livingPose) is not { } body)
         {
             return null;
         }
 
-        RagdollBody body;
+        body.AddVelocity(carriedVelocity);
+        bool blast = category is WeaponCategory.Grenade or WeaponCategory.ProximityMine;
+        RagdollImpulse.Apply(
+            body,
+            bone,
+            travel,
+            RagdollImpulse.MomentumOf(body.Rig, category, GameplayCVars.RagdollForce.Value),
+            blast,
+            blast ? null : struck);
+        return body;
+    }
+
+    private RagdollBody? CreateRagdoll(SoldierView view, Vector3d originInUnits, Matrix3f orientation,
+        MefModel? model, SoldierHeldWeapon? weapon = null, BonePose? livingPose = null)
+    {
+        if (_sim.RagdollRigFor(view.Bones.Set, model) is not { } rig)
+        {
+            return null;
+        }
+
         try
         {
-            body = RagdollBody.Seed(
+            return RagdollBody.Seed(
                 rig,
                 livingPose ?? view.UnrotatedPose(),
                 originInUnits,
@@ -535,17 +573,6 @@ internal sealed class SoldierFrameInterpolator(List<SoldierGroup> groups, Soldie
             _logger.Warning(SoldierRenderer.LogCategory, $"Could not seed a ragdoll: {ex.Message}");
             return null;
         }
-
-        body.AddVelocity(carriedVelocity);
-        bool blast = category is WeaponCategory.Grenade or WeaponCategory.ProximityMine;
-        RagdollImpulse.Apply(
-            body,
-            bone,
-            travel,
-            RagdollImpulse.MomentumOf(rig, category, GameplayCVars.RagdollForce.Value),
-            blast,
-            blast ? null : struck);
-        return body;
     }
 
     /// <summary>The body a soldier's held weapon becomes once its hand is dead.</summary>

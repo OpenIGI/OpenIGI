@@ -629,10 +629,26 @@ public sealed partial class SoldierSimulation
         out HumanHit hit) =>
         _rounds.TryShootAiRound(origin, end, hitProbability, weapon, shooter, worldHit, out hit);
 
+    // Send one pressure wave before any damage. Bodies killed by this blast get their impulse
+    // from BodyFell, while each earlier casualty is tested at its current drawn position.
+    internal event Action<Vector3d, double, float>? CorpseBlast;
+
+    internal void BlastCorpses(Vector3d position, float radiusUnits, float falloffUnits, float damageFactor)
+    {
+        double reach = Math.Max(0.0, radiusUnits) + Math.Max(0.0, falloffUnits);
+        if (damageFactor > 0f && reach > 0)
+        {
+            // A breaking alarm light delivers only a fraction of a grenade's push. Large
+            // scripted damage values can force a kill, but must not multiply the throw.
+            CorpseBlast?.Invoke(position, reach, Math.Min(1f, damageFactor));
+        }
+    }
+
     /// <inheritdoc cref="SoldierDamage.ApplyExplosion"/>
     public void ApplyExplosion(Vector3d position, float radiusUnits, float falloffUnits, float damageFactor)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        BlastCorpses(position, radiusUnits, falloffUnits, damageFactor);
         _damage.ApplyExplosion(position, radiusUnits, falloffUnits, damageFactor);
     }
 

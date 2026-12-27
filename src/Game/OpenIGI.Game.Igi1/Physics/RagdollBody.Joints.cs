@@ -19,6 +19,11 @@ public sealed partial class RagdollBody
         for (int i = 0; i < _links.Length; i++)
         {
             RagdollJoint link = _links[i];
+            if (Sleeping(link.Child))
+            {
+                continue;
+            }
+
             Vector3d relative = _spin[link.Child] - _spin[link.Parent];
             double speed = relative.Length;
             if (speed <= 1e-9)
@@ -97,6 +102,11 @@ public sealed partial class RagdollBody
         for (int i = _links.Length - 1; i >= 0; i--)
         {
             RagdollJoint link = _links[i];
+            if (Sleeping(link.Child))
+            {
+                continue;
+            }
+
             int a = link.Parent;
             int b = link.Child;
             Vector3d armA = Turned(a, link.ParentAnchor);
@@ -120,6 +130,11 @@ public sealed partial class RagdollBody
         double largest = 0.0;
         for (int i = _links.Length - 1; i >= 0; i--)
         {
+            if (Sleeping(_links[i].Child))
+            {
+                continue;
+            }
+
             if (limits)
             {
                 SolveLimit(i);

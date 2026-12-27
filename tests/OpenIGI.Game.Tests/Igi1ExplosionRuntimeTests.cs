@@ -1,4 +1,6 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
 using OpenIGI.Game.World.Particles;
@@ -10,6 +12,21 @@ namespace OpenIGI.Game.Tests;
 public sealed class Igi1ExplosionRuntimeTests
 {
     private static readonly Vector3d At = new(8192.0, 8192.0, 8192.0);
+
+    [Fact]
+    public void OnlyDamagingBlastsPushCorpsesAndScriptedOverkillDoesNotMultiplyTheThrow()
+    {
+        SoldierSimulation soldiers = new(NullLogger.Instance);
+        List<(Vector3d Centre, double Reach, float Strength)> waves = [];
+        soldiers.CorpseBlast += (centre, reach, strength) => waves.Add((centre, reach, strength));
+
+        soldiers.ApplyExplosion(At, 0, 0, 1);
+        soldiers.ApplyExplosion(At, 4096, 0, 0);
+        Assert.Empty(waves);
+        soldiers.ApplyExplosion(At, 4096, 0, 0.05f);
+        soldiers.ApplyExplosion(At, 8192, 4096, 1000);
+        Assert.Equal([(At, 4096d, 0.05f), (At, 12288d, 1f)], waves);
+    }
 
     /// <summary>
     /// A flashbang leaves three grey puffs of <c>smoke1.spr</c> in one system (<c>0x47E790</c>, <c>0x47E820</c>), three of the level's

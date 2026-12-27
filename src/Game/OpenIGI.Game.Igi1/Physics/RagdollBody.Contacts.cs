@@ -34,6 +34,14 @@ public sealed partial class RagdollBody
 
     internal Vector3d? MissingFloor => _missingFloor;
 
+    // At the instant a death clip hands over to physics there is no contact cache yet.
+    internal bool NearFloor(RagdollWorld world, int body, double clearance)
+    {
+        CapsuleOf(body, out Vector3d a, out Vector3d b, out double radius);
+        Vector3d low = a.Z < b.Z ? a : b;
+        return TryGround(world, low, out double floor) && low.Z - radius - floor < clearance;
+    }
+
     internal static bool OnMissingFloor(Vector3d? standing, Vector3d at, out double height)
     {
         height = default;
@@ -82,6 +90,11 @@ public sealed partial class RagdollBody
 
         for (int bone = 0; bone < _position.Length; bone++)
         {
+            if (Sleeping(bone))
+            {
+                continue;
+            }
+
             // Whatever is beside this bone: one probe along its travel, one straight out from the body.
             //
             // The reach INCLUDES THE TICK'S TRAVEL, and it has to. The surfaces are collected once a tick
@@ -164,6 +177,11 @@ public sealed partial class RagdollBody
 
         for (int bone = 0; bone < _position.Length; bone++)
         {
+            if (Sleeping(bone))
+            {
+                continue;
+            }
+
             Vector3d along = Turned(bone, _aim[bone]) * _halfLength[bone];
 
             // Both caps and the middle. Three probes is what a capsule against a heightfield needs to
@@ -305,6 +323,10 @@ public sealed partial class RagdollBody
         for (int i = 0; i < _pairs.Length; i++)
         {
             RagdollPair pair = _pairs[i];
+            if (Sleeping(pair.First) && Sleeping(pair.Second))
+            {
+                continue;
+            }
 
             // Reject distant pairs before rotating either capsule into world space.
             double wanted = _radius[pair.First] + _radius[pair.Second];
@@ -439,6 +461,11 @@ public sealed partial class RagdollBody
 
     private void ApplyVelocityImpulse(int bone, Vector3d arm, Vector3d impulse)
     {
+        if (Sleeping(bone))
+        {
+            return;
+        }
+
         _velocity[bone] += impulse * _inverseMass[bone];
         _spin[bone] += RagdollSolver.Rotate(_inverseInertia[bone], Vector3d.Cross(arm, impulse));
     }

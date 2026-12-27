@@ -51,7 +51,7 @@ internal sealed partial class PlayerBodyRenderer(
     // with the level (LoadPlayerBody), stands invisibly until the player dies, then poses the death clip
     // (KillPlayerBody) and is drawn (DrawPlayerBody) once the death camera has pulled back off the eye.
     // Reuses the same BuildGroup / re-skin / draw machinery a soldier's body does. See HumanPlayerBody.
-    // The player's own corpse, when g_ragdoll is on. Exactly the soldier arrangement: the retail death
+    // The player's own corpse, from death or a later blast. As with a soldier, the retail death
     // clip keeps running underneath and keeps moving the authoritative body, and this replaces only the
     // pose and the placement that are drawn.
     private RagdollBody? _ragdoll;
@@ -215,6 +215,36 @@ internal sealed partial class PlayerBodyRenderer(
                 $"The player's death clip {deathAnimation} is not in its set; the body keeps clip "
                     + $"{_state.View.CurrentAnimation} and will not fall.");
         }
+    }
+
+    internal void Blast(Vector3d source, double reach, double force)
+    {
+        if (!_active || _state.View is not { IsDead: true } view || _group?.Body.Model is not { } model)
+        {
+            return;
+        }
+
+        Vector3d centre = _ragdoll?.Centre ?? Placement().Where * WorldScene.UnitsPerMetre;
+        Vector3d impulse = RagdollImpulse.BlastMomentum(centre - source, reach, force);
+        if (impulse == Vector3d.Zero)
+        {
+            return;
+        }
+
+        if (_ragdoll is null)
+        {
+            _ragdoll = _owner.CreateLimp(view, centre, view.Orientation, model);
+            if (_ragdoll is null)
+            {
+                return;
+            }
+
+            // Start the next tick's blend in the rig's frame, with the heading baked in.
+            Reskin(view, model);
+            CaptureTickState(snap: true);
+        }
+
+        _ragdoll.AddWholeBodyImpulse(impulse);
     }
 
     /// <summary>Stands the fallen body up again, as a co-op player is brought back: no corpse, no ragdoll.</summary>
@@ -773,7 +803,7 @@ internal sealed partial class PlayerBodyRenderer(
     internal bool HoldsStill { get; set; }
 
     // Whether the body is drawn between its last two ticks this frame.
-    private bool Smoothed => _owner.FrameSmooth && !HoldsStill;
+    private bool Smoothed => _owner.FrameSmooth && !HoldsStill && _ragdoll is not { IsLimp: true, Age: 0 };
 
     internal void ResolveFrameState()
     {

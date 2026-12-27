@@ -13,6 +13,157 @@ namespace OpenIGI.Game.Tests;
 public sealed class RagdollImpulseTests
 {
     [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0.9)]
+    [InlineData(5, 0.5)]
+    [InlineData(9, 0.1)]
+    [InlineData(10, 0)]
+    [InlineData(11, 0)]
+    public void BlastMomentumFadesFromTheEpicentreToTheOuterEdge(double distance, double fraction)
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        double scale = 1.5;
+        Vector3d offset = -Vector3d.UnitX * (distance * RagdollImpulse.UnitsPerMetre);
+        Vector3d impulse = RagdollImpulse.BlastMomentum(offset, 10 * RagdollImpulse.UnitsPerMetre, scale);
+        double full = RagdollImpulse.MomentumOf(rig, WeaponCategory.Grenade, scale);
+        Assert.Equal(fraction * full, impulse.Length, 6);
+        if (fraction > 0)
+        {
+            Assert.True(impulse.Z > 0);
+            Assert.Equal(0, impulse.Y);
+            Assert.True(distance == 0 ? impulse.X == 0 : impulse.X < 0);
+        }
+    }
+
+    [Fact]
+    public void ABlastWakesAnOldBodyAndAddsToItsMotionWithoutRevivingItsMuscles()
+    {
+        RagdollBody body = RagdollRig.Standing(RagdollRig.Rig());
+        body.GoLimp();
+        body.AddVelocity(Vector3d.UnitY * 40);
+        for (int tick = 0; tick < RagdollBody.MaximumActiveTicks; tick++)
+        {
+            body.Step(RagdollWorld.Empty, substeps: 2, gravityScale: 0);
+        }
+
+        Assert.True(body.IsAtRest);
+        Vector3d start = body.Centre;
+        Blast(0, 1);
+        Blast(100, 0);
+        Blast(10, 1);
+        Assert.True(body.IsAtRest);
+        Blast(20, 1);
+        Blast(20, 1);
+        for (int tick = 0; tick < 3; tick++)
+        {
+            body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0);
+        }
+
+        Assert.True(body.IsValid && body.IsLimp && !body.IsAtRest);
+        Assert.Equal(RagdollBody.MaximumActiveTicks + 3, body.Age);
+        Vector3d moved = body.Centre - start;
+        Assert.True(moved.X > 0 && moved.Z > 0);
+        Assert.Equal(0, moved.Y, 0.1);
+        double full = RagdollImpulse.MomentumOf(body.Rig, WeaponCategory.ProximityMine, 1);
+        // Two half-strength blasts give one full throw, less the solver's air drag.
+        double undamped = 3 * full / body.Rig.TotalMass;
+        Assert.InRange(moved.Length, undamped * 0.99, undamped);
+
+        void Blast(double reach, double scale) =>
+            body.AddWholeBodyImpulse(RagdollImpulse.BlastMomentum(Vector3d.UnitX * 10, reach, scale));
+    }
+
+    [Fact]
+    public void AHitAfterTheSleepDeadlineRestartsPhysicsWithoutRestartingTheFall()
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        RagdollBody body = RagdollRig.Standing(rig);
+        // Coast without contacts until the solver reaches its hard sleep deadline.
+        body.AddVelocity(Vector3d.UnitX * 40);
+        for (int tick = 0; tick < RagdollBody.MaximumActiveTicks; tick++)
+        {
+            body.Step(RagdollWorld.Empty, substeps: 2, gravityScale: 0);
+        }
+
+        Assert.True(body.IsValid && body.IsAtRest);
+        Assert.Equal(RagdollBody.MaximumActiveTicks, body.Age);
+        int head = rig.BodyOf(RagdollRig.Head);
+        body.AddBodyImpulse(head, Vector3d.Zero, Vector3d.Zero);
+        Assert.True(body.IsAtRest);
+
+        Vector3d start = body.Centre;
+        Quaternion32 facing = body.OrientationOf(RagdollRig.Head);
+        double momentum = RagdollImpulse.MomentumOf(rig, WeaponCategory.Gun, 1);
+        body.AddBodyImpulse(head, Vector3d.UnitY * momentum, Vector3d.UnitX * rig.BodyAt(head).Radius);
+        Assert.False(body.IsAtRest);
+        for (int tick = 0; tick < 3; tick++)
+        {
+            body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0);
+        }
+
+        Assert.Equal(RagdollBody.MaximumActiveTicks + 3, body.Age);
+        Assert.Equal(start.X, body.Centre.X, 0.1);
+        Assert.True(body.Centre.Y > start.Y);
+        Assert.NotEqual(facing, body.OrientationOf(RagdollRig.Head));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void HittingOppositeSidesOfTheHeadTurnsItInOppositeDirections(int side)
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        RagdollBody body = RagdollRig.Standing(rig);
+        body.CapsuleOf(rig.BodyOf(RagdollRig.Head), out Vector3d a, out Vector3d b, out double radius);
+        Vector3d point = ((a + b) * 0.5) + (Vector3d.UnitX * (side * radius * 0.5));
+        RagdollImpulse.HitCorpse(body, RagdollRig.Head, point, Vector3d.UnitY, WeaponCategory.Pistol, 1, 1);
+        body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0);
+
+        Assert.True(body.OrientationOf(RagdollRig.Head).Z * side > 0);
+    }
+
+    [Theory]
+    [InlineData(0, 0.4)]
+    [InlineData(1, -1.0)]
+    public void DownwardShotsReboundOnlyAgainstANearbyFloor(double clearance, double verticalShare)
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        RagdollBody body = RagdollRig.Standing(rig);
+        body.CapsuleOf(rig.BodyOf(RagdollRig.Chest), out Vector3d a, out Vector3d b, out double radius);
+        double floor = Math.Min(a.Z, b.Z) - radius - (clearance * RagdollImpulse.UnitsPerMetre);
+        Vector3d start = body.Centre;
+        RagdollImpulse.HitCorpse(body, RagdollRig.Chest, (a + b) * 0.5, -Vector3d.UnitZ,
+            WeaponCategory.Gun, 1, 1, RagdollWorld.Plane(floor));
+
+        // Measure the impulse alone, before the next floor contact can change it.
+        body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0);
+        double speed = (body.Centre.Z - start.Z) * RagdollImpulse.TicksPerSecond / RagdollImpulse.UnitsPerMetre;
+        Assert.Equal(6.8 * 1.65 * verticalShare, speed * rig.TotalMass, 0.02);
+    }
+
+    [Theory]
+    [InlineData(WeaponCategory.Pistol, 1, 1, 1.0, 2.9)]
+    [InlineData(WeaponCategory.Gun, 1, 1, 0.5, 3.4)]
+    [InlineData(WeaponCategory.Shotgun, 8, 1, 1.0, 1.6)]
+    [InlineData(WeaponCategory.Shotgun, 8, 8, 1.0, 12.8)]
+    public void FollowUpShotsBoostOnlyTheMomentumOfProjectilesThatLanded(
+        WeaponCategory category, int pellets, int hits, double scale, double expected)
+    {
+        RagdollSkeleton rig = RagdollRig.Rig();
+        RagdollBody body = RagdollRig.Standing(rig);
+        Vector3d start = body.Centre;
+        Vector3d point = body.PositionOf(RagdollRig.Chest);
+        for (int i = 0; i < hits; i++)
+        {
+            RagdollImpulse.HitCorpse(body, RagdollRig.Chest, point, Vector3d.UnitY, category, pellets, scale);
+        }
+
+        body.Step(RagdollWorld.Empty, substeps: 8, gravityScale: 0);
+        double speed = (body.Centre.Y - start.Y) * RagdollImpulse.TicksPerSecond / RagdollImpulse.UnitsPerMetre;
+        Assert.Equal(1.65 * expected, speed * rig.TotalMass, 0.02);
+    }
+
+    [Theory]
     [InlineData(RagdollRig.Head)]
     [InlineData(RagdollRig.Chest)]
     [InlineData(RagdollRig.LeftHand)]

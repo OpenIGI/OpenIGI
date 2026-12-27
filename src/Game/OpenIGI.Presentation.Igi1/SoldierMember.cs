@@ -108,8 +108,7 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
     public int DeferredPoseCount { get; set; }
 
     /// <summary>
-    /// The simulated corpse this soldier is drawn as once it has been killed, or
-    /// <see langword="null"/> while it is alive or when <c>g_ragdoll</c> is off.
+    /// The simulated corpse, or <see langword="null"/> while alive or still drawn by a death clip.
     /// </summary>
     /// <remarks>
     /// Presentation only. The soldier's brain still runs its retail death — same tick, same

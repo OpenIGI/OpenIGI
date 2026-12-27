@@ -127,14 +127,20 @@ public sealed partial class Igi1Blasts
     /// <summary>Shows a blast another player's game set off: its fire, smoke, scorch and report, and none of its harm.</summary>
     /// <param name="impact">The blast, as the server sent it.</param>
     /// <remarks>
-    /// The harm is the server's, which sends what it did -- the wounds, the deaths, the wrecks. A flashbang's whiteout is the
-    /// one thing measured here, from this game's own player's eye, as the original's player handler measures it.
+    /// The server sends the wounds, deaths and wrecks. The client measures a flashbang's whiteout from its
+    /// own player's eye and a damaging blast's push from the positions of its own displayed corpses.
     /// </remarks>
     public void ReplayBlast(in ReplicatedImpact impact)
     {
         Vector3d at = impact.Position.ToVector();
         float radius = impact.RadiusUnits;
         float falloff = impact.FalloffUnits;
+        // The server already dealt the damage. Only the local poses need the push.
+        if (impact.Blast != ReplicatedBlastKind.Flashbang)
+        {
+            mission.Soldiers?.BlastCorpses(at, radius, falloff, damageFactor: 1f);
+        }
+
         switch (impact.Blast)
         {
             case ReplicatedBlastKind.Flashbang:

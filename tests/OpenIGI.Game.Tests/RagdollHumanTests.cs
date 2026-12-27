@@ -381,6 +381,42 @@ public sealed class RagdollHumanTests
         Assert.True(facing.Z > 0.8f, $"The chest ended up facing {facing}.");
     }
 
+    [RequiresGameDataFact]
+    public void HittingTheOtherHandKeepsBothArmsMovingUntilTheySettle()
+    {
+        (BoneAnimationSet set, MefModel model) = Soldier();
+        RagdollSkeleton rig = RagdollSkeleton.Build(set.Skeleton, RagdollLimits.Measure(set), model);
+        Matrix3f onBack = BonePose.ToMatrix(Quaternion32.FromAxisAngle(Vector3f.UnitX, MathF.PI / 2f));
+        RagdollBody body = RagdollBody.Seed(rig, Rest(set.Skeleton), new Vector3d(0, 0, 1_600), onBack);
+        RagdollWorld plane = RagdollWorld.Plane(0);
+        void Settle()
+        {
+            for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
+            {
+                body.Step(plane, substeps: 8);
+            }
+
+            Assert.True(body.IsValid && body.IsAtRest);
+        }
+
+        Settle();
+        const int left = HumanRagdollProfile.LeftHand;
+        const int right = HumanRagdollProfile.RightHand;
+        Vector3d pelvis = body.PositionOf(HumanRagdollProfile.Pelvis);
+        Vector3d rightStart = body.PositionOf(right);
+        RagdollImpulse.HitCorpse(body, left, body.PositionOf(left), Vector3d.UnitZ, WeaponCategory.Gun, 1, 1);
+        body.Step(plane, substeps: 8);
+        Vector3d leftMoving = body.PositionOf(left);
+        Assert.Equal(rightStart, body.PositionOf(right));
+        RagdollImpulse.HitCorpse(body, right, rightStart, Vector3d.UnitZ, WeaponCategory.Gun, 1, 1);
+        body.Step(plane, substeps: 8);
+
+        Assert.True(Vector3d.Distance(leftMoving, body.PositionOf(left)) > 0.01 * RagdollImpulse.UnitsPerMetre);
+        Assert.True(Vector3d.Distance(rightStart, body.PositionOf(right)) > 0.01 * RagdollImpulse.UnitsPerMetre);
+        Settle();
+        Assert.Equal(pelvis, body.PositionOf(HumanRagdollProfile.Pelvis));
+    }
+
     /// <summary>A soldier's knees never bend forwards as he falls, whichever way he is pushed.</summary>
     [RequiresGameDataFact]
     public void ASoldiersKneesAreHinges()

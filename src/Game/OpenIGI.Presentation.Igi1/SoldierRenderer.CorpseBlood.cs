@@ -1,34 +1,80 @@
 using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game;
+using OpenIGI.Game.Igi1.Ai;
+using OpenIGI.Game.Igi1.Physics;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi1;
 
-/// <summary>A round through a corpse: the body bleeds as a living one does, and the round goes on.</summary>
+/// <summary>Rounds move the struck limb and leave a wound. Blasts lift and push nearby bodies.</summary>
 /// <remarks>
 /// <para>
 /// <b>Presentation, like the ragdoll it hits.</b> The original never offers a round to the dead — the shot
 /// path asks only the living — so a corpse cannot stop a round, take damage, or change what a round behind
-/// it meets, and none of that changes here. What a player sees is the one thing added: the spray, the
-/// drops that fall and mark the floor, and the splash on whatever is behind, from the same blood the living
-/// throw.
+/// it meets. Only the displayed pose and blood effects change.
 /// </para>
 /// <para>
-/// A simulated corpse is met where it is drawn, on its ragdoll's capsules; one drawn by its death clip (with
-/// <c>g_ragdoll</c> off) on its skinned collision mesh in that clip's pose, the test a living soldier gets.
+/// A simulated corpse is met on its capsules. When <c>g_ragdoll</c> is off, the first follow-up shot
+/// meets the death clip's skinned collision mesh and starts physics from that pose.
 /// </para>
 /// </remarks>
 public sealed partial class SoldierRenderer
 {
+    private float CorpseImpactForce => !_sim.Rewound && GameplayCVars.Preset.Value != ExperiencePreset.Vanilla
+        && !GraphicsPresetRegistry.Default.IsVanillaLook ? GameplayCVars.RagdollForce.Value : 0f;
+
+    private void BlastCorpses(Vector3d source, double reach, float strength)
+    {
+        float force = CorpseImpactForce * strength;
+        if (force <= 0f)
+        {
+            return;
+        }
+
+        foreach (SoldierGroup group in _groups)
+        {
+            foreach (SoldierMember member in group.Soldiers)
+            {
+                SoldierView view = member.Agent.View;
+                if (!view.IsDead || !ConditionalContainerGate.IsTaskActive(view.Soldier))
+                {
+                    continue;
+                }
+
+                // A dragged body can be far from the feet the AI remembers. A clip still has its
+                // own moving pelvis until the first impact takes over.
+                Vector3d centre = member.Ragdoll?.Centre ?? _frames.TickPlacementOf(member).Where * WorldScene.UnitsPerMetre;
+                Vector3d impulse = RagdollImpulse.BlastMomentum(centre - source, reach, force);
+                if (impulse != Vector3d.Zero && (member.Ragdoll ?? _frames.SeedLimp(member)) is { } body)
+                {
+                    body.AddWholeBodyImpulse(impulse);
+                }
+            }
+        }
+
+        _playerBody.Blast(source, reach, force);
+        foreach (PlayerBodyRenderer partner in _partners.Values)
+        {
+            partner.Blast(source, reach, force);
+        }
+    }
+
     /// <inheritdoc/>
-    public void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter)
+    public void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter) =>
+        RoundTravelled(origin, target, stopDistance, shooter, WeaponCategory.Gun, 1);
+
+    /// <inheritdoc/>
+    public void RoundTravelled(Vector3d origin, Vector3d target, double stopDistance, GameTask? shooter,
+        WeaponCategory category, int bulletsPerRound)
     {
         if (ReferenceEquals(shooter, _sim.PlayerTask) && !GraphicsPresetRegistry.Default.IsVanillaLook)
         {
-            BleedCorpses(origin, target, stopDistance);
+            HitCorpse(origin, target, stopDistance, category, bulletsPerRound);
         }
     }
 
@@ -45,20 +91,13 @@ public sealed partial class SoldierRenderer
         return true;
     }
 
-    /// <summary>Bleeds the nearest corpse a round passes through before it stops.</summary>
-    /// <param name="origin">Where the round started, in world units.</param>
-    /// <param name="rayEnd">Where it was cast to.</param>
-    /// <param name="stop">How far along it went before something stopped it — a surface or a living body.</param>
-    private void BleedCorpses(Vector3d origin, Vector3d rayEnd, double stop)
+    // Choose one entry before applying either effect. A ray can cross several limbs and bodies.
+    private void HitCorpse(Vector3d origin, Vector3d rayEnd, double stop, WeaponCategory category, int bulletsPerRound)
     {
-        if (_sim.BloodSpray is not { } bleed)
-        {
-            return;
-        }
-
+        float force = CorpseImpactForce;
         Vector3d line = rayEnd - origin;
         double length = line.Length;
-        if (length <= 0.0)
+        if (length <= 0.0 || stop <= 0.0 || (force == 0f && _sim.BloodSpray is null))
         {
             return;
         }
@@ -69,13 +108,23 @@ public sealed partial class SoldierRenderer
 
         double nearest = reach;
         Vector3d wound = default;
-        SoldierView? bleeding = null;
+        SoldierMember? struck = null;
+        int bone = -1;
         foreach (SoldierGroup group in _groups)
         {
             foreach (SoldierMember member in group.Soldiers)
             {
                 SoldierView view = member.Agent.View;
-                if (!ConditionalContainerGate.IsTaskActive(view.Soldier) || !_sim.HealthOf(view).IsDead)
+                if (!view.IsDead || !ConditionalContainerGate.IsTaskActive(view.Soldier))
+                {
+                    continue;
+                }
+
+                // Cull around the pelvis as drawn, which may have fallen or been dragged far from
+                // the soldier's original position. Only nearby corpses need a mesh or capsule cast.
+                Vector3d root = member.Ragdoll?.PositionOf(0) ?? _frames.TickPlacementOf(member).Where * WorldScene.UnitsPerMetre;
+                const double range = SoldierSimulation.PickCullRadiusUnits;
+                if (Vector3d.DistanceSquared(root, Vector3d.ClosestOnSegment(origin, end, root)) > range * range)
                 {
                     continue;
                 }
@@ -89,56 +138,60 @@ public sealed partial class SoldierRenderer
                         {
                             nearest = at;
                             wound = origin + (along * at);
-                            bleeding = view;
+                            struck = member;
+                            bone = corpse.Rig.BoneOf(body);
                         }
                     }
                 }
                 else if (group.Body.CollisionMesh is { } mesh)
                 {
-                    double ground = _sim.SnapToGround(view.Position.X, view.Position.Y, view.Position.Z);
-                    Vector3d feet = new(view.Position.X, view.Position.Y, ground);
                     Matrix3f m = view.Orientation;
                     if (HumanHitTest.TryCastMesh(
-                            origin, end, feet, new Vector3f(m.M12, m.M22, m.M32), mesh, view.Pose(), view.RootSample.Z, out HumanHit hit)
+                            origin, end, root, new Vector3f(m.M12, m.M22, m.M32), mesh, view.Pose(), rootHeight: 0, out HumanHit hit)
                         && hit.Distance < nearest)
                     {
                         nearest = hit.Distance;
                         wound = hit.Position;
-                        bleeding = view;
+                        struck = member;
+                        bone = hit.Bone;
                     }
                 }
             }
         }
 
-        if (bleeding is not null)
+        if (struck is null)
         {
-            bleed(bleeding, wound, new Vector3f((float)along.X, (float)along.Y, (float)along.Z));
+            return;
+        }
+
+        // Project the mark while the mesh is still in the coordinate system the round hit.
+        _sim.BloodSpray?.Invoke(struck.Agent.View, wound, new Vector3f((float)along.X, (float)along.Y, (float)along.Z));
+        bool settledClip = struck.Ragdoll is null && struck.Agent.View.Bones.SourceOf(0)?.Ended == true;
+        if (force > 0 && (struck.Ragdoll ?? _frames.SeedLimp(struck)) is { } ragdoll)
+        {
+            RagdollImpulse.HitCorpse(ragdoll, bone, wound, along, category, bulletsPerRound, force,
+                _sim.RagdollWorldForCorpses(), settledClip);
         }
     }
 
-    // Where a ray first enters a capsule, if it does short of a distance. The nearest approach of the ray
-    // to the capsule's axis, stepped back by however far inside the radius that approach is: exact for a
-    // ray square to the axis, and close enough for where blood starts on anything else.
+    // At a shallow angle the closest approach can be well past the first limb the ray enters.
+    // Use the surface entry for both the impulse and the wound, including sphere-shaped bones.
     private static bool EntersCapsule(
         Vector3d origin, Vector3d along, double limit, Vector3d from, Vector3d to, double radius, out double at)
     {
-        at = 0.0;
-        Vector3d end = origin + (along * limit);
-        Vector3d onRay = Vector3d.ClosestOnSegment(origin, end, (from + to) * 0.5);
-        Vector3d onAxis = Vector3d.ClosestOnSegment(from, to, onRay);
-        for (int round = 0; round < 3; round++)
+        if (Vector3d.DistanceSquared(origin, Vector3d.ClosestOnSegment(from, to, origin)) < radius * radius)
         {
-            onRay = Vector3d.ClosestOnSegment(origin, end, onAxis);
-            onAxis = Vector3d.ClosestOnSegment(from, to, onRay);
+            at = 0;
+            return limit > 0;
         }
 
-        double apart = Vector3d.Distance(onRay, onAxis);
-        if (apart >= radius)
+        if (from == to)
         {
-            return false;
+            return SoldierSimulation.RaySphere(origin, along, from, radius, limit, out at) && at < limit;
         }
 
-        at = Math.Max(0.0, Vector3d.Dot(onRay - origin, along) - Math.Sqrt((radius * radius) - (apart * apart)));
-        return at < limit;
+        bool hit = RayCapsule.Intersect(origin, along * limit, from, to, radius, out double fraction, out _);
+        at = fraction * limit;
+        return hit;
     }
 }

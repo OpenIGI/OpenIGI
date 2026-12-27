@@ -61,8 +61,8 @@ public static class GameplayCVars
     /// </para>
     /// <para>Applies to guards and to the player alike; both die through the same rig.</para>
     /// <para>
-    /// Off by default, and no profile turns it on: the canned deaths are the game as shipped, and the
-    /// simulation is something a player asks for.
+    /// Off by default. In remastered play a later shot, blast or grip can still start physics from the
+    /// current death pose, leaving the original fall intact until that interaction.
     /// </para>
     /// <para>
     /// Not a setting of the level's (<see cref="CVarOptions.Simulation"/>): rounds pass the dead by, a corpse goes when the level's
@@ -75,7 +75,7 @@ public static class GameplayCVars
             "g_ragdoll",
             false,
             CVarOptions.Archive,
-            "Simulate the dead instead of playing the original's canned death animations."),
+            "Start ragdoll physics at death. In remastered play, later shots and explosions can still move a body."),
         vanilla: "0",
         enhanced: null);
 
@@ -283,15 +283,15 @@ public static class GameplayCVars
         vanilla: "0",
         enhanced: "1");
 
-    /// <summary>How hard a round throws a body it kills.</summary>
-    /// <remarks>One uses the projectile's momentum. Zero leaves only the body's own motion and gravity.</remarks>
+    /// <summary>How hard shots and explosions push a ragdoll at death and afterwards.</summary>
+    /// <remarks>One is the default strength. Zero leaves only the body's own motion and gravity.</remarks>
     public static readonly NumericCVar<float> RagdollForce = CVar.Float(
         "g_ragdoll_force",
         1f,
         0f,
         8f,
         CVarOptions.Archive,
-        "How hard a round throws the body it kills. 0 makes them simply fall.");
+        "How hard shots and explosions push bodies. 0 disables the push.");
 
     /// <summary>Whether guards who see a body, dead or out cold, go to look at it.</summary>
     public static readonly BoolCVar BodyDiscovery = CVar.Bool(

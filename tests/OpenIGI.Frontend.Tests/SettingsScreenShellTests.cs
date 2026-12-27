@@ -67,6 +67,7 @@ public sealed class SettingsScreenShellTests : ShellTestHarness
             var cvars = new CVarRegistry();
             BoolCVar ragdoll = CVar.Bool("g_ragdoll", false, CVarOptions.Archive, "Ragdolls.", cvars);
             CVar.Float("g_ragdoll_force", 1f, 0f, 8f, CVarOptions.Archive, "Force.", cvars);
+            CVar.Float("g_ragdoll_muscle", 0.5f, 0f, 2f, CVarOptions.Archive, "Muscle.", cvars);
             StringCVar expanded = CVar.Text("ui_settings_expanded", string.Empty, CVarOptions.Archive | CVarOptions.Hidden, "Open panels.", cvars);
 
             (Shell shell, _) = BuildShell(dir, cvars: cvars);
@@ -78,23 +79,25 @@ public sealed class SettingsScreenShellTests : ShellTestHarness
             Pump(shell, 0.1f);
 
             Slider force = Assert.IsType<Slider>(Find<Slider>(screen, s => s.Label == "Ragdoll Knock-Back"));
+            Slider muscle = Assert.IsType<Slider>(Find<Slider>(screen, s => s.Label == "Ragdoll Muscle Tone"));
             ExpanderRow expander = Assert.IsType<ExpanderRow>(Find<ExpanderRow>(screen, _ => true));
 
-            // Ragdolls off: the knock-back means nothing, so neither it nor an expander with only it behind is shown.
-            Assert.Equal(Visibility.Collapsed, force.Visibility);
-            Assert.Equal(Visibility.Collapsed, expander.Visibility);
-
-            ragdoll.Value = true;
+            // Even with animated deaths, knock-back controls follow-up shots. Only a simulated fall uses muscle tone.
             Assert.Equal(Visibility.Visible, expander.Visibility);
             Assert.Equal("Advanced (1)", expander.Caption);
             Assert.Equal(Visibility.Collapsed, force.Visibility);
 
             expander.Activate();
             Assert.Equal(Visibility.Visible, force.Visibility);
+            Assert.Equal(Visibility.Collapsed, muscle.Visibility);
             Assert.Equal("Gameplay/Realism", expanded.Value);
 
+            ragdoll.Value = true;
+            Assert.Equal("Advanced (2)", expander.Caption);
+            Assert.Equal(Visibility.Visible, muscle.Visibility);
             expander.Activate();
             Assert.Equal(Visibility.Collapsed, force.Visibility);
+            Assert.Equal(Visibility.Collapsed, muscle.Visibility);
             Assert.Equal(string.Empty, expanded.Value);
         }
         finally

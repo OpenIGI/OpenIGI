@@ -179,7 +179,7 @@ public static class Igi1PlayerRig
                 stopDistance,
                 alreadyHeard,
                 struck => new Ai.Igi1WeaponHit(struck, origin, end, damageFactor, category, Shooter: null, FromPlayer: true, rig.Shots).ToShared(),
-                out hit);
+                out hit, category, rig.Weapons?.InHand?.Weapon.BulletsPerRound ?? 1);
     }
 
     /// <summary>Hands the player everything a loadout declares, with the ammunition each weapon draws from.</summary>

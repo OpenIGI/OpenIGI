@@ -1,14 +1,19 @@
+using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game;
 using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.Physics;
 using OpenIGI.Game.Igi1.Player;
+using OpenIGI.Game.Multiplayer;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
+using OpenIGI.Host;
+using OpenIGI.Platform.Headless;
 using OpenIGI.Presentation.Igi1;
 using OpenIGI.Rendering;
+using OpenIGI.Rendering.Headless;
 using OpenIGI.TestSupport;
 using Xunit;
 using static OpenIGI.Desktop.Tests.MeshHitRays;
@@ -25,6 +30,400 @@ namespace OpenIGI.Desktop.Tests;
 [Collection(SoldierRendererScenario.CollectionName)]
 public sealed class SoldierRendererCorpseTests
 {
+    [RequiresGameDataTheory]
+    [InlineData(true, HumanRagdollProfile.LeftHand, 0)]
+    [InlineData(true, HumanRagdollProfile.RightHand, 0)]
+    [InlineData(true, HumanRagdollProfile.LeftHand, 0.6)]
+    [InlineData(true, HumanRagdollProfile.RightHand, 0.6)]
+    [InlineData(false, HumanRagdollProfile.LeftHand, 0)]
+    [InlineData(false, HumanRagdollProfile.RightHand, 0)]
+    [InlineData(false, HumanRagdollProfile.LeftHand, 0.6)]
+    [InlineData(false, HumanRagdollProfile.RightHand, 0.6)]
+    public void RifleShotSnapsTheStruckArmWhileTheTorsoStaysAtRest(bool simulate, int hand, double side)
+    {
+        using RagdollScope ragdoll = new(enabled: simulate);
+        GameplayCVars.RagdollForce.Value = 1;
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
+        for (int tick = 0; tick < 180; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        renderer.BeginFrame(tickFraction: 1, smooth: true);
+        Vector3d Joint(int bone) => member.Ragdoll is { } body
+            ? body.Origin + body.Pose().Positions[bone].ToVector3d()
+            : member.DrawnWhere * Metre + view.Pose().Positions[bone].ToVector3d();
+        Vector3d wrist = Joint(hand);
+        Vector3d chest = Joint(HumanRagdollProfile.Chest);
+        Vector3d hip = Joint(HumanRagdollProfile.Pelvis);
+        Vector3d aim = wrist;
+        if (member.Ragdoll is { } body)
+        {
+            Assert.True(body.IsAtRest);
+            body.CapsuleOf(body.Rig.BodyOf(hand), out Vector3d a, out Vector3d b, out _);
+            aim = (a + b) * 0.5;
+        }
+
+        Vector3d offset = new(side * Metre, 0, Metre);
+        renderer.RoundTravelled(aim + offset, aim - offset, double.PositiveInfinity,
+            renderer.Simulation.PlayerTask, WeaponCategory.Gun, 1);
+        RagdollBody corpse = Assert.IsType<RagdollBody>(member.Ragdoll);
+        for (int tick = 1; tick <= 15; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+            Assert.True(corpse.IsValid);
+            double travel = Vector3d.Distance(Joint(hand), wrist) / Metre;
+            if (tick == 1)
+            {
+                Assert.InRange(travel, 0.04, 0.20);
+            }
+            else if (tick == 3)
+            {
+                Assert.InRange(travel, 0.12, 0.40);
+            }
+
+            Assert.True(Vector3d.Distance(Joint(HumanRagdollProfile.Chest), chest) < 0.005 * Metre);
+            Assert.True(Vector3d.Distance(Joint(HumanRagdollProfile.Pelvis), hip) < 0.005 * Metre);
+        }
+
+        // A blast while the arm is still swinging must free the whole rig.
+        renderer.Simulation.ApplyExplosion(corpse.Centre - Vector3d.UnitZ * Metre, (float)(4 * Metre), 0, 1);
+        renderer.Tick(enemyAlive: false);
+        Assert.True(Joint(HumanRagdollProfile.Pelvis).Z > hip.Z + 0.01 * Metre);
+    }
+
+    [RequiresGameDataFact]
+    public void AFragKillsOnceAndOnlyLaterDamagingBlastsPushTheCorpse() =>
+        InMission((host, renderer, player, _) =>
+        {
+            SoldierView guard = renderer.Simulation.SoldierViews.First(view =>
+                !view.IsDead && ConditionalContainerGate.IsTaskActive(view.Soldier)
+                && Vector3d.Distance(view.Position, player.Body.Position) > 10 * Metre);
+            SoldierMember member = MemberFor(renderer, guard);
+            Detonate(guard.Position + Vector3d.UnitZ * Metre, GrenadeExplosionType.Normal);
+            Assert.True(guard.IsDead);
+            Assert.Null(member.Ragdoll);
+            float damage = renderer.Simulation.HealthOf(guard).Damage;
+            Vector3d at = guard.Position + Vector3d.UnitX * Metre;
+
+            Detonate(at, GrenadeExplosionType.Flashbang);
+            Detonate(at, GrenadeExplosionType.Normal, damageFactor: 0);
+            ReplicatedImpact replay = new(ImpactKind.Blast, 2, Int3.From(at), default, ReplicatedBlastKind.Flashbang, 3 * (int)Metre);
+            host.Gameplay().Blasts.ReplayBlast(replay);
+            Assert.Null(member.Ragdoll);
+
+            Detonate(at, GrenadeExplosionType.Normal);
+            RagdollBody body = Assert.IsType<RagdollBody>(member.Ragdoll);
+            Vector3d start = body.Centre;
+            for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
+            {
+                renderer.Tick(enemyAlive: false);
+            }
+
+            Assert.True(body.IsValid && body.IsAtRest);
+            Assert.NotEqual(start, body.Centre);
+            host.Gameplay().Blasts.ReplayBlast(replay with { Blast = ReplicatedBlastKind.Mine, Position = Int3.From(body.Centre) });
+            Assert.False(body.IsAtRest);
+            Assert.Same(body, member.Ragdoll);
+            Assert.Equal(damage, renderer.Simulation.HealthOf(guard).Damage);
+
+            void Detonate(Vector3d position, GrenadeExplosionType type, float damageFactor = 10)
+            {
+                Assert.True(player.Grenades.SpawnWithVelocity(position, default, type, fuseTicks: 0,
+                    radiusMetres: 3, falloffMetres: 0, damageFactor: damageFactor));
+                player.Grenades.Tick(walls: null);
+                Assert.Single(player.Grenades.Detonations);
+                host.Gameplay().Blasts.ResolveGrenadeDetonations();
+            }
+        });
+
+    [RequiresGameDataFact]
+    public void OneBlastMovesTheFallenPlayerAndPartnerMeshesAwayFromEachOther() =>
+        InMission((host, renderer, player, device) =>
+        {
+            Vector3d feet = player.Body.Position;
+            renderer.KillPlayerBody(HumanPlayerDeath.Choose(0, HumanHitZoneTable.Player, 0), feet, 0);
+            PartnerBody partner = new(new object(), feet + (Vector3d.UnitX * (2 * Metre)), 0, 0, false, default, Dead: true);
+            for (int tick = 0; tick < 120; tick++)
+            {
+                TickBodies();
+            }
+
+            var before = device.AnimatedMeshUpdates.ToDictionary(pair => pair.Key,
+                pair => (Updates: pair.Value, Vertices: device.Meshes[pair.Key].Vertices));
+            Vector3d between = renderer.PlayerBodyDrawnOriginForTesting + (Vector3d.UnitX * Metre);
+            host.Gameplay().Blasts.ReplayBlast(new ReplicatedImpact(
+                ImpactKind.Blast, 2, Int3.From(between), default, ReplicatedBlastKind.Missile, 4 * (int)Metre));
+            for (int tick = 0; tick < 3; tick++)
+            {
+                TickBodies();
+            }
+
+            // Both bodies face along the same axis. Compare their rendered vertices in metres.
+            float[] shifts = [.. before.Where(pair => device.AnimatedMeshUpdates[pair.Key] > pair.Value.Updates)
+                .Select(pair => device.Meshes[pair.Key].Vertices.Average(v => v.Position.X)
+                    - pair.Value.Vertices.Average(v => v.Position.X))];
+            Assert.Equal(2, shifts.Length);
+            Assert.True(shifts.Min() < -0.02f && shifts.Max() > 0.02f, $"Mesh shifts in metres: {string.Join(", ", shifts)}");
+
+            void TickBodies()
+            {
+                renderer.TickPlayerBody();
+                renderer.FollowPartnerBodies([partner]);
+            }
+        });
+
+    private static void InMission(Action<GameHost, SoldierRenderer, PlayerCamera, RecordingGraphicsDevice> run)
+    {
+        using RagdollScope ragdoll = new(enabled: false);
+        using AiScenarioSupport support = new();
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        GameHost host = support.Host(device, new HeadlessGameWindow(), "-mission", "1", "-skipcutscene", "-lockstep", "-frames", "10000");
+        host.Start();
+        try
+        {
+            for (int step = 0; step < 10000 && (host.Soldiers() is null || host.Player() is null); step++)
+            {
+                Assert.True(host.Step());
+            }
+
+            GameplayCVars.Ragdoll.Value = false;
+            GameplayCVars.RagdollForce.Value = 1;
+            run(host, Assert.IsType<SoldierRenderer>(host.Soldiers()), Assert.IsType<PlayerCamera>(host.Player()), device);
+        }
+        finally
+        {
+            host.Stop();
+        }
+    }
+
+    [RequiresGameDataFact]
+    public void OnlyAnEffectiveBlastTakesOverTheDeathClip()
+    {
+        using RagdollScope ragdoll = new(enabled: false);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        SoldierSimulation sim = renderer.Simulation;
+        var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
+        for (int tick = 0; tick < 120; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        renderer.BeginFrame(tickFraction: 1, smooth: true);
+        Vector3d root = member.DrawnWhere * Metre;
+        Vector3d head = root + view.Pose().Positions[HumanRagdollProfile.Head].ToVector3d();
+        Vector3d source = root - (Vector3d.UnitX * (1.5 * Metre));
+        Vector3d feet = view.Position;
+        float damage = sim.HealthOf(view).Damage;
+        const float metre = (float)Metre;
+        sim.ApplyExplosion(source, metre, 0, 1);
+        sim.ApplyExplosion(source, metre, metre, 0);
+        GameplayCVars.RagdollForce.Value = 0;
+        sim.ApplyExplosion(source, metre, metre, 1);
+        GameplayCVars.RagdollForce.Value = 1;
+        sim.Rewound = true;
+        sim.ApplyExplosion(source, metre, metre, 1);
+        sim.Rewound = false;
+        GameplayCVars.Preset.Override(ExperiencePreset.Vanilla);
+        try
+        {
+            sim.ApplyExplosion(source, metre, metre, 1);
+        }
+        finally
+        {
+            GameplayCVars.Preset.ClearOverride();
+        }
+
+        ForceContainer(scenario, 307, run: false);
+        sim.ApplyExplosion(source, metre, metre, 1);
+        ForceContainer(scenario, 307, run: true);
+        Assert.Null(member.Ragdoll);
+
+        // The body is in the falloff beyond the full-damage radius.
+        sim.ApplyExplosion(source, metre, metre, 1);
+        RagdollBody body = Assert.IsType<RagdollBody>(member.Ragdoll);
+        Assert.True(body.IsLimp);
+        Assert.Equal(0, body.Age);
+        Assert.Equal(root, body.Origin);
+        Assert.True(Vector3d.Distance(head, body.PositionOf(HumanRagdollProfile.Head)) < 1);
+        Assert.Equal(feet, view.Position);
+        Assert.Equal(damage, sim.HealthOf(view).Damage);
+        renderer.BeginFrame(tickFraction: 0, smooth: true);
+        Assert.Equal(Matrix3f.Identity, member.DrawnOrientation);
+        Assert.Equal(0f, member.PoseBlend);
+        renderer.Tick(enemyAlive: false);
+        Assert.Equal(1, body.Age);
+    }
+
+    [RequiresGameDataFact]
+    public void NearbyExplosionsMoveASettledBodyFurtherEvenWithNoDamageFalloff()
+    {
+        using RagdollScope ragdoll = new(enabled: true);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        var (_, member, _, _) = KillPostRescueGuard(scenario, 429);
+        RagdollBody body = Assert.IsType<RagdollBody>(member.Ragdoll);
+        double far = Blast(-3.5);
+        double near = Blast(0.5);
+        Assert.True(far > 0 && near > 0.05 && near > 2 * far, $"Near moved {near:F4} m, far moved {far:F4} m.");
+
+        double Blast(double offset)
+        {
+            for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
+            {
+                renderer.Tick(enemyAlive: false);
+            }
+
+            Assert.True(body.IsValid && body.IsAtRest);
+            Vector3d before = body.Centre;
+            int age = body.Age;
+            renderer.Simulation.ApplyExplosion(before + (Vector3d.UnitX * (offset * Metre)), 4 * (float)Metre, 0, 1);
+            Assert.False(body.IsAtRest);
+            Assert.Equal(age, body.Age);
+            for (int tick = 0; tick < 3; tick++)
+            {
+                renderer.Tick(enemyAlive: false);
+            }
+
+            Assert.Same(body, member.Ragdoll);
+            Assert.True(body.IsValid);
+            return (body.Centre.X - before.X) * -Math.Sign(offset) / Metre;
+        }
+    }
+
+    [RequiresGameDataTheory]
+    [InlineData(6)]
+    [InlineData(120)]
+    public void FirstFollowUpHitTakesOverTheDeathClipInPlace(int ticksAfterDeath)
+    {
+        using RagdollScope ragdoll = new(enabled: false);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
+        for (int tick = 0; tick < ticksAfterDeath; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.Null(member.Ragdoll);
+        renderer.BeginFrame(tickFraction: 1, smooth: true);
+        Vector3d root = member.DrawnWhere * Metre;
+        Vector3d head = root + view.Pose().Positions[HumanRagdollProfile.Head].ToVector3d();
+        Vector3d from = head + (Vector3d.UnitZ * Metre);
+        Vector3d to = head - (Vector3d.UnitZ * Metre);
+        int sprays = 0;
+        renderer.BloodSpray = (owner, point, direction) =>
+        {
+            Assert.Same(view, owner);
+            renderer.MarkWound(view, point, direction);
+            sprays++;
+        };
+
+        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, 0.1 * Metre, false, out _));
+        renderer.RoundTravelled(from, to, double.PositiveInfinity, view.Soldier);
+        Assert.Equal(0, sprays);
+        Assert.Null(member.Ragdoll);
+        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, double.PositiveInfinity, true, out _));
+        Assert.Null(member.Ragdoll);
+        GameplayCVars.RagdollForce.Value = 0;
+        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
+        Assert.Equal(1, sprays);
+        Assert.Null(member.Ragdoll);
+        GameplayCVars.RagdollForce.Value = 1;
+        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
+        Assert.Equal(2, sprays);
+        Assert.NotEmpty(Assert.IsType<BodyWounds>(member.Wounds).Marks);
+        RagdollBody body = Assert.IsType<RagdollBody>(member.Ragdoll);
+        Assert.True(body.IsLimp);
+        Assert.Equal(0, body.Age);
+        Assert.True(Vector3d.Distance(head, body.PositionOf(HumanRagdollProfile.Head)) < 1);
+        Assert.Equal(root, body.Origin);
+
+        renderer.Tick(enemyAlive: false);
+        renderer.BeginFrame(tickFraction: 0, smooth: true);
+        Assert.Equal(Matrix3f.Identity, member.DrawnOrientation);
+        Assert.True(Vector3d.Distance(head, root + member.PreviousSkinnedPose!.Positions[HumanRagdollProfile.Head].ToVector3d()) < 1);
+        for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
+        {
+            renderer.Tick(enemyAlive: false);
+        }
+
+        Assert.Same(body, member.Ragdoll);
+        Assert.True(body.IsValid && body.IsAtRest);
+        Assert.True(Vector3d.Distance(head, body.PositionOf(HumanRagdollProfile.Head)) > 1);
+    }
+
+    [RequiresGameDataFact]
+    public void PlayerRoundMovesASettledRagdollWithoutBloodOrAnotherDamageHit()
+    {
+        using RagdollScope ragdoll = new(enabled: true);
+        using Scenario scenario = CreateScenario(prepareContainers: true);
+        SoldierRenderer renderer = scenario.Renderer;
+        var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
+        renderer.BloodSpray = null;
+        RagdollBody corpse = Assert.IsType<RagdollBody>(member.Ragdoll);
+        LevelBodies level = new();
+        level.Add(renderer);
+        for (int shot = 0; shot < 2; shot++)
+        {
+            for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !corpse.IsAtRest; tick++)
+            {
+                renderer.Tick(enemyAlive: false);
+            }
+
+            Assert.True(corpse.IsValid && corpse.IsAtRest);
+            Vector3d before = HeadCentre();
+            Vector3d offset = new(shot == 0 ? -Metre : Metre, 0, 0.4 * Metre);
+            Vector3d feet = view.Position;
+            int age = corpse.Age;
+            Camera3D eye = Watching(before + offset, before);
+            Vector3f[] mesh = DrawPositions(eye);
+            void Shoot(double stop, bool continuation = false)
+            {
+                Assert.False(level.Shoot(before + offset, before - offset, renderer.Simulation.PlayerTask,
+                    stop, continuation, _ => throw new InvalidOperationException(), out _));
+            }
+
+            Shoot(0.1 * Metre);
+            Shoot(double.PositiveInfinity, continuation: true);
+            Assert.True(corpse.IsAtRest);
+            Shoot(double.PositiveInfinity);
+            Assert.False(corpse.IsAtRest);
+            Assert.Equal(age, corpse.Age);
+            Assert.Equal(feet, view.Position);
+            Assert.True(view.IsDead);
+
+            for (int tick = 0; tick < 3; tick++)
+            {
+                renderer.Tick(enemyAlive: false);
+            }
+
+            Assert.Same(corpse, member.Ragdoll);
+            Assert.Equal(age + 3, corpse.Age);
+            Vector3f[] moved = DrawPositions(eye);
+            Assert.Contains(mesh.Zip(moved), pair => (pair.Second - pair.First).Length > 0.005f);
+            double along = (HeadCentre().X - before.X) * -Math.Sign(offset.X) / Metre;
+            Assert.True(along > 0.005, $"Shot {shot} moved the head {along * 1000:F2} mm along the round.");
+        }
+
+        Vector3d HeadCentre()
+        {
+            corpse.CapsuleOf(corpse.Rig.BodyOf(HumanRagdollProfile.Head), out Vector3d a, out Vector3d b, out _);
+            return (a + b) * 0.5;
+        }
+
+        Vector3f[] DrawPositions(Camera3D eye)
+        {
+            renderer.BeginFrame(tickFraction: 1, smooth: false);
+            renderer.Draw(eye, Matrix4f.Identity);
+            (Vertex3D[] vertices, _) = scenario.Device.Meshes[member.Mesh.Id];
+            return [.. vertices.Select(v => v.Position)];
+        }
+    }
+
     [RequiresGameDataTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -521,9 +920,14 @@ public sealed class SoldierRendererCorpseTests
     private sealed class RagdollScope : IDisposable
     {
         private readonly bool _previous = GameplayCVars.Ragdoll.Value;
+        private readonly float _force = GameplayCVars.RagdollForce.Value;
 
         public RagdollScope(bool enabled) => GameplayCVars.Ragdoll.Value = enabled;
 
-        public void Dispose() => GameplayCVars.Ragdoll.Value = _previous;
+        public void Dispose()
+        {
+            GameplayCVars.Ragdoll.Value = _previous;
+            GameplayCVars.RagdollForce.Value = _force;
+        }
     }
 }

@@ -61,7 +61,7 @@ internal sealed class SoldierHitTesting(
                 _logger.Warning(SoldierRenderer.LogCategory, $"A soldier collision mesh was not usable: {ex.Message}");
             }
 
-            // Built whatever the setting: a soldier taken at close quarters or dragged becomes a body even with ragdoll deaths off.
+            // A grip or follow-up shot can start physics even with ragdoll deaths off.
             if (group.Body.Model is null || group.Soldiers.Count == 0)
             {
                 continue;

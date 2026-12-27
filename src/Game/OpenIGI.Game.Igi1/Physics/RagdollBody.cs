@@ -219,6 +219,11 @@ public sealed partial class RagdollBody
     private readonly int _boneCount;
     private readonly int _bodyCount;
     private readonly int _carried;
+
+    // On the 16-body human rig a shot can wake just an arm or leg. Zero means the whole
+    // rig is free, as during a fall, drag or blast.
+    private uint _activeLimbs;
+
     private readonly Quaternion32[] _boneLocal;
     private readonly Quaternion32[] _jointOffset;
     private readonly Quaternion32[] _driveTarget;
@@ -518,6 +523,53 @@ public sealed partial class RagdollBody
         AddBodyImpulse(_rig.BodyOf(bone), momentum, Vector3d.Zero);
     }
 
+    private bool Sleeping(int body) => _activeLimbs != 0 && (_activeLimbs & (1u << body)) == 0;
+
+    internal void WakeForShot(int struck, bool settledClip)
+    {
+        bool local = (IsAtRest || settledClip || _activeLimbs != 0)
+            && !IsPinned && _carried < 0 && _rig.Profile.IsHuman && _bodyCount <= 32;
+        uint active = IsAtRest ? 0 : _activeLimbs;
+        Wake();
+        if (!local)
+        {
+            return;
+        }
+
+        // Find the shoulder or hip, then include all its descendants. Repeated shots
+        // can set more than one limb in motion before the first one has settled.
+        int socket = struck;
+        while (socket >= 0 && !HumanRagdollProfile.StartsAtSocket(_rig.BoneOf(socket)))
+        {
+            socket = _rig.ParentOf(socket);
+        }
+
+        if (socket < 0)
+        {
+            return;
+        }
+
+        uint limb = 1u << socket;
+        for (int child = socket + 1; child < _bodyCount; child++)
+        {
+            if ((limb & (1u << _rig.ParentOf(child))) != 0)
+            {
+                limb |= 1u << child;
+            }
+        }
+
+        _activeLimbs = active | limb;
+    }
+
+    // The skinned mesh and the solver's capsule can differ. Keep the torque from an off-centre
+    // impact, but never let a stale hit point lever a limb from metres away.
+    internal Vector3d ImpactArm(int body, Vector3d point)
+    {
+        Vector3d arm = point - _position[body];
+        double reach = _halfLength[body] + _radius[body];
+        return arm.LengthSquared > reach * reach ? arm.Normalized() * reach : arm;
+    }
+
     /// <summary>Pushes one body, at a point on it.</summary>
     /// <param name="body">The body index.</param>
     /// <param name="momentum">The momentum to add, in kilogram engine-units per tick.</param>
@@ -530,14 +582,26 @@ public sealed partial class RagdollBody
     {
         ArgumentOutOfRangeException.ThrowIfNegative(body);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(body, _position.Length);
+        if (!IsValid || momentum.LengthSquared <= 0.0)
+        {
+            return;
+        }
 
+        // A fresh hit gets a full settling window, even if the previous fall hit MaximumActiveTicks.
+        Wake();
+        ApplyBodyImpulse(body, momentum, arm);
+    }
+
+    internal void ApplyBodyImpulse(int body, Vector3d momentum, Vector3d arm)
+    {
         Matrix3f frame = Rotation(body);
         Matrix3f inertia = frame * _localInverseInertia[body] * frame.Transposed();
         _velocity[body] += momentum * _inverseMass[body];
         _spin[body] += RagdollSolver.Rotate(inertia, Vector3d.Cross(arm, momentum));
-        IsAtRest = false;
-        _stillTicks = 0;
     }
+
+    // Blast pressure gives every limb the same change in velocity, independent of its own mass.
+    internal void AddWholeBodyImpulse(Vector3d momentum) => AddVelocity(momentum / _rig.TotalMass);
 
     /// <summary>Adds a velocity to every body.</summary>
     /// <param name="velocityPerTick">The velocity to add, in engine units per tick.</param>
@@ -547,13 +611,16 @@ public sealed partial class RagdollBody
     /// </remarks>
     public void AddVelocity(Vector3d velocityPerTick)
     {
+        if (!IsValid || velocityPerTick.LengthSquared <= 0.0)
+        {
+            return;
+        }
+
+        Wake();
         for (int body = 0; body < _velocity.Length; body++)
         {
             _velocity[body] += velocityPerTick;
         }
-
-        IsAtRest = false;
-        _stillTicks = 0;
     }
 
     /// <summary>Adds a velocity to one of the bodies alone: a limb going as fast as whatever handed it over to the solver had it going. <b>Not retail.</b></summary>
@@ -564,9 +631,8 @@ public sealed partial class RagdollBody
     {
         ArgumentOutOfRangeException.ThrowIfNegative(body);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(body, _velocity.Length);
+        Wake();
         _velocity[body] += velocityPerTick;
-        IsAtRest = false;
-        _stillTicks = 0;
     }
 
     /// <summary>Advances the body by one game tick.</summary>
@@ -710,7 +776,7 @@ public sealed partial class RagdollBody
         // A body is "resting" while anything about it is touching. Losing contact WINDS THAT BACK rather
         // than clearing it: a body that lands hard bounces, and clearing it on the first bounce restarts
         // the settling help from nothing every time it leaves the floor.
-        double drift = moved / _position.Length;
+        double drift = moved / (_activeLimbs == 0 ? _position.Length : System.Numerics.BitOperations.PopCount(_activeLimbs));
         // And never while the muscles are still pulling: that is a body being moved on purpose.
         _restingTicks = _contactCount > 0 && drift < SettleSpeedInUnits && !_driving
             ? Math.Min(_restingTicks + 1, SettleRampTicks)
@@ -726,6 +792,11 @@ public sealed partial class RagdollBody
         {
             _priorPosition[body] = _position[body];
             _priorOrientation[body] = _orientation[body];
+            if (Sleeping(body))
+            {
+                _inverseInertia[body] = default;
+                continue;
+            }
 
             _velocity[body] += new Vector3d(0.0, 0.0, -gravity);
             _position[body] += _velocity[body] * step;
@@ -741,6 +812,11 @@ public sealed partial class RagdollBody
     {
         for (int body = 0; body < _position.Length; body++)
         {
+            if (Sleeping(body))
+            {
+                continue;
+            }
+
             _velocity[body] = (_position[body] - _priorPosition[body]) / step * linear;
             _spin[body] = RagdollSolver.Recover(_priorOrientation[body], _orientation[body], step) * angular;
         }
@@ -772,7 +848,7 @@ public sealed partial class RagdollBody
 
         Vector3d impulse = normal * (-violation / total);
 
-        if (a >= 0)
+        if (weightA > 0.0)
         {
             Vector3d shifted = impulse * _inverseMass[a];
             Vector3d spun = RagdollSolver.Rotate(_inverseInertia[a], Vector3d.Cross(armA, impulse));
@@ -781,7 +857,7 @@ public sealed partial class RagdollBody
             Turn(a, spun);
         }
 
-        if (b >= 0)
+        if (weightB > 0.0)
         {
             Vector3d moved = impulse * _inverseMass[b];
             Vector3d turned = RagdollSolver.Rotate(_inverseInertia[b], -Vector3d.Cross(armB, impulse));
@@ -793,6 +869,11 @@ public sealed partial class RagdollBody
 
     private double GeneralizedMass(int body, Vector3d arm, Vector3d normal)
     {
+        if (Sleeping(body))
+        {
+            return 0.0;
+        }
+
         Vector3d turn = Vector3d.Cross(arm, normal);
         return _inverseMass[body]
             + Vector3d.Dot(turn, RagdollSolver.Rotate(_inverseInertia[body], turn));
@@ -805,6 +886,11 @@ public sealed partial class RagdollBody
     /// </remarks>
     private void Turn(int body, Vector3d turn)
     {
+        if (Sleeping(body))
+        {
+            return;
+        }
+
         _orientation[body] = RagdollSolver.Advance(_orientation[body], turn, 1.0);
         _rotationStale[body] = true;
     }
@@ -860,25 +946,15 @@ public sealed partial class RagdollBody
             return;
         }
 
-        if (_age - _wokenAt >= MaximumActiveTicks)
-        {
-            IsAtRest = true;
-            return;
-        }
-
         // A body still being held by its muscles is not resting, however still it is: the fade has not
         // finished, and latching now would freeze it mid-collapse.
-        if (averageMovement < RestThresholdInUnits && !_driving)
+        _stillTicks = averageMovement < RestThresholdInUnits && !_driving ? _stillTicks + 1 : 0;
+        if (_stillTicks >= RestTicks || _age - _wokenAt >= MaximumActiveTicks)
         {
-            _stillTicks++;
-            if (_stillTicks >= RestTicks)
-            {
-                IsAtRest = true;
-            }
-        }
-        else
-        {
-            _stillTicks = 0;
+            // A later hit must not resume the last slide or spin of the original fall.
+            Array.Clear(_velocity);
+            Array.Clear(_spin);
+            IsAtRest = true;
         }
     }
 }

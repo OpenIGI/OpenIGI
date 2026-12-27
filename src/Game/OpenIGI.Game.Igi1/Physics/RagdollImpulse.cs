@@ -1,12 +1,13 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Physics;
 using OpenIGI.Game.Weapons;
 
 namespace OpenIGI.Game.Igi1.Physics;
 
 /// <summary>
-/// What a round does to a body it kills: how hard, in which direction, and where it lands.
+/// What rounds and blasts do to a body at death and on subsequent hits.
 /// </summary>
-/// <remarks>Bullet momentum is in newton-seconds at the default force setting. Blast pressure acts over the whole body.</remarks>
+/// <remarks>Follow-up shots amplify the local impulse. Blast pressure acts over the whole body.</remarks>
 public static class RagdollImpulse
 {
     /// <summary>Engine units in a metre.</summary>
@@ -85,9 +86,68 @@ public static class RagdollImpulse
     public static double MomentumOf(RagdollSkeleton rig, WeaponCategory category, double scale)
     {
         ArgumentNullException.ThrowIfNull(rig);
+        return ScaledMomentum(category, scale);
+    }
 
+    private static double ScaledMomentum(WeaponCategory category, double scale)
+    {
         double multiplier = category is WeaponCategory.Grenade or WeaponCategory.ProximityMine ? BlastScale : 1.0;
         return NewtonSecondsOf(category) * multiplier * scale * UnitsPerMetre / TicksPerSecond;
+    }
+
+    private static Vector3d BlastDirection(Vector3d direction) =>
+        (direction + (Vector3d.UnitZ * BlastLift)).Normalized();
+
+    // Pressure fades over the whole reach, even for a mine with no damage falloff. Compute it
+    // before creating a rig so a blast outside the death pose leaves the animation alone.
+    internal static Vector3d BlastMomentum(Vector3d offset, double reach, double scale)
+    {
+        double distance = offset.Length;
+        if (!(distance < reach) || scale <= 0.0)
+        {
+            return Vector3d.Zero;
+        }
+
+        Vector3d direction = distance > 0.0 ? offset / distance : Vector3d.UnitZ;
+        double strength = scale * (1.0 - (distance / reach));
+        return BlastDirection(direction) * ScaledMomentum(WeaponCategory.Grenade, strength);
+    }
+
+    // Give follow-up rounds a sharper local reaction, independent of the fall and blast tuning.
+    private const double CorpseShotScale = 1.65;
+
+    internal static void HitCorpse(RagdollBody body, int bone, Vector3d point, Vector3d direction,
+        WeaponCategory category, int bulletsPerRound, double scale, RagdollWorld? world = null, bool settledClip = false)
+    {
+        if (!body.IsValid || scale <= 0 || direction.LengthSquared <= 0)
+        {
+            return;
+        }
+
+        int struck = bone >= 0 && bone < body.BoneCount ? body.Rig.BodyOf(bone) : body.NearestBody(point, out _);
+        double momentum = MomentumOf(body.Rig, category, scale * CorpseShotScale) / Math.Max(1, bulletsPerRound);
+        Vector3d arm = body.ImpactArm(struck, point);
+        if (world is not null && direction.Z < 0 && body.NearFloor(world, struck, 0.12 * UnitsPerMetre))
+        {
+            // A steep shot at a grounded limb would spend nearly all its impulse driving into
+            // the floor. Return some as rebound and keep the tangential motion along the shot.
+            arm -= direction * Vector3d.Dot(arm, direction);
+            direction = new Vector3d(direction.X, direction.Y, -0.4 * direction.Z);
+        }
+
+        Vector3d impulse = direction * momentum;
+        body.WakeForShot(struck, settledClip);
+        if (body.Rig.Profile.IsHuman && body.Rig.BoneOf(struck) is HumanRagdollProfile.LeftHand or HumanRagdollProfile.RightHand
+            or HumanRagdollProfile.LeftFoot or HumanRagdollProfile.RightFoot)
+        {
+            // Spread a hit at the end of a limb across the wrist or ankle. Putting the full
+            // kick into a half-kilogram hand makes it spin into the joint stop in one step.
+            int parent = body.Rig.ParentOf(struck);
+            body.ApplyBodyImpulse(parent, impulse * 0.55, body.ImpactArm(parent, body.PositionOf(body.Rig.BoneOf(struck))));
+            impulse *= 0.45;
+        }
+
+        body.ApplyBodyImpulse(struck, impulse, arm);
     }
 
     /// <summary>Pushes a body with the round that killed it.</summary>
@@ -127,8 +187,7 @@ public static class RagdollImpulse
 
         if (blast)
         {
-            direction = (direction + new Vector3d(0.0, 0.0, BlastLift)).Normalized();
-            body.AddVelocity(direction * (momentum / body.Rig.TotalMass));
+            body.AddWholeBodyImpulse(BlastDirection(direction) * momentum);
             return;
         }
 
@@ -139,15 +198,8 @@ public static class RagdollImpulse
         Vector3d arm = Vector3d.Zero;
         if (at is { } point)
         {
-            // Preserve off-centre hits, but a stale hit point cannot lever a limb from metres away.
-            struck = body.NearestBody(point, out Vector3d centre);
-            RagdollBone shape = body.Rig.BodyAt(struck);
-            arm = point - centre;
-            double reach = shape.HalfLength + shape.Radius;
-            if (arm.LengthSquared > reach * reach)
-            {
-                arm = arm.Normalized() * reach;
-            }
+            struck = body.NearestBody(point, out _);
+            arm = body.ImpactArm(struck, point);
         }
 
         double total = 0.0;

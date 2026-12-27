@@ -180,6 +180,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         // is off. Stepping the corpses between, as the simulation closes its tick, keeps its walls and floor identical to the
         // ones that stop the body.
         _sim.CorpsesMove += StepCorpses;
+        _sim.CorpseBlast += BlastCorpses;
         _sim.TickClosed += FollowTick;
         _meshes = new SoldierMeshBuilder(_device, _logger, magic, heldWeapons);
         _frames = new SoldierFrameInterpolator(_groups, _sim, _logger);
@@ -577,6 +578,9 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         BonePose? livingPose = null) =>
         _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck, always, livingPose);
 
+    internal RagdollBody? CreateLimp(SoldierView view, Vector3d origin, Matrix3f orientation, MefModel model) =>
+        _frames.CreateLimp(view, origin, orientation, model);
+
     /// <inheritdoc/>
     /// <remarks>
     /// Only remembers the camera, for what the picture itself needs of it. Which soldiers the original's render drew and
@@ -748,12 +752,12 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             stopDistance,
             alreadyHeard,
             struck => new Igi1WeaponHit(struck, origin, rayEnd, damageFactor, category, Shooter: null, FromPlayer: true).ToShared(),
-            out hit);
+            out hit, category);
 
         // The direct inspection shot suppresses the normal first-segment notifications.
-        if (alreadyHeard)
+        if (alreadyHeard && damageFactor == 0f)
         {
-            BleedCorpses(origin, rayEnd, met ? hit.Distance : stopDistance);
+            RoundTravelled(origin, rayEnd, met ? hit.Distance : stopDistance, _sim.PlayerTask, category, 1);
         }
 
         return met;
@@ -787,6 +791,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
 
         _disposed = true;
         _sim.CorpsesMove -= StepCorpses;
+        _sim.CorpseBlast -= BlastCorpses;
         _sim.TickClosed -= FollowTick;
         if (_ownsSimulation)
         {

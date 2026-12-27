@@ -276,6 +276,7 @@ public sealed partial class Igi1Blasts(
             return;
         }
 
+        mission.Soldiers?.BlastCorpses(blast.Position, blast.RadiusUnits, blast.FalloffUnits, blast.DamageFactor);
         ExplosionHit shared = blast.ToShared();
         foreach (Action hit in ExplosionList(blast, shared, source, sourceWeaponId))
         {

@@ -106,8 +106,8 @@ public static class GameplayMenu
                 new SettingRow(
                     "g_ragdoll",
                     "Ragdoll Deaths",
-                    "The dead fall as real bodies, thrown by the round that killed them, instead of playing the original's "
-                        + "canned death animations."),
+                    "Start physics at death. Off keeps the original death animation. In remastered play, "
+                        + "later shots, explosions and dragging can still move a body."),
                 new SettingRow(
                     "g_body_ik",
                     "Body IK",
@@ -135,8 +135,8 @@ public static class GameplayMenu
                 new SettingRow(
                     "g_ragdoll_force",
                     "Ragdoll Knock-Back",
-                    "How hard a round throws the body it kills. 1 is the round's real momentum; 0 lets them simply fall.",
-                    Step: 0.25f) { Advanced = true, ShownWhen = new("g_ragdoll") },
+                    "How hard shots and explosions push bodies. Blasts push harder up close. 1 is normal. 0 disables the push.",
+                    Step: 0.25f) { Advanced = true },
                 new SettingRow(
                     "g_ragdoll_gravity",
                     "Ragdoll Gravity",
