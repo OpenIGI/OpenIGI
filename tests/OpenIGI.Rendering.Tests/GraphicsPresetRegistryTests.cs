@@ -154,6 +154,12 @@ public sealed class GraphicsPresetRegistryTests
             "r_snow_cover_rate", "r_snow_cover_max", "r_snow_cover_start",
             "r_vsync",
 
+            // A quality change must preserve both the global model choice and the individual switches.
+            "r_weapon_models", "r_weapon_model_glock", "r_weapon_model_colt", "r_weapon_model_deserteagle",
+            "r_weapon_model_uzi", "r_weapon_model_uzix2", "r_weapon_model_mp5sd", "r_weapon_model_ak47",
+            "r_weapon_model_m16a2", "r_weapon_model_dragunov", "r_weapon_model_minimi", "r_weapon_model_spas12",
+            "r_weapon_model_jackhammer", "r_weapon_model_rpg18", "r_weapon_model_knife",
+
             // The display: which API draws, and the window it draws into. Choices about the machine and the
             // screen, not about how well the world is drawn -- a preset that rebuilt the renderer or resized
             // the window would be doing something nobody choosing a quality tier asked for.

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi1.World;
@@ -22,7 +23,17 @@ internal sealed class GrassFloorMask
         {
             // Use the visible mesh, including interior floors missing from the collision hull.
             // Static structures can also be placed as ordinary rigid objects.
-            if (placement.Owner.Type.Name is not ("Building" or "EditRigidObj")
+            var owner = placement.Owner;
+            if (!owner.HasTree || !owner.HasType)
+            {
+                continue;
+            }
+
+            // Both are declared by level data. Match the task types registered for this mission.
+            var types = owner.Tree.Types;
+            types.TryGet(Igi1SectorVisibility.SectorObjectType, out var building);
+            types.TryGet("EditRigidObj", out var rigid);
+            if ((owner.Type != building && owner.Type != rigid)
                 || !ShelterHeightField.IsStaticShelter(placement))
             {
                 continue;

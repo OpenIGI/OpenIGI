@@ -170,6 +170,8 @@ public sealed class Mesh3DShaderTests
             binding => AssertBinding(binding, "uDiffuseSampler", 0, 1, ShaderBindingKind.Sampler),
             binding => AssertBinding(binding, "uLightmap", 0, 2, ShaderBindingKind.Texture),
             binding => AssertBinding(binding, "uLightmapSampler", 0, 3, ShaderBindingKind.Sampler),
+            binding => AssertBinding(binding, "uDetail", 0, 4, ShaderBindingKind.Texture),
+            binding => AssertBinding(binding, "uDetailSampler", 0, 5, ShaderBindingKind.Sampler),
             binding => AssertBinding(binding, "uEnvironment", 1, 0, ShaderBindingKind.Texture),
             binding => AssertBinding(binding, "uEnvironmentSampler", 1, 1, ShaderBindingKind.Sampler));
     }

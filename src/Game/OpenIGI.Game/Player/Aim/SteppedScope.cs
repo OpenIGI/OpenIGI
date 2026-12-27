@@ -1,3 +1,5 @@
+using OpenIGI.Core.Numerics;
+
 namespace OpenIGI.Game.Player.Aim;
 
 /// <summary>Modern aiming's three scope stops and the travel between them.</summary>
@@ -87,6 +89,6 @@ public sealed class SteppedScope
     }
 
     private static SightZoomFrame Interpolate(SightZoomFrame from, SightZoomFrame to, float t) => new(
-        from.TanX * MathF.Pow(to.TanX / from.TanX, t),
-        from.ViewModelTanX * MathF.Pow(to.ViewModelTanX / from.ViewModelTanX, t));
+        from.TanX * SimMathF.Pow(to.TanX / from.TanX, t),
+        from.ViewModelTanX * SimMathF.Pow(to.ViewModelTanX / from.ViewModelTanX, t));
 }
