@@ -451,7 +451,8 @@ public sealed partial class GraphicsDevice
         _material,
         _lightmapScale,
         _poseBlend,
-        _alphaHashSeed,
+        // A disabled cut-out test must also keep steep alpha edges out of the coverage dither.
+        _alphaReference == 0 ? 0f : _alphaHashSeed,
         _detailFade,
         GBufferPushBlock.TerrainCameraOffset(modelView, _viewToWorld),
         _groundDetail,

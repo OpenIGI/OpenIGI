@@ -411,6 +411,27 @@ public sealed class GraphicsDeviceTests
     }
 
     [Fact]
+    public void Disabling_the_alpha_test_also_suspends_temporal_cutout_dithering()
+    {
+        using RecordingRhiDevice rhi = new();
+        using GraphicsDevice device = Open(rhi);
+        Assert.True(device.BeginSceneCapture(new SceneTargetDescription(64, 64, Deferred: true)));
+        device.BeginPass(ScenePass.Geometry);
+        device.SetAlphaHash(7f);
+        device.SetAlphaReference(0);
+        World(device);
+        device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
+        World(device);
+        device.EndPass();
+        device.EndSceneCapture();
+        device.SwapBuffers();
+
+        float[][] pushed = GeometryPushes(rhi);
+        Assert.Equal(0f, pushed[0][27]);
+        Assert.Equal(7f, pushed[1][27]);
+    }
+
+    [Fact]
     public void A_body_draws_into_the_G_buffer_as_matte()
     {
         // A soldier drawn as the default dielectric took every gloss term the modern path has and read

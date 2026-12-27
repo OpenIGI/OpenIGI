@@ -561,6 +561,18 @@ internal sealed class SoldierWeaponDrawer(
 
             TextureHandle diffuse = textures[s];
             _device.SetMaterialOverride(cache.ForUpload(diffuse, body));
+
+            // DrawBoneMesh (0x49F700) draws the tinted lenses opaque with alpha testing off.
+            // Priboi and both Mafia models share this texture in different slots. Other sorted
+            // groups, including the cut-outs in Anya's headset, keep the port's usual test.
+            bool lenses = subset.Blend == SubsetBlend.Translucent && named is { } instance && from is not null
+                && from.TryGetTextureName(instance, subset.MaterialSlot, out string name)
+                && name.Equals("009_09_1_argb8888", StringComparison.OrdinalIgnoreCase);
+            if (lenses)
+            {
+                _device.SetAlphaReference(0);
+            }
+
             _device.DrawMesh(
                 mesh,
                 subset.IndexOffset,
@@ -569,6 +581,11 @@ internal sealed class SoldierWeaponDrawer(
                 diffuse,
                 TextureHandle.None,
                 BlendMode.Opaque);
+
+            if (lenses)
+            {
+                _device.SetAlphaReference(IGraphicsDevice.DefaultAlphaReference);
+            }
         }
     }
 }

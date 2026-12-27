@@ -1,3 +1,4 @@
+using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Level;
@@ -10,6 +11,7 @@ using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Igi1;
+using OpenIGI.Rendering;
 using OpenIGI.TestSupport;
 using Xunit;
 using OpenIGI.Rendering.Headless;
@@ -18,6 +20,35 @@ namespace OpenIGI.Desktop.Tests;
 
 public sealed class SoldierRendererTests
 {
+    [RequiresGameDataTheory]
+    [InlineData("009_01_1", "009_09_1_argb8888", true)]
+    [InlineData("014_01_1", "009_09_1_argb8888", true)]
+    [InlineData("014_02_1", "009_09_1_argb8888", true)]
+    [InlineData("015_01_1", "000_11_1_argb8888", false)]
+    public void SunglassesDrawOpaqueWhileAnyasHeadsetKeepsItsCutouts(string model, string texture, bool lenses)
+    {
+        (_, ResourceRegistry resources, LoadedMission mission, LevelTask root) = LoadRetailMission(6);
+        using RecordingGraphicsDevice device = new();
+        using SoldierRenderer renderer = new(device, resources);
+        renderer.Load(mission, root);
+        renderer.ShowPreviewBody(mission, model, default, 0f);
+        renderer.BeginFrame(1f, smooth: false);
+        TextureHandle diffuse = renderer.Textures.Get(texture);
+        Assert.True(diffuse.IsValid);
+
+        renderer.DrawPreviewBody(Camera3D.Default, Matrix4f.Identity);
+
+        Assert.Contains(device.MeshDraws, draw => draw.Diffuse == diffuse && draw.Blend == BlendMode.Opaque);
+        if (lenses)
+        {
+            Assert.Equal([0, IGraphicsDevice.DefaultAlphaReference], device.AlphaReferences);
+        }
+        else
+        {
+            Assert.DoesNotContain((byte)0, device.AlphaReferences);
+        }
+    }
+
     [RequiresGameDataFact]
     public void TowerGlintRespondsToCoverBetweenTwoAiTicks()
     {
@@ -89,7 +120,7 @@ public sealed class SoldierRendererTests
     }
 
     private static (VirtualFileSystem FileSystem, ResourceRegistry Resources, LoadedMission Mission, LevelTask LevelRoot)
-        LoadRetailMission()
+        LoadRetailMission(int missionNumber = 1)
     {
         VirtualFileSystem fileSystem = new();
         fileSystem.RegisterDevice(new LocalFileDevice(GameData.RequireRoot()));
@@ -106,7 +137,7 @@ public sealed class SoldierRendererTests
         missions.Register(loop.Natives);
         missions.Scan(fileSystem, resources, loop.Natives);
         LevelLoader level = new(levelRoot, loop.TaskCommands, loop.Natives, resources);
-        LoadedMission mission = new MissionLoader(missions, fileSystem, resources, level).Load(1);
+        LoadedMission mission = new MissionLoader(missions, fileSystem, resources, level).Load(missionNumber);
         return (fileSystem, resources, mission, level.LevelRoot);
     }
 }
