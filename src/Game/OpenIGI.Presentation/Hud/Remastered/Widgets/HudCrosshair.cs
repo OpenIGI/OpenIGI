@@ -103,19 +103,12 @@ public static class HudCrosshair
         UiVec2 c = new(context.Width * 0.5f, context.Height * 0.5f);
         float u = MathF.Max(0.75f, context.Px(1f));
 
-        // The hip ticks give way to a fine aiming point. The scope has its own reticle.
+        // Fade the hip crosshair as the sights rise without adding a separate aiming dot.
         float hip = 1f - Math.Clamp(model.Aim.Sights, 0f, 1f);
         CrosshairStyle style = CrosshairStyle.Current;
         if (hip > 0.01f)
         {
             Paint(painter, c, u, shape, Opening(shape, state, frame, u), style with { Ink = HudDrawContext.Fade(style.Ink, hip) });
-        }
-
-        if (hip < 0.99f && shape != CrosshairShape.Sniper)
-        {
-            float radius = MathF.Max(1f, u);
-            painter.FillRect(new UiRect(c.X - radius - 1f, c.Y - radius - 1f, (radius * 2f) + 2f, (radius * 2f) + 2f), HudDrawContext.Fade(Edge, 1f - hip));
-            painter.FillRect(new UiRect(c.X - radius, c.Y - radius, radius * 2f, radius * 2f), HudDrawContext.Fade(style.Ink, 1f - hip));
         }
 
         if (HudCVars.ShowsHitMarkers)

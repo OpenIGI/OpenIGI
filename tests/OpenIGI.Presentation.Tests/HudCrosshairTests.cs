@@ -1,6 +1,7 @@
 using OpenIGI.Game.Player;
 using OpenIGI.Presentation.Hud.Remastered;
 using OpenIGI.Presentation.Hud.Remastered.Widgets;
+using OpenIGI.Presentation.Igi1.Hud;
 using OpenIGI.UI;
 using OpenIGI.UI.Layout;
 using OpenIGI.UI.Skia;
@@ -13,13 +14,16 @@ namespace OpenIGI.Presentation.Tests;
 public sealed class HudCrosshairTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AimedMarksDrawFourArmsWithoutCoveringThePoint(bool kill)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AimedMarksDrawFourArmsAndOnlyThePlainCrosshairKeepsItsDot(bool kill, bool plain)
     {
-        HudCrosshairState state = new();
-        state.Update(Aim() with { Sights = 1f }, 0f, 0f);
-        state.Update(Aim(hits: 1, kills: kill ? 1 : 0) with { Sights = 1f }, 0.1f, 0.1f);
+        HudReactiveState reactive = new();
+        HudModel model = new() { Show = HudParts.Crosshair, Aim = Aim(hits: 1, kills: kill ? 1 : 0) with { Sights = 1f } };
+        reactive.Crosshair.Update(Aim() with { Sights = 1f }, 0f, 0f);
+        reactive.Crosshair.Update(model.Aim, 0.1f, 0.1f);
         using SKSurface surface = SKSurface.Create(new SKImageInfo(96, 96, SKColorType.Rgba8888, SKAlphaType.Premul));
         surface.Canvas.Clear(SKColors.Transparent);
         using SkiaImageStore images = new();
@@ -27,12 +31,25 @@ public sealed class HudCrosshairTests
         using (SkiaUiRenderer renderer = new(surface.Canvas, images, fonts))
         {
             UiPainter painter = new(renderer, new LayoutContext(96, 96));
-            HudCrosshair.DrawMarks(painter, 96, 96, 2f, state);
+            HudTheme theme = Igi1HudTheme.Theme;
+            float scale = 2f * HudTheme.DesignHeight / theme.AuthoredHeight;
+            HudDrawContext context = new(null!, painter, theme, null!, null!, reactive, 96, 96, scale);
+            if (plain)
+            {
+                HudReadouts.DrawCrosshair(context, model, 8f);
+                HudCrosshair.DrawMarks(painter, 96, 96, 2f, reactive.Crosshair);
+            }
+            else
+            {
+                HudCrosshair.Draw(context, model, Frame(96));
+            }
+
             renderer.Flush();
         }
 
         using SKImage image = surface.Snapshot();
         using SKBitmap bitmap = SKBitmap.FromImage(image);
+        Assert.Equal(plain, bitmap.GetPixel(48, 48).Alpha > 0);
         foreach (int x in new[] { -1, 1 })
         {
             foreach (int y in new[] { -1, 1 })
