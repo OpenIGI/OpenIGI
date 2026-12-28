@@ -131,7 +131,7 @@ internal sealed class Igi1VehicleArming(
             runtime.Vehicles.BindVehicleGunPlacements(armedScene);
         }
 
-        mission.SoldierPresenter?.ArmVehicleGuns(loaded, _weaponModels, runtime.Vehicles.VehicleGunVisuals);
+        mission.Soldiers?.Effects?.ArmVehicleGuns(loaded, _weaponModels, runtime.Vehicles.VehicleGunVisuals);
     }
 
     private void AimAtPlayer()

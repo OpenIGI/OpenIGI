@@ -7,9 +7,8 @@ namespace OpenIGI.Game.Player;
 /// rather than a viewpoint of its own. <b>Not retail</b>: the remaster's third-person view.
 /// </summary>
 /// <remarks>
-/// Optional beside <see cref="ITitlePlayer"/>, as <see cref="ITitleFirstPerson"/> is. The host moves only the camera; the title says
-/// when its own state leaves the view to the eye -- its own cameras, an optic, a seat -- and is told each frame what the move
-/// left showing, so it can draw its body instead of its hands and point its shots where the crosshair is.
+/// The title describes when the camera may leave the player's eye. Frame callbacks select which models
+/// to display. Weapon simulation receives the crosshair ray in <see cref="TitlePlayerInput.Aim"/>.
 /// </remarks>
 public interface ITitleOverShoulder
 {

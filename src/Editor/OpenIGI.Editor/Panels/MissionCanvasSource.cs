@@ -194,13 +194,14 @@ internal sealed partial class MissionCanvasSource : INodeCanvasSource
         ScriptVocabulary? vocabulary)
     {
         MissionTask task = node.Task;
-        List<CanvasPin> inputs = [.. node.Definition.Inputs.Where(static p => p.IsLinkable).Select(p => Pin(p.Name, p.Type, theme, Describe(p)))];
+        List<CanvasPin> inputs = [.. node.Definition.Inputs.Where(static p => p.IsLinkable).Select(p => Pin(p.Name, p.Type, theme, p.Help ?? Describe(p)))];
         ScriptType self = ScriptType.TaskOf(task.TypeName);
         List<CanvasPin> outputs = [Pin(MissionGraph.Self, self, theme, $"This {task.TypeName}, for pins that take a task") with { Label = "Self" }];
         outputTypes[$"{node.Key.Value}|{MissionGraph.Self}"] = self;
         foreach (TaskPin field in node.Definition.Outputs)
         {
-            outputs.Add(Pin(field.Name, field.Type, theme, $"{field.Type}: {task.TypeName}_{task.Id}.{field.Name}"));
+            string reference = $"{field.Type}: {task.TypeName}_{task.Id}.{field.Name}";
+            outputs.Add(Pin(field.Name, field.Type, theme, field.Help is { } help ? $"{reference} · {help}" : reference));
             outputTypes[$"{node.Key.Value}|{field.Name}"] = field.Type;
         }
 
@@ -211,7 +212,7 @@ internal sealed partial class MissionCanvasSource : INodeCanvasSource
             Problem = problem?.Message,
             IsError = problem?.Severity == IssueSeverity.Error,
             IsEvent = node.LatchCondition is not null,
-            Tooltip = node.LatchCondition is { } condition ? $"Counts to one the first tick {condition} holds." : null,
+            Tooltip = node.LatchCondition is { } condition ? $"Counts to one the first tick {condition} holds." : node.Definition.Help,
         };
     }
 

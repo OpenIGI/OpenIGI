@@ -75,6 +75,9 @@ public sealed record CoopRoomInfo(string Code, string Name, int MissionId, int P
 /// </summary>
 public interface ICoopRooms
 {
+    /// <summary>Gets the active game's player models and supported hosting choices.</summary>
+    Game.Multiplayer.MultiplayerProfile Profile { get; }
+
     /// <summary>Gets the player's room now.</summary>
     CoopStatus Status { get; }
 

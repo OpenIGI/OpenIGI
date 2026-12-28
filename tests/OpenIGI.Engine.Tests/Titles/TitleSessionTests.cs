@@ -1,3 +1,4 @@
+using OpenIGI.Engine.Events;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Tasks;
@@ -96,6 +97,34 @@ public sealed class TitleSessionTests
         Assert.Same(first.Services.Require<Table>(), second.Services.Require<Table>());
     }
 
+    /// <summary>Promotion moves loop bindings and keeps the loaded tables and event listeners in the playing session.</summary>
+    [Fact]
+    public void Promotion_moves_only_bindings_prepared_for_this_title()
+    {
+        Fixture playing = new();
+        Fixture preview = new();
+        Fixture unrelated = new();
+        IContentModule[] modules = [new TableModule(), new BindingModule()];
+        TitleSession first = TitleSession.Start(
+            modules, playing.Loop, playing.FileSystem, playing.Resources, loadTables: false);
+        GameEvents events = first.Services.Require<GameEvents>();
+        Table table = first.Services.Require<Table>();
+        TitleSession second = TitleSession.Start(
+            modules, preview.Loop, preview.FileSystem, preview.Resources, loadTables: false, inherited: first.Services);
+        TitleSession other = TitleSession.Start(
+            modules, unrelated.Loop, unrelated.FileSystem, unrelated.Resources, loadTables: false);
+
+        Assert.NotSame(events, second.Services.Require<GameEvents>());
+        Assert.Same(table, second.Services.Require<Table>());
+        Assert.Same(playing.Loop.Natives, first.Services.Require<Binding>().Natives);
+        Assert.Same(preview.Loop.Natives, second.Services.Require<Binding>().Natives);
+        Assert.Throws<InvalidOperationException>(() => other.AdoptLoopServices(second));
+        first.AdoptLoopServices(second);
+        Assert.Same(second.Services.Require<Binding>(), first.Services.Require<Binding>());
+        Assert.Same(events, first.Services.Require<GameEvents>());
+        Assert.Same(table, first.Services.Require<Table>());
+    }
+
     /// <summary>A table that will not load leaves the title running.</summary>
     /// <remarks>
     /// The original carries on with an empty table and shows the consequences in play. Refusing to start
@@ -180,6 +209,23 @@ public sealed class TitleSessionTests
 
         public void LoadTables(ContentLoadContext context) =>
             throw new Core.Diagnostics.EngineFatalException("the table is not there");
+    }
+
+    private sealed record Binding(Scripting.Runtime.NativeRegistry Natives);
+
+    private sealed class BindingModule : IContentModule
+    {
+        public string Name => "Bindings";
+
+        public void Register(ContentRegistrationContext context)
+        {
+            Binding binding = context.Services.GetOrProvideForLoop(() => new Binding(context.Natives));
+            Assert.Same(binding, context.Services.GetOrProvideForLoop(() => new Binding(context.Natives)));
+        }
+
+        public void LoadTables(ContentLoadContext context)
+        {
+        }
     }
 
     private sealed class Table;

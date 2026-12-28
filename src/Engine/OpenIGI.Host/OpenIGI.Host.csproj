@@ -11,6 +11,7 @@
          interfaces and gets the same host. It names no backend and no game title. -->
     <ProjectReference Include="..\..\Core\OpenIGI.Core\OpenIGI.Core.csproj" />
     <ProjectReference Include="..\OpenIGI.Engine\OpenIGI.Engine.csproj" />
+    <ProjectReference Include="..\OpenIGI.Sessions\OpenIGI.Sessions.csproj" />
     <ProjectReference Include="..\..\Core\OpenIGI.Formats\OpenIGI.Formats.csproj" />
     <ProjectReference Include="..\..\Core\OpenIGI.Scripting\OpenIGI.Scripting.csproj" />
     <ProjectReference Include="..\..\Game\OpenIGI.Game\OpenIGI.Game.csproj" />

@@ -12,6 +12,7 @@ using OpenIGI.Engine.Vfs;
 using OpenIGI.Host.Configuration;
 using OpenIGI.Host.Infrastructure;
 using OpenIGI.Host.Multiplayer;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Multiplayer;
 using OpenIGI.Net.Identity;
 using OpenIGI.Net.Udp;
@@ -47,8 +48,9 @@ IOpenIgiLogger logger = logging.Logger;
 return Run(args, logger);
 
 // The session the command line asks for: a server to join, or this game hosting one; nothing otherwise.
-static IDisposable? StartSession(SessionArguments session, GameTitle title, HostOptions options, IOpenIgiLogger logger)
+static IMultiplayerSession? StartSession(SessionArguments session, SimulationPackage package, HostOptions options, IOpenIgiLogger logger)
 {
+    GameTitle title = package.Title;
     string version = System.Reflection.Assembly.GetEntryAssembly()
         ?.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev";
@@ -60,10 +62,10 @@ static IDisposable? StartSession(SessionArguments session, GameTitle title, Host
             return null;
         }
 
-        return RoomSessions.Start(session, title.Id, options.StartMission, version, new DataChannelPeerFactory(logger), logger);
+        return RoomSessions.Start(session, package, options.StartMission, version, new DataChannelPeerFactory(logger), logger);
     }
 
-    JoinRequest join = new(session.PlayerName, version, session.Password, Skin: session.LookFor(title.Id));
+    JoinRequest join = new(session.PlayerName, version, session.Password, Skin: session.LookFor(package.Multiplayer.Looks));
     if (session.Demo is { } demo)
     {
         try
@@ -100,7 +102,7 @@ static IDisposable? StartSession(SessionArguments session, GameTitle title, Host
         string map = options.StartMission.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return new HostedSession(
             UdpTransport.Open(session.Port),
-            new HostedSessionOptions(session.ServerName, session.MaxPlayers, session.Password, session.Mode, map, version, IncludesHost: true, session.PlayerName, HostSkin: session.LookFor(title.Id)),
+            new HostedSessionOptions(session.ServerName, session.MaxPlayers, session.Password, session.Mode, map, version, IncludesHost: true, session.PlayerName, HostSkin: session.LookFor(package.Multiplayer.Looks)),
             title.Id,
             OpenIGI.Engine.Time.GameClock.DefaultTickRate,
             logger);
@@ -196,7 +198,7 @@ if (!string.Equals(modsSetting, "off", StringComparison.OrdinalIgnoreCase))
     foreach (TitlePackage package in TitleCatalog.Titles.Packages.ToArray())
     {
         ModSet mods = modsFor(package.Title);
-        TitleCatalog.Titles.Replace(package with { Runtime = mods.Extend(package.Runtime) });
+        TitleCatalog.Titles.Replace(package.WithRuntime(mods.Extend(package.Simulation.Runtime)));
 
         // And what the mods draw, added to the game's own presenters.
         PresentationMods.Apply(mods, package.Title, package.Presentation.Presenters);
@@ -404,7 +406,7 @@ try
     PlayerIdentities.Default = identity;
 
     // A session joined (-connect) or hosted (-listen) runs either side of the title's ticks, and outlives a renderer switch.
-    using IDisposable? multiplayer = StartSession(session, title, options, logger);
+    using MultiplayerLifetime multiplayer = new(StartSession(session, TitleCatalog.Titles.Get(title).Simulation, options, logger));
 
     // NVIDIA's optional runtime (DLSS, ray reconstruction, frame generation, Reflex). Found once; each
     // Vulkan or Direct3D 12 device started over it opens a session of its own, and a WebGPU one never looks.
@@ -552,7 +554,7 @@ try
             platform, window, device, OpenAlAudioDeviceFactory.Instance, ThreadPoolWorkScheduler.Instance, AlwaysReadyLoadGate.Instance,
             TitleCatalog.Catalog, runTitle,
             fileSystem, runOptions with { Renderer = backend }, runGamePath, logger);
-        game.TickObserver = multiplayer as IHostTickObserver;
+        game.AttachMultiplayer(multiplayer);
 
         // The editor ships with the desktop build only: the browser and server builds have no factory and so no editor.
         // Its folder picker is the system's, owned by the game's window so it stays in front.

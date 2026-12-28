@@ -2,6 +2,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Player.Aim;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.Player;
@@ -26,6 +27,9 @@ public sealed class Igi1TitlePlayer(Igi1HumanPlayer human, IGroundHeightField? g
 
     /// <summary>Gets the player.</summary>
     public Igi1HumanPlayer Human { get; } = human ?? throw new ArgumentNullException(nameof(human));
+
+    /// <inheritdoc/>
+    public AdsProfileTable AimProfiles => Human.Rig.AimProfiles;
 
     private readonly HumanOrbitCamera _death = new();
     private Vector3d _deathFeet;

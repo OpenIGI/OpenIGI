@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\Core\OpenIGI.Core\OpenIGI.Core.csproj" />
     <ProjectReference Include="..\..\src\Core\OpenIGI.Formats\OpenIGI.Formats.csproj" />
     <ProjectReference Include="..\..\src\Game\OpenIGI.Game\OpenIGI.Game.csproj" />
+    <ProjectReference Include="..\..\apps\OpenIGI.Simulation.Composition\OpenIGI.Simulation.Composition.csproj" />
   </ItemGroup>
 
   <ItemGroup>

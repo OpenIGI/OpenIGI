@@ -1,3 +1,4 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Level;
@@ -23,7 +24,7 @@ public sealed class CabinetSearchTests
     {
         BoneAnimationSet set = BoneAnimationSet.Read(File.ReadAllBytes(GameData.Resolve("common/anims/000.iff")));
         SoldierView view = new(new HumanSoldierTask { BoneHierarchy = set.Skeleton.Id }, set);
-        SoldierPlayerBody body = new() { View = view };
+        SoldierPlayerBody body = new(new SoldierSimulation(NullLogger.Instance)) { View = view };
         body.StartTraversalAnimation(view, 84, false, false, false, false);
         for (int tick = 0; tick < 50; tick++)
         {

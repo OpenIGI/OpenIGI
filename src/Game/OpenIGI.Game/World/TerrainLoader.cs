@@ -113,7 +113,12 @@ public sealed class TerrainLoader
             ? TerrainLightmaps.Read(lmpBytes)
             : null;
 
-        TexAtlasFile? tiles = ReadTiles(basePath + ".tex");
+        // Keep only the resource source, path and logger for a later upload. The script registry belongs to this load.
+        string tilePath = basePath + ".tex";
+        ResourceRegistry resources = _resources;
+        IOpenIgiLogger logger = _logger;
+        TexAtlasFile? ReadAtlas() => ReadTiles(resources, logger, tilePath);
+        TexAtlasFile? tiles = ReadAtlas();
 
         Dictionary<int, TerrainMaterial> materials = [];
         Dictionary<int, TerrainTileMap> tileMaps = [];
@@ -133,8 +138,8 @@ public sealed class TerrainLoader
             tileMaps,
             defects)
         {
-            TileOverride = _resources.IsOverridden(basePath + ".tex")
-                ? OpenIGI.Core.Resources.OverridePath.For(basePath + ".tex") : null,
+            TileOverride = _resources.IsOverridden(tilePath) ? OpenIGI.Core.Resources.OverridePath.For(tilePath) : null,
+            ReloadTiles = tiles is null ? null : ReadAtlas,
         };
 
         _logger.Information(
@@ -158,11 +163,11 @@ public sealed class TerrainLoader
     /// <see cref="TexAtlasFile"/> and not the ordinary texture loader. A level without one still draws
     /// its terrain, untextured.
     /// </remarks>
-    private TexAtlasFile? ReadTiles(string path)
+    private static TexAtlasFile? ReadTiles(ResourceRegistry resources, IOpenIgiLogger logger, string path)
     {
-        if (!_resources.TryLoad(path, out ReadOnlyMemory<byte> bytes))
+        if (!resources.TryLoad(path, out ReadOnlyMemory<byte> bytes))
         {
-            _logger.Warning(LogCategory, $"'{path}' is absent; the terrain draws untextured.");
+            logger.Warning(LogCategory, $"'{path}' is absent; the terrain draws untextured.");
             return null;
         }
 
@@ -172,7 +177,7 @@ public sealed class TerrainLoader
         }
         catch (TextureFormatException ex)
         {
-            _logger.Warning(LogCategory, $"'{path}' did not decode: {ex.Message}");
+            logger.Warning(LogCategory, $"'{path}' did not decode: {ex.Message}");
             return null;
         }
     }

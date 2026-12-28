@@ -11,6 +11,7 @@ using OpenIGI.Game.Igi1.Ai;
 namespace OpenIGI.Game.Tests;
 
 /// <summary>The authored AlarmControl expressions and the AI natives that query them.</summary>
+[Collection(ExperienceSettings.Name)]
 public sealed class AiAlarmRuntimeTests
 {
     [Fact]
@@ -55,11 +56,13 @@ public sealed class AiAlarmRuntimeTests
     /// exploded. Missions 5 and 7 power their alarms from Generator_99.isOn, and mission 9 from !Terminal_94.isHacked.
     /// </summary>
     [Theory]
-    [InlineData("TRUE", false, true)]
-    [InlineData("FALSE", false, false)]
-    [InlineData("TRUE", true, false)]
-    [InlineData("", false, true)]
-    public void A_control_whose_terminal_is_off_or_exploded_raises_nothing(string onExpression, bool exploded, bool raises)
+    [InlineData("TRUE", false, true, false)]
+    [InlineData("FALSE", false, false, false)]
+    [InlineData("TRUE", true, false, false)]
+    [InlineData("", false, true, false)]
+    [InlineData("FALSE", false, false, true)]
+    [InlineData("TRUE", true, false, true)]
+    public void A_control_whose_terminal_is_off_or_exploded_raises_nothing(string onExpression, bool exploded, bool raises, bool legacy)
     {
         NativeRegistry natives = new();
         natives.RegisterConstant("TRUE", 1);
@@ -83,16 +86,30 @@ public sealed class AiAlarmRuntimeTests
                 QvmExpression.Int(98),
                 QvmExpression.Text("AlarmControl"),
                 QvmExpression.Text("Main Alarm"),
-                QvmExpression.Text("TRUE"),
+                QvmExpression.Text("AlarmControl_98.nPulse"),
                 QvmExpression.Text("TRUE"),
                 QvmExpression.Text(onExpression))));
         Assert.Equal(QvmError.None, new QvmInterpreter(level, natives).Run());
         GameTask control = tree.Root.Descendants().First(static task => task.Id == 98);
         variables.BindBool(control, "isExploded", () => exploded, _ => { });
+        int reads = 0;
+        variables.BindInt(control, "nPulse", () => ++reads, _ => { });
 
-        AiAlarmControlRegistry alarms = AiAlarmControlRegistry.Build(tree.Root, variables);
+        AiAlarmControlRegistry alarms;
+        Igi1GameplayCVars.LegacyAlarmControl.Override(legacy);
+        try
+        {
+            alarms = AiAlarmControlRegistry.Build(tree.Root, variables);
+        }
+        finally
+        {
+            Igi1GameplayCVars.LegacyAlarmControl.ClearOverride();
+        }
+
+        Assert.Equal(legacy ? 0 : -10000, Read(variables, "AlarmControl_98.nTriggerLastTick").Integer);
         alarms.Tick(7);
 
+        Assert.Equal(raises || legacy ? 1 : 0, reads);
         Assert.Equal(raises, alarms.IsOn(98));
         Assert.Equal(raises ? 1 : 0, Read(variables, "AlarmControl_98.isTrigger").Integer);
     }

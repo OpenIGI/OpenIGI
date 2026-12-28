@@ -46,7 +46,8 @@ public sealed class Igi2LevelRun : LevelRun, IConditionalContainerRules
     {
         Natives = natives ?? throw new ArgumentNullException(nameof(natives));
         Functions = functions ?? throw new ArgumentNullException(nameof(functions));
-        LevelFlow = root.Children.OfType<Igi2LevelFlowTask>().FirstOrDefault();
+        // Retail registers the flow when the task is created. The lab places it under Dynamic.
+        LevelFlow = root.DescendantsAndSelf().OfType<Igi2LevelFlowTask>().FirstOrDefault();
         functions.Level = root.Tree;
     }
 

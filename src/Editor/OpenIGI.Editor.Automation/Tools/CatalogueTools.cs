@@ -41,7 +41,7 @@ public static class CatalogueTools
             "task_type",
             Group,
             ToolEffect.Reads,
-            "One task type in full: each parameter's name, script type and the unit tools read and write it in, and up to three objects of the type in this mission to learn real values from.",
+            "Describes a task, its parameters and units, the fields this game exports to scripts, and up to three examples from the mission.",
             Object(null, ("type", String("The type's name."), true)),
             static (c, a) =>
             {
@@ -50,16 +50,31 @@ public static class CatalogueTools
                 TaskDeclaration declaration = document.Declarations.GetValueOrDefault(name)
                     ?? document.Declarations.Values.FirstOrDefault(d => d.TypeName.Equals(name, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ToolException($"This mission declares no type '{name}'; see task_types.");
-                JsonArray parameters = [.. declaration.Parameters.Select(static p => (JsonNode)new JsonObject
+                TaskNodeDefinition definition = TaskCatalogue.Describe(declaration, c.Session.Vocabulary ?? new());
+                JsonArray parameters = [.. declaration.Parameters.Select((p, index) => (JsonNode)new JsonObject
                 {
                     ["name"] = p.Name,
                     ["type"] = p.TypeName,
                     ["unit"] = ParameterCodec.UnitOf(p),
+                    ["help"] = definition.Inputs[index].Help,
+                })];
+                JsonArray fields = [.. definition.Outputs.Select(static field => (JsonNode)new JsonObject
+                {
+                    ["name"] = field.Name,
+                    ["type"] = field.Type.ToString(),
+                    ["help"] = field.Help,
                 })];
                 JsonArray examples = [.. document.EnumerateTasks().Where(t => t.TypeName == declaration.TypeName).Take(3).Select(t => (JsonNode)ObjectJson.Full(c, t))];
                 return new ToolOutcome(
                     $"{declaration.TypeName}: {parameters.Count} parameter(s).",
-                    new JsonObject { ["type"] = declaration.TypeName, ["parameters"] = parameters, ["examples"] = examples });
+                    new JsonObject
+                    {
+                        ["type"] = declaration.TypeName,
+                        ["help"] = definition.Help,
+                        ["parameters"] = parameters,
+                        ["fields"] = fields,
+                        ["examples"] = examples,
+                    });
             });
 
         yield return new FunctionTool(

@@ -10,8 +10,23 @@ namespace OpenIGI.Game.World;
 /// </remarks>
 public sealed class PickupTask : DeclaredLevelTask
 {
+    /// <summary>The task that places a weapon.</summary>
+    public const string GunTypeName = "GunPickup";
+
+    /// <summary>The task that awards the ammunition quantity in its script.</summary>
+    public const string AmmoTypeName = "AmmoPickup";
+
     /// <summary>The script names level data instantiates this class's types under.</summary>
-    public static readonly IReadOnlyList<string> TypeNames = ["GunPickup", "AmmoPickup"];
+    public static readonly IReadOnlyList<string> TypeNames = [GunTypeName, AmmoTypeName];
+
+    /// <summary>Recognizes ammunition even in a level read before this shared pickup handler is registered.</summary>
+    /// <param name="task">The authored pickup task.</param>
+    /// <returns>Whether the task declares an ammunition pickup.</returns>
+    public static bool IsAmmunition(Engine.Tasks.GameTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        return PlacementTaskTypes.KindOf(task) == PlacementKind.AmmoPickup;
+    }
 
     /// <summary>Gets or sets what the task does once its pickup is taken; none until a registry keeps the pickup.</summary>
     internal TakenPickupUpdate? Taken { get; set; }

@@ -29,7 +29,7 @@ namespace OpenIGI.Game.Igi2.World;
 public static class Igi2Train
 {
     /// <summary>The task type of a locomotive and of every carriage behind it.</summary>
-    public const string TrainType = "Train";
+    public const string TrainType = PlacementTaskTypes.Train;
 
     /// <summary>The parameter naming the spline the train rides.</summary>
     public const string RailroadParameter = "RailroadQTaskID";

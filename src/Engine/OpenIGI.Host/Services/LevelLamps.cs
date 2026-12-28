@@ -14,6 +14,9 @@ internal interface ILevelLampsHost
     /// <summary>Gets the lighting model, which holds the lamps' switchboard and fixtures.</summary>
     GlobalIllumination Gi { get; }
 
+    /// <summary>Gets the mission's current broken light fittings.</summary>
+    IReadOnlyList<LampCondition> DamagedLamps { get; }
+
     /// <summary>Gets the eye the last frame was drawn from, whichever camera claimed it.</summary>
     Camera3D Eye { get; }
 
@@ -96,7 +99,7 @@ internal sealed class LevelLamps(IGraphicsDevice device, ILevelLampsHost host) :
 
         console.Commands.Add(
             "lamp_reset",
-            "Puts every lamp in the level back on.",
+            "Switches every intact lamp in the level back on.",
             context =>
             {
                 if (host.Gi.LampSwitchboard is not { Count: > 0 } board)
@@ -105,10 +108,8 @@ internal sealed class LevelLamps(IGraphicsDevice device, ILevelLampsHost host) :
                     return;
                 }
 
-                board.Reset();
-                context.Print(
-                    $"Every one of the level's {board.Count} lamp(s) is back on at the wall; the daylight still "
-                        + "decides which of them are lit.");
+                board.Reset(restoreDestroyed: false);
+                context.Print("All intact lamps are switched on. Daylight still decides which ones are lit.");
             });
     }
 
@@ -236,6 +237,7 @@ internal sealed class LevelLamps(IGraphicsDevice device, ILevelLampsHost host) :
             return;
         }
 
+        board.Synchronize(host.DamagedLamps);
         float elapsed = Math.Clamp((milliseconds - _lampMilliseconds) / 1000f, 0f, 0.25f);
         _lampMilliseconds = milliseconds;
 

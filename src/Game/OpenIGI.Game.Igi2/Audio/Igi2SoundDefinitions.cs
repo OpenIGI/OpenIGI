@@ -98,6 +98,20 @@ public sealed class Igi2SoundDefinitions : ISoundDefinitionLookup
         return [.. Directories(mission).SelectMany(directory => new[] { directory, $"{directory}/{language}" })];
     }
 
+    // The client may have mounted part of the list already. Silent sessions use the same search order.
+    internal static IReadOnlyDictionary<string, double> SampleLengths(SoundBank bank, IReadOnlyList<string> directories)
+    {
+        foreach (string directory in directories)
+        {
+            if (!bank.Mounted.Contains(directory, StringComparer.OrdinalIgnoreCase))
+            {
+                bank.MountDirectory(directory);
+            }
+        }
+
+        return bank.SampleLengths();
+    }
+
     /// <summary>Binds the four natives to this table.</summary>
     /// <param name="natives">The namespace.</param>
     public void Register(NativeRegistry natives)

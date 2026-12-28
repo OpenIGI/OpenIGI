@@ -55,7 +55,7 @@ namespace OpenIGI.Game.Igi1.World;
 public sealed class Igi1SectorVisibility : IPlacementVisibility
 {
     /// <summary>The task type whose objects are sector objects.</summary>
-    public const string SectorObjectType = "Building";
+    public const string SectorObjectType = PlacementTaskTypes.Building;
 
     private readonly ObjectCollisionIndex _solids;
     private readonly List<Building> _buildings = [];
@@ -139,7 +139,7 @@ public sealed class Igi1SectorVisibility : IPlacementVisibility
         List<(GameTask Task, WorldPlacement Root, WorldObject Tree, List<WorldPlacement> Parts)> buildings = [];
         foreach ((GameTask task, List<WorldPlacement> parts) in byOwner)
         {
-            if (string.Equals(task.Type.Name, SectorObjectType, StringComparison.Ordinal)
+            if (PlacementTaskTypes.KindOf(task) == PlacementKind.Building
                 && parts.Find(static p => !p.IsAttached) is { } root
                 && WorldObject.TryBuild(root.Instance.Name, models, magic, out WorldObject? tree)
                 && tree is not null)

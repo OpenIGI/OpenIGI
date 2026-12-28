@@ -9,6 +9,24 @@ namespace OpenIGI.Engine.Tests.Tasks;
 public sealed class TaskScriptCommandsTests
 {
     [Fact]
+    public void Digest_order_tracks_replaced_symbols_even_when_the_count_is_unchanged()
+    {
+        Fixture fixture = new();
+        GameTask owner = fixture.Tree.Root;
+        ScriptVarRegistry variables = fixture.Variables;
+        string second = variables.BindInt(owner, "second", static () => 2, static _ => { });
+        string first = variables.BindInt(owner, "first", static () => 1, static _ => { });
+        Assert.Equal([first, second], variables.OrderedBoundNames.ToArray());
+
+        Assert.True(variables.Unbind(owner, "first"));
+        string third = variables.BindInt(owner, "third", static () => 3, static _ => { });
+        Assert.Equal([second, third], variables.OrderedBoundNames.ToArray());
+        Assert.False(variables.TryRead(first, out _));
+        variables.UnbindAll(owner);
+        Assert.True(variables.OrderedBoundNames.IsEmpty);
+    }
+
+    [Fact]
     public void NestedTaskNewCallsBecomeChildren()
     {
         Fixture fixture = new();

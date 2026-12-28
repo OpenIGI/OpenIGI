@@ -20,6 +20,8 @@ public sealed class CVarRegistry
 {
     private readonly Dictionary<string, ICVar> _byName = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ICVar> _ordered = [];
+    private readonly Lock _registration = new();
+    private IReadOnlyList<ICVar>? _snapshot;
 
     /// <summary>Occurs after any registered variable has changed.</summary>
     /// <remarks>Saves every subscriber from having to attach to each variable individually.</remarks>
@@ -35,11 +37,31 @@ public sealed class CVarRegistry
     /// </remarks>
     public static CVarRegistry Default { get; } = new();
 
-    /// <summary>Gets the registered variables, in registration order.</summary>
-    public IReadOnlyList<ICVar> All => _ordered;
+    /// <summary>Gets the registered variables in registration order at the start of this query.</summary>
+    /// <remarks>Loading a title or a mod can register another variable from inside a change callback.
+    /// A snapshot freezes membership only. The variables themselves retain their live values.</remarks>
+    public IReadOnlyList<ICVar> All
+    {
+        get
+        {
+            lock (_registration)
+            {
+                return _snapshot ??= Array.AsReadOnly(_ordered.ToArray());
+            }
+        }
+    }
 
     /// <summary>Gets the number of registered variables.</summary>
-    public int Count => _ordered.Count;
+    public int Count
+    {
+        get
+        {
+            lock (_registration)
+            {
+                return _ordered.Count;
+            }
+        }
+    }
 
     /// <summary>Adds a variable to the registry.</summary>
     /// <typeparam name="TVar">The concrete variable type, returned so declarations can register inline.</typeparam>
@@ -51,13 +73,18 @@ public sealed class CVarRegistry
     {
         ArgumentNullException.ThrowIfNull(variable);
 
-        if (!_byName.TryAdd(variable.Name, variable))
+        lock (_registration)
         {
-            throw new ArgumentException($"Console variable '{variable.Name}' is already registered.", nameof(variable));
+            if (!_byName.TryAdd(variable.Name, variable))
+            {
+                throw new ArgumentException($"Console variable '{variable.Name}' is already registered.", nameof(variable));
+            }
+
+            variable.Changed += OnVariableChanged;
+            _ordered.Add(variable);
+            _snapshot = null;
         }
 
-        _ordered.Add(variable);
-        variable.Changed += OnVariableChanged;
         Added?.Invoke(this, new CVarAddedEventArgs(variable));
         return variable;
     }
@@ -66,13 +93,18 @@ public sealed class CVarRegistry
     /// <param name="name">The name to look up. Case-insensitive.</param>
     /// <param name="variable">Receives the variable.</param>
     /// <returns><see langword="true"/> when a variable with that name is registered.</returns>
-    public bool TryGet(string name, [NotNullWhen(true)] out ICVar? variable) =>
-        _byName.TryGetValue(name ?? string.Empty, out variable);
+    public bool TryGet(string name, [NotNullWhen(true)] out ICVar? variable)
+    {
+        lock (_registration)
+        {
+            return _byName.TryGetValue(name ?? string.Empty, out variable);
+        }
+    }
 
     /// <summary>Determines whether a variable with the given name is registered.</summary>
     /// <param name="name">The name to look up. Case-insensitive.</param>
     /// <returns><see langword="true"/> when the name is known.</returns>
-    public bool Contains(string name) => _byName.ContainsKey(name ?? string.Empty);
+    public bool Contains(string name) => TryGet(name, out _);
 
     /// <summary>Enumerates variables whose name contains <paramref name="fragment"/>, ordered by name.</summary>
     /// <param name="fragment">The substring to match, or an empty string to match everything.</param>
@@ -83,7 +115,7 @@ public sealed class CVarRegistry
     {
         string needle = fragment ?? string.Empty;
 
-        return _ordered
+        return All
             .Where(variable => includeHidden || (variable.Flags & CVarOptions.Hidden) == 0)
             .Where(variable => needle.Length == 0 || variable.Name.Contains(needle, StringComparison.OrdinalIgnoreCase))
             .OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase);
@@ -98,7 +130,7 @@ public sealed class CVarRegistry
     /// never touched it.
     /// </remarks>
     public IEnumerable<ICVar> Modified(CVarOptions flags = CVarOptions.None) =>
-        _ordered
+        All
             .Where(variable => (variable.Flags & flags) == flags && !variable.IsDefault)
             .OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase);
 
@@ -111,7 +143,7 @@ public sealed class CVarRegistry
     {
         ArgumentNullException.ThrowIfNull(held);
 
-        return _ordered
+        return All
             .Where(variable => (variable.Flags & flags) == flags
                 && (held(variable) is { } value ? !variable.MatchesText(value) : !variable.IsDefault))
             .OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase);
@@ -120,7 +152,7 @@ public sealed class CVarRegistry
     /// <summary>Restores every registered variable to its default.</summary>
     public void ResetAll()
     {
-        foreach (ICVar variable in _ordered)
+        foreach (ICVar variable in All)
         {
             variable.Reset();
         }

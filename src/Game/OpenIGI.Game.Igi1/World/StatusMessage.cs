@@ -121,13 +121,12 @@ internal sealed class StatusMessage(
 
     public void StopDisplay() => IsDisplaying = false;
 
-    public bool AdvanceDisplay(float extraHoldSeconds)
+    public bool AdvanceDisplay()
     {
         // StatusMessageScreen::UpdateSlot, 0x485B80. Cutscene subtitles hold immediately;
         // ordinary messages fade for nine ticks, reveal one character every other tick, then hold.
-        // The original's hold is Duration seconds at 30 Hz; the extra is added in the same units and
-        // is zero unless the host asked for it.
-        int hold = (int)(Duration * 30f) + (int)(MathF.Max(0f, extraHoldSeconds) * 30f);
+        // LevelFlow reads the end of this hold, so the authored duration is independent of the HUD.
+        int hold = (int)(Duration * 30f);
 
         if (Cutscene)
         {

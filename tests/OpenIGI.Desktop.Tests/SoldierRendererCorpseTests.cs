@@ -1,4 +1,3 @@
-using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game;
@@ -20,6 +19,7 @@ using static OpenIGI.Desktop.Tests.MeshHitRays;
 using static OpenIGI.Desktop.Tests.SoldierRendererProbe;
 using static OpenIGI.Desktop.Tests.SoldierRendererScenario;
 using Scenario = OpenIGI.Desktop.Tests.SoldierRendererScenario;
+using OpenIGI.TestSupport.Scenarios;
 
 namespace OpenIGI.Desktop.Tests;
 
@@ -48,7 +48,7 @@ public sealed class SoldierRendererCorpseTests
         var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
         for (int tick = 0; tick < 180; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         renderer.BeginFrame(tickFraction: 1, smooth: true);
@@ -72,7 +72,7 @@ public sealed class SoldierRendererCorpseTests
         RagdollBody corpse = Assert.IsType<RagdollBody>(member.Ragdoll);
         for (int tick = 1; tick <= 15; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
             Assert.True(corpse.IsValid);
             double travel = Vector3d.Distance(Joint(hand), wrist) / Metre;
             if (tick == 1)
@@ -90,7 +90,7 @@ public sealed class SoldierRendererCorpseTests
 
         // A blast while the arm is still swinging must free the whole rig.
         renderer.Simulation.ApplyExplosion(corpse.Centre - Vector3d.UnitZ * Metre, (float)(4 * Metre), 0, 1);
-        renderer.Tick(enemyAlive: false);
+        renderer.Simulation.Step(enemyAlive: false);
         Assert.True(Joint(HumanRagdollProfile.Pelvis).Z > hip.Z + 0.01 * Metre);
     }
 
@@ -119,7 +119,7 @@ public sealed class SoldierRendererCorpseTests
             Vector3d start = body.Centre;
             for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
             {
-                renderer.Tick(enemyAlive: false);
+                renderer.Simulation.Step(enemyAlive: false);
             }
 
             Assert.True(body.IsValid && body.IsAtRest);
@@ -144,7 +144,7 @@ public sealed class SoldierRendererCorpseTests
         InMission((host, renderer, player, device) =>
         {
             Vector3d feet = player.Body.Position;
-            renderer.KillPlayerBody(HumanPlayerDeath.Choose(0, HumanHitZoneTable.Player, 0), feet, 0);
+            renderer.Simulation.PlayerBodyState.Kill(HumanPlayerDeath.Choose(0, HumanHitZoneTable.Player, 0), feet, 0);
             PartnerBody partner = new(new object(), feet + (Vector3d.UnitX * (2 * Metre)), 0, 0, false, default, Dead: true);
             for (int tick = 0; tick < 120; tick++)
             {
@@ -170,8 +170,8 @@ public sealed class SoldierRendererCorpseTests
 
             void TickBodies()
             {
-                renderer.TickPlayerBody();
-                renderer.FollowPartnerBodies([partner]);
+                renderer.Simulation.PlayerBodyState.Tick();
+                renderer.Simulation.FollowPartnerBodies([partner]);
             }
         });
 
@@ -179,8 +179,8 @@ public sealed class SoldierRendererCorpseTests
     {
         using RagdollScope ragdoll = new(enabled: false);
         using AiScenarioSupport support = new();
-        using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = support.Host(device, new HeadlessGameWindow(), "-mission", "1", "-skipcutscene", "-lockstep", "-frames", "10000");
+        using RecordingGraphicsDevice device = new() { IsRecording = false, CaptureMeshData = true };
+        using GameHost host = support.Host(device, new HeadlessGameWindow(), "-mission", "1", "-skipcutscene", "-lockstep", "-frames", "10000");
         host.Start();
         try
         {
@@ -209,7 +209,7 @@ public sealed class SoldierRendererCorpseTests
         var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
         for (int tick = 0; tick < 120; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         renderer.BeginFrame(tickFraction: 1, smooth: true);
@@ -227,14 +227,14 @@ public sealed class SoldierRendererCorpseTests
         sim.Rewound = true;
         sim.ApplyExplosion(source, metre, metre, 1);
         sim.Rewound = false;
-        GameplayCVars.Preset.Override(ExperiencePreset.Vanilla);
+        GameplayCVars.CorpseImpacts.Override(false);
         try
         {
             sim.ApplyExplosion(source, metre, metre, 1);
         }
         finally
         {
-            GameplayCVars.Preset.ClearOverride();
+            GameplayCVars.CorpseImpacts.ClearOverride();
         }
 
         ForceContainer(scenario, 307, run: false);
@@ -254,7 +254,7 @@ public sealed class SoldierRendererCorpseTests
         renderer.BeginFrame(tickFraction: 0, smooth: true);
         Assert.Equal(Matrix3f.Identity, member.DrawnOrientation);
         Assert.Equal(0f, member.PoseBlend);
-        renderer.Tick(enemyAlive: false);
+        renderer.Simulation.Step(enemyAlive: false);
         Assert.Equal(1, body.Age);
     }
 
@@ -274,7 +274,7 @@ public sealed class SoldierRendererCorpseTests
         {
             for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
             {
-                renderer.Tick(enemyAlive: false);
+                renderer.Simulation.Step(enemyAlive: false);
             }
 
             Assert.True(body.IsValid && body.IsAtRest);
@@ -285,7 +285,7 @@ public sealed class SoldierRendererCorpseTests
             Assert.Equal(age, body.Age);
             for (int tick = 0; tick < 3; tick++)
             {
-                renderer.Tick(enemyAlive: false);
+                renderer.Simulation.Step(enemyAlive: false);
             }
 
             Assert.Same(body, member.Ragdoll);
@@ -305,7 +305,7 @@ public sealed class SoldierRendererCorpseTests
         var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
         for (int tick = 0; tick < ticksAfterDeath; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Null(member.Ragdoll);
@@ -315,25 +315,25 @@ public sealed class SoldierRendererCorpseTests
         Vector3d from = head + (Vector3d.UnitZ * Metre);
         Vector3d to = head - (Vector3d.UnitZ * Metre);
         int sprays = 0;
-        renderer.BloodSpray = (owner, point, direction) =>
+        renderer.Simulation.BloodSpray = (owner, point, direction) =>
         {
             Assert.Same(view, owner);
             renderer.MarkWound(view, point, direction);
             sprays++;
         };
 
-        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, 0.1 * Metre, false, out _));
+        Assert.False(renderer.Simulation.TryShoot(from, to, 0.5f, WeaponCategory.Gun, 0.1 * Metre, false, out _));
         renderer.RoundTravelled(from, to, double.PositiveInfinity, view.Soldier);
         Assert.Equal(0, sprays);
         Assert.Null(member.Ragdoll);
-        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, double.PositiveInfinity, true, out _));
+        Assert.False(renderer.Simulation.TryShoot(from, to, 0.5f, WeaponCategory.Gun, double.PositiveInfinity, true, out _));
         Assert.Null(member.Ragdoll);
         GameplayCVars.RagdollForce.Value = 0;
-        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
+        Assert.False(renderer.Simulation.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
         Assert.Equal(1, sprays);
         Assert.Null(member.Ragdoll);
         GameplayCVars.RagdollForce.Value = 1;
-        Assert.False(renderer.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
+        Assert.False(renderer.Simulation.TryShoot(from, to, 0.5f, WeaponCategory.Gun, out _));
         Assert.Equal(2, sprays);
         Assert.NotEmpty(Assert.IsType<BodyWounds>(member.Wounds).Marks);
         RagdollBody body = Assert.IsType<RagdollBody>(member.Ragdoll);
@@ -342,13 +342,13 @@ public sealed class SoldierRendererCorpseTests
         Assert.True(Vector3d.Distance(head, body.PositionOf(HumanRagdollProfile.Head)) < 1);
         Assert.Equal(root, body.Origin);
 
-        renderer.Tick(enemyAlive: false);
+        renderer.Simulation.Step(enemyAlive: false);
         renderer.BeginFrame(tickFraction: 0, smooth: true);
         Assert.Equal(Matrix3f.Identity, member.DrawnOrientation);
         Assert.True(Vector3d.Distance(head, root + member.PreviousSkinnedPose!.Positions[HumanRagdollProfile.Head].ToVector3d()) < 1);
         for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !body.IsAtRest; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Same(body, member.Ragdoll);
@@ -363,15 +363,15 @@ public sealed class SoldierRendererCorpseTests
         using Scenario scenario = CreateScenario(prepareContainers: true);
         SoldierRenderer renderer = scenario.Renderer;
         var (view, member, _, _) = KillPostRescueGuard(scenario, 429);
-        renderer.BloodSpray = null;
+        renderer.Simulation.BloodSpray = null;
         RagdollBody corpse = Assert.IsType<RagdollBody>(member.Ragdoll);
         LevelBodies level = new();
-        level.Add(renderer);
+        level.Add(renderer.Simulation);
         for (int shot = 0; shot < 2; shot++)
         {
             for (int tick = 0; tick < RagdollBody.MaximumActiveTicks && !corpse.IsAtRest; tick++)
             {
-                renderer.Tick(enemyAlive: false);
+                renderer.Simulation.Step(enemyAlive: false);
             }
 
             Assert.True(corpse.IsValid && corpse.IsAtRest);
@@ -398,7 +398,7 @@ public sealed class SoldierRendererCorpseTests
 
             for (int tick = 0; tick < 3; tick++)
             {
-                renderer.Tick(enemyAlive: false);
+                renderer.Simulation.Step(enemyAlive: false);
             }
 
             Assert.Same(corpse, member.Ragdoll);
@@ -432,14 +432,14 @@ public sealed class SoldierRendererCorpseTests
         using RagdollScope ragdoll = new(enabled: simulate);
         using Scenario scenario = CreateScenario(prepareContainers: true);
         SoldierRenderer renderer = scenario.Renderer;
-        renderer.BloodSpray = (owner, point, direction) => renderer.MarkWound((SoldierView)owner, point, direction);
+        renderer.Simulation.BloodSpray = (owner, point, direction) => renderer.MarkWound((SoldierView)owner, point, direction);
         var (_, member, ray, _) = KillPostRescueGuard(scenario, 429);
         BodyWounds wounds = Assert.IsType<BodyWounds>(member.Wounds);
         Assert.NotEmpty(wounds.Marks);
         Assert.Empty(renderer.Pools);
         for (int tick = 0; tick < 180; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.NotEmpty(renderer.Pools);
@@ -460,7 +460,7 @@ public sealed class SoldierRendererCorpseTests
         using Scenario scenario = CreateScenario(prepareContainers: true);
         SoldierRenderer renderer = scenario.Renderer;
         int sprays = 0;
-        renderer.BloodSpray = (owner, point, direction) =>
+        renderer.Simulation.BloodSpray = (owner, point, direction) =>
         {
             sprays++;
             renderer.MarkWound((SoldierView)owner, point, direction);
@@ -468,7 +468,7 @@ public sealed class SoldierRendererCorpseTests
         var (_, member, _, _) = KillPostRescueGuard(scenario, 429);
         for (int tick = 0; tick < 180; tick++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         BodyWounds wounds = Assert.IsType<BodyWounds>(member.Wounds);
@@ -485,7 +485,7 @@ public sealed class SoldierRendererCorpseTests
             ? HumanRagdollProfile.Pelvis
             : HumanRagdollProfile.Head;
         var level = new LevelBodies();
-        level.Add(renderer);
+        level.Add(renderer.Simulation);
         void Shoot(double stop, bool continuation = false)
         {
             bool stopped = level.Shoot(aim + (Vector3d.UnitZ * metre), aim - (Vector3d.UnitZ * metre),
@@ -500,7 +500,7 @@ public sealed class SoldierRendererCorpseTests
         Assert.Equal(living + 1, wounds.Marks.Count);
         for (int i = 0; i < 12; i++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Equal(pools + 1, renderer.Pools.Count);
@@ -515,7 +515,7 @@ public sealed class SoldierRendererCorpseTests
 
         for (int i = 0; i < 10; i++)
         {
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.True(fresh.Film.SuppliedMl > first);
@@ -531,7 +531,7 @@ public sealed class SoldierRendererCorpseTests
             var last = wounds.Marks[^1];
             Shoot(double.PositiveInfinity);
             Assert.NotSame(last, wounds.Marks[^1]);
-            renderer.Tick(enemyAlive: false);
+            renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Equal(prior + 7 + BodyWounds.MarkCapacity, sprays);
@@ -561,7 +561,7 @@ public sealed class SoldierRendererCorpseTests
             ray = FindAnyMeshHitRay(
                 scenario.Renderer,
                 view => ReferenceEquals(view, ray.View));
-            Assert.True(scenario.Renderer.TryShoot(
+            Assert.True(scenario.Renderer.Simulation.TryShoot(
                 ray.Origin,
                 ray.End,
                 damageFactor: 0.5f,
@@ -579,7 +579,7 @@ public sealed class SoldierRendererCorpseTests
 
         for (int tick = 0; tick < 180; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         scenario.Device.MeshDraws.Clear();
@@ -631,7 +631,7 @@ public sealed class SoldierRendererCorpseTests
         Assert.Equal("WEAPON_ID_AK47", Assert.IsType<WeaponType>(targetMember.Agent.WeaponType).ScriptId);
         Assert.NotNull(targetMember.Weapon);
 
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         scenario.Renderer.BeginFrame(tickFraction: 1f, smooth: false);
         Assert.True(targetMember.HasHandState);
         Assert.True(targetMember.HasWeaponFrameState);
@@ -647,7 +647,7 @@ public sealed class SoldierRendererCorpseTests
             MeshHitRay ray = FindAnyMeshHitRay(
                 scenario.Renderer,
                 view => ReferenceEquals(view, target));
-            Assert.True(scenario.Renderer.TryShoot(
+            Assert.True(scenario.Renderer.Simulation.TryShoot(
                 ray.Origin,
                 ray.End,
                 damageFactor: 0.5f,
@@ -655,7 +655,7 @@ public sealed class SoldierRendererCorpseTests
                 out _));
 
             scenario.Cutscenes.Tick();
-            scenario.Renderer.Tick(enemy: ray.Origin, enemyAlive: true);
+            scenario.Renderer.Simulation.Step(enemy: ray.Origin, enemyAlive: true);
             scenario.Renderer.BeginFrame(tickFraction: 1f, smooth: false);
             Assert.True(ConditionalContainerGate.IsTaskActive(target.Soldier));
             AssertBodyRemainsDrawableNearSpawn(scenario, targetMember, bodyMesh, spawnMetres, shot + 1);
@@ -666,7 +666,7 @@ public sealed class SoldierRendererCorpseTests
         for (int tick = 0; tick < 180; tick++)
         {
             scenario.Cutscenes.Tick();
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.True(ConditionalContainerGate.IsTaskActive(target.Soldier));
@@ -706,7 +706,7 @@ public sealed class SoldierRendererCorpseTests
         for (int tick = 0; tick < 2000 && replacement is null; tick++)
         {
             soundEmitters.Clear();
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
             if (clipEnded < 0 && firstLife.ClipEndedThisTick)
             {
                 clipEnded = tick;
@@ -768,7 +768,7 @@ public sealed class SoldierRendererCorpseTests
             MeshHitRay replacementRay = FindAnyMeshHitRay(
                 scenario.Renderer,
                 view => ReferenceEquals(view, replacement));
-            Assert.True(scenario.Renderer.TryShoot(
+            Assert.True(scenario.Renderer.Simulation.TryShoot(
                 replacementRay.Origin,
                 replacementRay.End,
                 damageFactor: 0.5f,
@@ -795,7 +795,7 @@ public sealed class SoldierRendererCorpseTests
         scenario.Renderer.Simulation.PuppetsOnly = true;
         for (int tick = 0; tick < 30; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         SoldierView? replacement = scenario.Renderer.Simulation.ReplaceAsServerDid(generator, runtimeId: 9001);
@@ -824,7 +824,7 @@ public sealed class SoldierRendererCorpseTests
             OpenIGI.Scripting.Runtime.QvmValue.FromInt32(1)));
         ForceContainer(scenario, 307, run: true);
         ForceContainer(scenario, 3901, run: true);
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         Assert.True(
             ConditionalContainerGate.IsTaskActive(firstLife.Soldier),
             DescribeAncestry(firstLife.Soldier));
@@ -844,7 +844,7 @@ public sealed class SoldierRendererCorpseTests
             ray = FindAnyMeshHitRay(
                 scenario.Renderer,
                 view => ReferenceEquals(view, firstLife));
-            Assert.True(scenario.Renderer.TryShoot(
+            Assert.True(scenario.Renderer.Simulation.TryShoot(
                 ray.Origin,
                 ray.End,
                 damageFactor: 0.5f,

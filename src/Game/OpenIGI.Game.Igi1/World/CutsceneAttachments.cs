@@ -88,7 +88,7 @@ internal sealed class CutsceneAttachments(LevelMotionContext context)
         // the car where it stood: mission 12's gondola rider is attached (0x463310) against the station frame,
         // a degree round, before the car's first step turns it to the cable's two -- and so he turns with it.
         // The host has already stepped the lifts by now, so that is the pose before this tick's step.
-        bool beforeCar = string.Equals(parent.Type.Name, "Elevator", StringComparison.Ordinal)
+        bool beforeCar = PlacementTaskTypes.KindOf(parent) == PlacementKind.Elevator
             && _context.TaskOrder.TryGetValue(task, out int humanOrder)
             && humanOrder < parentTransform.LastSimulationOrder;
         return CaptureAttachment(task, state, parent, parentTransform, beforeCar);

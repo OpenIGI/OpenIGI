@@ -1,5 +1,7 @@
 using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Configuration.Presets;
+using OpenIGI.Core.Titles;
+using OpenIGI.Game.Ai;
 using Xunit;
 
 namespace OpenIGI.Game.Tests;
@@ -29,12 +31,54 @@ public sealed class GameplayProfileTests : IDisposable
     private readonly (ICVar Variable, string Value)[] _managed =
         [.. ExperiencePresetRegistry.Default.Managed.Select(static variable => (variable, variable.ValueText))];
 
+    [Theory]
+    [InlineData(ExperiencePreset.Vanilla, AiModel.Classic, Igi2PlayerMovement.Igi2, Igi2Loadout.Original)]
+    [InlineData(ExperiencePreset.Enhanced, AiModel.Modern, Igi2PlayerMovement.Igi1, Igi2Loadout.Tactical)]
+    public void One_preset_reaches_both_title_defaults_and_existing_mod_fields(
+        ExperiencePreset preset, AiModel mind, Igi2PlayerMovement movement, Igi2Loadout loadout)
+    {
+        GameplayCVars.Apply(preset);
+        Assert.Equal(mind, Igi1GameplayCVars.AiModel.Value);
+        Assert.Equal(movement, Igi2GameplayCVars.Movement.Value);
+        Assert.Equal(loadout, Igi2GameplayCVars.Loadout.Value);
+        Assert.Same(GameplayCVars.Igi1Saves, Igi1GameplayCVars.Saves);
+        Assert.Same(GameplayCVars.AiModel, Igi1GameplayCVars.AiModel);
+        Assert.Same(GameplayCVars.Igi2Movement, Igi2GameplayCVars.Movement);
+        Assert.Same(GameplayCVars.Igi2Loadout, Igi2GameplayCVars.Loadout);
+        Assert.Same(GameplayCVars.Igi2Igi1Weight, Igi2GameplayCVars.Igi1Weight);
+        Assert.Same(GameplayCVars.Igi2MovementCompare, Igi2GameplayCVars.MovementCompare);
+    }
+
+    [Fact]
+    public void Both_games_register_once_with_their_own_scope_before_a_mission_opens()
+    {
+        Generated.CVarRegistrations.RegisterAll();
+        Generated.CVarRegistrations.RegisterAll();
+        AssertScope("g_ai_model", Igi1GameplayCVars.AiModel, true, false);
+        AssertScope("g_lamp_damage", Igi1GameplayCVars.LampDamage, true, false);
+        AssertScope("g_igi2_movement", Igi2GameplayCVars.Movement, false, true);
+        AssertScope("g_igi2_loadout", Igi2GameplayCVars.Loadout, false, true);
+        AssertScope("g_body_discovery", GameplayCVars.BodyDiscovery, true, true);
+        Assert.False(GameTitle.Igi2.RunsHeld);
+        Assert.Equal(GraphicsPreset.Vanilla, GameTitle.Igi2.GraphicsPresetHeld);
+
+        static void AssertScope(string name, ICVar setting, bool first, bool second)
+        {
+            Assert.Same(setting, Assert.Single(CVarRegistry.Default.All, variable => variable.Name == name));
+            Assert.Equal(first, setting.IsReadIn([GameTitle.Igi1.Id]));
+            Assert.Equal(second, setting.IsReadIn([GameTitle.Igi2.Id]));
+        }
+    }
+
     /// <summary>The vanilla profile turns simulated deaths off.</summary>
     [Fact]
     public void TheVanillaProfileRestoresTheOriginalsDeathAnimations()
     {
         GameplayCVars.Apply(ExperiencePreset.Vanilla);
         Assert.False(GameplayCVars.Ragdoll.Value);
+        Assert.False(GameplayCVars.CorpseImpacts.Value);
+        GameplayCVars.Apply(ExperiencePreset.Enhanced);
+        Assert.True(GameplayCVars.CorpseImpacts.Value);
     }
 
     /// <summary>The vanilla profile takes away what the original never had: saves mid-mission, and bodies that stay.</summary>
@@ -43,11 +87,13 @@ public sealed class GameplayProfileTests : IDisposable
     {
         GameplayCVars.Apply(ExperiencePreset.Enhanced);
         Assert.True(GameplayCVars.Igi1Saves.Value);
+        Assert.True(GameplayCVars.LampDamage.Value);
         Assert.True(GameplayCVars.BodiesStay.Value);
         Assert.Equal(ExperiencePreset.Enhanced, ExperiencePresetRegistry.Default.Detect());
 
         GameplayCVars.Apply(ExperiencePreset.Vanilla);
         Assert.False(GameplayCVars.Igi1Saves.Value);
+        Assert.False(GameplayCVars.LampDamage.Value);
         Assert.False(GameplayCVars.BodiesStay.Value);
         Assert.Equal(ExperiencePreset.Vanilla, ExperiencePresetRegistry.Default.Detect());
 

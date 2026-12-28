@@ -24,7 +24,7 @@ public sealed partial class GameHost
 
     private void HandleAdsTuningKeys()
     {
-        if (!AdsTuningCVars.Tune.Value)
+        if (!AdsTuningCVars.Tune.Value || _titleFeatures?.FirstPerson?.AimProfiles is not { } profiles)
         {
             return;
         }
@@ -66,7 +66,7 @@ public sealed partial class GameHost
         // Every change is written at once, so a session's tuning is never lost to a forgotten save; Enter writes it again.
         if (changed || keys.WasPressed(KeyCode.NumpadEnter))
         {
-            int written = AdsLiveTuning.Save(AdsTuningFile, AdsProfileTable.Igi1);
+            int written = AdsLiveTuning.Save(AdsTuningFile, profiles);
             _logger.Warning("Aim", $"Saved {written} tuned weapon(s) to {AdsTuningFile}.");
         }
     }

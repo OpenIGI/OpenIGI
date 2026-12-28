@@ -11,7 +11,7 @@ namespace OpenIGI.Game.Igi2.Player;
 /// </content>
 public sealed partial class Igi2TitlePlayer : ITitleOverShoulder
 {
-    // Whether the host's camera has left the head far enough for the body to be drawn, and the crosshair's ray it last gave.
+    // Only the rendered model list depends on how far the current frame has moved from the eye.
     private bool _overShoulderBody;
     private (Vector3d EyeOffset, Vector3f Direction)? _overShoulderAim;
 
@@ -32,7 +32,6 @@ public sealed partial class Igi2TitlePlayer : ITitleOverShoulder
     /// <inheritdoc/>
     public void PresentOverShoulder(bool showsBody)
     {
-        Human.IsOverShoulder = showsBody;
         if (showsBody == _overShoulderBody)
         {
             return;
@@ -58,6 +57,6 @@ public sealed partial class Igi2TitlePlayer : ITitleOverShoulder
     private void TakeOverShoulderAim()
     {
         Human.AimWorld = CollisionWorld;
-        Human.AimConvergence = _overShoulderAim;
+        Human.TakeCommandAim(_overShoulderAim);
     }
 }

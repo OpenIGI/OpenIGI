@@ -19,8 +19,8 @@ public sealed partial class Igi2HumanPlayer
     private Func<object, bool>? _notSelf;
 
     /// <summary>
-    /// Gets or sets a value indicating whether the player's body is drawn in its stead: the weapon is then the one in the body's
-    /// hand, as for a human seen from behind (<see cref="Humans.Igi2Human.IsThirdPerson"/>, which is the original's and is left alone).
+    /// Gets or sets whether this tick uses the remaster's over-the-shoulder aim. Independent of whether
+    /// a frame has been drawn or its camera has moved far enough to reveal the body.
     /// </summary>
     public bool IsOverShoulder { get; set; }
 
@@ -29,6 +29,14 @@ public sealed partial class Igi2HumanPlayer
     /// in first person, which leaves the rounds on the view's own forward.
     /// </summary>
     public (Vector3d EyeOffset, Vector3f Direction)? AimConvergence { get; set; }
+
+    // Both local and replicated commands carry the ray. Its presence selects the same weapon
+    // attachment for a live shot, a replay and a headless tick without adding a wire field.
+    internal void TakeCommandAim((Vector3d EyeOffset, Vector3f Direction)? aim)
+    {
+        AimConvergence = aim;
+        IsOverShoulder = aim.HasValue;
+    }
 
     /// <summary>Gets or sets what the crosshair's ray is traced through, or <see langword="null"/> to converge on nothing.</summary>
     internal Igi2CollisionWorld? AimWorld { get; set; }

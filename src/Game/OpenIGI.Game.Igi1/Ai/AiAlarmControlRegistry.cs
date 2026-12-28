@@ -24,6 +24,7 @@ public sealed partial class AiAlarmControlRegistry
     private readonly Dictionary<int, Entry> _controls = [];
     private readonly Dictionary<int, int[]> _switches = [];
     private readonly LevelExpressionRuntime _expressions;
+    private readonly bool _legacyAlarmControl = Igi1GameplayCVars.LegacyAlarmControl.Value;
     private Func<int>? _tick;
     private Action<int>? _ticked;
 
@@ -97,18 +98,19 @@ public sealed partial class AiAlarmControlRegistry
         // the alarms of missions 5 and 7, and !Terminal_94.isHacked those of mission 9.
         bool exploded = entry.IsExploded();
         bool on = !exploded && _expressions.EvaluateCondition(entry.OnExpression, emptyValue: true, entry.Task);
-        bool? trigger = string.IsNullOrWhiteSpace(entry.TriggerExpression)
-            ? null
-            : _expressions.EvaluateCondition(entry.TriggerExpression, emptyValue: false, entry.Task);
-        entry.State.UpdateWithAlarmExpression(
-            tick,
-            disabled: exploded,
-            enabled: on,
-            trigger,
-            () => string.IsNullOrWhiteSpace(entry.AlarmExpression)
-                ? null
-                : _expressions.EvaluateCondition(entry.AlarmExpression, emptyValue: false, entry.Task));
+        if (!on && _legacyAlarmControl)
+        {
+            // Old recordings evaluated this expression even on a disabled terminal, then ignored the result.
+            _ = Read(entry.Task, entry.TriggerExpression);
+        }
+
+        entry.State.Signal.Advance(tick, on, (Registry: this, Entry: entry),
+            static c => c.Registry.Read(c.Entry.Task, c.Entry.TriggerExpression),
+            static c => c.Registry.Read(c.Entry.Task, c.Entry.AlarmExpression));
     }
+
+    private int? Read(DeclaredTask task, string expression) =>
+        string.IsNullOrWhiteSpace(expression) ? null : _expressions.EvaluateCondition(expression, emptyValue: false, task) ? 1 : 0;
 
     /// <summary>
     /// Gets the switches a control's trigger names (<c>Switch_N.isLastPressed</c>): the level's alarm buttons, any of which a press
@@ -171,6 +173,11 @@ public sealed partial class AiAlarmControlRegistry
         if (task is Igi1AlarmControlTask declared && task.Id != GameTask.NoId)
         {
             AiAlarmControlState state = new();
+            if (_legacyAlarmControl)
+            {
+                state.Signal.LastTriggeredTick = 0;
+            }
+
             string explodedSymbol = $"{declared.Name}.isExploded";
             Entry entry = new(
                 declared,

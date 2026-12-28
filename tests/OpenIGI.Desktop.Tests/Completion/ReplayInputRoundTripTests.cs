@@ -7,6 +7,7 @@ using OpenIGI.Input;
 using OpenIGI.Platform.Headless;
 using OpenIGI.Rendering.Headless;
 using OpenIGI.TestSupport;
+using OpenIGI.TestSupport.Scenarios;
 using Xunit;
 
 namespace OpenIGI.Desktop.Tests.Completion;
@@ -92,7 +93,7 @@ public sealed class ReplayInputRoundTripTests : IDisposable
         // to it -- then on from forty seconds to fifty-five, and played out: every second the recording kept agrees.
         ReplayFile recorded = ReplayFile.Read(Record(mission: 1).ToBytes());
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", Write(recorded, afresh ? "afresh" : "held"), "-lockstep", "-frames", "100000000");
         host.Start();
         int seeks = 0;
@@ -147,7 +148,7 @@ public sealed class ReplayInputRoundTripTests : IDisposable
         // the run's own settings and difficulty, and the ghost handed to the picture's ghost pass.
         ReplayFile first = ReplayFile.Read(Record(mission: 1).ToBytes());
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device, new HeadlessGameWindow(), "-race", Write(first, "raced"), "-skipcutscene", "-lockstep", "-frames", "100000000");
         InputState input = new();
         host.ScriptedViewInput = input;
@@ -185,7 +186,7 @@ public sealed class ReplayInputRoundTripTests : IDisposable
         // same ghost it is on every other preset.
         ReplayFile first = ReplayFile.Read(Record(mission: 1).ToBytes());
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device, new HeadlessGameWindow(), "-race", Write(first, "vanilla"), "-skipcutscene", "-lockstep", "-frames", "100000000", "+r_hdr", "0");
         InputState input = new();
         host.ScriptedViewInput = input;
@@ -227,7 +228,7 @@ public sealed class ReplayInputRoundTripTests : IDisposable
     private ReplayFile Record(int mission)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device,
             new HeadlessGameWindow(),
             "-mission", mission.ToString(CultureInfo.InvariantCulture), "-skipcutscene", "-lockstep", "-frames", "100000000");
@@ -274,22 +275,7 @@ public sealed class ReplayInputRoundTripTests : IDisposable
         return file;
     }
 
-    // The replay in a file played back only simulated: the first tick it parted on, how many seconds agreed, whether it ended.
-    private (int? PartedAt, int Matched, bool Finished) Play(string file)
-    {
-        using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000");
-        host.Start();
-        for (int step = 0; step < 40 * Ticks && host.Step(); step++)
-        {
-            if (host.ReplayFinished || host.ReplayDivergedAt is not null)
-            {
-                break;
-            }
-        }
-
-        (int? PartedAt, int Matched, bool Finished) outcome = (host.ReplayDivergedAt, host.ReplayFingerprintsMatched, host.ReplayFinished);
-        host.Stop();
-        return outcome;
-    }
+    private (int? PartedAt, int Matched, bool Finished) Play(string file) =>
+        ReplayComparison.Play(GameDataSource.Igi1, file, device => _support.Host(
+            device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000"));
 }

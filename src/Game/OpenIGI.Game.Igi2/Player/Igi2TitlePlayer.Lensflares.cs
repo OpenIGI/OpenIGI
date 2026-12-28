@@ -76,7 +76,7 @@ public sealed partial class Igi2TitlePlayer
         }
 
         // Its evaluate event (512) leaves the looker out: the line starts inside the player's own body.
-        WorldLineOfSight sight = new(eye, sun, materials) { Includes = owner => !ReferenceEquals(owner, Human) };
+        WorldLineOfSight sight = new(eye, sun, materials) { Includes = owner => !ReferenceEquals(owner, Human), ObserveOnly = true };
         CollisionWorld.LineOfSight(sight, uint.MaxValue);
         return sight.IsHit ? sight.Transparency : 1f;
     }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using OpenIGI.Game.Ai;
 using OpenIGI.Platform;
 using OpenIGI.Rendering;
 
@@ -24,15 +23,7 @@ internal static class HostOptionsParser
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        // Only what -game says. The environment fallback is the composition root's, because it is per
-        // title and this parser does not know which title was chosen -- seeding it here pointed an
-        // I.G.I. 2 run at whatever IGI_GAME_PATH named and reported the sequel missing from it.
-        string? gamePath = null;
-        string? titleId = Environment.GetEnvironmentVariable(HostOptions.TitleVariable);
-
-        // Null until -difficulty is seen: the faithful source is the active player profile (the original's
-        // sub_406F70 reads sub_406220()'s first field), so the flag is only a test override, not a default.
-        AiDifficulty? difficulty = null;
+        SimulationArguments simulation = new();
 
         // Null until a mode flag is seen, so -size can imply windowed without overriding an explicit
         // -borderless that came before or after it.
@@ -67,8 +58,6 @@ internal static class HostOptionsParser
         bool noSave = false;
         List<(int Frame, string Statement)> deferredCommands = [];
         List<int> shotFrames = [];
-        List<string> contentDirectories = [];
-        string? contentProfile = null;
         string? streamlineDirectory = null;
         bool noStreamline = false;
         bool noFirstInstance = false;
@@ -81,7 +70,6 @@ internal static class HostOptionsParser
         int terrainViewDistance = 0;
         float? fieldOfView = null;
         int startScreen = 0;
-        int startMission = 0;
         bool vanillaMenu = false;
         string? shellTab = null;
         int entryCamMission = 0;
@@ -97,28 +85,12 @@ internal static class HostOptionsParser
         string? racePath = null;
         bool bakeAll = false;
 
-        List<string> startupCommands = [];
 
         int i = 0;
         while (i < args.Length)
         {
-            // `+name value...` is a console statement to run once the console exists, the convention
-            // every game with a console uses. Its arguments run to the next `+` or `-`, so
-            // `+gfx_preset ultra +r_fog_quality 4 -window` reads as two statements and a flag.
-            if (args[i].StartsWith('+'))
+            if (simulation.Take(args, ref i))
             {
-                List<string> statement = [args[i][1..]];
-                while (i + 1 < args.Length && !args[i + 1].StartsWith('+') && !args[i + 1].StartsWith('-'))
-                {
-                    statement.Add(args[++i]);
-                }
-
-                if (statement[0].Length > 0)
-                {
-                    startupCommands.Add(string.Join(' ', statement));
-                }
-
-                i++;
                 continue;
             }
 
@@ -141,51 +113,13 @@ internal static class HostOptionsParser
             {
                 vsync = false;
             }
-            else if (arg.Equals("game", StringComparison.OrdinalIgnoreCase))
-            {
-                gamePath = Next(args, ref i, "game");
-            }
             else if (arg.Equals("size", StringComparison.OrdinalIgnoreCase))
             {
                 (width, height) = NextSize(args, ref i, "size");
             }
-            else if (arg.Equals("mission", StringComparison.OrdinalIgnoreCase))
-            {
-                startMission = NextInt(args, ref i, "mission", 1, "a mission id");
-            }
-            else if (arg.Equals("difficulty", StringComparison.OrdinalIgnoreCase))
-            {
-                string value = Next(args, ref i, "difficulty");
-                difficulty = value.ToLowerInvariant() switch
-                {
-                    "easy" or "gd_1" or "1" => AiDifficulty.Easy,
-                    "normal" or "gd_2" or "2" => AiDifficulty.Normal,
-                    "hard" or "gd_3" or "3" => AiDifficulty.Hard,
-                    _ => throw new ArgumentException(
-                        $"-difficulty expects easy, normal or hard, got '{value}'.", nameof(args)),
-                };
-            }
-            else if (arg.Equals("modifiers", StringComparison.OrdinalIgnoreCase))
-            {
-                // A mission setup's share code: every modifier and the seed, set as the console would set them.
-                string code = Next(args, ref i, "modifiers");
-                if (!Game.Modifiers.ModifierCode.TryDecode(code, out Game.Modifiers.MissionModifiers modifiers))
-                {
-                    throw new ArgumentException($"-modifiers expects a mission setup's share code, got '{code}'.", nameof(args));
-                }
-
-                foreach ((string name, string value) in modifiers.Settings())
-                {
-                    startupCommands.Add($"{name} {value}");
-                }
-            }
             else if (arg.Equals("uiscale", StringComparison.OrdinalIgnoreCase))
             {
                 uiScale = NextInt(args, ref i, "uiscale", 0, "0 for automatic or a positive whole number");
-            }
-            else if (arg.Equals("title", StringComparison.OrdinalIgnoreCase))
-            {
-                titleId = Next(args, ref i, "title");
             }
             else if (arg.Equals("screenshot", StringComparison.OrdinalIgnoreCase))
             {
@@ -300,14 +234,6 @@ internal static class HostOptionsParser
             {
                 shotFrames.Add(NextInt(args, ref i, "shotat", 1, "a frame from 1"));
             }
-            else if (arg.Equals("content", StringComparison.OrdinalIgnoreCase))
-            {
-                contentDirectories.Add(Next(args, ref i, "content"));
-            }
-            else if (arg.Equals("contentprofile", StringComparison.OrdinalIgnoreCase))
-            {
-                contentProfile = Next(args, ref i, "contentprofile");
-            }
             else if (arg.Equals("streamline", StringComparison.OrdinalIgnoreCase))
             {
                 streamlineDirectory = Next(args, ref i, "streamline");
@@ -346,7 +272,7 @@ internal static class HostOptionsParser
                 lockstep = true;
                 vsync = false;
                 exitAfterFrames = BenchmarkSchedule.TotalFrames;
-                startupCommands.Add("r_perflog 1");
+                simulation.AddCommand("r_perflog 1");
             }
             else if (arg.Equals("freecam", StringComparison.OrdinalIgnoreCase))
             {
@@ -368,9 +294,9 @@ internal static class HostOptionsParser
                 // of simulated bodies. The one-render-per-tick 30 Hz presentation is NOT among them:
                 // that is a frame-rate cap rather than part of the picture, and only -lockstep keeps it.
                 vanillaMenu = true;
-                startupCommands.Add("gfx_preset vanilla");
-                startupCommands.Add("snd_preset vanilla");
-                startupCommands.Add("g_preset vanilla");
+                simulation.AddCommand("gfx_preset vanilla");
+                simulation.AddCommand("snd_preset vanilla");
+                simulation.AddCommand("g_preset vanilla");
             }
             else if (arg.Equals("vanillamenu", StringComparison.OrdinalIgnoreCase))
             {
@@ -452,7 +378,7 @@ internal static class HostOptionsParser
             else if (arg.Equals("vanillarender", StringComparison.OrdinalIgnoreCase))
             {
                 // Just the renderer: the cinematic shell over the original's render path.
-                startupCommands.Add("gfx_preset vanilla");
+                simulation.AddCommand("gfx_preset vanilla");
             }
             else if (arg.Equals("bakeall", StringComparison.OrdinalIgnoreCase))
             {
@@ -500,8 +426,8 @@ internal static class HostOptionsParser
         }
 
         return new HostOptions(
-            gamePath,
-            string.IsNullOrWhiteSpace(titleId) ? null : titleId.Trim(),
+            simulation.GamePath,
+            simulation.Title,
             resolvedMode,
             width,
             height,
@@ -509,7 +435,7 @@ internal static class HostOptionsParser
             screenshot,
             exitAfterFrames,
             startScreen,
-            startMission,
+            simulation.StartMission,
             logCamera,
             lockstep,
             startFlying,
@@ -531,12 +457,12 @@ internal static class HostOptionsParser
             CaptureRate = captureRate,
             CameraShake = cameraShake,
             CameraSwing = cameraSwing,
-            Difficulty = difficulty,
-            StartupCommands = startupCommands,
+            Difficulty = simulation.Difficulty,
+            StartupCommands = simulation.StartupCommands,
             DeferredCommands = deferredCommands,
             ShotFrames = shotFrames,
-            ContentDirectories = contentDirectories,
-            ContentProfilePath = contentProfile,
+            ContentDirectories = simulation.ContentDirectories,
+            ContentProfilePath = simulation.ContentProfilePath,
             StreamlineDirectory = streamlineDirectory,
             NoStreamline = noStreamline,
             NoFirstInstance = noFirstInstance,

@@ -25,6 +25,9 @@ public sealed partial class GameHost
     /// <summary>Gets the script loop the host runs, for the suites that read or write its variables.</summary>
     internal GameLoop LoopForTesting => _loop;
 
+    /// <summary>Gets the exact command delivered to the player, including the previous frame's aim sample.</summary>
+    internal Game.Player.TitlePlayerInput LastCommandForTesting => _tickInput;
+
     /// <summary>Gets the played mission's registries, which the host keeps together.</summary>
     internal MissionState MissionForTesting => _mission;
 

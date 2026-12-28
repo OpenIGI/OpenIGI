@@ -28,25 +28,7 @@ public sealed partial class Igi2LevelFlowTask : OpenIGI.Game.Flow.LevelFlowTask
     public static float StartingCameraTime(GameTask levelRoot)
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
-        return Find(levelRoot)?.CameraTime ?? 0f;
-
-        static Igi2LevelFlowTask? Find(GameTask task)
-        {
-            if (task is Igi2LevelFlowTask flow)
-            {
-                return flow;
-            }
-
-            foreach (GameTask child in task.Children)
-            {
-                if (Find(child) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            return null;
-        }
+        return levelRoot.DescendantsAndSelf().OfType<Igi2LevelFlowTask>().FirstOrDefault()?.CameraTime ?? 0f;
     }
 
     /// <summary>Sets the day's clock to an hour, <c>LevelFlow_SetTimeOfDay</c>.</summary>

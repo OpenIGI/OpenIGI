@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Editor.Core.Commands;
+using OpenIGI.Editor.Core.Missions;
 using OpenIGI.Editor.Panels;
 using OpenIGI.Formats.Textures;
 using OpenIGI.Game.World;
@@ -30,9 +31,10 @@ internal sealed partial class EditorSession
 {
     private readonly AssetsPanel _assets;
     private SurfaceBoard? _board;
-    private int _boardMission = -1;
-    private Task<(SurfaceBoard Board, ImportedScene Scene)?>? _boardLoading;
-    private Task<MapImportResult>? _applying;
+    private MissionDocument? _boardDocument;
+    private CancellationTokenSource? _assetLifetime;
+    private Task<LoadedBoard?>? _boardLoading;
+    private PendingRebuild? _applying;
     private ImportedScene? _boardScene;
 
     // The Assets panel, docked with the others.
@@ -55,19 +57,38 @@ internal sealed partial class EditorSession
     // Once a frame: the board follows the open mission.
     private void UpdateAssets()
     {
-        int open = _workspace.Mission?.Id ?? -1;
-        if (open != _boardMission)
+        if (!_host.Authoring.CanImportGeometry)
         {
-            _boardMission = open;
-            _board = null;
-            _boardScene = null;
-            _boardLoading = open >= 0 && ReadManifest(open) is { } manifest ? LoadBoard(manifest) : null;
+            return;
+        }
+
+        if (!ReferenceEquals(_boardDocument, _workspace.Document))
+        {
+            ReleaseBoard();
+            _boardDocument = _workspace.Document;
+            if (_workspace.Mission is { } mission && ReadManifest(mission.Id) is { } manifest)
+            {
+                _assetLifetime = new CancellationTokenSource();
+                _boardLoading = LoadBoard(manifest, _assetLifetime.Token);
+            }
+        }
+
+        if (!_host.IsWarmingUp && _applying is { Work.IsCompleted: true } pending)
+        {
+            _applying = null;
+            FinishRebuild(pending);
         }
 
         if (_boardLoading is { IsCompleted: true } loaded)
         {
             _boardLoading = null;
-            (_board, _boardScene) = loaded.IsCompletedSuccessfully && loaded.Result is { } made ? (made.Board, made.Scene) : (null, null);
+            if (loaded.IsCompletedSuccessfully && loaded.Result is { } made)
+            {
+                _board = made.Board;
+                _boardScene = made.Scene;
+                _catalogue ??= made.Catalogue;
+            }
+
             if (_board is null)
             {
                 _host.Logger.Warning("Editor", $"The imported map's surfaces could not be loaded: {loaded.Exception?.GetBaseException().Message ?? "its map is no longer where it was imported from"}.");
@@ -108,22 +129,37 @@ internal sealed partial class EditorSession
     }
 
     // The map read again and the catalogue made (or kept), off the frame; the packs read here, as every host read is.
-    private Task<(SurfaceBoard Board, ImportedScene Scene)?> LoadBoard(MapImportManifest manifest)
+    private Task<LoadedBoard?> LoadBoard(MapImportManifest manifest, CancellationToken cancel)
     {
         AssetChoices choices = ReadChoices(manifest.Mission);
         AssetChoices? library = ReadLibrary();
         List<Igi1PackFiles> packs = LevelPacks();
-        return _host.Work.Run<(SurfaceBoard Board, ImportedScene Scene)?>(() =>
+        Igi1TextureCatalogue? existing = _catalogue;
+        return _host.Work.Run<LoadedBoard?>(() =>
         {
             if (!File.Exists(manifest.SourcePath) || MapSources.ReaderFor(manifest.SourcePath, MapReaders) is not { } reader)
             {
                 return null;
             }
 
-            ImportedScene scene = reader.Read(manifest.SourcePath, CancellationToken.None);
-            _catalogue ??= Catalogue(packs, CancellationToken.None);
-            return (new SurfaceBoard(scene, new SurfacePlanner(_catalogue, Reader(packs)), choices, library), scene);
-        });
+            ImportedScene scene = reader.Read(manifest.SourcePath, cancel);
+            cancel.ThrowIfCancellationRequested();
+            Igi1TextureCatalogue catalogue = existing ?? Catalogue(packs, cancel);
+            SurfaceBoard board = new(scene, new SurfacePlanner(catalogue, Reader(packs)), choices, library);
+            return new LoadedBoard(board, scene, catalogue);
+        }, cancel);
+    }
+
+    private void ReleaseBoard()
+    {
+        _assetLifetime?.Cancel();
+        _assetLifetime?.Dispose();
+        _assetLifetime = null;
+        _boardDocument = null;
+        _boardLoading = null;
+        _applying = null;
+        _board = null;
+        _boardScene = null;
     }
 
     private Dictionary<string, TextureImage?>? _gamePictures;
@@ -144,7 +180,7 @@ internal sealed partial class EditorSession
                 .FirstOrDefault(e => Path.GetFileNameWithoutExtension(e.Name.Replace('\\', '/')).Equals(name, StringComparison.OrdinalIgnoreCase));
             if (found is not null && TexFile.IsTexture(found.Data.Span))
             {
-                picture = TexFile.LoadLevelZero(found.Data.Span);
+                picture = TexFile.LoadLevelZero(found.Data);
             }
         }
 
@@ -168,7 +204,8 @@ internal sealed partial class EditorSession
     // The mission rebuilt with the choices made, on the worker; written, remembered and reloaded when it is done.
     private void ApplySurfaces()
     {
-        if (_board is not { } board || _applying is not null || _workspace.Mission is not { } mission || ReadManifest(mission.Id) is not { } manifest
+        if (!_host.Authoring.CanImportGeometry || _board is not { } board || _assetLifetime is not { } lifetime || _applying is not null
+            || _workspace.Mission is not { } mission || ReadManifest(mission.Id) is not { } manifest
             || _host.Missions.FirstOrDefault(m => m.Id == manifest.BaseMission) is not { } level
             || MapSources.ReaderFor(manifest.SourcePath, MapReaders) is not { } reader)
         {
@@ -191,36 +228,44 @@ internal sealed partial class EditorSession
         };
         List<Igi1PackFiles> packs = LevelPacks();
         Igi1TextureCatalogue? catalogue = _catalogue;
-        _applying = _host.Work.Run(() => MapImport.Run(job, new SurfacePlanner(catalogue ?? Catalogue(packs, CancellationToken.None), Reader(packs))));
+        CancellationToken cancel = lifetime.Token;
+        Task<MapImportResult> work = _host.Work.Run(() => MapImport.Run(
+            job, new SurfacePlanner(catalogue ?? Catalogue(packs, cancel), Reader(packs)), cancel: cancel), cancel);
+        _applying = new PendingRebuild(_workspace.History.Revision, work);
         Notify("Rebuilding the map with its surfaces…");
-        _pendingSteps.Enqueue(() =>
-        {
-            if (_applying is not { IsCompleted: true } done)
-            {
-                return false;
-            }
-
-            _applying = null;
-            if (!done.IsCompletedSuccessfully)
-            {
-                Notify($"Could not rebuild the map: {done.Exception?.GetBaseException().Message}", isError: true);
-                return true;
-            }
-
-            foreach ((string path, byte[] bytes) in done.Result.Files)
-            {
-                _workspace.Project.Write(path, bytes);
-            }
-
-            AssetChoices library = ReadLibrary() ?? new AssetChoices();
-            board.RememberIn(library);
-            Directory.CreateDirectory(Path.GetDirectoryName(LibraryPath)!);
-            File.WriteAllText(LibraryPath, library.ToJson(), Encoding.UTF8);
-            _host.ReloadMission();
-            Notify(string.Create(CultureInfo.InvariantCulture, $"Rebuilt with {board.Counts.Igi} of I.G.I.'s surfaces and {board.Counts.Own} of the map's own."));
-            return true;
-        });
     }
+
+    private void FinishRebuild(PendingRebuild pending)
+    {
+        if (!pending.Work.IsCompletedSuccessfully)
+        {
+            Notify($"Could not rebuild the map: {pending.Work.Exception?.GetBaseException().Message}", isError: true);
+            return;
+        }
+
+        MapImportResult result = pending.Work.Result;
+        if (_board is not { } board || _workspace.Mission?.Id != result.Manifest.Mission || pending.Revision != _workspace.History.Revision)
+        {
+            Notify("The mission changed during the rebuild. Review your edits before applying surfaces again.", isError: true);
+            return;
+        }
+
+        foreach ((string path, byte[] bytes) in result.Files)
+        {
+            _workspace.Project.Write(path, bytes);
+        }
+
+        AssetChoices library = ReadLibrary() ?? new AssetChoices();
+        board.RememberIn(library);
+        Directory.CreateDirectory(Path.GetDirectoryName(LibraryPath)!);
+        File.WriteAllText(LibraryPath, library.ToJson(), Encoding.UTF8);
+        _host.ReloadMission();
+        Notify(string.Create(CultureInfo.InvariantCulture, $"Rebuilt with {board.Counts.Igi} of I.G.I.'s surfaces and {board.Counts.Own} of the map's own."));
+    }
+
+    private sealed record LoadedBoard(SurfaceBoard Board, ImportedScene Scene, Igi1TextureCatalogue Catalogue);
+
+    private sealed record PendingRebuild(long Revision, Task<MapImportResult> Work);
 
     // One change of an imported map's surfaces, taken back by putting the choices before it back.
     private sealed class SurfaceStep(string name, SurfaceBoard board, AssetChoices before, AssetChoices after) : IEditorCommand

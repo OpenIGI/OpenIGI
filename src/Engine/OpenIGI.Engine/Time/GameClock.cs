@@ -164,8 +164,15 @@ public sealed class GameClock
         get
         {
             int origin = unchecked(TimeBaseMilliseconds + ExcludedMilliseconds);
-            return IgiMath.Trunc((1000.0 / TickRate * TickCount) + origin);
+            return Deadline(TickCount, TickRate, origin);
         }
+    }
+
+    /// <summary>Returns the absolute tick deadline in milliseconds, truncated toward zero as in the original scheduler.</summary>
+    public static long Deadline(int tick, int tickRate, int origin = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tickRate);
+        return IgiMath.Trunc((1000.0 / tickRate * tick) + origin);
     }
 
     /// <summary>Gets how far through the current tick period a clock reading sits, from 0 to 1.</summary>
@@ -203,7 +210,7 @@ public sealed class GameClock
         }
 
         int origin = unchecked(TimeBaseMilliseconds + ExcludedMilliseconds);
-        int previousDue = unchecked((int)IgiMath.Trunc((1000.0 / TickRate * (TickCount - 1)) + origin));
+        int previousDue = unchecked((int)Deadline(TickCount - 1, TickRate, origin));
         int nextDue = unchecked((int)DueMilliseconds);
 
         // Signed differences so both sides wrap together, exactly as IsTickDue compares.
@@ -288,6 +295,9 @@ public sealed class GameClock
         HasRendered = false;
         CatchUpCount++;
     }
+
+    // A standalone session supplies its own deadlines and has no render latch or frame budget to consume.
+    internal void CompleteSimulationTick() => TickCount++;
 
     /// <summary>Records that a frame has been rendered.</summary>
     /// <remarks>Sets the render latch and refills the catch-up budget.</remarks>

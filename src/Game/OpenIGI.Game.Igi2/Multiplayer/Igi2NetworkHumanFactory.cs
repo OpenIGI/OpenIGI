@@ -84,7 +84,8 @@ internal static class Igi2NetworkHumanFactory
     public static Igi2NetworkHuman MakeGhost(
         Igi2TitlePlayer level, Igi2PlayerSpawnKit kit, Igi2LevelSurroundings shared, string model, Vector3d position, float gamma)
     {
-        Igi2Sounds silent = new(kit.Sounds.Definitions, audio: null);
+        // A ghost has no sound update pass. Its replicated actions must not enqueue silent sound tasks.
+        Igi2Sounds silent = new(new Igi2SoundDefinitions(), audio: null);
         Igi2LevelSurroundings surroundings = shared.ForGhost(silent);
         (Igi2HumanPlayer human, Igi2PlayerWeapons? weapons) = Body(kit, surroundings, model, position, gamma, level.Human.Team);
         human.LevelTick = level.Human.LevelTick;

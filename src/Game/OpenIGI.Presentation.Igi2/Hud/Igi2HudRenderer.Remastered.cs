@@ -17,6 +17,8 @@ namespace OpenIGI.Presentation.Igi2.Hud;
 /// </content>
 public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
 {
+    internal UI.IUiSoundSink? Sounds { get; init; }
+
     private readonly HudModel _model = new();
     private RemasteredHud? _remastered;
     private Igi2HudIcons? _icons;
@@ -52,7 +54,7 @@ public sealed partial class Igi2HudRenderer : ITouchHudSource, IKillFeedArt
 
     private RemasteredHud CreateRemastered()
     {
-        RemasteredHud hud = new(_device, _logger);
+        RemasteredHud hud = new(_device, _logger) { Sounds = Sounds };
         hud.Load();
         return hud;
     }

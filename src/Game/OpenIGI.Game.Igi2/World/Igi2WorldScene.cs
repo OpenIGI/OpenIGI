@@ -339,7 +339,7 @@ public sealed class Igi2WorldScene
     {
         foreach (GameTask child in task.Children)
         {
-            if (string.Equals(child.Type.Name, Igi2SplineObject.SplineType, StringComparison.Ordinal) && child.Id != GameTask.NoId)
+            if (PlacementTaskTypes.KindOf(child) == PlacementKind.Spline && child.Id != GameTask.NoId)
             {
                 into[child.Id] = Igi2SplineObject.Read(child);
             }
@@ -364,7 +364,7 @@ public sealed class Igi2WorldScene
             // A spline's segments are not declared by anything -- they are made at load, between consecutive
             // waypoints -- so they are read from the run as a whole rather than from a task. See
             // <see cref="Igi2SplineObject"/>.
-            if (string.Equals(child.Type.Name, Igi2SplineObject.SplineType, StringComparison.Ordinal)
+            if (PlacementTaskTypes.KindOf(child) == PlacementKind.Spline
                 && splines.TryGetValue(child.Id, out Igi2SplineRun run))
             {
                 into.AddRange(run.Segments);
@@ -465,9 +465,9 @@ public sealed class Igi2WorldScene
     public static bool IsHiddenWaypoint(GameTask task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        return string.Equals(task.Type.Name, Igi2SplineObject.WaypointType, StringComparison.Ordinal)
+        return PlacementTaskTypes.KindOf(task) == PlacementKind.Waypoint
             && task.Parent is { } spline
-            && string.Equals(spline.Type.Name, Igi2SplineObject.SplineType, StringComparison.Ordinal)
+            && PlacementTaskTypes.KindOf(spline) == PlacementKind.Spline
             && !(TryGetParameter(spline, DisplayWaypointsParameter, out object? raw) && raw is true or (byte)1 or 1);
     }
 
@@ -534,7 +534,7 @@ public sealed class Igi2WorldScene
         Vector3d position;
         Matrix3f? frame = null;
         IIgi2PlacementGeometry? geometry = null;
-        if (string.Equals(task.Type.Name, WireType, StringComparison.Ordinal)
+        if (PlacementTaskTypes.KindOf(task) == PlacementKind.Wire
             && task.TryGetScriptValue("Start position", out object? wireStart) && wireStart is Vector3d start
             && task.TryGetScriptValue("Stop position", out object? wireStop) && wireStop is Vector3d stop
             && WireTransform.TryCreate(start, stop, null, out WireTransform wire))
@@ -605,7 +605,7 @@ public sealed class Igi2WorldScene
             geometry,
             destroyed,
             binding.MountedOn,
-            string.Equals(task.Type.Name, WorldScene.SwitchType, StringComparison.Ordinal)
+            PlacementTaskTypes.KindOf(task) == PlacementKind.Switch
                 ? [.. WorldScene.SwitchModelParameters.Select(name =>
                     TryGetParameter(task, name, out object? raw) && raw is string worn ? worn : string.Empty)]
                 : null)

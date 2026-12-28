@@ -67,6 +67,9 @@ public sealed class WorldLineTrace
     /// <remarks>Given the struck object's owner. <see langword="null"/> lets every object take part.</remarks>
     public Func<object, bool>? Includes { get; set; }
 
+    /// <summary>Gets whether this query samples current geometry without advancing a body's simulation.</summary>
+    public bool ObserveOnly { get; init; }
+
     /// <summary>Gets or sets the light an unlit hit reads, or <see langword="null"/> for none.</summary>
     public IWorldSceneLighting? Lighting { get; set; }
 

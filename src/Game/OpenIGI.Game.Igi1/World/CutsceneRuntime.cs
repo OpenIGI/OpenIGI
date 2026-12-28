@@ -5,7 +5,6 @@ using OpenIGI.Game.Ai;
 using OpenIGI.Net;
 using OpenIGI.Scripting.Expressions;
 using OpenIGI.Scripting.Runtime;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -32,7 +31,7 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
     private readonly List<CutsceneSoundState> _sounds = [];
 
     // What each task that runs itself through this runtime is the task of.
-    private readonly List<DeclaredTask> _binocularOverlayHolders = [];
+    private readonly List<GameTask> _binocularOverlayHolders = [];
     private readonly Func<string, ScriptArguments, QvmValue?>? _hostNative;
     private readonly Action<CutsceneSoundEvent>? _soundChanged;
     private bool _held;
@@ -126,6 +125,7 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
         // re-initialisations carry on from where the load left the counter.
         (IReadOnlyDictionary<GameTask, int> visionPhases, int visionCounter) = AiVisionPhases.Assign(levelRoot);
         Vehicles.Armament.StartVisionCounter(visionCounter);
+        levelRoot.Tree.Types.TryGet("BinocularOverlayHolder", out TaskType? binocularOverlay);
         int taskOrder = 0;
         foreach (GameTask task in levelRoot.Descendants())
         {
@@ -165,46 +165,43 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
                 // A timer runs itself where the walk reaches it; it is listed for what a save keeps of it.
                 _timers.Add(clock);
             }
-            else if (task is DeclaredTask declared)
+            else if (task is AnimTaskTask { AnimData: { } entries } animated)
             {
-                if (declared is AnimTaskTask { AnimData: { } entries } animated)
-                {
-                    CutsceneAnimationState animation = new(
-                        declared,
-                        animated.TargetId,
-                        order,
-                        animated.RunExpression,
-                        animated.InitialRun,
-                        new AnimDataProgram(entries));
-                    _animations.Add(animation);
+                CutsceneAnimationState animation = new(
+                    animated,
+                    animated.TargetId,
+                    order,
+                    animated.RunExpression,
+                    animated.InitialRun,
+                    new AnimDataProgram(entries));
+                _animations.Add(animation);
 
-                    // Retail exports AnimTask's running tick counter so level expressions such as
-                    // container conditions (e.g. mission 4's ConditionalContainer_300 waiting on
-                    // AnimTask_850.nTick > 66 * GAME_FREQUENCY) can time off it. Without this export
-                    // those conditions never resolve and the gated tasks stay dormant forever.
-                    variables.BindInt(declared, "nTick", () => animation.Tick, value => animation.Tick = value);
+                // Retail exports AnimTask's running tick counter so level expressions such as
+                // container conditions (e.g. mission 4's ConditionalContainer_300 waiting on
+                // AnimTask_850.nTick > 66 * GAME_FREQUENCY) can time off it. Without this export
+                // those conditions never resolve and the gated tasks stay dormant forever.
+                variables.BindInt(animated, "nTick", () => animation.Tick, value => animation.Tick = value);
 
-                    // And its run byte (+131316, 0x4F3BA0), which its update rewrites from Run each tick. Level
-                    // timers count on it -- mission 7's LevelTimer_2500 runs while AnimTask_300.isRun, and the
-                    // escape truck's own Run stops it at that timer's 2650 and 4330 -- and a helicopter's Run
-                    // latches itself with "|| this.isRun".
-                    variables.BindBool(declared, "isRun", () => animation.IsRun, value => animation.IsRun = value);
-                }
-                else if (declared is ConditionalSoundTask sounding)
-                {
-                    _sounds.Add(new CutsceneSoundState(
-                        declared,
-                        sounding.Condition,
-                        sounding.Sound,
-                        sounding.Position,
-                        sounding.IsSimple,
-                        sounding.IsOneShot,
-                        sounding.IsRelativeToMicrophone));
-                }
-                else if (string.Equals(task.Type.Name, "BinocularOverlayHolder", StringComparison.Ordinal))
-                {
-                    _binocularOverlayHolders.Add(declared);
-                }
+                // And its run byte (+131316, 0x4F3BA0), which its update rewrites from Run each tick. Level
+                // timers count on it -- mission 7's LevelTimer_2500 runs while AnimTask_300.isRun, and the
+                // escape truck's own Run stops it at that timer's 2650 and 4330 -- and a helicopter's Run
+                // latches itself with "|| this.isRun".
+                variables.BindBool(animated, "isRun", () => animation.IsRun, value => animation.IsRun = value);
+            }
+            else if (task is ConditionalSoundTask sounding)
+            {
+                _sounds.Add(new CutsceneSoundState(
+                    sounding,
+                    sounding.Condition,
+                    sounding.Sound,
+                    sounding.Position,
+                    sounding.IsSimple,
+                    sounding.IsOneShot,
+                    sounding.IsRelativeToMicrophone));
+            }
+            else if (task.Type == binocularOverlay)
+            {
+                _binocularOverlayHolders.Add(task);
             }
         }
 
@@ -214,18 +211,14 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
 
         foreach (CutsceneAnimationState animation in _animations)
         {
-            if (Adopt(animation.Task) is AnimTaskTask animated)
-            {
-                animated.Playing = animation;
-            }
+            animation.Task.Cutscenes = this;
+            animation.Task.Playing = animation;
         }
 
         foreach (CutsceneSoundState sound in _sounds)
         {
-            if (Adopt(sound.Task) is ConditionalSoundTask sounding)
-            {
-                sounding.Playing = sound;
-            }
+            sound.Task.Cutscenes = this;
+            sound.Task.Playing = sound;
             _walker.RegisterDeactivation(sound.Task, _ => SetSoundRun(sound, run: false));
         }
 
@@ -318,9 +311,12 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
     /// An animation's new programme is played on to where the old one had got to. The editor puts the level back to before the
     /// animation started first whenever its keys change, so that is where a level loaded with them stands.
     /// </remarks>
-    public bool Reread(GameTask task)
+    public bool Reread(GameTask task) => Reread(task, out _);
+
+    internal bool Reread(GameTask task, out double replayFrom)
     {
         ArgumentNullException.ThrowIfNull(task);
+        replayFrom = double.PositiveInfinity;
         if (task is AnimTaskTask animated && _animations.Find(a => ReferenceEquals(a.Task, task)) is { } animation)
         {
             animation.Run = animated.RunExpression;
@@ -356,7 +352,7 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
         {
             if (at is CutSceneTask scene && _scenes.Find(s => ReferenceEquals(s.Task, scene)) is { } state)
             {
-                state.ReplaceShots(_camera.ReadShots(scene));
+                replayFrom = state.ReplaceShots(_camera.ReadShots(scene));
 
                 // Only what the load would have met: the tasks it numbered and the scene's own (a shot new to it), not those the game
                 // has made since.
@@ -428,7 +424,7 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
     {
         ArgumentNullException.ThrowIfNull(task);
         if (!_context.TaskTransforms.TryGetValue(task, out TaskTransformState? state)
-            || !string.Equals(task.Type?.Name, "Heli", StringComparison.Ordinal))
+            || PlacementTaskTypes.KindOf(task) != PlacementKind.Helicopter)
         {
             throw new ArgumentException("Terminal terrain landing requires a captured Heli task.", nameof(task));
         }
@@ -606,18 +602,6 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
     /// <summary>A cutscene's own update, where the level's walk reaches its task.</summary>
     /// <param name="scene">The scene as it plays.</param>
     internal void RunScene(CutsceneSceneState scene) => TickScene(scene);
-
-    // Makes this runtime the one a kept task runs through, and says so loudly when the task was made without its class.
-    private CutsceneRuntimeTask? Adopt(GameTask task)
-    {
-        if (!Level.LevelTaskClass.TryAs(task, _walker, out CutsceneRuntimeTask? typed))
-        {
-            return null;
-        }
-
-        typed.Cutscenes = this;
-        return typed;
-    }
 
     /// <summary>An AnimTask's update (<c>0x4F3B40</c>): the run expression, then the next record step's packet.</summary>
     private void TickAnimation(CutsceneAnimationState animation)
@@ -973,11 +957,11 @@ public sealed partial class CutsceneRuntime : Hosting.IMissionCutscenes
 
     private bool IsBinocularOverlayVisible()
     {
-        foreach (DeclaredTask holder in _binocularOverlayHolders)
+        foreach (GameTask holder in _binocularOverlayHolders)
         {
             if (ConditionalContainerGate.IsTaskActive(holder)
                 && _context.Expressions.EvaluateCondition(
-                    TextOrEmpty(holder, "Visible expression"), emptyValue: false, holder))
+                    holder.GetScriptValueOrDefault("Visible expression", string.Empty), emptyValue: false, holder))
             {
                 return true;
             }

@@ -11,6 +11,16 @@ public readonly record struct FootGround(bool Found, float Height, Vector3f Norm
 {
     /// <summary>Gets no ground found.</summary>
     public static FootGround None => new(false, 0f, Vector3f.UnitZ);
+
+    /// <summary>Converts a ground hit into the height and slope the foot solver expects.</summary>
+    /// <param name="frame">The body's axes in the world.</param>
+    /// <param name="bodyHeight">Height of the ground under the body in world units.</param>
+    /// <param name="footHeight">Height of the ground under the foot in world units.</param>
+    /// <param name="normal">The surface normal in world space.</param>
+    /// <returns>The height relative to the body and the normal in body space.</returns>
+    public static FootGround FromWorld(in BodyFrame frame, double bodyHeight, double footHeight, Vector3f normal) =>
+        new(true, (float)(footHeight - bodyHeight),
+            new Vector3f(Vector3f.Dot(normal, frame.Right), Vector3f.Dot(normal, frame.Ahead), Vector3f.Dot(normal, frame.Up)));
 }
 
 /// <summary>Where a body stands in the world: its pose's origin, its axes, and where its pose has its ground.</summary>

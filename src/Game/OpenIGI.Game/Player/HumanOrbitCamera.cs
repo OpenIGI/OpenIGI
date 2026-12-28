@@ -31,8 +31,8 @@ namespace OpenIGI.Game.Player;
 /// mouse does and the tick lands where the frame already was.
 /// </para>
 /// <para>
-/// <b>Not retail for I.G.I. 2</b>, whose own orbit (<c>0x4DE380</c>, <c>0x4DE830</c>) searches for room on entering,
-/// pushes off walls each frame and turns at most six degrees a poll; the remaster gives it this one.
+/// I.G.I. 2 supplies an <see cref="OrbitPlacement"/> with its own initial heading, radius and clearance check.
+/// Both games retain the remaster's mouse response.
 /// </para>
 /// </remarks>
 public sealed class HumanOrbitCamera
@@ -95,6 +95,7 @@ public sealed class HumanOrbitCamera
     private double _target = TargetDistanceInUnits;
     private double _targetPrevTick = TargetDistanceInUnits;
     private WorldRayCast? _walls;
+    private OrbitPlacement? _placement;
 
     /// <summary>Gets whether the camera has the view.</summary>
     public bool IsActive { get; private set; }
@@ -117,16 +118,27 @@ public sealed class HumanOrbitCamera
     /// <param name="facing">The body's heading; the orbit starts straight behind it.</param>
     /// <param name="walls">The world line test, or <see langword="null"/> for none.</param>
     /// <param name="death">Whether this is mode 5, over the dead player.</param>
-    public void Begin(Vector3d look, Vector3d feet, float facing, WorldRayCast? walls, bool death)
+    public void Begin(Vector3d look, Vector3d feet, float facing, WorldRayCast? walls, bool death) =>
+        Begin(look, feet, facing, walls, death, null);
+
+    /// <summary>Starts an orbit with a title's selected view and eye clearance.</summary>
+    public void Begin(Vector3d look, bool death, OrbitPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement.ClearEye);
+        Begin(look, look, placement.Heading, null, death, placement);
+    }
+
+    private void Begin(Vector3d look, Vector3d feet, double facing, WorldRayCast? walls, bool death, OrbitPlacement? placement)
     {
         _death = death;
         _facing = facing;
-        _pitch = 0.0;
+        _pitch = placement?.Pitch ?? 0.0;
         _yaw = 0.0;
-        _distance = InitialDistanceInUnits;
-        _target = TargetDistanceInUnits;
+        _distance = placement?.Distance ?? InitialDistanceInUnits;
+        _target = placement?.Distance ?? TargetDistanceInUnits;
         _targetPrevTick = _target;
         _walls = walls;
+        _placement = placement;
         _look = look;
         _lookPrevTick = look;
         _feet = feet;
@@ -139,11 +151,19 @@ public sealed class HumanOrbitCamera
     /// <summary>Moves the look point and the body with the tick, and runs the tick's easing and, in mode 5, collision.</summary>
     /// <param name="look">The body's eye, in world units.</param>
     /// <param name="feet">The body's task position.</param>
-    public void Tick(Vector3d look, Vector3d feet)
+    public void Tick(Vector3d look, Vector3d feet) => Tick(look, feet, 0f, 0f);
+
+    /// <summary>Turns and advances an orbit in one tick, querying clearance only at the new location.</summary>
+    public void Tick(Vector3d look, Vector3d feet, float mouseDeltaX, float mouseDeltaY)
     {
         if (!IsActive)
         {
             return;
+        }
+
+        if (mouseDeltaX != 0f || mouseDeltaY != 0f)
+        {
+            (_yaw, _pitch) = Turned(LookSettings, mouseDeltaX, mouseDeltaY);
         }
 
         _lookPrevTick = _hasTickPair ? _look : look;
@@ -151,6 +171,16 @@ public sealed class HumanOrbitCamera
         _feet = feet;
         _targetPrevTick = _target;
         _hasTickPair = true;
+
+        if (_placement is { } placement)
+        {
+            // Keep the requested radius of this tick for previews. Only the next one inherits a
+            // collision's correction or eases back out to full reach on a clear tick.
+            _target = _distance;
+            double next = BuildCamera(_look, _target) ?? (_target + placement.Ease);
+            _distance = Math.Min(next, TargetDistanceInUnits);
+            return;
+        }
 
         // 0x483390 / 0x483D80: the distance eases toward the target.
         _distance += Math.Clamp(_target - _distance, -EaseInUnits, EaseInUnits);
@@ -200,7 +230,7 @@ public sealed class HumanOrbitCamera
         return Place(PresentedLook(a), PresentedTarget(a), yaw, pitch, out _);
     }
 
-    /// <summary>Turns the orbit by a frame's mouse motion, its pitch held within 75 degrees.</summary>
+    /// <summary>Turns the orbit by a frame's mouse motion, respecting the placement's pitch limits.</summary>
     /// <param name="mouseDeltaX">The horizontal motion, in mouse counts.</param>
     /// <param name="mouseDeltaY">The vertical motion, in mouse counts.</param>
     public void Control(float mouseDeltaX, float mouseDeltaY)
@@ -220,6 +250,7 @@ public sealed class HumanOrbitCamera
         IsActive = false;
         _camera = Camera3D.Default;
         _walls = null;
+        _placement = null;
         _hasTickPair = false;
         _presentedAlpha = 1f;
     }
@@ -228,10 +259,14 @@ public sealed class HumanOrbitCamera
     // takes yaw -= dx: the camera swings round the body so the view turns with the mouse, mouse right looking right.
     // Mode 5 (0x483D80, through 0x483EC0) takes yaw += dx and its pitch from the raw dy, the profile's invert never read.
     // Our pitch is the original's negated (Back's z is +sin), so an uninverted PitchDelta is that same raw dy.
-    private (double Yaw, double Pitch) Turned(MouseLookSettings look, float mouseDeltaX, float mouseDeltaY) => _death
-        ? (_yaw + look.YawDelta(mouseDeltaX),
-            Math.Clamp(_pitch + (look with { InvertPitch = false }).PitchDelta(mouseDeltaY), -PitchLimit, PitchLimit))
-        : (_yaw - look.YawDelta(mouseDeltaX), Math.Clamp(_pitch + look.PitchDelta(mouseDeltaY), -PitchLimit, PitchLimit));
+    private (double Yaw, double Pitch) Turned(MouseLookSettings look, float mouseDeltaX, float mouseDeltaY)
+    {
+        double yaw = _death ? _yaw + look.YawDelta(mouseDeltaX) : _yaw - look.YawDelta(mouseDeltaX);
+        MouseLookSettings vertical = _death ? look with { InvertPitch = false } : look;
+        double pitch = Math.Clamp(_pitch + vertical.PitchDelta(mouseDeltaY),
+            _placement?.MinimumPitch ?? -PitchLimit, _placement?.MaximumPitch ?? PitchLimit);
+        return (yaw, pitch);
+    }
 
     // The look point and the target a frame between the tick pair is drawn at.
     private Vector3d PresentedLook(float alpha) => _hasTickPair ? Vector3d.Lerp(_lookPrevTick, _look, alpha) : _look;
@@ -240,12 +275,7 @@ public sealed class HumanOrbitCamera
         _hasTickPair ? _targetPrevTick + ((_target - _targetPrevTick) * alpha) : _target;
 
     // The orbit's backward direction: from the look point toward the camera.
-    private Vector3d Back(double yaw, double pitch)
-    {
-        double heading = _facing + yaw;
-        double level = SimMath.Cos(pitch);
-        return new Vector3d(SimMath.Sin(heading) * level, -SimMath.Cos(heading) * level, SimMath.Sin(pitch));
-    }
+    private Vector3d Back(double yaw, double pitch) => OrbitPlacement.Direction(_facing + yaw, pitch);
 
     // 0x483EC0: four lines from the look point to a frame `distance` behind it, half `distance * 0.4096` across.
     private void Collide()
@@ -290,7 +320,7 @@ public sealed class HumanOrbitCamera
         }
     }
 
-    // Places the camera at the tick's own angles; returns the length to the wall it was pulled in front of, or null.
+    // Returns the radius to inherit after a collision, or null when the view is clear.
     private double? BuildCamera(Vector3d look, double target)
     {
         _camera = Place(look, target, _yaw, _pitch, out double? pulled);
@@ -309,6 +339,16 @@ public sealed class HumanOrbitCamera
             double reach = Vector3d.Distance(look, hit.Position);
             eye = look + (back * Math.Max(0.0, reach - KeepOff(back, hit.Normal)));
             pulled = reach;
+        }
+
+        if (_placement is { } placement)
+        {
+            Vector3d cleared = placement.ClearEye(eye);
+            if (cleared != eye)
+            {
+                eye = cleared;
+                pulled = Vector3d.Distance(look, eye);
+            }
         }
 
         Vector3d toLook = look - eye;

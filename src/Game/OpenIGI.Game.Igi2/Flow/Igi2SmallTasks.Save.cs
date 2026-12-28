@@ -12,7 +12,7 @@ public sealed partial class Igi2SoundGeneratorTask : ISavedState
     {
         ArgumentNullException.ThrowIfNull(writer);
         writer.Text(Sound);
-        writer.Bool(_isPlaying != 0 && _sound is { HasPlayedOut: false });
+        writer.Bool(_isPlaying != 0 && _sound is { IsAlive: true });
     }
 
     /// <inheritdoc/>

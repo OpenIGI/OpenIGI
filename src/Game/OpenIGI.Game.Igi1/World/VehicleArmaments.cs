@@ -231,7 +231,7 @@ internal sealed class VehicleArmaments(
             // A helicopter's update (0x4316D0) never runs its model's attachments; its gun turns only while
             // its AnimTask flies it, once a tick. Probed on Mission 7's heli 353: nothing while parked, and
             // on its flight 55 MIL rounds over 162 ticks -- the row's own three-tick cadence.
-            bool helicopter = string.Equals(vehicle.Type.Name, "Heli", StringComparison.Ordinal);
+            bool helicopter = PlacementTaskTypes.KindOf(vehicle) == PlacementKind.Helicopter;
             int runs = !helicopter
                 ? 2
                 : _animations.Exists(animation => animation.TargetId == vehicle.Id && animation.RanThisTick) ? 1 : 0;

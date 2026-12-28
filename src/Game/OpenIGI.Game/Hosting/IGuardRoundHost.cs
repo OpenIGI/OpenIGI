@@ -7,5 +7,7 @@ public interface IGuardRoundHost
 {
     /// <summary>Kicks the burst of a round landing on a surface.</summary>
     /// <param name="hit">Where it landed.</param>
-    void SpawnImpactBurst(in WorldRayHit hit);
+    void SpawnImpactBurst(in WorldRayHit hit)
+    {
+    }
 }

@@ -3,10 +3,10 @@ using OpenIGI.Engine.Titles;
 using OpenIGI.Game.Config;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Hosting;
+using OpenIGI.Game.Scoring;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Configuration;
 using OpenIGI.Host.Services;
-using OpenIGI.Platform;
 
 namespace OpenIGI.Host;
 
@@ -48,13 +48,9 @@ public sealed partial class GameHost
 
         public IMissionProgress? Objectives => host._mission.Progress;
 
-        public bool CutscenePlaying => host._mission.Scenes?.IsPlaying == true;
-
         public ITitlePlayer? TitlePlayer => host.TitlePlayer;
 
         public MenuFlow Menu => host._menuFlow;
-
-        public IGameWindow Window => host._window;
 
         public PlayerProfile? ActiveProfile => host._configuration.Active;
 
@@ -93,11 +89,18 @@ public sealed partial class GameHost
 
         public long Milliseconds => host._loop.TimeSource.Milliseconds;
 
-        public bool ShowsScoreScreen => !host._options.SimulationOnly;
+        public MissionScoreCard? BuildScoreCard(MissionScoreSheet sheet, MissionPoints? points, SquadScore? squad)
+        {
+            if (host._options.SimulationOnly)
+            {
+                return null;
+            }
 
-        public Game.Scoring.MissionScoreWords ScoreWords => host.ScoreWords;
-
-        public Game.Scoring.MissionScoreFlair? ScoreFlair(Game.Scoring.MissionScoreSheet sheet, int rank) => host.ScoreFlairFor(sheet, rank);
+            MissionScoreCard card = squad is null
+                ? MissionScoreCardBuilder.Build(sheet.Requirements, sheet.Score, host.ScoreWords)
+                : MissionScoreCardBuilder.BuildSquad(squad, ScoreSession?.LocalEntity, host.ScoreWords);
+            return points is null ? card : card with { Flair = host.ScoreFlairFor(sheet, points) };
+        }
 
         public bool ContinueRoguelikeRun(FrameLoopState state, int missionId, int points) => host.ContinueRoguelikeRun(state, missionId, points);
 

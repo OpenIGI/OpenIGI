@@ -126,7 +126,7 @@ public static class FrameCVars
             "r_smooth",
             true,
             CVarOptions.Archive,
-            "Smooth movement between ticks and use unfiltered IGI2 mouse aim. Simulation stays 30 Hz."),
+            "Smooth movement between ticks at 30 Hz simulation. Also selects raw IGI 2 mouse aim when in_igi2_mouse_filter is auto."),
         vanilla: "1",
         enhanced: "1",
         high: "1",

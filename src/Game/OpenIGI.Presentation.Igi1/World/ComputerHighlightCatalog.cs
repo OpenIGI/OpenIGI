@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Igi1;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi1.World;
@@ -19,7 +20,7 @@ internal sealed class ComputerHighlightCatalog : IComputerHighlightCatalogue
         foreach (GameTask task in root.Descendants())
         {
             if (task is not DeclaredTask declared
-                || !string.Equals(declared.Type.Name, "ComputerHilight", StringComparison.Ordinal))
+                || Igi1TaskTypes.ComputerRole(declared.Type) != ComputerTaskRole.Hilight)
             {
                 continue;
             }

@@ -29,6 +29,8 @@ internal sealed class Igi1FirstPersonView(
     private BombRenderer? _charges;
     private GarroteRenderer? _garrote;
     private readonly ConditionalWeakTable<HeldGun, GunFlame> _flames = new();
+    private readonly ConditionalWeakTable<IViewModelPresenter, ArmPose> _poses = new();
+    private readonly ConditionalWeakTable<IHeldWeaponPresenter, WeaponBinding> _weapons = new();
 
     // Modern aim's motion over the weapon -- the lag, the lean, the swing to the eye, the kick -- stepped once a drawn frame.
     private readonly ViewModelMotion _motion = new();
@@ -121,12 +123,16 @@ internal sealed class Igi1FirstPersonView(
         if (frame.ShowViewModel && mission.Player is { View: { IsPosed: true } rig } && !binocularsOpen && !sniperScoped
             && mission.Player.ModeAnimation != Igi1BombAnimations.Defuse)
         {
-            // Only an advancing clip changes the skin, so the re-skin is keyed to the tick rather
-            // than the frame.
-            if (mission.Player.PoseChanged)
+            // A spectator, a replacement device and a late-loading view all observe the same rig independently.
+            if (frame.Arms is { } presenter)
             {
-                frame.Arms?.Invalidate();
-                mission.Player.AcknowledgePose();
+                ArmPose previous = _poses.GetOrCreateValue(presenter);
+                if (!ReferenceEquals(previous.Rig, rig) || previous.Revision != mission.Player.PoseRevision)
+                {
+                    presenter.Invalidate();
+                    previous.Rig = rig;
+                    previous.Revision = mission.Player.PoseRevision;
+                }
             }
 
             // The view model gets its OWN projection: 0x49F700 saves the current view block,
@@ -245,6 +251,7 @@ internal sealed class Igi1FirstPersonView(
                 && !garrote
                 && !mission.Player.HandsOnBomb
                 && !mission.Player.HoldsBomb
+                && mission.Player.HeldWeaponType is { GunModel.Length: > 0 }
                 && weaponAttachment is { } attachment
                 && frame.Held is { IsReady: true })
             {
@@ -346,26 +353,39 @@ internal sealed class Igi1FirstPersonView(
     // What one frame draws from: the player and the solids its binoculars range on.
     private readonly record struct Rig(PlayerCamera? Player, ObjectCollisionIndex? Solids);
 
+    private sealed class ArmPose
+    {
+        public HumanView? Rig { get; set; }
+        public long Revision { get; set; }
+    }
+
+    private sealed class WeaponBinding
+    {
+        public LoadedMission? Mission { get; set; }
+        public WeaponType? Weapon { get; set; }
+    }
+
     /// <inheritdoc/>
     public void FollowHeldWeapon(IHeldWeaponPresenter held, LoadedMission loadedMission)
     {
         ArgumentNullException.ThrowIfNull(held);
         ArgumentNullException.ThrowIfNull(loadedMission);
-        if (player() is not { } candidate || !candidate.WeaponChanged)
+        // The bomb has no gun model. Its charge is drawn from the kit in DrawCharge.
+        if (player()?.HeldWeaponType is not { GunModel.Length: > 0 } weapon)
         {
             return;
         }
 
-        candidate.AcknowledgeWeaponChange();
-
-        // The bomb has no gun model: its charge is drawn from the kit (DrawCharge).
-        if (candidate.HeldWeaponType is not { GunModel.Length: > 0 } weapon)
+        WeaponBinding binding = _weapons.GetOrCreateValue(held);
+        if (held.IsReady && ReferenceEquals(binding.Mission, loadedMission) && ReferenceEquals(binding.Weapon, weapon))
         {
             return;
         }
 
         if (held.Load(loadedMission, weapon.GunModel))
         {
+            binding.Mission = loadedMission;
+            binding.Weapon = weapon;
             _logger.Information("Weapon", $"Holding {weapon.ScriptId} ('{weapon.GunModel}') on view bone "
                 + $"{HumanAttachPoints.FirstPersonWeapon}.");
         }

@@ -130,6 +130,12 @@ public sealed record AssetFormatProfile
     /// </remarks>
     public required int QvmInstructionSet { get; init; }
 
+    /// <summary>
+    /// Gets whether a pack lists separate ILFF clips. Their hierarchy is bound after the models
+    /// register their rigs. A pack of IFF skeleton sets loads those complete sets before the models.
+    /// </summary>
+    public bool UsesIndividualAnimationClips { get; init; }
+
     /// <summary>Gets the extensions a title's terrain files use, in the order the loader tries them.</summary>
     public required ImmutableArray<string> TerrainExtensions { get; init; }
 
@@ -301,6 +307,7 @@ public sealed record AssetFormatProfile
         MeshVersions = [0.16f],
         QvmVersions = [7],
         QvmInstructionSet = 8,
+        UsesIndividualAnimationClips = true,
         TerrainExtensions = [],
         MeshRenderHeaders =
         [

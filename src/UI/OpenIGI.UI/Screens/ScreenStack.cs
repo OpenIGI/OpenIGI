@@ -81,6 +81,14 @@ public sealed class ScreenStack
     /// <param name="animate">Whether to animate the entrance.</param>
     public void Reset(Screen screen, bool animate = true)
     {
+        ArgumentNullException.ThrowIfNull(screen);
+        Clear();
+        Push(screen, animate);
+    }
+
+    /// <summary>Exits every screen and releases its subscriptions when the shell is replaced or stopped.</summary>
+    public void Clear()
+    {
         // Screens leaving this way get their exit hooks: clearing without them skips e.g.
         // SettingsScreen's profile save when leaving via the top tabs (issue #230), and leaves the
         // campaign and extras screens subscribed to the cheat variables. One already on its way out
@@ -94,7 +102,7 @@ public sealed class ScreenStack
         }
 
         _screens.Clear();
-        Push(screen, animate);
+        _navigation.Reset();
     }
 
     /// <summary>Begins popping the top screen; the screen it uncovers becomes live at once.</summary>

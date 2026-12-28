@@ -6,11 +6,14 @@ namespace OpenIGI.Core.Tests.Configuration;
 /// <summary>
 /// Pins the console's editing model — the part a player actually touches — without a window.
 /// </summary>
-public sealed class ConsoleModelTests
+public sealed class ConsoleModelTests : IDisposable
 {
     private readonly CVarRegistry _variables = new();
     private readonly ConsoleSystem _console;
     private readonly ConsoleModel _model;
+
+    /// <inheritdoc/>
+    public void Dispose() => _console.Dispose();
 
     /// <summary>Initialises a new instance of the <see cref="ConsoleModelTests"/> class.</summary>
     public ConsoleModelTests()

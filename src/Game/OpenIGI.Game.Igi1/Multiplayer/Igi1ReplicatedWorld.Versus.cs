@@ -253,10 +253,6 @@ public sealed partial class Igi1ReplicatedWorld
         _thrownBomb = guns.Throw(
             at, Matrix3f.RotationZ(-(float)heading), Igi1BombWeapon.Type, OpenIGI.Game.World.PickupThrow.Velocity(heading, far), null, rig?.Weapons);
         _thrownBomb.WalkOverTakes = false;
-        if (Igi1BombWeapon.Collider is { } shape)
-        {
-            _thrownBomb.UseCollider(shape);
-        }
 
         return true;
     }

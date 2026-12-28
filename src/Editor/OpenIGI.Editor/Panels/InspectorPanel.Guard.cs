@@ -51,9 +51,12 @@ internal sealed partial class InspectorPanel
             () => route.Waypoints.Count == 0 ? "Stands where it is put" : string.Create(CultureInfo.InvariantCulture, $"{route.Waypoints.Count} waypoint{(route.Waypoints.Count == 1 ? string.Empty : "s")}{(route.Stops ? ", then stops" : ", round again")}"),
             null,
             "Where it walks when nothing is happening. Edit Patrol lays it on the ground.");
-        Button edit = new(Theme, "Edit Patrol") { Tooltip = "Lay the patrol on the ground in the viewport (P)" };
-        edit.Clicked += () => EditPatrol?.Invoke(soldier);
-        _grid.Add(string.Empty, edit);
+        if (_host.Authoring.CanBuildGuardPatrols)
+        {
+            Button edit = new(Theme, "Edit Patrol") { Tooltip = "Lay the patrol on the ground in the viewport (P)" };
+            edit.Clicked += () => EditPatrol?.Invoke(soldier);
+            _grid.Add(string.Empty, edit);
+        }
 
         NumberField range = _grid.Number(
             "Sight range (m)",

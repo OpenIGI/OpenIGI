@@ -51,13 +51,7 @@ public static class EventGraphWriter
 
         Writer writer = new(graph, exec, values);
         IReadOnlyList<QscStatement> statements = writer.List(new GraphPinRef(EventGraph.StartKey, EventStatementNode.Next));
-        QscScript header = graph.Header;
-        return new QscScript([.. statements], header.Version)
-        {
-            RequestedStackSizeBytes = header.RequestedStackSizeBytes,
-            RequestedMaxLocals = header.RequestedMaxLocals,
-            FileInfo = header.FileInfo,
-        };
+        return graph.Header.WithStatements([.. statements]);
     }
 
     private sealed class Writer(

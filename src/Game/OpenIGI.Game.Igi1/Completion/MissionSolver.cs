@@ -1,10 +1,11 @@
-using OpenIGI.Game.Config;
 using System.Globalization;
 using System.Text;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Config;
 using OpenIGI.Game.Events;
+using OpenIGI.Game.Flow;
 using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.World;
@@ -43,7 +44,7 @@ public sealed partial class MissionSolver : IMissionSolveRun
     private readonly PlayerCamera _player;
     private readonly InputState _input;
     private readonly TaskTree _tree;
-    private readonly GameTask _levelFlow;
+    private readonly LevelFlowTask _levelFlow;
     private readonly Context _context;
     private readonly Dictionary<(string Source, GameTask Owner), ScriptExpression?> _parsed = [];
     private readonly StringBuilder _log = new();
@@ -164,8 +165,11 @@ public sealed partial class MissionSolver : IMissionSolveRun
             Outcome = false;
         }
 
-        if (Outcome is not null)
+        // A cinematic owns the player. Moving between goals now would expose the player
+        // to guards while the mission discards the corresponding timed Use commands.
+        if (Outcome is not null || _mission.Cutscenes?.IsPlaying == true)
         {
+            _goal = null;
             _input.Keyboard.SetKey(DefaultControls.Use, down: false);
             return;
         }
@@ -488,26 +492,9 @@ public sealed partial class MissionSolver : IMissionSolveRun
         return true;
     }
 
-    private static GameTask FindLevelFlow(GameTask root) =>
-        FindLevelFlowOrNull(root) ?? throw new InvalidOperationException("The level has no LevelFlow.");
-
-    private static GameTask? FindLevelFlowOrNull(GameTask root)
-    {
-        foreach (GameTask child in root.Children)
-        {
-            if (child is GameTask { HasType: true, Type.Name: "LevelFlow" } flow)
-            {
-                return flow;
-            }
-
-            if (FindLevelFlowOrNull(child) is { } nested)
-            {
-                return nested;
-            }
-        }
-
-        return null;
-    }
+    private static LevelFlowTask FindLevelFlow(GameTask root) =>
+        root.Descendants().OfType<LevelFlowTask>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The level has no LevelFlow.");
 
     private enum GoalKind
     {

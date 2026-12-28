@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Scripting.Vocabulary;
 
 namespace OpenIGI.Editor.Core.Missions;
@@ -128,15 +129,24 @@ public static partial class MissionValidator
 
     // What the level's own tasks take for granted: a player to run the level for, and guard generators made the one way
     // the game reads them.
-    private static void CheckStructure(MissionDocument document, List<MissionIssue> issues)
+    private static void CheckStructure(MissionDocument document, MissionAuthoring authoring, List<MissionIssue> issues)
     {
         // Only a level that knows the type can be missing its player: a menu or a config script declares none.
-        if (document.Declarations.ContainsKey(PlayerType) && !document.EnumerateTasks().Any(static t => t.TypeName == PlayerType))
+        if (document.Declarations.ContainsKey(PlayerType) && !document.EnumerateTasks().Any(static t => t.TypeName == PlayerType)
+            && !HasPlayerSpawn(document, authoring.MultiplayerSpawn))
         {
-            issues.Add(new MissionIssue(IssueSeverity.Error, null, "The mission has no player (HumanPlayer): the game has nobody to run the level for and stops as it loads.")
+            string message = authoring.MultiplayerSpawn is { } spawn
+                ? $"The mission needs a HumanPlayer or a {spawn.Point} under a {spawn.Area} for team {spawn.Team}."
+                : "The mission has no player (HumanPlayer): the game has nobody to run the level for and stops as it loads.";
+            issues.Add(new MissionIssue(IssueSeverity.Error, null, message)
             {
                 Check = StructureCheck,
             });
+        }
+
+        if (!authoring.UsesGuardGenerators)
+        {
+            return;
         }
 
         CheckGeneratedReads(document, issues);
@@ -170,4 +180,9 @@ public static partial class MissionValidator
             }
         }
     }
+
+    private static bool HasPlayerSpawn(MissionDocument document, MissionSpawnTasks? spawn) =>
+        spawn is not null && document.EnumerateTasks().Any(area => area.TypeName == spawn.Area
+            && area.FindParameter("Team") is { } team && team.TryGetNumbers(out double[] values) && values is [var number] && number == spawn.Team
+            && area.Children.Any(point => point.TypeName == spawn.Point));
 }

@@ -66,9 +66,7 @@ internal static class NewMissionWizard
             Cards =
             [
                 new OptionCard("Retail compatible", "Plays in the original game too. Kept to what it can load, and can be exported for it.", "recommended"),
-                new OptionCard("OpenIGI only", host.Title.Id == "igi1"
-                    ? "Free to use what OpenIGI adds, such as mountain areas. The original game cannot play it."
-                    : "Free to use what OpenIGI adds. The original game cannot play it."),
+                new OptionCard("OpenIGI only", "Free to use what OpenIGI adds. The original game cannot play it."),
             ],
             SelectedIndex = target == MissionTarget.Retail ? 0 : 1,
         };
@@ -86,7 +84,7 @@ internal static class NewMissionWizard
 
 
         // How it starts: a full copy, or blank (the level as a place, the player, and an exit to end it).
-        bool blankAllowed = host.Title.Id == "igi1";
+        bool blankAllowed = host.Authoring.CanCreateBlankMission;
         OptionCards starts = new(theme)
         {
             Cards =
@@ -96,7 +94,7 @@ internal static class NewMissionWizard
                     "Blank",
                     blankAllowed
                         ? "Its ground, sky and light, and the player with their kit. An exit ahead of them ends the mission."
-                        : "Blank missions are for Project I.G.I. for now.",
+                        : "Blank missions are unavailable for this game.",
                     blankAllowed ? "bare minimum" : string.Empty,
                     blankAllowed),
             ],
@@ -122,7 +120,7 @@ internal static class NewMissionWizard
         grounds.SelectionChanged += _ => ShowSeed();
         void FillGrounds()
         {
-            string area = host.Title.Id == "igi1" ? $"{BlankGroundAcross()} km across round the player" : "over the whole map";
+            string area = blankAllowed ? $"{BlankGroundAcross()} km across round the player" : "over the whole map";
             int chosen = grounds.SelectedIndex;
             grounds.Cards =
             [

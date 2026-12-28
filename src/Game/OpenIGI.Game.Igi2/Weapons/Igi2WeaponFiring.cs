@@ -92,16 +92,20 @@ public sealed partial class Igi2WeaponFiring
     /// <summary>Gets or sets what the weapon's bullets and stabs show and sound where they strike.</summary>
     public IIgi2GunShotEffects ImpactEffects { get; set; } = new Igi2NoGunShotEffects();
 
-    /// <summary>Traces the bullets fired last tick (<c>GunShot_RunHandler</c>, <c>igi2 0x4C76E0</c>); with no level they are forgotten.</summary>
-    /// <remarks>The weapon's flashes run after it, as its later children.</remarks>
+    /// <summary>Traces the previous tick's bullets and ages its flashes before this tick's shots.</summary>
     public void RunGunShot()
+    {
+        TraceShots();
+        Flashes.Run();
+    }
+
+    /// <summary>Traces pending bullets (<c>GunShot_RunHandler</c>, <c>igi2 0x4C76E0</c>).</summary>
+    internal void TraceShots()
     {
         if (World is { } world)
         {
             GunShot.Run(Owner, HitProbability, world, ImpactEffects);
         }
-
-        Flashes.Run();
     }
 
     /// <summary>

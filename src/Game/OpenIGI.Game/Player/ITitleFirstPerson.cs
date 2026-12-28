@@ -11,6 +11,9 @@ namespace OpenIGI.Game.Player;
 /// </remarks>
 public interface ITitleFirstPerson
 {
+    /// <summary>Gets the sights this rig actually uses, when it supports live sight tuning.</summary>
+    Aim.AdsProfileTable? AimProfiles => null;
+
     /// <summary>Gets the item available for a cosmetic inspection while the hands are free.</summary>
     InspectableWeapon? Inspectable => null;
 

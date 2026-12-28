@@ -60,7 +60,7 @@ internal sealed class VehicleParts(LevelMotionContext context, VehicleArmaments 
         foreach (WorldPlacement placement in scene.Placements)
         {
             // A plane's legs, hatch and canopy, which its body poses; its legs in attachment order, as its body holds them.
-            if (string.Equals(placement.Owner.Type.Name, "Plane", StringComparison.Ordinal))
+            if (PlacementTaskTypes.KindOf(placement.Owner) == PlacementKind.Plane)
             {
                 if (placement.MagicTaskTypeName == "TASKTYPE_GEAR")
                 {
@@ -91,7 +91,7 @@ internal sealed class VehicleParts(LevelMotionContext context, VehicleArmaments 
             }
 
             if (placement.MagicTaskTypeName is not (RocketPodTaskTypeName or HeliDoorTaskTypeName)
-                || !string.Equals(placement.Owner.Type.Name, "Heli", StringComparison.Ordinal)
+                || PlacementTaskTypes.KindOf(placement.Owner) != PlacementKind.Helicopter
                 || !_context.TaskTransforms.TryGetValue(placement.Owner, out TaskTransformState? transform)
                 || magic(placement.Instance.Name) is not { } definition)
             {

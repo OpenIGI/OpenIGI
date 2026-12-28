@@ -5,6 +5,9 @@ namespace OpenIGI.Game.Animation.Ik;
 /// </summary>
 public static class IkTuning
 {
+    /// <summary>Duration of one step of the body and its feet in the simulation, in seconds.</summary>
+    public const float TickSeconds = 1f / 30f;
+
     /// <summary>The share of a limb's full length the two-bone solve stretches it to at most.</summary>
     public const float ReachShare = 0.99f;
 

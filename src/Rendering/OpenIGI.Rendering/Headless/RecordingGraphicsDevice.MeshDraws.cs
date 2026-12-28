@@ -21,12 +21,17 @@ public sealed partial class RecordingGraphicsDevice
         TextureHandle lightmap,
         BlendMode blend)
     {
+        if (!IsRecording)
+        {
+            return;
+        }
+
         if (ObjectMotion)
         {
             Record(MovingDraws, mesh);
         }
 
-        Record(MeshDraws, new MeshDrawCall(
+        MeshDraws.Add(new MeshDrawCall(
             mesh,
             indexOffset,
             indexCount,
@@ -63,6 +68,11 @@ public sealed partial class RecordingGraphicsDevice
         BlendMode blend)
     {
         MeshBatchDrawCount++;
+        if (!IsRecording)
+        {
+            return;
+        }
+
         foreach (MeshDrawRange range in ranges)
         {
             DrawMesh(mesh, range.IndexOffset, range.IndexCount, modelView, diffuse, lightmap, blend);

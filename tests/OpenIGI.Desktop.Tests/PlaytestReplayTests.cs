@@ -29,10 +29,16 @@ public sealed class PlaytestReplayTests : IDisposable
     /// moment again.
     /// </summary>
     [RequiresGameDataFact]
-    public void A_recorded_play_test_plays_back_as_it_was_played()
+    public void A_recorded_play_test_plays_back_as_it_was_played() => CheckReplay(GameDataSource.Igi1);
+
+    /// <summary>Playing, seeking and recording again use the sequel's simulation and input stream.</summary>
+    [RequiresTitleDataFact("igi2")]
+    public void A_recorded_sequel_play_test_plays_back_as_it_was_played() => CheckReplay(GameDataSource.Igi2);
+
+    private void CheckReplay(GameDataSource data)
     {
-        using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", "1", "-lockstep", "-skipcutscene", "-frames", "1000000");
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = _support.Host(data, device, "-mission", "1", "-lockstep", "-skipcutscene", "-frames", "1000000");
         host.Start();
         RunUntil(host, () => host.TitlePlayerForTesting is not null && host.TickOfLevel > 10);
 
@@ -54,7 +60,7 @@ public sealed class PlaytestReplayTests : IDisposable
         Assert.True(Vector3d.Distance(played[Midway].Player, played[30].Player) > 1.0, "the player walked");
 
         host.TitleHeldForTesting = default;
-        OpenIGI.Engine.Tasks.LevelTask recorded = host.Mission().LevelRoot!;
+        OpenIGI.Engine.Tasks.LevelTask recorded = host.MissionForTesting.LevelRoot!;
         Assert.StartsWith("Playing back", host.PlaytestCommand("replay"), StringComparison.Ordinal);
         Dictionary<int, (Vector3d Player, Vector3d[] Soldiers)> replayed = [];
         RunUntil(host, () =>
@@ -93,7 +99,7 @@ public sealed class PlaytestReplayTests : IDisposable
         // None of it loaded the level again: the replay, the seeks and a new recording put it back from memory.
         Assert.StartsWith("Recording", host.PlaytestCommand("record"), StringComparison.Ordinal);
         Assert.Equal(0, host.TickOfLevel);
-        Assert.Same(recorded, host.Mission().LevelRoot);
+        Assert.Same(recorded, host.MissionForTesting.LevelRoot);
     }
 
     // What stands where at the tick the level has run to, once a tick.
@@ -105,7 +111,7 @@ public sealed class PlaytestReplayTests : IDisposable
         }
 
         List<SoldierSnapshot> soldiers = [];
-        host.SoldiersForTesting?.Snapshot(soldiers);
+        (host.MissionForTesting as IMissionSoldiers)?.Roster?.Snapshot(soldiers);
         into[host.TickOfLevel] = (player.Position, [.. soldiers.Select(static s => s.Position)]);
     }
 

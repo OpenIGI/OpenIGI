@@ -330,23 +330,23 @@ Varyings vertexMain(VertexInput input)
 
 // Shared by the colour pass and reconstruction guides. A derivative frame
 // avoids changing the old mesh layout and follows mirrored UV islands.
-float3 RigNormal(Varyings input, out float roughness, out float metallic)
+float3 RigNormal(Varyings input, SurfaceDerivatives gradients, out float roughness, out float metallic)
 {
     roughness = 0.45;
     metallic = 0.35;
     if (!IsMappedRig(push.markerExposure.x))
         return normalize(input.normal);
 
-    float4 packed = uDetail.Sample(uDetailSampler, input.diffuseUv);
+    float4 packed = uDetail.SampleGrad(uDetailSampler, input.diffuseUv, gradients.dUvX, gradients.dUvY);
     roughness = clamp(packed.z, 0.12, 1.0);
     metallic = packed.w;
     float3 p = input.reflection;
-    float3 face = cross(ddx(p), ddy(p));
+    float3 face = cross(gradients.dPositionX, gradients.dPositionY);
     float3 n = dot(input.normal, input.normal) > 1e-16 ? input.normal : face;
     n *= rsqrt(max(dot(n, n), 1e-30));
     if (dot(n, p) > 0.0) n = -n;
     float3 t, b;
-    CotangentFrame(n, p, input.diffuseUv, t, b);
+    CotangentFrame(n, gradients, t, b);
     float2 len2 = float2(dot(t,t), dot(b,b));
     float2 scales = rsqrt(max(len2, max(1e-16, max(len2.x, len2.y) * 1e-6)));
     float2 xy = packed.xy * 2.0 - 1.0;
@@ -375,17 +375,20 @@ GuideTargets fragmentMain(Varyings input)
     push = pushBlock;
 #endif
 
+    // The marker is per instance. Take the quad derivatives before cutouts or material
+    // branches, then sample the detail texture only for rigs that actually use it.
+    SurfaceDerivatives gradients = SurfaceGradients(input.reflection, input.diffuseUv);
     float4 diffuse = uDiffuse.Sample(uDiffuseSampler, input.diffuseUv);
+    float3 lightmap = SampledDisplay(uLightmap.Sample(uLightmapSampler, input.lightmapUv).rgb);
     if (diffuse.a < cAlphaReference)
     {
         discard;
     }
 
-    float3 lightmap = SampledDisplay(uLightmap.Sample(uLightmapSampler, input.lightmapUv).rgb);
     float3 base = SampledDisplay(diffuse.rgb) * lightmap * input.color.rgb * input.fade;
 
     float roughness, metallic;
-    float3 normal = RigNormal(input, roughness, metallic);
+    float3 normal = RigNormal(input, gradients, roughness, metallic);
     GuideTargets output;
     output.baseColour = float4(DecodeSrgb(max(base, float3(0.0, 0.0, 0.0))), metallic);
     output.normal = float4(normal, 1.0 + roughness);
@@ -405,7 +408,11 @@ float4 fragmentMain(Varyings input) : SV_Target
     push = pushBlock;
 #endif
 
+    // The marker is per instance. Take the quad derivatives before cutouts or material
+    // branches, then sample the detail texture only for rigs that actually use it.
+    SurfaceDerivatives gradients = SurfaceGradients(input.reflection, input.diffuseUv);
     float4 diffuse = uDiffuse.Sample(uDiffuseSampler, input.diffuseUv);
+    float3 lightmap = SampledDisplay(uLightmap.Sample(uLightmapSampler, input.lightmapUv).rgb);
 
     // An opaque draw's alpha is unused by the blend, so it carries the marker instead: one for
     // the world, zero for what is only in front of the eye. A translucent draw needs its real
@@ -430,11 +437,6 @@ float4 fragmentMain(Varyings input) : SV_Target
         discard;
     }
 
-    // The original composites at the encoding its texels were authored in, and so does this where the
-    // target stores what it is given: a sample an sRGB image has decoded is put back first. See
-    // SampledColour.slang, and Mesh3DConstants.Describe for the target where it is not.
-    float3 lightmap = SampledDisplay(uLightmap.Sample(uLightmapSampler, input.lightmapUv).rgb);
-
     // The level's flat light on models, and the two draws it is not for: terrain, which is lit
     // by its materials, and anything blended, which the original draws with Direct3D lighting
     // off. White everywhere else it does not apply, so this is a multiply and not a branch.
@@ -450,9 +452,11 @@ float4 fragmentMain(Varyings input) : SV_Target
     // The baked reflection, added over the surface's own colour. Additive because that is what
     // the original's cube stage does. The .xzy swizzle puts the engine's Z-up faces where a cube
     // sampler expects them.
-    if (cReflective != 0 && !IsMappedRig(marker))
+    if (cReflective != 0)
     {
-        base += SampledDisplay(uEnvironment.Sample(uEnvironmentSampler, normalize(input.reflection).xzy).rgb);
+        float3 reflected = uEnvironment.Sample(uEnvironmentSampler, normalize(input.reflection).xzy).rgb;
+        if (!IsMappedRig(marker))
+            base += SampledDisplay(reflected);
     }
 
     // The unlit rig's marker is a shading instruction, not an alpha: what it leaves behind is
@@ -499,7 +503,7 @@ float4 fragmentMain(Varyings input) : SV_Target
     const float3 fillDirection = normalize(float3(0.55, -0.20, -0.55));
 
     float roughness, metallic;
-    float3 normal = RigNormal(input, roughness, metallic);
+    float3 normal = RigNormal(input, gradients, roughness, metallic);
 
     float3 keyColour = float3(push.normalKey0.w, push.normalKey1.w, push.normalKey2.w);
     float3 ambientColour = float3(push.markerExposure.w, push.markerExposure.w, push.markerExposure.w);

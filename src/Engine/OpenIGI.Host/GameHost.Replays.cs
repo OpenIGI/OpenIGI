@@ -57,9 +57,7 @@ public sealed partial class GameHost
     internal ReplayLibrary Replays => _replayLibrary ??= new ReplayLibrary(_logger);
 
     /// <summary>Gets the build's version, as the replays and the rooms are told it.</summary>
-    public static string BuildVersion { get; } = typeof(GameHost).Assembly
-        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev";
+    public static string BuildVersion => Content.SessionContent.BuildVersion;
 
     /// <summary>Arms the recorder for the mission just brought up: its run is recorded from the level's first tick.</summary>
     /// <param name="missionId">The mission.</param>
@@ -78,7 +76,7 @@ public sealed partial class GameHost
         if (!_runSettingsWatched)
         {
             _runSettingsWatched = true;
-            CVarRegistry.Default.AnyChanged += (_, changed) => RunSettingChanged(changed.Variable);
+            CVarRegistry.Default.AnyChanged += OnRunSettingChanged;
         }
     }
 
@@ -152,8 +150,6 @@ public sealed partial class GameHost
     /// <summary>A save was read onto the level: the run from its start is over where the save took over.</summary>
     private void RunSaveLoaded() => FinishRun(ReplayOutcome.Abandoned, "a save was loaded");
 
-    // The recorder's own reasons a single-player run is not one: a game whose runs are held for now, a session, the editor's
-    // play, a replay played back.
     private bool RunRecordable =>
         ReplayCVars.Record.Value
         && !_titleRuntime.Title.RunsHeld
@@ -164,8 +160,9 @@ public sealed partial class GameHost
 
     private void BeginRun(int missionId)
     {
-        if (!RunRecordable)
+        if (!RunRecordable || TitlePlayer?.ScoreSheet(missionId)?.Score is { GameLoads: > 0 })
         {
+            // A save already took over. This run cannot be replayed from the mission start.
             return;
         }
 
@@ -178,12 +175,6 @@ public sealed partial class GameHost
         _runStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _runSettings = Ruleset.Snapshot(CVarRegistry.Default);
         _runUnranked = string.Empty;
-        if (TitlePlayer?.ScoreSheet(missionId)?.Score is { GameLoads: > 0 })
-        {
-            // Begun from a save, not from the start: a replay from the start would not be this run.
-            _run = null;
-            return;
-        }
 
         if (_titleRuntime.Mods.Any())
         {
@@ -210,19 +201,9 @@ public sealed partial class GameHost
         }
 
         _runEventsHeard = events;
-        events.Subscribe((in Game.Events.ObjectiveChanged changed) =>
-        {
-            if (changed.State == Game.World.MissionObjectiveState.Complete)
-            {
-                RunEvent(GhostEventKind.Objective, changed.Slot);
-            }
-        });
-        events.Subscribe((in Game.Events.HumanKilled killed) => RunEvent(GhostEventKind.Kill, killed.Team));
-        events.Subscribe((in Game.Events.AlarmChanged alarm) => RunEvent(GhostEventKind.Alarm, alarm.On ? 1 : 0));
+        ReplayTimeline.Listen(events, RunEvent);
     }
 
-    // Something the run's ghost marks, on the tick it happened: the run being recorded's, or the replay being played's, the first
-    // time its level runs the tick.
     private void RunEvent(GhostEventKind kind, int detail) => RunEventAt(TickOfLevel, kind, detail);
 
     private void RunEventAt(int tick, GhostEventKind kind, int detail)
@@ -264,6 +245,23 @@ public sealed partial class GameHost
 
     // A setting that changes how the level plays, changed while a run is recorded: kept as a command on the tick it came before,
     // so a replay changes it there too; and the run, played under two rules, is ranked under neither.
+    private void OnRunSettingChanged(object? sender, CVarChangedEventArgs changed) => RunSettingChanged(changed.Variable);
+
+    private void ReleaseRunSettings()
+    {
+        if (_runSettingsWatched)
+        {
+            CVarRegistry.Default.AnyChanged -= OnRunSettingChanged;
+            _runSettingsWatched = false;
+        }
+
+        _startAwaitingFiles = null;
+        _tapeCheckpoints.Clear();
+        RestoreReplayThirdPerson();
+        ReturnSettings();
+        RestorePlaytestCheats();
+    }
+
     private void RunSettingChanged(ICVar variable)
     {
         if (_run is not { } run || _runLoad != _levelLoads || (variable.Flags & CVarOptions.Simulation) == 0)
@@ -287,6 +285,8 @@ public sealed partial class GameHost
         }
 
         _run = null;
+        GhostTrack? ghost = _runGhost;
+        _runGhost = null;
         if (outcome == ReplayOutcome.Abandoned && run.Length < ShortestAbandonedRun)
         {
             return;
@@ -297,9 +297,9 @@ public sealed partial class GameHost
         if (outcome != ReplayOutcome.Abandoned && _runLoad == _levelLoads)
         {
             run.Ran(TickOfLevel);
-            if (_runGhost is { } deciding && GhostSource()?.GhostFrame() is { } frame)
+            if (ghost is not null && GhostSource()?.GhostFrame() is { } frame)
             {
-                deciding.Set(TickOfLevel, frame);
+                ghost.Set(TickOfLevel, frame);
             }
         }
 
@@ -326,8 +326,6 @@ public sealed partial class GameHost
             PlayerName(),
             _runStartedAt,
             PlaysCutscenes);
-        GhostTrack? ghost = _runGhost;
-        _runGhost = null;
         if (outcome != ReplayOutcome.Abandoned)
         {
             ghost?.Event(Math.Max(0, run.Length - 1), GhostEventKind.End, outcome == ReplayOutcome.Completed ? 1 : 0);
@@ -335,6 +333,7 @@ public sealed partial class GameHost
 
         ReplayFile replay = new(header, new ReplayResult(outcome, Math.Max(0, run.Length - 1), score, unranked), run) { Ghost = ghost };
         ReplayMade?.Invoke(replay);
+
         OfferRunToBoards(replay, sheet);
         if (!_options.SavesUserFiles)
         {
@@ -357,9 +356,7 @@ public sealed partial class GameHost
     /// <param name="missionId">The mission.</param>
     /// <returns>The files.</returns>
     public Game.Multiplayer.SessionFileList ContentFilesOf(int missionId) =>
-        GameplayRules.Build(
-            missionId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            new Multiplayer.HostSessionFiles(_fileSystem, () => GameplayRules, withoutPins: true));
+        Content.SessionContent.Files(_fileSystem, GameplayRules, missionId);
 
     // The install key's id the player plays under, or nothing while the key is not ready.
     private static string PlayerIdentityId() =>

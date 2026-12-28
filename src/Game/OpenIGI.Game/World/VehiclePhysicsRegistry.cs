@@ -18,9 +18,12 @@ public sealed class VehiclePhysicsRegistry
 {
     private const string LogCategory = "World";
     private const string RotorType = "Rotor";
-    private const string HeliType = "Heli";
-    private const string CarType = "Car";
-    private const string PlaneType = "Plane";
+    private const string HeliType = PlacementTaskTypes.Heli;
+    private const string CarType = PlacementTaskTypes.Car;
+    private const string PlaneType = PlacementTaskTypes.Plane;
+
+    /// <summary>The missile identity exported to physics scripts.</summary>
+    public const string MissileTaskType = "Missile";
 
     /// <summary>The task types Project I.G.I.'s <c>physicsobj</c> scripts name, as constant and type name.</summary>
     public static readonly IReadOnlyList<(string Constant, string Type)> TaskTypes =
@@ -32,7 +35,7 @@ public sealed class VehiclePhysicsRegistry
         ("TASKTYPE_WHEEL", "Wheel"),
         ("TASKTYPE_HELI", HeliType),
         ("TASKTYPE_ROTOR", RotorType),
-        ("TASKTYPE_MISSILE", "Missile"),
+        ("TASKTYPE_MISSILE", MissileTaskType),
         ("TASKTYPE_PLANE", PlaneType),
     ];
 

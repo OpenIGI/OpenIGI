@@ -125,7 +125,7 @@ public sealed partial class GameHost
             : float.PositiveInfinity;
         IReadOnlyList<EnemyOverlayBox> binocularTargets =
             ((showFirstPersonHud && Viewpoint?.IsBinocularsOpen == true) || TitleBinocularsOpen)
-            && _soldiers is { } binocularSoldiers
+            && ActorRoster is { } binocularSoldiers
                 ? binocularSoldiers.BinocularTargets(
                     // Use the same presented eye that rendered the world. The detector owns
                     // authoritative slot lifetime, but its screen rectangle must be projected
@@ -166,7 +166,7 @@ public sealed partial class GameHost
         float? binocularRangeMetres)
     {
         _hudOverlay ??= _presentation.Presenters.Create<MissionPresentationRequest, IMissionHudOverlay>(
-            new MissionPresentationRequest(_device, _hosted, _logger));
+            new MissionPresentationRequest(_device, _hosted, _logger) { Sounds = new InterfaceCueSounds(this) });
         return new MissionHudFrame(
             _window.Width,
             _window.Height,
@@ -195,18 +195,19 @@ public sealed partial class GameHost
     }
 
     /// <summary>The mission's status messages, for a title's player standing in it in the mission's own player's stead.</summary>
+    /// <param name="tactical">Whether the player's display keeps completed notifications on screen longer.</param>
     /// <returns>The messages, or none where the mission has its own player or no messages.</returns>
     /// <remarks>
     /// Another game's player standing in the mission is not the mission's player, so the mission's HUD stands down for it; its
     /// radio and status lines -- Anya's, in the first mission -- are the mission's to say all the same, and the player's own
     /// display shows them in its own look.
     /// </remarks>
-    private List<StatusMessageDisplay> GuestMissionMessages()
+    private List<StatusMessageDisplay> GuestMissionMessages(bool tactical)
     {
         _guestMessages.Clear();
         if (!_mission.HasOwnPlayer && _mission.Progress is { } runtime)
         {
-            _guestMessages.AddRange(runtime.DisplayedMessages);
+            _guestMessages.AddRange(runtime.MessagesWithHistory(tactical ? RemasteredHudPresentation.TacticalMessageHistoryTicks : 0));
         }
 
         return _guestMessages;
@@ -317,7 +318,7 @@ public sealed partial class GameHost
         {
             _device.Set2DProjection(SafeWindowWidth, SafeWindowHeight);
             state.Batch.Begin();
-            titleHud.ShowMissionMessages(GuestMissionMessages());
+            titleHud.ShowMissionMessages(GuestMissionMessages(tacticalMessages));
             titleHud.ShowView(_inspectorEye, _inspectorTangent);
             titleHud.Draw(state.Batch, titleHudPlayer, _window.Width, _window.Height, _options.UiScale);
             state.Batch.End();

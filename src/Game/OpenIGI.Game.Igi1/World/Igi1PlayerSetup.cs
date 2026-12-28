@@ -27,9 +27,9 @@ namespace OpenIGI.Game.Igi1.World;
 /// <param name="animations">The animation sets the rig walks on and its first-person rig is posed by.</param>
 /// <param name="host">What shows and plays it.</param>
 public sealed partial class Igi1PlayerSetup(
-    MissionWorld mission, Igi1PlayerHarm harm, Igi1MissionAudio audio, Igi1HumanSounds sounds, Igi1PlayerAnimations animations, IPlayerSetupHost host) : IPlayerBringUp
+    MissionWorld mission, Igi1PlayerHarm harm, Igi1MissionAudio audio, Igi1HumanSounds sounds, Igi1PlayerAnimations animations, IPlayerSetupHost host)
 {
-    /// <inheritdoc/>
+    /// <summary>Gets the animations used to pose the player in third person.</summary>
     public BoneAnimationSet? BodyAnimations => animations.Body;
 
     /// <summary>Gets the weapon table, once <see cref="Begin"/> has read it.</summary>
@@ -62,11 +62,6 @@ public sealed partial class Igi1PlayerSetup(
     /// <returns>The spawn, or <see langword="null"/> before <see cref="Begin"/> or for a level that declares none.</returns>
     public PlayerSpawnPoint? LevelSpawn() =>
         _bringUp is { } b && PlayerSpawn.TryFindGameplay(b.LevelRoot, out PlayerSpawnPoint spawn) ? spawn : null;
-
-
-    /// <inheritdoc/>
-    void IPlayerBringUp.Begin(LoadedMission loaded, LevelTask levelRoot, ObjectCollisionIndex solids, MissionStringResolver missionText) =>
-        Begin(loaded, levelRoot, solids, missionText);
 
     /// <summary>Arms the level's vehicles from the weapon table, against the rig being brought up.</summary>
     /// <param name="loaded">The mission's descriptor, packs and terrain.</param>
@@ -134,7 +129,7 @@ public sealed partial class Igi1PlayerSetup(
     public void ConnectSoldiers(Action<Vector3d> deflected)
     {
         _deflected = deflected;
-        if (mission.SoldierPresenter is { } guards)
+        if (mission.Soldiers is { } guards)
         {
             ConnectSoldiers(Candidate, guards, deflected);
         }
@@ -276,6 +271,7 @@ public sealed partial class Igi1PlayerSetup(
 
             mission.GunPickups = GunPickupRegistry.Build(levelRoot, weaponRoster, ammoTable, host.Game.Variables);
             GunPickupRegistry gunPickups = mission.GunPickups;
+            gunPickups.UseWeaponModels(loaded.TryGetModel, mission.MagicObjects);
 
             // A taken gun's task is deleted by its own update where the level walk reaches it (0x46CEA0), not by the
             // touch. The walk was bound before the player came up, so the pickups join it here.
@@ -329,6 +325,9 @@ public sealed partial class Igi1PlayerSetup(
     /// <remarks>Everything <see cref="Begin"/> does for the one rig it makes; a co-op session's other players are wired the same way.</remarks>
     private void WirePlayer(PlayerCamera candidate, LoadedMission loaded)
     {
+        // Local and remote input both read the current cab position, including on the very first tick.
+        candidate.CanJump = () => mission.Elevators?.IsPlayerInsideElevator(candidate.Body.Position, out _) != true;
+
         // The mine weapon lays nothing on a pane, a door or a vehicle (0x4755A0); its model's bound and magic vertex 0 are
         // what a blast is measured against and where its own starts.
         candidate.MineSurfaceRefused = hit => RefusesMine(hit);
@@ -396,7 +395,7 @@ public sealed partial class Igi1PlayerSetup(
             {
                 // An AmmoPickup hands its ammunition to whoever took it (0x46D990), the award at the same edge as the cue so
                 // the object, the count and the sound cannot drift apart; an explicit task payload wins over the catalogue.
-                bool ammunition = string.Equals(pickup.Task.Type.Name, "AmmoPickup", StringComparison.Ordinal);
+                bool ammunition = pickup.IsAmmunition;
                 if (candidate.Weapons is { } weapons
                     && mission.AmmoTypes is { } ammoTypes
                     && AmmoPickupCatalog.TryResolve(pickup, ammoTypes, out AmmoType ammo))
@@ -464,7 +463,7 @@ public sealed partial class Igi1PlayerSetup(
         extra.Body.SetFallImpactSink(impact => harm.ResolvePlayerFallImpact(extra, impact));
 
         // The partner's rounds reach the soldiers as the mission's own player's do.
-        if (mission.SoldierPresenter is { } guards)
+        if (mission.Soldiers is { } guards)
         {
             ConnectSoldiers(extra, guards, _deflected ?? (static _ => { }), soldiersThrowHere: false);
         }
@@ -572,7 +571,7 @@ public sealed partial class Igi1PlayerSetup(
         }
 
         // The garrote, carried in every mission with the knife's grip.
-        if (GameplayCVars.Garrote.Value && roster.Weapons.FirstOrDefault(static w => w.Category == WeaponCategory.Knife) is { } knife)
+        if (Igi1GameplayCVars.Garrote.Value && roster.Weapons.FirstOrDefault(static w => w.Category == WeaponCategory.Knife) is { } knife)
         {
             candidate.Carry(Igi1GarroteWeapon.From(knife));
             candidate.Weapons?.EnsureCycleContains(Igi1GarroteWeapon.Id);
@@ -594,17 +593,17 @@ public sealed partial class Igi1PlayerSetup(
 
     /// <summary>Offers the player's rounds, blasts, noise and grenades to the soldiers, which own their own health.</summary>
     /// <param name="candidate">The player's rig.</param>
-    /// <param name="guards">The soldiers as they are drawn, whose drawn poses the player's rounds strike.</param>
+    /// <param name="soldiers">The mission's live soldier roster and shot bodies.</param>
     /// <param name="deflected">Where a glancing round whizzes.</param>
     /// <param name="soldiersThrowHere">
     /// Whether the soldiers' grenades fly in this rig's pool: the mission's own player's. A co-op partner's rig keeps its
     /// own, and taking the soldiers' with it left every lob a guard made after someone joined in a pool only that partner's
     /// commands step -- frozen while it lay dead, orphaned when it left.
     /// </param>
-    public void ConnectSoldiers(PlayerCamera candidate, ISoldierPresenter guards, Action<Vector3d> deflected, bool soldiersThrowHere = true)
+    public void ConnectSoldiers(PlayerCamera candidate, SoldierSimulation soldiers, Action<Vector3d> deflected, bool soldiersThrowHere = true)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        ArgumentNullException.ThrowIfNull(guards);
+        ArgumentNullException.ThrowIfNull(soldiers);
         ArgumentNullException.ThrowIfNull(deflected);
 
         // The round goes to the level's bodies -- this game's soldiers, and any a mod brings -- as the shot's trace meets them.
@@ -617,8 +616,8 @@ public sealed partial class Igi1PlayerSetup(
                 alreadyHeard,
                 struck => new Igi1WeaponHit(struck, origin, end, damageFactor, category, Shooter: null, FromPlayer: true, candidate.Shots, candidate.Weapons?.InHand?.Weapon.ScriptId).ToShared(),
                 out hit, category, candidate.Weapons?.InHand?.Weapon.BulletsPerRound ?? 1);
-        candidate.HumanProbes = guards.Simulation.Probe();
-        HumanProximityCast soldierProximity = guards.Simulation.ProximityProbe();
+        candidate.HumanProbes = soldiers.Probe();
+        HumanProximityCast soldierProximity = soldiers.ProximityProbe();
         candidate.HumanProximityTargets = (Vector3d center, float radiusUnits, out HumanProximityTarget target) =>
         {
             bool found = soldierProximity(center, radiusUnits, out target);
@@ -634,11 +633,10 @@ public sealed partial class Igi1PlayerSetup(
 
             return found;
         };
-        Igi1PlayerHearing.Attach(candidate, guards.Simulation);
+        Igi1PlayerHearing.Attach(candidate, soldiers);
 
         // Moves from behind and the body drag: the soldiers are the targets and the bodies, the world's line test the reach,
         // and a struggle a noise the guards around hear and come to see.
-        SoldierSimulation soldiers = guards.Simulation;
         candidate.CloseCombatTargets = soldiers.CloseCombatTargets;
         candidate.DraggableBodies = soldiers.DraggableBodies;
         candidate.FinishableBodies = soldiers.FinishableBodies;
@@ -672,8 +670,8 @@ public sealed partial class Igi1PlayerSetup(
         candidate.Grenades.MineSensors = () =>
         {
             places.Clear();
-            guards.Simulation.AddHumanPlaces(places);
-            float radius = guards.Simulation.PlayerHumanRadius;
+            soldiers.AddHumanPlaces(places);
+            float radius = soldiers.PlayerHumanRadius;
             if (mission.Player is { } own)
             {
                 places.Add(new HumanPlace(own.Body.Origin, radius));
@@ -685,7 +683,7 @@ public sealed partial class Igi1PlayerSetup(
             }
 
             // The rig being brought up, before it is the mission's own player or one of the partners.
-            if (!ReferenceEquals(mission.Player, candidate) && !mission.Partners.Any(p => ReferenceEquals(p.Player, candidate)))
+            if (!ReferenceEquals(mission.LevelProjectileRig, candidate) && !mission.Partners.Any(p => ReferenceEquals(p.Player, candidate)))
             {
                 places.Add(new HumanPlace(candidate.Body.Origin, radius));
             }
@@ -697,14 +695,14 @@ public sealed partial class Igi1PlayerSetup(
         // bounce and detonate through the same simulation and the same drain.
         if (soldiersThrowHere)
         {
-            guards.Simulation.SetGrenades(candidate.Grenades);
+            soldiers.SetGrenades(candidate.Grenades);
         }
     }
 
     // 0x4755A0 refuses a contact whose task is a Glass, a Door or a Vehicle (Heli, Missile, Train, Plane, Car, KnifeStab).
     private bool RefusesMine(WorldTraceHit hit)
     {
-        if (hit.Owner?.Type.Name is "Door" or "Heli" or "Missile" or "Train" or "Plane" or "Car" or "KnifeStab")
+        if (hit.Owner is { } owner && Igi1TaskTypes.RefusesMine(owner))
         {
             return true;
         }

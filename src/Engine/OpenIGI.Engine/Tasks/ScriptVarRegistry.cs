@@ -37,6 +37,13 @@ public sealed class ScriptVarRegistry
     /// <summary>Gets every bound name (<c>CutScene_1200.isRun</c>), task by task.</summary>
     public IEnumerable<string> BoundNames => _byTask.Values.SelectMany(static names => names);
 
+    [Core.Simulation.DerivedState]
+    private string[]? _orderedNames;
+
+    /// <summary>Gets the distinct exported names in replay order, invalidated on every binding change.</summary>
+    public ReadOnlySpan<string> OrderedBoundNames =>
+        _orderedNames ??= [.. BoundNames.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     /// <summary>Gets the number of live bindings.</summary>
     public int Count
     {
@@ -180,6 +187,7 @@ public sealed class ScriptVarRegistry
         if (!names.Contains(symbol))
         {
             names.Add(symbol);
+            _orderedNames = null;
         }
 
         return symbol;
@@ -259,6 +267,7 @@ public sealed class ScriptVarRegistry
             return;
         }
 
+        _orderedNames = null;
         foreach (string symbol in names)
         {
             _symbols.Unregister(symbol);
@@ -301,6 +310,7 @@ public sealed class ScriptVarRegistry
         }
 
         _symbols.Unregister(symbol);
+        _orderedNames = null;
         if (names.Count == 0)
         {
             _byTask.Remove(task);

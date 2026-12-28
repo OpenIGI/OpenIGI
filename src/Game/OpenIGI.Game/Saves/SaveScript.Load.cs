@@ -328,7 +328,9 @@ public static partial class SaveScript
         {
             int id = call.GetInt32(next++);
             string type = call.GetText(next++);
-            return byId.GetValueOrDefault(id) is { } task && task.Type.Name == type ? task : null;
+            return byId.GetValueOrDefault(id) is { } task
+                && task.Tree.Types.TryGet(type, out TaskType? expected)
+                && task.Type == expected ? task : null;
         }
 
         private GameTask? FindReference(ISaveArguments call, StateReader reader)

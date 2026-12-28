@@ -630,7 +630,7 @@ public static class LampDetector
                 && data.Length >= 4
                 && TexFile.IsTexture(data.Span))
             {
-                look = Measure(TexFile.LoadLevelZero(data.Span));
+                look = Measure(TexFile.LoadLevelZero(data));
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException)

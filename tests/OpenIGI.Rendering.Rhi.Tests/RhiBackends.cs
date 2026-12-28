@@ -59,6 +59,9 @@ public sealed class RhiBackendHost : IDisposable
 /// </remarks>
 public static class RhiBackends
 {
+    /// <summary>GLFW and Silk.NET share process-wide callbacks while looking up OpenGL entry points.</summary>
+    public const string CollectionName = "Offscreen graphics contexts";
+
     /// <summary>The backend every other one is compared with.</summary>
     public const string Reference = "Vulkan";
 

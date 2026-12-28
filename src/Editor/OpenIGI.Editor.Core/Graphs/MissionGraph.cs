@@ -31,8 +31,11 @@ public sealed class MissionGraph
     private readonly Dictionary<(GraphNodeKey Task, string Parameter), GraphPinRef> _roots = [];
     private Dictionary<GraphPinRef, GraphPinRef>? _sources;
 
-    private MissionGraph()
+    private readonly LevelExpressionDialect _dialect;
+
+    private MissionGraph(LevelExpressionDialect dialect)
     {
+        _dialect = dialect;
     }
 
     /// <summary>Gets every node, by key.</summary>
@@ -58,7 +61,7 @@ public sealed class MissionGraph
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(catalogue);
         ArgumentNullException.ThrowIfNull(vocabulary);
-        MissionGraph graph = new();
+        MissionGraph graph = new(dialect);
         Dictionary<int, TaskGraphNode> byId = [];
         HashSet<int> repeated = [.. document.EnumerateTasks().Where(static t => t.Id >= 0).GroupBy(static t => t.Id)
             .Where(static g => g.Count() > 1).Select(static g => g.Key)];
@@ -210,7 +213,7 @@ public sealed class MissionGraph
     }
 
     // EditVariable_N.nValue == 0 && (X), no Sub: the condition X, as written after the "&&".
-    private static string? LatchOf(MissionTask task)
+    private string? LatchOf(MissionTask task)
     {
         if (task.TypeName != "EditVariable"
             || task.FindParameter("Add") is not { Arguments: [QscStringLiteral { Value: { Length: > 0 } add }] }
@@ -222,7 +225,7 @@ public sealed class MissionGraph
         string self = string.Create(CultureInfo.InvariantCulture, $"EditVariable_{task.Id}.nValue");
         try
         {
-            ScriptExpression tree = ScriptExpressionParser.Parse(LevelExpression.Compile(add, self[..^7], LevelExpressionDialect.Igi1));
+            ScriptExpression tree = ScriptExpressionParser.Parse(LevelExpression.Compile(add, self[..^7], _dialect));
             bool latch = tree is { Kind: ScriptExpressionKind.Operator, Operator: ScriptOperator.LogicalAnd, Left: { } test }
                 && test is { Kind: ScriptExpressionKind.Operator, Operator: ScriptOperator.Equal, Left.Text: { } name, Right: { Kind: ScriptExpressionKind.Number, Number: 0 } }
                 && name == self;

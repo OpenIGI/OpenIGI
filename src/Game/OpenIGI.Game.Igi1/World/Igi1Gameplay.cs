@@ -1,4 +1,6 @@
+using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Core.Graphics;
 using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Level;
@@ -11,10 +13,11 @@ namespace OpenIGI.Game.Igi1.World;
 /// Project I.G.I.'s mission as the host runs it: its world, how it is brought up, how each tick runs, what hurts the player
 /// and how the blasts resolve.
 /// </summary>
-public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallySource, OpenIGI.Game.Multiplayer.IReplicatedTitle, OpenIGI.Game.Replays.ISimulationDigest, OpenIGI.Game.Replays.IGhostSource
+public sealed class Igi1Gameplay : IRiggedMission, ISolvableMission, IShotTallySource, OpenIGI.Game.Multiplayer.IReplicatedTitle, OpenIGI.Game.Replays.ISimulationDigest, OpenIGI.Game.Replays.IGhostSource
 {
     private readonly IMissionHostServices _host;
     private readonly Igi1SimulationDigest _digest = new();
+    private Igi1CutscenePreview? _preview;
 
     /// <summary>Initializes a new instance of the <see cref="Igi1Gameplay"/> class.</summary>
     /// <param name="host">What shows and plays it.</param>
@@ -33,7 +36,7 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
         World.RoundContact = Blasts.ApplyRoundContact;
         World.PlayerEvents = new Igi1PlayerEvents(World, Harm);
         Setup = new Igi1MissionSetup(World, Harm, Blasts, Sounds, Audio, Impacts, host);
-        Tick = new Igi1MissionTick(World, Harm, Blasts, Audio, host);
+        Tick = new Igi1MissionTick(World, Harm, Blasts, Audio, Sounds, Impacts, host);
         ComputerWorld = new OpenIGI.Game.Igi1.Computer.Igi1ComputerWorld(World, Audio);
         World.Computer = new OpenIGI.Game.Igi1.Computer.Igi1Computer(ComputerWorld);
     }
@@ -42,7 +45,7 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
     public MissionWorld World { get; } = new();
 
     /// <inheritdoc/>
-    public IMissionCutscenePreview? CutscenePreview => field ??= new Igi1CutscenePreview(this);
+    public IMissionCutscenePreview? CutscenePreview => _preview ??= new Igi1CutscenePreview(this);
 
     /// <summary>Gets what hurts a player of the mission -- its own or a co-op partner -- and how it dies.</summary>
     public Igi1PlayerHarm Harm { get; }
@@ -60,7 +63,7 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
     /// (<see cref="OpenIGI.Game.Saves.SaveGameLock"/>): not for its host either, and not while it waits alone for others.
     /// </remarks>
     public ITitleSaveGames? SaveGames =>
-        GameplayCVars.Igi1Saves.Value && !OpenIGI.Game.Saves.SaveGameLock.IsHeld && !World.CoopClient && World.NetworkPlayers.Count == 0
+        Igi1GameplayCVars.Saves.Value && !OpenIGI.Game.Saves.SaveGameLock.IsHeld && !World.CoopClient && World.NetworkPlayers.Count == 0
             ? Saves
             : null;
 
@@ -183,24 +186,38 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
     private (OpenIGI.Game.Weapons.WeaponTypeRegistry, OpenIGI.Game.Weapons.AmmoTypeRegistry)? _menuArsenal;
 
     /// <inheritdoc/>
-    IMissionTick IHostedMission.Tick => Tick;
+    public void Advance() => Tick.Run();
 
     /// <inheritdoc/>
-    IMissionSetup IHostedMission.Setup => Setup;
+    void IRiggedMission.BreakIntoOutro() => Tick.BreakIntoOutro();
 
     /// <inheritdoc/>
-    IMissionAudio IHostedMission.Audio => Audio;
+    IMissionAudio IRiggedMission.Audio => Audio;
 
     /// <inheritdoc/>
-    IMissionCries IHostedMission.Sounds => Sounds;
+    void IRiggedMission.RegisterCommands(ConsoleSystem console, Func<Camera3D> eye, IOpenIgiLogger logger) =>
+        Impacts.Register(console, eye, logger);
 
     /// <inheritdoc/>
-    IMissionImpacts IHostedMission.Impacts => Impacts;
+    MissionRig IRiggedMission.PrepareRig(MissionLevelBuild build, MissionLaunch launch) =>
+        NewPlayerSetup().Prepare(build, launch);
 
     /// <inheritdoc/>
-
-    /// <inheritdoc/>
-    IPlayerBringUp IHostedMission.NewPlayerSetup() => NewPlayerSetup();
+    public void ReleaseRuntimes()
+    {
+        Saves = null;
+        PlayerSetup = null;
+        _preview?.Force(null);
+        Harm.HarmTaken = null;
+        Impacts.Recorded = null;
+        Impacts.Runtime.Clear();
+        Tick.ReleaseLevel();
+        Blasts.ReleaseLevel();
+        ComputerWorld.ReleaseLevel();
+        World.ReleaseRuntimes();
+        Sounds.ResetWindows();
+        Audio.ReleaseLevel();
+    }
 
     /// <inheritdoc/>
     public void AddMissionSystems(LevelSystems<MissionLevelBuild> systems) => Igi1MissionSystems.AddTo(systems, this, _host, _host);
@@ -270,7 +287,7 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
     // Every player's rig: the mission's own and each partner's, whose weapons leave their marks in the level.
     private IEnumerable<Player.PlayerCamera> Rigs()
     {
-        if (World.Player is { } own)
+        if (World.LevelProjectileRig is { } own)
         {
             yield return own;
         }
@@ -283,7 +300,7 @@ public sealed class Igi1Gameplay : IHostedMission, ISolvableMission, IShotTallyS
 
     /// <inheritdoc/>
     public OpenIGI.Game.Multiplayer.IReplicatedWorld CreateReplicatedWorld(bool includesHost) =>
-        new Multiplayer.Igi1ReplicatedWorld(this) { IncludesHost = includesHost };
+        new Multiplayer.Igi1ReplicatedWorld(this, includesHost);
 
     /// <inheritdoc/>
     public OpenIGI.Game.Multiplayer.IReplicatedClientWorld CreateClientWorld() => new Multiplayer.Igi1ClientWorld(this);

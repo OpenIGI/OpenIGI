@@ -134,7 +134,10 @@ public sealed partial class RecordingGraphicsDevice
                 $"A face of a {edge}-texel cube holds {edge * edge} texels, not {pixels.Length}.");
         }
 
-        Record(CubeFaceUploads, (cube, face, pixels.ToArray()));
+        if (IsRecording)
+        {
+            CubeFaceUploads.Add((cube, face, pixels.ToArray()));
+        }
     }
 
     /// <summary>The texture-quality settings applied, in order.</summary>

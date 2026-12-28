@@ -51,7 +51,11 @@ public sealed class ImpactEffectRuntime
     /// <summary>How many bodies may hold blood systems at once.</summary>
     public const int BloodBodyCapacity = 32;
 
-    private IgiRandom _random;
+    private readonly IgiRandom _random;
+
+    // Blood is optional. A renderer may also replace a wound with its own decals. Neither that
+    // choice nor a droplet subsequently hitting a wall can consume a guard's next random number.
+    private readonly IgiRandom _bloodRandom = new();
 
     private readonly DropletLanding _landing;
     private WorldRayCast? _walls;
@@ -67,6 +71,7 @@ public sealed class ImpactEffectRuntime
     public ImpactEffectRuntime(IgiRandom? random = null)
     {
         _random = random ?? new IgiRandom();
+        _bloodRandom.SeedForLevel();
         _landing = new DropletLanding(this);
         Explosions = new Igi1ExplosionRuntime(_random, Particles);
     }
@@ -85,15 +90,6 @@ public sealed class ImpactEffectRuntime
         stream.Seed(0xC8FB1A07u, 0x39EA7756u, 0x7FF13CCDu);
         stream.Mix(0x12332D53u);
         return stream;
-    }
-
-    /// <summary>Draws from the level's one stream from now on, as every retail effect does.</summary>
-    /// <param name="random">The level stream.</param>
-    public void UseRandom(IgiRandom random)
-    {
-        ArgumentNullException.ThrowIfNull(random);
-        _random = random;
-        Explosions.UseRandom(random);
     }
 
     /// <summary>Gets the level's explosions -- a round's chips among them, each an <c>Explosion0</c> of no FireBalls.</summary>
@@ -138,10 +134,15 @@ public sealed class ImpactEffectRuntime
     /// <summary>Drops every live effect, as changing level does.</summary>
     public void Clear()
     {
+        _bloodRandom.SeedForLevel();
         Particles.Clear();
         Explosions.Clear();
         _pendingChips.Clear();
         _blood.Clear();
+        _idleBodies.Clear();
+        _walls = null;
+        _marks = null;
+        _materials = null;
     }
 
     /// <summary>Runs one surface hit's <c>GunShotEffect</c>.</summary>
@@ -150,6 +151,7 @@ public sealed class ImpactEffectRuntime
     /// <param name="direction">The round's travel direction.</param>
     /// <param name="effect">The struck material's effect block.</param>
     /// <param name="struckHuman">Whether the object hit was a human.</param>
+    /// <param name="visible">Whether to emit visible particles. The level takes the same random draws in either case.</param>
     /// <remarks>
     /// The mark is deliberately not this method's business: <see cref="BulletMarks.TryAdd"/> already
     /// does that part of <c>0x438440</c>, and it is the part with no flag on it.
@@ -159,12 +161,13 @@ public sealed class ImpactEffectRuntime
         Vector3f normal,
         Vector3f direction,
         in GunShotEffect effect,
-        bool struckHuman)
+        bool struckHuman,
+        bool visible = true)
     {
         // 0x4384C9 — the chips, before the mark and the puff.
         if (GunShotImpactEffects.ThrowsFragments(effect, struckHuman))
         {
-            SpawnFragments(position, direction, effect.Model);
+            ThrowChips(PrepareChips(position, direction, effect.Model, visible));
         }
 
         // 0x43856B — one coin, then two quads.
@@ -173,20 +176,7 @@ public sealed class ImpactEffectRuntime
             return;
         }
 
-        Vector3f lift = normal.ReciprocalNormalizedOr(Vector3f.UnitZ) * GunShotImpactEffects.PuffLiftInUnits;
-        Vector3d first = new(position.X + lift.X, position.Y + lift.Y, position.Z + lift.Z);
-        Vector3d second = new(
-            first.X,
-            first.Y,
-            first.Z + GunShotImpactEffects.PuffSecondRiseInUnits);
-
-        float rise = GunShotImpactEffects.PuffRiseSpeed(_random.NextSingle());
-        float alpha = (_random.NextSingle() * GunShotImpactEffects.PuffAlphaRange)
-            + GunShotImpactEffects.PuffAlphaMinimum;
-
-        float firstSpin = GunShotImpactEffects.Spin(_random.NextSingle());
-        float secondSpin = GunShotImpactEffects.Spin(_random.NextSingle());
-        Puff(first, second, rise, alpha, firstSpin, secondSpin);
+        SpawnPuff(position, normal, visible);
     }
 
     /// <summary>Runs one recorded impact's <c>GunShotEffect</c> in the original's order (<c>0x438440</c>).</summary>
@@ -216,14 +206,7 @@ public sealed class ImpactEffectRuntime
     {
         if (effect.LeavesMark && !struckHuman)
         {
-            int count = GunShotImpactEffects.FragmentCount(
-                (int)_random.NextBounded(GunShotImpactEffects.FragmentCountRange));
-            Vector3f tumble = new(
-                _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians,
-                _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians,
-                _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians);
-            _pendingChips.Add(new PendingChips(
-                position, vector, effect.Model, count, tumble, visible && effect.Model.Length > 0));
+            _pendingChips.Add(PrepareChips(position, vector, effect.Model, visible));
         }
 
         if (!effect.SpawnsParticles || struckHuman || (_random.NextRaw() & 1) == 0)
@@ -231,9 +214,11 @@ public sealed class ImpactEffectRuntime
             return;
         }
 
-        Vector3f lift = normal.ReciprocalNormalizedOr(new Vector3f(0f, 0f, 1f)) * GunShotImpactEffects.PuffLiftInUnits;
-        Vector3d first = new(position.X + lift.X, position.Y + lift.Y, position.Z + lift.Z);
-        Vector3d second = new(first.X, first.Y, first.Z + GunShotImpactEffects.PuffSecondRiseInUnits);
+        SpawnPuff(position, normal, visible);
+    }
+
+    private void SpawnPuff(Vector3d position, Vector3f normal, bool visible)
+    {
         float rise = GunShotImpactEffects.PuffRiseSpeed(_random.NextSingle());
         float alpha = (_random.NextSingle() * GunShotImpactEffects.PuffAlphaRange)
             + GunShotImpactEffects.PuffAlphaMinimum;
@@ -244,6 +229,9 @@ public sealed class ImpactEffectRuntime
             return;
         }
 
+        Vector3f lift = normal.ReciprocalNormalizedOr(Vector3f.UnitZ) * GunShotImpactEffects.PuffLiftInUnits;
+        Vector3d first = new(position.X + lift.X, position.Y + lift.Y, position.Z + lift.Z);
+        Vector3d second = new(first.X, first.Y, first.Z + GunShotImpactEffects.PuffSecondRiseInUnits);
         Puff(first, second, rise, alpha, firstSpin, secondSpin);
     }
 
@@ -290,7 +278,7 @@ public sealed class ImpactEffectRuntime
         // 0x463B9C: the splash on whatever stood behind the target, three metres on.
         BloodReport report = StampBackstop(position, line, walls, marks, materials);
 
-        BleedingOf(owner).Spray(Particles, BloodEffects.Tuning, position, line, _random, BloodTuning.Unlit, _mistFrameCount, _landing);
+        BleedingOf(owner).Spray(Particles, BloodEffects.Tuning, position, line, _bloodRandom, BloodTuning.Unlit, _mistFrameCount, _landing);
         return report with { Sprayed = true };
     }
 
@@ -339,7 +327,7 @@ public sealed class ImpactEffectRuntime
             GunShotImpactEffects.PuffHoldTicks, GunShotImpactEffects.PuffFadeTicks);
     }
 
-    private void SpawnFragments(Vector3d position, Vector3f direction, string model)
+    private PendingChips PrepareChips(Vector3d position, Vector3f direction, string model, bool visible)
     {
         int count = GunShotImpactEffects.FragmentCount(
             (int)_random.NextBounded(GunShotImpactEffects.FragmentCountRange));
@@ -350,7 +338,7 @@ public sealed class ImpactEffectRuntime
             _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians,
             _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians,
             _random.NextSingle() * GunShotImpactEffects.FragmentTumbleRadians);
-        ThrowChips(new PendingChips(position, direction, model, count, tumble, model.Length > 0));
+        return new PendingChips(position, direction, model, count, tumble, visible && model.Length > 0);
     }
 
     // 0x438440's Explosion_New: no damage, a 2048 size (so the chips fall at 0.45 of the blast gravity), no FireBalls, the
@@ -432,8 +420,8 @@ public sealed class ImpactEffectRuntime
             return new BloodReport(false, true, hit.Material, false, hit.Distance);
         }
 
-        float radius = BloodEffects.BackstopRadius(_random.NextSingle());
-        string texture = BloodEffects.BackstopTextures[(int)_random.NextBounded(2)];
+        float radius = BloodEffects.BackstopRadius(_bloodRandom.NextSingle());
+        string texture = BloodEffects.BackstopTextures[(int)_bloodRandom.NextBounded(2)];
         marks.AddMark(Lift(hit), hit.Normal, texture, radius);
         return new BloodReport(false, true, hit.Material, true, hit.Distance);
     }
@@ -453,8 +441,8 @@ public sealed class ImpactEffectRuntime
         }
 
         // 0x4640B0 draws the size and the texture before the struck object's decal handler decides on its material.
-        float radius = BloodEffects.DropletMarkRadius(_random.NextSingle());
-        string texture = BloodEffects.DropletTextures[(int)_random.NextBounded(2)];
+        float radius = BloodEffects.DropletMarkRadius(_bloodRandom.NextSingle());
+        string texture = BloodEffects.DropletTextures[(int)_bloodRandom.NextBounded(2)];
         if (materials is null
             || !materials.TryGet(contact.Hit.Material, out GameMaterial? material)
             || material is null

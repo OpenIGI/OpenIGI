@@ -29,7 +29,7 @@ public sealed class RadioChatterTests
         IgiRandom expected = IgiRandom.Seeded();
         RadioChatter radio = new();
 
-        RadioStep step = radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, drawn);
+        RadioStep step = radio.Step(isOn: true, drawn);
 
         int slot = (int)expected.NextBounded(RadioChatter.SoundSlots);
         int gap = (int)expected.NextBounded(RadioChatter.SoundGapTicks) + RadioChatter.SoundGapTicks;
@@ -44,11 +44,12 @@ public sealed class RadioChatterTests
     {
         IgiRandom random = IgiRandom.Seeded();
         RadioChatter radio = new();
-        radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, random);
+        radio.Step(isOn: true, random);
+        radio.Playback = new SoundPlayback(1.0);
         int countdown = radio.Countdown;
         uint next = Peek(random);
 
-        RadioStep step = radio.Step(isOn: true, holdsVoice: true, voicePlaying: true, random);
+        RadioStep step = radio.Step(isOn: true, random);
 
         Assert.Equal(default, step);
         Assert.Equal(countdown, radio.Countdown);
@@ -60,21 +61,22 @@ public sealed class RadioChatterTests
     {
         IgiRandom random = IgiRandom.Seeded();
         RadioChatter radio = new();
-        radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, random);
+        radio.Step(isOn: true, random);
+        radio.Playback = new SoundPlayback(1.0 / 30.0);
         int gap = radio.Countdown;
 
-        RadioStep ended = radio.Step(isOn: true, holdsVoice: true, voicePlaying: false, random);
+        RadioStep ended = radio.Step(isOn: true, random);
         Assert.True(ended.Drop);
         Assert.Null(ended.Play);
-        Assert.Equal(gap - 1, radio.Countdown);
+        Assert.Equal(gap, radio.Countdown);
 
-        for (int i = 1; i < gap; i++)
+        for (int i = 0; i < gap; i++)
         {
-            Assert.Null(radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, random).Play);
+            Assert.Null(radio.Step(isOn: true, random).Play);
         }
 
         Assert.Equal(0, radio.Countdown);
-        Assert.NotNull(radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, random).Play);
+        Assert.NotNull(radio.Step(isOn: true, random).Play);
     }
 
     [Fact]
@@ -82,15 +84,16 @@ public sealed class RadioChatterTests
     {
         IgiRandom random = IgiRandom.Seeded();
         RadioChatter radio = new();
-        radio.Step(isOn: true, holdsVoice: false, voicePlaying: false, random);
+        radio.Step(isOn: true, random);
+        radio.Playback = new SoundPlayback(double.PositiveInfinity);
 
-        RadioStep off = radio.Step(isOn: false, holdsVoice: true, voicePlaying: true, random);
+        RadioStep off = radio.Step(isOn: false, random);
         Assert.True(off.Silence);
         Assert.True(off.Drop);
         Assert.True(off.Shutdown);
         Assert.Null(off.Play);
 
-        RadioStep still = radio.Step(isOn: false, holdsVoice: false, voicePlaying: false, random);
+        RadioStep still = radio.Step(isOn: false, random);
         Assert.Equal(default, still);
     }
 

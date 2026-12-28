@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.World;
 
@@ -33,7 +34,7 @@ public readonly record struct SkyDomeColours(
     Vector3f Bottom2)
 {
     /// <summary>The task type the level declares its sky as.</summary>
-    public const string TaskTypeName = "FlatSky";
+    public const string TaskTypeName = SkyDomePalette.SkyType;
 
     /// <summary>The dome luminance at or under which a level is drawn as night.</summary>
     /// <remarks>
@@ -76,44 +77,15 @@ public readonly record struct SkyDomeColours(
         ArgumentNullException.ThrowIfNull(levelRoot);
 
         colours = default;
-        if (Find(levelRoot) is not { } sky)
+        if (levelRoot.DescendantsOfType(TaskTypeName, includeSelf: true).FirstOrDefault() is not { } sky)
         {
             return false;
         }
 
-        Vector3f middle2 = Colour(sky, "SkyDome Middle Colour 2");
-        Vector3f bottom2 = Colour(sky, "SkyDome Bottom Colour 2");
-        bool snap = sky.TryGetValue("SkyDome Snap Colours", out object? value) && value is true;
-
-        colours = new SkyDomeColours(
-            Colour(sky, "SkyDome Top Colour"),
-            snap ? middle2 : Colour(sky, "SkyDome Middle Colour 1"),
-            middle2,
-            snap ? bottom2 : Colour(sky, "SkyDome Bottom Colour 1"),
-            bottom2);
+        SkyDomePalette palette = SkyDomePalette.Read(sky);
+        colours = new SkyDomeColours(palette.Top, palette.Middle1, palette.Middle2, palette.Bottom1, palette.Bottom2);
         return true;
     }
 
     private static float Luminance(Vector3f c) => (c.X * 0.2126f) + (c.Y * 0.7152f) + (c.Z * 0.0722f);
-
-    private static Vector3f Colour(DeclaredTask task, string name) =>
-        task.TryGetValue(name, out object? value) && value is Vector3f colour ? colour : default;
-
-    private static DeclaredTask? Find(GameTask task)
-    {
-        if (task is DeclaredTask declared && string.Equals(declared.Type.Name, TaskTypeName, StringComparison.Ordinal))
-        {
-            return declared;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (Find(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
 }

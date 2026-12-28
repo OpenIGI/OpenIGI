@@ -1,10 +1,10 @@
 using System.Text.Json;
 using OpenIGI.Core.Diagnostics;
-using OpenIGI.Composition;
-using OpenIGI.Core.Titles;
-using OpenIGI.Engine.Titles;
-using OpenIGI.Host;
-using OpenIGI.Rendering.Headless;
+using OpenIGI.Game.Hosting;
+using OpenIGI.Game.Multiplayer;
+using OpenIGI.Game.Replays;
+using OpenIGI.Host.Content;
+using OpenIGI.Simulation.Composition;
 
 namespace OpenIGI.Server;
 
@@ -31,9 +31,15 @@ internal static class FingerprintMode
     public static int Run(string[] args)
     {
         int files = Array.FindIndex(args, static a => a.Equals("-files", StringComparison.OrdinalIgnoreCase));
-        if (files >= 0 && files + 2 < args.Length)
+        if (files >= 0)
         {
-            return Files(args[files + 1], int.Parse(args[files + 2], System.Globalization.CultureInfo.InvariantCulture));
+            if (files + 2 >= args.Length
+                || !int.TryParse(args[files + 2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int missionId))
+            {
+                return VerifyMode.Unchecked;
+            }
+
+            return Files(args[files + 1], missionId);
         }
 
         using LogRouter logger = new();
@@ -43,33 +49,36 @@ internal static class FingerprintMode
 #pragma warning restore RS0030
 
         Dictionary<string, SortedDictionary<int, SortedSet<string>>> titles = [];
-        foreach (GameTitle title in GameTitle.All)
+        foreach (SimulationPackage package in SimulationCatalog.All)
         {
-            if (!TitleCatalog.TryResolve(title.Id, out IGameTitleRuntime? runtime))
+            var title = package.Title;
+            foreach (string gamePath in SimulationInstallation.Installs(title))
             {
-                continue;
-            }
-
-            foreach (string gamePath in VerifyMode.Installs(title, null))
-            {
-                using RecordingGraphicsDevice device = new() { IsRecording = false };
-                using GameHost host = VerifyMode.NewHost(runtime, gamePath, logger, device);
-                host.Start();
-                SortedDictionary<int, SortedSet<string>> missions = titles.TryGetValue(title.Id, out var known) ? known : titles[title.Id] = [];
-                foreach (int mission in host.CampaignMissionIds)
+                using SimulationSession? game = SimulationInstallation.OpenPlayable(package, [gamePath], logger);
+                if (game is null)
                 {
-                    string fingerprint = host.ContentFingerprintOf(mission);
+                    continue;
+                }
+                GameplayFileRules rules = SessionContent.Rules(package.GameplayFiles, game.Missions);
+                foreach (var map in game.Missions.InProgressionOrder())
+                {
+                    if (!SessionContent.HasLevelScript(game.Resources, map))
+                    {
+                        continue;
+                    }
+                    int mission = map.Id;
+                    SortedDictionary<int, SortedSet<string>> missions = titles.TryGetValue(title.Id, out var known) ? known : titles[title.Id] = [];
+                    string fingerprint = ContentFingerprint.Of(SessionContent.Files(game.Resources.FileSystem, rules, mission));
                     (missions.TryGetValue(mission, out SortedSet<string>? set) ? set : missions[mission] = new(StringComparer.Ordinal)).Add(fingerprint);
                 }
 
-                host.Stop();
             }
         }
 
         using (Utf8JsonWriter json = new(stdout))
         {
             json.WriteStartObject();
-            json.WriteString("version", GameHost.BuildVersion);
+            json.WriteString("version", SessionContent.BuildVersion);
             json.WriteStartObject("titles");
             foreach ((string id, SortedDictionary<int, SortedSet<string>> missions) in titles)
             {
@@ -100,7 +109,7 @@ internal static class FingerprintMode
     private static int Files(string titleId, int mission)
     {
         using LogRouter logger = new();
-        if (!TitleCatalog.TryResolve(titleId, out IGameTitleRuntime? runtime))
+        if (!SimulationCatalog.TryResolve(titleId, out SimulationPackage? package))
         {
             return VerifyMode.Unchecked;
         }
@@ -108,20 +117,24 @@ internal static class FingerprintMode
 #pragma warning disable RS0030 // A listing for a person, on standard output.
         TextWriter output = Console.Out;
 #pragma warning restore RS0030
-        foreach (string gamePath in VerifyMode.Installs(runtime.Title, null))
+        bool found = false;
+        foreach (string gamePath in SimulationInstallation.Installs(package.Title))
         {
-            using RecordingGraphicsDevice device = new() { IsRecording = false };
-            using GameHost host = VerifyMode.NewHost(runtime, gamePath, logger, device);
-            host.Start();
+            using SimulationSession? game = SimulationInstallation.OpenPlayable(package, [gamePath], logger, mission);
+            if (game is null || mission <= 0)
+            {
+                continue;
+            }
+
+            found = true;
+            GameplayFileRules rules = SessionContent.Rules(package.GameplayFiles, game.Missions);
             output.WriteLine($"# {gamePath}");
-            foreach (Game.Multiplayer.SessionFile file in host.ContentFilesOf(mission).Files.OrderBy(static f => f.Path, StringComparer.Ordinal))
+            foreach (Game.Multiplayer.SessionFile file in SessionContent.Files(game.Resources.FileSystem, rules, mission).Files.OrderBy(static f => f.Path, StringComparer.Ordinal))
             {
                 output.WriteLine($"{file.Path} {file.Size} {Convert.ToHexStringLower(file.Hash)}");
             }
-
-            host.Stop();
         }
 
-        return 0;
+        return found ? 0 : VerifyMode.Unchecked;
     }
 }

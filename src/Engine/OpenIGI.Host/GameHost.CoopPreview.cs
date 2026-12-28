@@ -28,10 +28,8 @@ public sealed partial class GameHost
     // A tick of the look's idle, as the game's own ticks run.
     private const float PreviewTickSeconds = 1f / 30f;
 
-    // Levels opened for a model the level being drawn doesn't ship, by the mission they were opened beside.
-    private readonly Dictionary<(LoadedMission Into, int Level), LoadedMission?> _borrowed = [];
-
     private string? _previewLook;
+    private ISoldierRoster? _previewRoster;
     private ISoldierBodies? _previewBodies;
     private MissionPreview? _previewFor;
     private float _previewElapsed;
@@ -67,16 +65,14 @@ public sealed partial class GameHost
 
             // A renderer of the backdrop level's humans of its own: a lite backdrop builds none, and a full one's are kept
             // for Play to take over, never drawn.
-            _previewBodies = _presentation.Presenters.Create<SoldierPresentationRequest, ISoldierBodies>(
-                new SoldierPresentationRequest(_device, backdrop.Resources, _logger, _mission.MagicObjects, _detailMaps));
-            _previewBodies?.Load(
-                backdrop.Mission,
-                backdrop.LevelRoot,
-                backdrop.Mission.Terrain is { IsUsable: true } standing ? standing : null,
-                backdrop.Solids.Caster());
-            if (_previewBodies is not null)
+            if (_mission is IMissionSoldiers actors)
             {
-                _previewBodies.BorrowLevel = level => Borrow(backdrop.Mission, backdrop.Resources, level);
+                _previewRoster = actors.CreateLookPreview(_logger, ModelSource(backdrop.Mission, backdrop.Resources));
+                _previewBodies = _presentation.Presenters.Create<SoldierPresentationRequest, ISoldierBodies>(
+                    new SoldierPresentationRequest(_device, backdrop.Resources, _logger, _mission.MagicObjects, _detailMaps)
+                    {
+                        Roster = _previewRoster,
+                    });
             }
         }
 
@@ -101,7 +97,7 @@ public sealed partial class GameHost
         }
 
         (Vector3d feet, float facing) = StandLook(eye);
-        bodies.ShowPreviewBody(backdrop.Mission, PlayerSkins.Igi1.Of(_previewLook).Model, feet, facing + _previewTurn, PreviewGun(backdrop));
+        bodies.ShowPreviewBody(backdrop.Mission, _simulation.Multiplayer.Looks.Of(_previewLook).Model, feet, facing + _previewTurn, PreviewGun(backdrop));
 
         // Drawn between its last two ticks, as the game's own bodies are.
         bodies.BeginFrame(_previewElapsed / PreviewTickSeconds, smooth: true);
@@ -111,7 +107,11 @@ public sealed partial class GameHost
     {
         _previewBodies?.Dispose();
         _previewBodies = null;
+        _previewRoster?.Dispose();
+        _previewRoster = null;
         _previewFor = null;
+        _previewGun = null;
+        _previewGunRead = false;
         _previewElapsed = 0f;
         _previewTurn = 0f;
     }
@@ -170,38 +170,6 @@ public sealed partial class GameHost
         return (new Vector3d(x, y, middle.Z - (PreviewMiddle * metre)), facing);
     }
 
-    // A view of a mission with another level's own pack as its level pack, for a model only that level ships: opened once
-    // beside each mission, and left closed when the level won't open. A browser holds only the levels it has fetched, so
-    // until the load gate has that level's files there is nothing yet -- and asking it is what fetches them; the look is
-    // asked for again each frame, and stands once they are there.
-    private LoadedMission? Borrow(LoadedMission into, ResourceRegistry resources, int level)
-    {
-        if (_borrowed.TryGetValue((into, level), out LoadedMission? held))
-        {
-            return held;
-        }
-
-        LoadedMission? view = null;
-        if (_missions.TryGet(level, out MissionDescriptor? descriptor) && descriptor is not null)
-        {
-            if (!_loadGate.IsReady(descriptor, out _))
-            {
-                return null;
-            }
-
-            PackReference home = descriptor.PacksToOpen[^1];
-            try
-            {
-                view = into with { LevelPack = LoadedPack.Open(home.Directory, home.Name, resources, _logger), Packs = null };
-                _logger.Information("Coop", $"Opened level {level}'s pack for a co-op look this level doesn't ship.");
-            }
-            catch (Exception ex) when (ex is EngineFatalException or IOException or InvalidDataException)
-            {
-                _logger.Warning("Coop", $"Level {level}'s pack would not open for a co-op look: {ex.Message}");
-            }
-        }
-
-        _borrowed[(into, level)] = view;
-        return view;
-    }
+    private Func<int, LoadedMission?> ModelSource(LoadedMission mission, ResourceRegistry resources) =>
+        MissionPreparation.CreateModelSource(mission, _missions, resources, _logger, level => _loadGate.IsReady(level, out _));
 }

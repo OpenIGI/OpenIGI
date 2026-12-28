@@ -45,12 +45,6 @@ public sealed class SkyRenderer : ISkyPresenter
 {
     private const string LogCategory = "Sky";
 
-    /// <summary>Rings between the apex and the horizon, six degrees apart.</summary>
-    private const int DomeRings = 15;
-
-    /// <summary>Vertices around each ring, eighteen degrees apart.</summary>
-    private const int DomeSegments = 20;
-
     /// <summary>The paired-listing-confirmed multiplier applied to the dome's base radius.</summary>
     private const float DomeRadiusOfFar = 0.8f;
 
@@ -113,52 +107,40 @@ public sealed class SkyRenderer : ISkyPresenter
         _device = device;
         _logger = logger ?? NullLogger.Instance;
 
-        DeclaredTask? sky = FindFlatSky(levelRoot);
+        GameTask? sky = levelRoot.DescendantsOfType(SkyDomePalette.SkyType, includeSelf: true).FirstOrDefault();
         if (sky is null)
         {
             _logger.Information(LogCategory, "The level declares no FlatSky; the sky stays the clear colour.");
             return;
         }
 
-        FogAmount = GetFloat(sky, "Fog Amount", 0.5f);
-        PlaneHeight = GetFloat(sky, "Z Pos", 5f);
-        Distance = GetFloat(sky, "Distance", 100f);
-        FogColour = GetColour(sky, "Fog Color", new Vector3f(0.18f, 0.28f, 0.42f));
+        FogAmount = sky.GetScriptValueOrDefault("Fog Amount", 0.5f);
+        PlaneHeight = sky.GetScriptValueOrDefault("Z Pos", 5f);
+        Distance = sky.GetScriptValueOrDefault("Distance", 100f);
+        FogColour = sky.GetScriptValueOrDefault("Fog Color", new Vector3f(0.18f, 0.28f, 0.42f));
 
-        float angle = GetFloat(sky, "SkyDome Angle", 22.5f) * MathF.PI / 180f;
-        bool snap = GetBool(sky, "SkyDome Snap Colours");
-        Vector3f top = GetColour(sky, "SkyDome Top Colour", default);
-        Vector3f middle1 = GetColour(sky, "SkyDome Middle Colour 1", default);
-        Vector3f middle2 = GetColour(sky, "SkyDome Middle Colour 2", default);
-        Vector3f bottom1 = GetColour(sky, "SkyDome Bottom Colour 1", default);
-        Vector3f bottom2 = GetColour(sky, "SkyDome Bottom Colour 2", default);
-
-        // Snapping copies the second colour of each pair over the first, as sub_51EB40 does.
-        if (snap)
+        float angle = sky.GetScriptValueOrDefault("SkyDome Angle", 22.5f) * MathF.PI / 180f;
+        (Vector3f[] positions, Bgra32[] colours) = SkyDomeGeometry.BuildIndexed(
+            farPlane * DomeRadiusOfFar, angle, SkyDomePalette.Read(sky).ColourTable());
+        Vertex3D[] vertices = new Vertex3D[positions.Length];
+        for (int i = 0; i < vertices.Length; i++)
         {
-            middle1 = middle2;
-            bottom1 = bottom2;
+            vertices[i] = new Vertex3D(positions[i], Vector3f.Zero, 0f, 0f, 0f, 0f, colours[i]);
         }
 
-        _dome = BuildDome(farPlane * DomeRadiusOfFar, angle, top, middle2, middle1, bottom2, bottom1);
+        _dome = _device.CreateMesh(vertices, SkyDomeGeometry.BuildIndices());
 
-        foreach (GameTask child in sky.Children)
+        foreach (GameTask layer in sky.ChildrenOfType("FlatSkyLayer"))
         {
-            if (child is not DeclaredTask declared
-                || !string.Equals(declared.Type.Name, "FlatSkyLayer", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string name = declared.TryGetValue("Texture File Name", out object? value) && value is string s ? s : string.Empty;
+            string name = layer.GetScriptValueOrDefault("Texture File Name", string.Empty);
             TextureHandle texture = LoadLayerTexture(fileSystem, name);
             _layers.Add(new CloudLayer(
                 texture,
-                GetFloat(declared, "Scale", 0f),
-                GetFloat(declared, "X Speed", 0f),
-                GetFloat(declared, "Y Speed", 0f),
-                GetFloat(declared, "Alpha", 1f),
-                GetColour(declared, "Color", new Vector3f(1f, 1f, 1f))));
+                layer.GetScriptValueOrDefault("Scale", 0f),
+                layer.GetScriptValueOrDefault("X Speed", 0f),
+                layer.GetScriptValueOrDefault("Y Speed", 0f),
+                layer.GetScriptValueOrDefault("Alpha", 1f),
+                layer.GetScriptValueOrDefault("Color", new Vector3f(1f, 1f, 1f))));
         }
 
         _logger.Information(
@@ -219,7 +201,7 @@ public sealed class SkyRenderer : ISkyPresenter
         // The dome follows the camera, so its model position is the camera's and only the rotation
         // remains in the model-view.
         Matrix4f modelView = camera.CreateModelView(camera.Position);
-        _device.DrawMesh(_dome, 0, DomeIndexCount, modelView, TextureHandle.None, TextureHandle.None, BlendMode.Opaque);
+        _device.DrawMesh(_dome, 0, SkyDomeGeometry.IndexCount, modelView, TextureHandle.None, TextureHandle.None, BlendMode.Opaque);
 
         // One strip for every layer: they share the geometry and differ only in texture, tint and scroll.
         if (_layers.Count > 0 && TryBuildCloudGrid(camera, projection))
@@ -267,110 +249,6 @@ public sealed class SkyRenderer : ISkyPresenter
         }
 
         _layers.Clear();
-    }
-
-    private static int DomeIndexCount =>
-        ((DomeSegments + (DomeSegments * 2 * (DomeRings - 1)) + (DomeSegments * 2)) * 3);
-
-    /// <summary>Builds the paired-listing-confirmed dome topology.</summary>
-    private MeshHandle BuildDome(
-        float radius,
-        float angle,
-        Vector3f top,
-        Vector3f middleA,
-        Vector3f middleB,
-        Vector3f bottomA,
-        Vector3f bottomB)
-    {
-        const float RingStep = MathF.PI / 30f;
-        const float SegmentStep = MathF.PI / 10f;
-
-        var vertices = new List<Vertex3D>(1 + (DomeRings * DomeSegments) + DomeSegments)
-        {
-            new(new Vector3f(0f, 0f, radius), Vector3f.Zero, 0f, 0f, 0f, 0f, ToColour(top)),
-        };
-
-        for (int ring = 1; ring <= DomeRings; ring++)
-        {
-            float elevation = (MathF.PI / 2f) - (ring * RingStep);
-            for (int segment = 0; segment < DomeSegments; segment++)
-            {
-                float azimuth = segment * SegmentStep;
-                Vector3f position = new(
-                    MathF.Cos(azimuth) * radius * MathF.Cos(elevation),
-                    MathF.Sin(azimuth) * radius * MathF.Cos(elevation),
-                    radius * MathF.Sin(elevation));
-
-                // The azimuth parameter runs 1 → 0 → 0.9 around the ring, selecting within each
-                // colour pair; the elevation parameter blends the pairs.
-                float across = MathF.Abs(1f - (segment * 0.1f));
-                Vector3f colour = elevation >= angle
-                    ? Bilerp(top, top, middleA, middleB, across, 1f - ((elevation - angle) / ((MathF.PI / 2f) - angle)))
-                    : Bilerp(
-                        middleA,
-                        middleB,
-                        bottomA,
-                        bottomB,
-                        across,
-                        1f - (elevation < angle * 0.5f ? 0f : (elevation / (angle * 0.5f)) - 1f));
-
-                vertices.Add(new Vertex3D(position, Vector3f.Zero, 0f, 0f, 0f, 0f, ToColour(colour)));
-            }
-        }
-
-        // The skirt: the horizon ring's positions and colours again, half a radius down, so turning the
-        // camera below the horizon shows sky rather than the void.
-        int horizonStart = 1 + ((DomeRings - 1) * DomeSegments);
-        for (int segment = 0; segment < DomeSegments; segment++)
-        {
-            Vertex3D horizon = vertices[horizonStart + segment];
-            vertices.Add(new Vertex3D(
-                new Vector3f(horizon.Position.X, horizon.Position.Y, radius * -0.5f),
-                Vector3f.Zero,
-                0f,
-                0f,
-                0f,
-                0f,
-                horizon.Colour));
-        }
-
-        var indices = new List<ushort>(DomeIndexCount);
-        for (int segment = 0; segment < DomeSegments; segment++)
-        {
-            indices.Add(0);
-            indices.Add((ushort)(1 + segment));
-            indices.Add((ushort)(1 + ((segment + 1) % DomeSegments)));
-        }
-
-        for (int ring = 0; ring < DomeRings; ring++)
-        {
-            int upper = 1 + ((ring - 1) * DomeSegments);
-            int lower = 1 + (ring * DomeSegments);
-            if (ring == 0)
-            {
-                continue;
-            }
-
-            AddBand(indices, upper, lower);
-        }
-
-        AddBand(indices, horizonStart, horizonStart + DomeSegments);
-
-        return _device.CreateMesh([.. vertices], [.. indices]);
-
-        static void AddBand(List<ushort> indices, int upper, int lower)
-        {
-            for (int segment = 0; segment < DomeSegments; segment++)
-            {
-                int next = (segment + 1) % DomeSegments;
-                indices.Add((ushort)(upper + segment));
-                indices.Add((ushort)(lower + segment));
-                indices.Add((ushort)(upper + next));
-                indices.Add((ushort)(upper + next));
-                indices.Add((ushort)(lower + segment));
-                indices.Add((ushort)(lower + next));
-            }
-        }
     }
 
     /// <summary>
@@ -674,7 +552,7 @@ public sealed class SkyRenderer : ISkyPresenter
             return TextureHandle.None;
         }
 
-        string path = "LOCAL:" + name;
+        string path = $"{LocalFileDevice.DeviceName}:{name}";
         try
         {
             if (!fileSystem.Exists(path))
@@ -697,53 +575,12 @@ public sealed class SkyRenderer : ISkyPresenter
         }
     }
 
-    private static DeclaredTask? FindFlatSky(GameTask task)
-    {
-        if (task is DeclaredTask declared && string.Equals(declared.Type.Name, "FlatSky", StringComparison.Ordinal))
-        {
-            return declared;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (FindFlatSky(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>The blend of <c>sub_52CE90</c>: within each pair by <paramref name="across"/>, then between pairs.</summary>
-    private static Vector3f Bilerp(Vector3f a, Vector3f b, Vector3f c, Vector3f d, float across, float between)
-    {
-        Vector3f upper = Lerp(a, b, across);
-        Vector3f lower = Lerp(c, d, across);
-        return Lerp(upper, lower, between);
-
-        static Vector3f Lerp(Vector3f from, Vector3f to, float t) => new(
-            from.X + ((to.X - from.X) * t),
-            from.Y + ((to.Y - from.Y) * t),
-            from.Z + ((to.Z - from.Z) * t));
-    }
-
     private static Bgra32 ToColour(Vector3f colour, float alpha = 1f) => new(
         (byte)Math.Clamp((int)(colour.Z * 255f), 0, 255),
         (byte)Math.Clamp((int)(colour.Y * 255f), 0, 255),
         (byte)Math.Clamp((int)(colour.X * 255f), 0, 255),
         (byte)Math.Clamp((int)(alpha * 255f), 0, 255));
 
-    private static float GetFloat(DeclaredTask task, string name, float fallback) =>
-        task.TryGetValue(name, out object? value) && value is float f ? f : fallback;
-
-    private static bool GetBool(DeclaredTask task, string name) =>
-        task.TryGetValue(name, out object? value) && value is bool b && b;
-
-    private static Vector3f GetColour(DeclaredTask task, string name, Vector3f fallback) =>
-        task.TryGetValue(name, out object? value) && value is Vector3f v ? v : fallback;
-
-    /// <summary>One <c>FlatSkyLayer</c>: a texture scrolled across the cloud plane.</summary>
     private readonly record struct CloudLayer(
         TextureHandle Texture,
         float Scale,

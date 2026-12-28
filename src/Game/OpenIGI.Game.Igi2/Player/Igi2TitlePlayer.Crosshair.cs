@@ -15,7 +15,7 @@ public sealed partial class Igi2TitlePlayer
 
     private const float DegreesToRadians = MathF.PI / 180f;
 
-    private readonly WorldLineTrace _aimTrace = new(1);
+    private readonly WorldLineTrace _aimTrace = new(1) { ObserveOnly = true };
 
     /// <inheritdoc/>
     public ShotTally? PlayerShots => Human.Shots;

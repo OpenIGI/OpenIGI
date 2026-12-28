@@ -511,7 +511,7 @@ public sealed class ShelterHeightField
 
         foreach (WorldPlacement placement in placements)
         {
-            if (placement.Model.IsEmpty || IsCharacter(placement))
+            if (placement.Model.IsEmpty || PlacementTaskTypes.RoleOf(placement.Owner) == PlacementRole.Character)
             {
                 continue;
             }
@@ -546,11 +546,6 @@ public sealed class ShelterHeightField
         return solids;
     }
 
-    // A living body is not architecture: a soldier standing in the yard must not roof the ground he is
-    // standing on. The same exclusion the collision index makes, and for the same reason.
-    private static bool IsCharacter(WorldPlacement placement) =>
-        placement.Owner.Type.Name is "HumanPlayer" or "HumanSoldier" or "HumanSoldierFemale";
-
     /// <summary>Whether this placement can be baked into the mission's permanent weather maps.</summary>
     // Both roof maps outlive the intro. A scripted vehicle can disappear even when its
     // container is active at load time. Keep its attachments out too. Permanent vehicles
@@ -572,14 +567,13 @@ public sealed class ShelterHeightField
                 return false;
             }
 
-            if (task.HasType)
+            switch (PlacementTaskTypes.RoleOf(task))
             {
-                if (task.Type.Name is "HumanPlayer" or "HumanSoldier" or "HumanSoldierFemale" or "CutScene")
-                {
+                case PlacementRole.Character or PlacementRole.CutScene:
                     return false;
-                }
-
-                vehicle |= task.Type.Name is "Car" or "Train" or "Heli" or "Plane";
+                case PlacementRole.Vehicle:
+                    vehicle = true;
+                    break;
             }
         }
 

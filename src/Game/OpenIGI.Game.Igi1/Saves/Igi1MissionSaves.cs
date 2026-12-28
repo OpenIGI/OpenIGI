@@ -94,6 +94,10 @@ public sealed class Igi1SaveStates : ISaveStates
         yield return Igi1PlayerSave.Section(world);
         yield return Igi1MissionScoreSave.Section(world);
         yield return Igi1LevelSave.Section(world);
+        if (world.LampDamage is { } lamps)
+        {
+            yield return lamps.SaveSection;
+        }
         if (world.Soldiers is { } soldiers)
         {
             yield return soldiers.CloseCombatSaveSection;

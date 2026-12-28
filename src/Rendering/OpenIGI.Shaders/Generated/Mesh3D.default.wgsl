@@ -398,7 +398,23 @@ fn vertexMain( _S6 : vertexInput_0, @builtin(instance_index) instance_0 : u32) -
     return output_0;
 }
 
-@id(0) override cAlphaReference_0 : f32 = 0.50196081399917603f;
+struct SurfaceDerivatives_0
+{
+     dPositionX_0 : vec3<f32>,
+     dPositionY_0 : vec3<f32>,
+     dUvX_0 : vec2<f32>,
+     dUvY_0 : vec2<f32>,
+};
+
+fn SurfaceGradients_0( position_2 : vec3<f32>,  uv_0 : vec2<f32>) -> SurfaceDerivatives_0
+{
+    var gradients_0 : SurfaceDerivatives_0;
+    gradients_0.dPositionX_0 = dpdx(position_2);
+    gradients_0.dPositionY_0 = dpdy(position_2);
+    gradients_0.dUvX_0 = dpdx(uv_0);
+    gradients_0.dUvY_0 = dpdy(uv_0);
+    return gradients_0;
+}
 
 fn EncodeSrgb_0( c_0 : vec3<f32>) -> vec3<f32>
 {
@@ -419,26 +435,26 @@ fn SampledDisplay_0( sampled_0 : vec3<f32>) -> vec3<f32>
     return _S16;
 }
 
+@id(0) override cAlphaReference_0 : f32 = 0.50196081399917603f;
+
 fn DecodeSrgb_0( c_1 : vec3<f32>) -> vec3<f32>
 {
     return mix(pow(max((c_1 + vec3<f32>(0.05499999970197678f)) / vec3<f32>(1.0549999475479126f), vec3<f32>(0.0f, 0.0f, 0.0f)), vec3<f32>(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f)), c_1 / vec3<f32>(12.92000007629394531f), step(c_1, vec3<f32>(0.04044999927282333f, 0.04044999927282333f, 0.04044999927282333f)));
 }
 
-fn CotangentFrame_0( normal_2 : vec3<f32>,  position_2 : vec3<f32>,  uv_0 : vec2<f32>,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
+fn CotangentFrame_0( normal_2 : vec3<f32>,  gradients_1 : SurfaceDerivatives_0,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
 {
-    var dUvX_0 : vec2<f32> = dpdx(uv_0);
-    var dUvY_0 : vec2<f32> = dpdy(uv_0);
-    var crossY_0 : vec3<f32> = cross(dpdy(position_2), normal_2);
-    var crossX_0 : vec3<f32> = cross(normal_2, dpdx(position_2));
-    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.x) + crossX_0 * vec3<f32>(dUvY_0.x);
-    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.y) + crossX_0 * vec3<f32>(dUvY_0.y);
+    var crossY_0 : vec3<f32> = cross(gradients_1.dPositionY_0, normal_2);
+    var crossX_0 : vec3<f32> = cross(normal_2, gradients_1.dPositionX_0);
+    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.x) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.x);
+    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.y) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.y);
     var _S17 : vec3<f32> = vec3<f32>(rsqrt_0(max(max(dot(tangent_0, tangent_0), dot(bitangent_0, bitangent_0)), 9.99999993922529029e-09f)));
     (*tangentAxis_0) = tangent_0 * _S17;
     (*bitangentAxis_0) = bitangent_0 * _S17;
     return;
 }
 
-fn RigNormal_0( input_0 : Varyings_0,  roughness_0 : ptr<function, f32>,  metallic_0 : ptr<function, f32>) -> vec3<f32>
+fn RigNormal_0( input_0 : Varyings_0,  gradients_2 : SurfaceDerivatives_0,  roughness_0 : ptr<function, f32>,  metallic_0 : ptr<function, f32>) -> vec3<f32>
 {
     (*roughness_0) = 0.44999998807907104f;
     (*metallic_0) = 0.34999999403953552f;
@@ -446,10 +462,10 @@ fn RigNormal_0( input_0 : Varyings_0,  roughness_0 : ptr<function, f32>,  metall
     {
         return normalize(input_0.normal_0);
     }
-    var packed_0 : vec4<f32> = (textureSample((uDetail_0), (uDetailSampler_0), (input_0.diffuseUv_0)));
+    var packed_0 : vec4<f32> = (textureSampleGrad((uDetail_0), (uDetailSampler_0), (input_0.diffuseUv_0), (gradients_2.dUvX_0), (gradients_2.dUvY_0)));
     (*roughness_0) = clamp(packed_0.z, 0.11999999731779099f, 1.0f);
     (*metallic_0) = packed_0.w;
-    var face_0 : vec3<f32> = cross(dpdx(input_0.reflection_0), dpdy(input_0.reflection_0));
+    var face_0 : vec3<f32> = cross(gradients_2.dPositionX_0, gradients_2.dPositionY_0);
     var _S18 : vec3<f32> = input_0.normal_0;
     var n_0 : vec3<f32>;
     if((dot(_S18, _S18)) > 1.00000001686238353e-16f)
@@ -471,7 +487,7 @@ fn RigNormal_0( input_0 : Varyings_0,  roughness_0 : ptr<function, f32>,  metall
     }
     var t_0 : vec3<f32>;
     var b_0 : vec3<f32>;
-    CotangentFrame_0(n_0, input_0.reflection_0, input_0.diffuseUv_0, &(t_0), &(b_0));
+    CotangentFrame_0(n_0, gradients_2, &(t_0), &(b_0));
     var _S19 : f32 = dot(t_0, t_0);
     var _S20 : f32 = dot(b_0, b_0);
     var scales_0 : vec2<f32> = rsqrt_1(max(vec2<f32>(_S19, _S20), vec2<f32>(max(1.00000001686238353e-16f, max(_S19, _S20) * 9.99999997475242708e-07f))));
@@ -506,7 +522,9 @@ fn fragmentMain( _S21 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     push_0.normalKey0_0 = _S23.normalKey0_0;
     push_0.normalKey1_0 = _S23.normalKey1_0;
     push_0.normalKey2_0 = _S23.normalKey2_0;
+    var gradients_3 : SurfaceDerivatives_0 = SurfaceGradients_0(_S21.reflection_1, _S21.diffuseUv_4);
     var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S21.diffuseUv_4)));
+    var lightmap_0 : vec3<f32> = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S21.lightmapUv_2))).xyz);
     var marker_1 : f32 = push_0.markerExposure_0.x;
     var translucent_0 : bool = marker_1 < 0.0f;
     var _S24 : bool;
@@ -534,7 +552,6 @@ fn fragmentMain( _S21 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     {
         discard;
     }
-    var lightmap_0 : vec3<f32> = SampledDisplay_0((textureSample((uLightmap_0), (uLightmapSampler_0), (_S21.lightmapUv_2))).xyz);
     if((abs(push_0.normalKey0_0.w)) > 0.5f)
     {
         _S24 = true;
@@ -571,18 +588,18 @@ fn fragmentMain( _S21 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         lightmapGain_0 = 1.0f;
     }
     var base_0 : vec3<f32> = SampledDisplay_0(diffuse_0.xyz) * lightmap_0 * vec3<f32>(lightmapGain_0) * _S21.color_1.xyz * vec3<f32>(_S21.fade_1) * modelTint_0;
+    var base_1 : vec3<f32>;
     if(cReflective_0 != i32(0))
     {
-        _S24 = !IsMappedRig_0(marker_1);
-    }
-    else
-    {
-        _S24 = false;
-    }
-    var base_1 : vec3<f32>;
-    if(_S24)
-    {
-        base_1 = base_0 + SampledDisplay_0((textureSample((uEnvironment_0), (uEnvironmentSampler_0), (normalize(_S21.reflection_1).xzy))).xyz);
+        var reflected_0 : vec3<f32> = (textureSample((uEnvironment_0), (uEnvironmentSampler_0), (normalize(_S21.reflection_1).xzy))).xyz;
+        if(!IsMappedRig_0(marker_1))
+        {
+            base_1 = base_0 + SampledDisplay_0(reflected_0);
+        }
+        else
+        {
+            base_1 = base_0;
+        }
     }
     else
     {
@@ -641,7 +658,7 @@ fn fragmentMain( _S21 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     var fillDirection_0 : vec3<f32> = normalize(vec3<f32>(0.55000001192092896f, -0.20000000298023224f, -0.55000001192092896f));
     var roughness_1 : f32;
     var metallic_1 : f32;
-    var normal_4 : vec3<f32> = RigNormal_0(_S22, &(roughness_1), &(metallic_1));
+    var normal_4 : vec3<f32> = RigNormal_0(_S22, gradients_3, &(roughness_1), &(metallic_1));
     var _S28 : f32 = push_0.normalKey0_0.w;
     var _S29 : f32 = push_0.normalKey1_0.w;
     var _S30 : f32 = push_0.normalKey2_0.w;

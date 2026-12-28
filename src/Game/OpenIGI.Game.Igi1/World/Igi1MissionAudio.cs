@@ -272,19 +272,22 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     /// <param name="name">The definition's name.</param>
     /// <returns><see langword="true"/> when the loaded definitions resolve it to a playable sound.</returns>
     public bool IsPlayableSound(string name) =>
-        host.SoundOutput?.Definitions?.TryResolve(name, out SoundDefinition? found) == true && found is { IsPlayable: true };
+        Definitions?.TryResolve(name, out SoundDefinition? found) == true && found is { IsPlayable: true };
+
+    private ISoundDefinitionLookup? Definitions => host.SoundCatalog?.Definitions ?? host.SoundOutput?.Definitions;
 
     /// <summary>How long a definition's sound instance plays before it deletes itself (<c>0x4E8840</c>): its sample's length, or forever when it loops.</summary>
     /// <param name="name">The definition.</param>
     /// <returns>The seconds; nought for a definition or sample that is not there.</returns>
     public double SoundSeconds(string name)
     {
-        if (host.SoundOutput is not { Definitions: { } definitions } output || !definitions.TryResolve(name, out SoundDefinition? found) || found is null)
+        if (Definitions?.TryResolve(name, out SoundDefinition? found) != true || found is null)
         {
             return 0.0;
         }
 
-        return found.Loop ? double.PositiveInfinity : output.Bank.TryGet(found.BankKey, out Engine.Audio.SoundEntry entry) ? entry.SampleSeconds : 0.0;
+        SoundBank? bank = host.SoundCatalog?.Bank ?? host.SoundOutput?.Bank;
+        return found.Loop ? double.PositiveInfinity : bank?.TryGet(found.BankKey, out SoundEntry? entry) == true ? entry.SampleSeconds : 0.0;
     }
 
     /// <summary>Stops the looping binocular cue when player ticking is suspended.</summary>
@@ -385,7 +388,7 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     /// </remarks>
     public void TickAmbience(Vector3d listenerInUnits)
     {
-        if (mission.Ambience is not { } ambience || host.SoundOutput is null)
+        if (mission.Ambience is not { } ambience)
         {
             return;
         }
@@ -394,6 +397,15 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
 
         foreach (PlacedAmbientArea area in ambience.Areas)
         {
+            if (host.SoundOutput is null)
+            {
+                // Unheard requests still expire on this tick. HasVoice and its time belong to the area clock.
+                area.TakeStop();
+                area.TakePendingSound();
+                area.IsSounding = false;
+                continue;
+            }
+
             // Stop first, then start: an area can let one instance go and draw the next before the speakers are served.
             if (area.TakeStop())
             {
@@ -1021,6 +1033,17 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     /// <summary>Stops the player's weapon loop where it is.</summary>
     public void ResetWeaponSounds() => _weaponSounds?.Reset();
 
+    internal void ReleaseLevel()
+    {
+        ResetForMission();
+        ForgetAmbience();
+        ForgetCameras();
+        ForgetSirens();
+        _doorVoices.Clear();
+        _elevatorVoices.Clear();
+        _followingScriptSounds.Clear();
+    }
+
     /// <summary>Forgets the ambience voices, as a level's areas are rebuilt.</summary>
     public void ForgetAmbience()
     {
@@ -1035,12 +1058,15 @@ public sealed partial class Igi1MissionAudio(MissionWorld mission, IMissionSound
     {
         _cameraBeepVoices.Clear();
         _cameraMoveVoices.Clear();
+        _camerasSounded.Clear();
     }
 
     /// <summary>Forgets the sirens' voices and the failures already reported, as the speakers are rebuilt or released.</summary>
     public void ForgetSirens()
     {
         _sirenVoices.Clear();
+        _sirenSounds.Clear();
+        _speakersSounded.Clear();
         _reportedSirenFailures.Clear();
     }
 

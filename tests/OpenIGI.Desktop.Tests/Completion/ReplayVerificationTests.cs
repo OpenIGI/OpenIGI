@@ -1,5 +1,7 @@
 ﻿using System.Globalization;
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Game.Igi1.Completion;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.Game.Config;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
@@ -160,7 +162,7 @@ public sealed class ReplayVerificationTests : IDisposable
         // A first attempt played for a while -- moving, turning, firing -- then the mission restarted, as after a death, and
         // completed: the run from the restart is checked as one from a fresh start.
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "1", "-lockstep", "-frames", "100000000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "1", "-lockstep", "-frames", "100000000");
         ReplayFile? completed = null;
         host.ReplayMade = replay => completed = replay.Result.Outcome == ReplayOutcome.Completed ? replay : completed;
         host.Start();
@@ -191,7 +193,7 @@ public sealed class ReplayVerificationTests : IDisposable
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
         string id = mission.ToString(CultureInfo.InvariantCulture);
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device, new HeadlessGameWindow(), fromMenu ? "-entrycam" : "-mission", id, "-lockstep", "-frames", "100000000");
         host.EntryCamNotBeforeFrame = fromMenu ? MenuReadFrames : 0;
         host.PromotesBackdropUnderLockstep = fromMenu;
@@ -212,9 +214,7 @@ public sealed class ReplayVerificationTests : IDisposable
         string file = Path.Combine(_scratch, name + ReplayFile.Extension);
         File.WriteAllBytes(file, run.ToBytes());
         ReplayFile read = ReplayFile.Read(File.ReadAllBytes(file));
-        using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000");
-        host.ReplayCommandHandler = words => SolverHosting.ApplyRecorded(host, words);
-        return ReplayVerification.Run(host, read, acceptsTestCommands: true);
+        return ReplayVerification.Verify(
+            SimulationCatalog.Igi1, GameData.RequireRoot(), read, NullLogger.Instance, SolverHosting.ApplyRecorded);
     }
 }

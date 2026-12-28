@@ -57,18 +57,11 @@ public sealed partial class GameHost : IDisposable
     // first one came from, so there is no second path that could answer differently.
     private readonly ITitleCatalog _titles;
 
-    // The title running NOW. Every one of these four moves together, and a switch that moved three of
-    // them would be one game's world drawn through another's renderers.
-    private IGameTitleRuntime _titleRuntime;
+    private SimulationPackage _simulation;
+    private IGameTitleRuntime _titleRuntime => _simulation.Runtime;
+    private ITitleWorldBuilder _worldBuilder => _simulation.WorldBuilder;
     private ITitlePresentationProvider _presentation;
 
-    // How this title turns a loaded level into placements. The host used to call the first game's walk
-    // directly, which made it a host only that game could load a mission into.
-    private ITitleWorldBuilder _worldBuilder;
-
-    // A factory rather than the catalogue itself, because the scan happens after the log is wrapped by
-    // the developer console and the catalogue reports what it found as it goes.
-    private Func<IOpenIgiLogger, IMissionCatalogue<MissionDescriptor>> _missionCatalogue;
     /// <summary>Gets the window width, or the authored 320 when a minimize/dock race reports 0x0.</summary>
     private int SafeWindowWidth => _window.Width > 0 ? _window.Width : 320;
 
@@ -174,6 +167,7 @@ public sealed partial class GameHost : IDisposable
     // The played mission's registries and runtimes, each null until the system that makes it has run.
     // The first game's mission, its world, and the host's side of it.
     private readonly MissionHostServices _missionHost;
+    private readonly WorldEffects _effects;
     private IHostedMission _hosted = null!;
 
     // Starts the mission that is up afresh: the pause menu's restart, which a save game's load asks for too.
@@ -326,6 +320,7 @@ public sealed partial class GameHost : IDisposable
     private LoadedMission? _loadedMissionForWeapon;
     private IViewModelPresenter? _arms;
     private ISoldierBodies? _soldiers;
+    private ISoldierRoster? ActorRoster => (_mission as IMissionSoldiers)?.Roster;
 
     // The vehicles' engine sets, gun reports and turret traverse (VehicleSoundPlayer).
     private VehicleSoundPlayer? _vehicleSounds;
@@ -407,7 +402,8 @@ public sealed partial class GameHost : IDisposable
         _flashlight = new PlayerFlashlight(device);
         _inspector = new WorldInspector(new InspectedWorld(this));
         _missionHost = new MissionHostServices(this);
-        BindMission(titles, binding);
+        _simulation = binding.Simulation;
+        BindMission(_simulation);
         _contentLayers = new ContentLayerCommands(
             () => _overrides,
             () => _resources,
@@ -429,11 +425,7 @@ public sealed partial class GameHost : IDisposable
         _work = work;
         _loadGate = loadGate;
         _titles = titles;
-        _titleRuntime = binding.Runtime;
-        _gameplayFiles = binding.GameplayFiles ?? Game.Multiplayer.GameplayFileLayout.None;
         _presentation = binding.Presentation;
-        _worldBuilder = binding.WorldBuilder;
-        _missionCatalogue = binding.Missions;
         _fileSystem = fileSystem;
 
         // A level reaching beyond its own folders (a co-op look borrowed from another location's pack) asks the gate first.
@@ -448,7 +440,7 @@ public sealed partial class GameHost : IDisposable
         _session = new MissionSession();
         _audioOut = new AudioOutput(audioFactory, fileSystem, logger, MenuSoundArchive);
         _cutsceneSounds = new CutsceneSounds(_audioOut);
-        _effects = new WorldEffects(device, logger, new WorldEffectsHost(this), _work);
+        _effects = new WorldEffects(device, logger, _work);
         _timeOfDay = new TimeOfDayLighting(device, options, new TimeOfDayHost(this));
         _lamps = new LevelLamps(device, new LevelLampsHost(this));
         _switch = new RendererSwitchService(device, logger);
@@ -521,14 +513,30 @@ public sealed partial class GameHost : IDisposable
         // Asked to stop part way: the loop sees the request at its next test and runs the same shutdown
         // it runs when the player quits, so settings are saved however the host came to an end.
         _stopRequested = true;
-
-        while (_stepping)
+        try
         {
-            _stepping = _frames.MoveNext();
+            while (_stepping)
+            {
+                _stepping = _frames.MoveNext();
+            }
         }
+        finally
+        {
+            ReleaseFrameLoop();
+        }
+    }
 
-        _frames.Dispose();
+    private void ReleaseFrameLoop()
+    {
+        _stepping = false;
+        _frames?.Dispose();
         _frames = null;
+        ReleaseSettingHandlers();
+        ReleaseRunSettings();
+        ReleaseMultiplayer();
+        EndLookPreview();
+        _menuBackdrop.Dispose();
+        ReleaseEditor();
     }
 
     // How long the field takes to replace the ambient it stands in for. Long enough that the eye reads
@@ -536,13 +544,8 @@ public sealed partial class GameHost : IDisposable
     // under the several seconds the bake itself takes, so the two do not read as one long event.
     private const float ProbeFadeMilliseconds = 600f;
 
-    // The level behind the menu when nothing has chosen one: the campaign's first. Not a fixed id -- I.G.I. 2's mission 1
-    // is a multiplayer map, which a build without its maps (the browser's) does not offer, and its menu stood over black.
     private int ShowcaseMissionId =>
-        (_missions is null ? null : _missions.InProgressionOrder().FirstOrDefault()?.Id) ?? FirstGameShowcaseMissionId;
-
-    // The first game's opening mission, for the moment before any catalogue is read.
-    private const int FirstGameShowcaseMissionId = 1;
+        (_missions is null ? null : _missions.InProgressionOrder().FirstOrDefault()?.Id) ?? _titleRuntime.Layout.FirstMissionId;
 
     // How long a mission has to stay selected before its level is built. Every selection re-arms the
     // timer, so running down the list faster than this builds nothing at all. It can be short now that
@@ -560,14 +563,13 @@ public sealed partial class GameHost : IDisposable
     private IEnumerable<bool> Frames()
     {
         // What the loop keeps from one frame to the next.
-        FrameLoopState state = new();
+        using FrameLoopState state = new(_window, (_, e) => Resize(e.Width, e.Height));
 
         // The UI is authored against the original's 640x480 back buffer and is centred, NEVER SCALED, so
         // the projection is the back buffer's own size and MenuLayout.ToScreen does the centring. Passing
         // the authored size here instead scales 640x480 up to fill the window AND then scales the centring
         // offset with it, which puts the menu in the bottom-right corner of anything but a 640x480 window.
         Resize(_window.Width, _window.Height);
-        _window.Resized += (_, e) => Resize(e.Width, e.Height);
 
         // Some window systems fire a degenerate 0x0 resize during creation (minimize/dock races).
         // Setting a zero-sized projection is an immediate renderer fault, so defer until a real size
@@ -580,14 +582,6 @@ public sealed partial class GameHost : IDisposable
             }
 
             _logger.Information("Desktop", $"Framebuffer resize event: {width}x{height}.");
-
-            // A minimised window, and the occasional spurious event as the window is created, arrive as a
-            // zero dimension. There is nothing to project onto and the back buffer keeps its last real size,
-            // so ignore it rather than tear the viewport down to zero (which the projection rejects outright).
-            if (width <= 0 || height <= 0)
-            {
-                return;
-            }
 
             // The back buffer follows the window. Without this only the viewport did: a browser canvas
             // resized by the page -- or by F11 -- kept presenting a surface at its old size, and WebGPU
@@ -603,16 +597,11 @@ public sealed partial class GameHost : IDisposable
             _device.Set2DProjection(width, height);
         }
 
-            // Entry labels are keys into the language archive, so it has to be registered before the menu
-            // can resolve any of them. Through the same method a title switch runs, so a game taken up mid
-            // session registers exactly what a game started on does. The overrides folder is re-pointed
-            // there too, because a different installation has a different one.
-            LoadTitleResources();
+        // Startup and title switches load the same language archive and resource overrides.
+        LoadTitleResources();
 
-        // Settings load from the retail config.qvm, and from our own file in preference to it when one
-        // exists -- the player's own only where the run plays as the player (HostOptions.ReadsUserProfiles). Nothing here
-        // ever writes into the original installation.
-        _configuration = HostConfiguration.Load(_fileSystem, _logger, _options.ReadsUserProfiles);
+        _configuration = HostConfiguration.Load(
+            _fileSystem, _titleRuntime.Layout, _logger, _options.ReadsUserProfiles ? HostConfiguration.PlayerFile : null);
         MountSavedLanguage();
         RestoreTitleInputBindings();
         _menuDisplay = new RetailMenuDisplay(
@@ -679,7 +668,7 @@ public sealed partial class GameHost : IDisposable
         LoadTitleSession();
         GameMusicNatives musicNatives = new(_audioOut.Music!);
 
-        ResetPlayerAndCaptures(state);
+        ResetViewAndCaptures(state);
 
         LoadSharedRenderData();
 
@@ -699,8 +688,6 @@ public sealed partial class GameHost : IDisposable
 
         while (state.Running && !_stopRequested && _loop.IsRunning && !_window.IsClosing)
         {
-            // Everything a pass does before the level's tick and after it draws or reads; only the tick steps.
-            Game.World.SimulationPhase.Present();
             // The top of a frame is where a step returns to its host: everything since the last step is
             // one frame, and nothing of the next has started. A host that asked to stop while it was away
             // is answered here, before the frame it would otherwise draw.
@@ -758,7 +745,7 @@ public sealed partial class GameHost : IDisposable
 
             // The editor opening or closing, or loading a mission, at the same boundary: each swaps what is drawn.
             ApplyEditorRequests(state);
-            ApplyMissionAsked(state);
+            ApplyMapVote(state);
 
             // The frame's input and its world, in the order each one has to see the keys and the clock. While the
             // editor is open it owns the input -- the shell, the player and the game's own keys stand down -- and
@@ -828,7 +815,6 @@ public sealed partial class GameHost : IDisposable
             RunTickStarting();
 
             BeginStage();
-            Game.World.SimulationPhase.Step();
             FrameOutcome outcome = _loop.RunFrame();
             state.LastOutcome = outcome;
             EndStageIfSlow("the loop's own frame (present, ticks, task tree)");
@@ -850,25 +836,22 @@ public sealed partial class GameHost : IDisposable
             // that goes unfed for a few frames does not pause, it runs dry and stops.
             AdvanceAudio();
 
-            // The retail in-game menu pauses the game task. Once LevelFlow failure has opened that menu --
-            // or the player has opened the pause menu -- do not advance the desktop-owned player/AI
-            // simulation until they choose an action.
-            // Likewise while the level is withheld: the desktop-owned simulation -- the player, the AI,
-            // the cut-scene runtime, the weather -- stands still until the level is revealed.
+            // The task walk and the rest of the mission share one pause decision. The client can
+            // keep drawing, streaming audio and completing a multiplayer handshake while paused.
             if (outcome == FrameOutcome.Tick && (_session.FailedMenu || MenuPausesGame || PresentationHoldsLevel || EditorHoldsLevel || TouchEditorHoldsLevel || CutscenePreviewHoldsLevel || PlaytestHoldsLevel))
             {
                 // A held co-op level still hears and tells the others: that everyone is there is what lets it go.
                 if (PresentationHoldsLevel && TickObserver is Multiplayer.ISessionHold hold)
                 {
-                    hold.Pump(ReplicatedTitle);
+                    hold.Pump(_lifecycle.ReplicatedTitle);
                 }
 
                 continue;
             }
 
-            TickMission(state, outcome);
             if (outcome == FrameOutcome.Tick)
             {
+                TickMission(state);
                 int ran = TickOfLevel;
                 PlaytestTicked();
                 RunTicked(ran);
@@ -880,7 +863,6 @@ public sealed partial class GameHost : IDisposable
                 DigestTick();
             }
 
-            Game.World.SimulationPhase.Present();
             if (outcome != FrameOutcome.Render || _options.SimulationOnly)
             {
                 continue;
@@ -908,6 +890,8 @@ public sealed partial class GameHost : IDisposable
         }
 
         FinishRun(Game.Replays.ReplayOutcome.Abandoned, "the game was closed");
+        _lifecycle.Deactivate();
+        ReleaseRunSettings();
         WriteBenchmarkSnapshot(state);
 
         LogStageTimingsAtExit();
@@ -918,14 +902,12 @@ public sealed partial class GameHost : IDisposable
         _baked.Cancel();
 
         // The editor's preset is the editor's, not the player's: theirs goes back before the settings are written.
-        RestorePlayerPreset();
+        ReleaseEditor();
         if (_options.SavesUserFiles)
         {
             HostConfiguration.Save(_configuration, _logger);
             console.SaveSettings();
         }
-        state.MissionWarmer?.Dispose();
-        state.PreviewLoader?.Dispose();
         _menuFlow.ReleaseHeldFrame();
 
         // The shell's faces are the device's shared set; the device's teardown takes their textures.
@@ -1037,9 +1019,12 @@ public sealed partial class GameHost : IDisposable
     /// </summary>
     public void Dispose()
     {
-        // First, so nothing below can be reached through a setting changed after this game has gone.
-        ReleaseSettingHandlers();
-        ReleaseSessionCheatLock();
+        ReleaseFrameLoop();
+        if (_session.LevelRoot is { } level)
+        {
+            _lifecycle.Release(_hosted, _loop, level);
+            _session.LevelRoot = null;
+        }
 
         // A party is told this member has gone, rather than waiting for it to stop asking; Discord, that nothing is played.
         LeaveParty();
@@ -1061,7 +1046,6 @@ public sealed partial class GameHost : IDisposable
         _world?.Dispose();
         _soldiers?.Dispose();
         DisposeModePoints();
-        _menuBackdrop.Dispose();
         _menuFlow.Dispose();
         _heldWeapon?.Dispose();
         _hud?.Dispose();

@@ -21,6 +21,7 @@ public sealed class LevelResetCoverageTests
         nameof(MissionWorld.GenericPickups),
         nameof(MissionWorld.AlarmSpeakers),
         nameof(MissionWorld.Destructibles),
+        nameof(MissionWorld.LampDamage),
         nameof(MissionWorld.SecurityCameras),
         nameof(MissionWorld.RotatingObjects),
         nameof(MissionWorld.Objectives),
@@ -37,6 +38,7 @@ public sealed class LevelResetCoverageTests
         [nameof(MissionState.VehiclePhysics)] = "data",
         [nameof(MissionState.Terrain)] = "data",
         [nameof(MissionState.Ground)] = "data",
+        [nameof(MissionState.Geometry)] = "model and material lookup shared for the lifetime of the level",
         [nameof(MissionState.SectorCull)] = "data: the level's buildings and rooms, decided afresh for every view",
         [nameof(MissionState.LevelRoot)] = "data: an arena keeps every task (pickups keep theirs when taken)",
         [nameof(MissionWorld.MapLogic)] = "reset through MissionWorld.MapLogicReset in the round reset list",
@@ -76,7 +78,6 @@ public sealed class LevelResetCoverageTests
         // Held still in an arena, so a round finds them as the last did.
         [nameof(MissionWorld.Cutscenes)] = "held in an arena (CutsceneRuntime.Held)",
         [nameof(MissionWorld.Soldiers)] = "an arena has none (ArenaLevel.RemoveSoldiers)",
-        [nameof(MissionWorld.SoldierPresenter)] = "an arena has no soldiers to show",
 
         // The players: the match puts each back at a spawn, restocked.
         [nameof(MissionWorld.PlayerLife)] = "the match's respawn; its washes are the local screen's, over in a moment",

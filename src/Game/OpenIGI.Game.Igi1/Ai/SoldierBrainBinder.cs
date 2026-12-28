@@ -210,7 +210,8 @@ internal sealed class SoldierBrainBinder(SoldierContext context, SoldierSightQue
                         _activationClaims,
                         (id, out position) =>
                         {
-                            if (TryGetTaskPosition(taskRoot, id, out position))
+                            position = default;
+                            if (taskRoot.FindInSubtree(id)?.TryGetScriptValue("Position", out position) == true)
                             {
                                 return true;
                             }
@@ -333,34 +334,6 @@ internal sealed class SoldierBrainBinder(SoldierContext context, SoldierSightQue
 
     /// <summary>The authored heading a soldier was placed with.</summary>
     private static float GammaOf(SoldierView view) => view.Soldier.Gamma;
-
-    private static bool TryGetTaskPosition(GameTask task, int id, out Vector3d position)
-    {
-        if (task.Id == id)
-        {
-            if (task is DeclaredTask declared
-                && declared.TryGetValue("Position", out object? pos)
-                && pos is Vector3d p)
-            {
-                position = p;
-                return true;
-            }
-
-            position = default;
-            return false;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (TryGetTaskPosition(child, id, out position))
-            {
-                return true;
-            }
-        }
-
-        position = default;
-        return false;
-    }
 
     /// <summary>Gives every soldier the combat row its own <c>AIType</c> names.</summary>
     /// <remarks>

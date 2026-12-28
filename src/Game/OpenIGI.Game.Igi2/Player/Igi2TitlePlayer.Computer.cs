@@ -22,6 +22,9 @@ public sealed partial class Igi2TitlePlayer
     /// <summary>Gets the open computer's screens, or <see langword="null"/> while the level has no computer.</summary>
     public Igi2ComputerDisplay? ComputerDisplay { get; private set; }
 
+    /// <summary>Gets or sets the bitmap measurements used by the computer's pointer and menus.</summary>
+    public IComputerFonts? ComputerFonts { get; set; }
+
     /// <summary>Gets a value indicating whether the computer's screens cover the view.</summary>
     public bool IsComputerShown => ComputerDisplay is { IsOpen: true };
 
@@ -59,6 +62,7 @@ public sealed partial class Igi2TitlePlayer
             Log = StatusMessages.Log,
             Saves = new ComputerSaves(this),
         };
+        display.SetLayout(_lookInput.Computer, ComputerFonts);
         display.IsBroken = Quirks.HasBrokenComputer(MissionId);
         if (computer.IsOpen && !display.IsOpen)
         {
@@ -97,7 +101,7 @@ public sealed partial class Igi2TitlePlayer
     }
 
     private readonly List<Igi2ComputerMapMark> _mapMarks = [];
-    private readonly WorldLineTrace _markLine = new(1);
+    private readonly WorldLineTrace _markLine = new(1) { ObserveOnly = true };
 
     /// <summary>Gets or sets the level's vehicles, which the map marks.</summary>
     internal IReadOnlyList<Vehicles.Igi2CarTask> MapVehicles { get; set; } = [];

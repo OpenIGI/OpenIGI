@@ -4,6 +4,7 @@ using OpenIGI.TestSupport;
 using Xunit;
 using static OpenIGI.Desktop.Tests.SoldierRendererScenario;
 using Scenario = OpenIGI.Desktop.Tests.SoldierRendererScenario;
+using OpenIGI.TestSupport.Scenarios;
 
 namespace OpenIGI.Desktop.Tests;
 
@@ -42,7 +43,7 @@ public sealed class GuardBehaviourLevelTests
         Dictionary<Igi1HumanAi, Vector3d> start = soldiers.Brains.Values.ToDictionary(static brain => brain, static brain => brain.Position);
         for (int tick = 0; tick < Ticks; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         if (!attach)

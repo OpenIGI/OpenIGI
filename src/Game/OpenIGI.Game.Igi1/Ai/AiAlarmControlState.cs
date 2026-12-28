@@ -38,33 +38,29 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// </remarks>
 public sealed class AiAlarmControlState : OpenIGI.Game.Saves.IExchangedState
 {
+    internal AlarmSignal Signal { get; } = new();
+
     /// <inheritdoc/>
     /// <remarks>
     /// What I.G.I. 2 keeps of its own <c>AlarmControl</c> in a save game, in its order (<c>AlarmControl_Open</c>'s serialize
     /// list): <c>isTrigger</c>, <c>isAlarm</c>, <c>isLastAlarm</c> and <c>nTriggerLastTick</c>. Project I.G.I. kept no save games.
     /// </remarks>
-    void OpenIGI.Game.Saves.IExchangedState.Exchange(OpenIGI.Game.Saves.StateExchange exchange)
-    {
-        IsTriggered = exchange.Bool(IsTriggered);
-        IsOn = exchange.Bool(IsOn);
-        WasOn = exchange.Bool(WasOn);
-        LastTriggeredTick = exchange.Int(LastTriggeredTick);
-    }
+    void OpenIGI.Game.Saves.IExchangedState.Exchange(OpenIGI.Game.Saves.StateExchange exchange) => Signal.Exchange(exchange);
 
     /// <summary>The instance size in bytes in the original.</summary>
     public const int Size = 848;
 
     /// <summary>Gets a value indicating whether the alarm is sounding this tick — <c>+673</c>.</summary>
-    public bool IsOn { get; private set; }
+    public bool IsOn => Signal.Alarm != 0;
 
     /// <summary>Gets a value indicating whether it was sounding last tick — <c>+674</c>.</summary>
-    public bool WasOn { get; private set; }
+    public bool WasOn => Signal.WasOn;
 
     /// <summary>Gets a value indicating whether the trigger condition held — <c>+672</c>.</summary>
-    public bool IsTriggered { get; private set; }
+    public bool IsTriggered => Signal.Trigger != 0;
 
     /// <summary>Gets the tick <see cref="IsTriggered"/> was last true on — <c>+676</c>.</summary>
-    public int LastTriggeredTick { get; private set; }
+    public int LastTriggeredTick => Signal.LastTriggeredTick;
 
     /// <summary>Gets the event an AI watching this control should be posted, if any.</summary>
     /// <remarks>
@@ -91,7 +87,8 @@ public sealed class AiAlarmControlState : OpenIGI.Game.Saves.IExchangedState
     /// </param>
     /// <param name="onCondition">The condition at <c>+764</c>, with the same absent-means-keep rule.</param>
     public void Update(int tick, bool disabled, bool enabled, bool? triggerCondition, bool? onCondition)
-        => UpdateWithAlarmExpression(tick, disabled, enabled, triggerCondition, () => onCondition);
+        => Signal.Advance(tick, enabled && !disabled, (triggerCondition, onCondition),
+            static c => Value(c.triggerCondition), static c => Value(c.onCondition));
 
     /// <summary>
     /// Advances one tick while deferring the alarm expression until after <see cref="IsTriggered"/> has
@@ -106,29 +103,9 @@ public sealed class AiAlarmControlState : OpenIGI.Game.Saves.IExchangedState
     {
         ArgumentNullException.ThrowIfNull(onCondition);
 
-        // The shadow is taken FIRST, before the new state is computed.
-        WasOn = IsOn;
-
-        if (disabled || !enabled)
-        {
-            IsTriggered = false;
-            IsOn = false;
-            return;
-        }
-
-        if (triggerCondition is bool triggered)
-        {
-            IsTriggered = triggered;
-        }
-
-        if (IsTriggered)
-        {
-            LastTriggeredTick = tick;
-        }
-
-        if (onCondition() is bool on)
-        {
-            IsOn = on;
-        }
+        Signal.Advance(tick, enabled && !disabled, (triggerCondition, onCondition),
+            static c => Value(c.triggerCondition), static c => Value(c.onCondition()));
     }
+
+    private static int? Value(bool? flag) => flag switch { true => 1, false => 0, null => null };
 }

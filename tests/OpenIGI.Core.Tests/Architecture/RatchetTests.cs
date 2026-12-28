@@ -106,15 +106,38 @@ public sealed class RatchetTests
         Check("level-run-binds", Scan(IsGameplay, (file, text) => bind.IsMatch(text) ? [file] : []));
     }
 
-    /// <summary>A task is told apart by its class, not by the spelling of its type's name.</summary>
+    // A word boundary after a symbol like == misses the usual space or quote. Keep the
+    // keyword, operator, pattern and equality-call cases separate and exercise them below.
+    private const string TaskName = @"\bType\??\.Name\b";
+    private static readonly Regex TaskNameCheck = new(
+        TaskName + @"\s*(?:(?:is|switch)\b|==|!=|\.(?:Equals|StartsWith|EndsWith)\s*\()"
+        + @"|(?:==|!=)\s*[\w.?!]*" + TaskName
+        + @"|switch\s*\(\s*[\w.?!]*" + TaskName + @"\s*\)"
+        + @"|[{,]\s*" + TaskName + @"\s*:"
+        + @"|\bEquals\s*\(\s*(?:[^,;\r\n]+,\s*)?[\w.?!]*" + TaskName + @"\s*[,)]",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>Gameplay uses handlers and registered schema identities for script records.</summary>
     [Fact]
-    public void Task_type_name_tests()
-    {
-        Regex test = new(
-            @"Type\.Name\s+(?:is|==|!=|switch)\b|switch\s*\(\s*[\w.]*Type\.Name\s*\)|Type\.Name\.(?:Equals|StartsWith)\(",
-            RegexOptions.CultureInvariant);
-        Check("task-type-name-tests", Scan(IsGameplay, (file, text) => test.IsMatch(text) ? [file] : []));
-    }
+    public void Task_type_name_tests() =>
+        Check("task-type-name-tests", Scan(IsGameplay, (file, text) => TaskNameCheck.IsMatch(text) ? [file] : []));
+
+    /// <summary>Keep literal name tests out of branches while allowing diagnostic and serialized type names.</summary>
+    [Theory]
+    [InlineData("if (task.Type.Name == \"Door\")", true)]
+    [InlineData("task.Type?.Name!=\"Door\"", true)]
+    [InlineData("name == task?.Type.Name", true)]
+    [InlineData("owner is GameTask { Type.Name: \"Door\" }", true)]
+    [InlineData("task.Type.Name is \"Door\" or \"Fence\"", true)]
+    [InlineData("switch (task.Type.Name)", true)]
+    [InlineData("task.Type.Name.StartsWith(\"Door\")", true)]
+    [InlineData("string.Equals(\n task.Type.Name, type, StringComparison.Ordinal)", true)]
+    [InlineData("string.Equals(type, task.Type.Name, StringComparison.Ordinal)", true)]
+    [InlineData("log.Write(task.Type.Name);", false)]
+    [InlineData("entry.TypeName = task.Type.Name;", false)]
+    [InlineData("task.Type == expected", false)]
+    public void Script_identity_check_distinguishes_comparisons_from_output(string source, bool expected) =>
+        Assert.Equal(expected, TaskNameCheck.IsMatch(source));
 
     /// <summary>Gameplay reads a level's task through its class, not through the placeholder a type without one is given.</summary>
     [Fact]
@@ -133,7 +156,7 @@ public sealed class RatchetTests
     private static bool IsGameplay(ProjectInfo project) =>
         project.Name.StartsWith("OpenIGI.Game", StringComparison.Ordinal)
         || project.Name.StartsWith("OpenIGI.Presentation", StringComparison.Ordinal)
-        || project.Name == "OpenIGI.Host";
+        || project.Name is "OpenIGI.Host" or "OpenIGI.Sessions" or "OpenIGI.Simulation.Composition" or "OpenIGI.Composition";
 
     private static List<string> Scan(Func<ProjectInfo, bool> projects, Func<string, string, IEnumerable<string>> rule)
     {

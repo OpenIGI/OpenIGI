@@ -49,8 +49,16 @@ public sealed class EditorFactory : IEditorFactory
     {
         ArgumentNullException.ThrowIfNull(host);
         EditorSession session = new(host) { PickFolder = PickFolder, DrawsPictures = DrawsPictures, Secrets = Secrets };
-        AutomationReady?.Invoke(session.AutomationProtocol);
-        return session;
+        try
+        {
+            AutomationReady?.Invoke(session.AutomationProtocol);
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
     }
 }
 
@@ -85,6 +93,7 @@ internal sealed partial class EditorSession : IEditorSession
     private readonly PlaytestOverlay _playtestOverlay = new();
     private readonly SequencerPanel _sequencer;
     private readonly GuidePanel _guide;
+    private readonly DirectorPanel _directorPanel;
 
     // The level load in which the mission was last saved: while it is still the level up, what was saved is not in it.
     private int _savedInLevelLoad = -1;
@@ -110,7 +119,8 @@ internal sealed partial class EditorSession : IEditorSession
             host.Title.Id,
             $"{host.Title.DisplayName} project");
         host.MountContent(project.LayerId, project.Name, project.FilesDirectory);
-        _workspace = new MissionWorkspace(host, project);
+        MissionAutosave autosaves = new(Path.Combine(SettingsPaths.GetUserDirectory(), "editor", "autosave"), host.Title.Id);
+        _workspace = new MissionWorkspace(host, project, autosaves);
 
         _live = new LiveWorldLink(host, _workspace);
         TerrainBrush brush = new();
@@ -118,7 +128,7 @@ internal sealed partial class EditorSession : IEditorSession
         _viewport = new ViewportPanel(_theme, host, _workspace, _live, _terrainTool);
         _outliner = new OutlinerPanel(_theme, _workspace, task => _live.IsHidden(task), task => _live.SetHidden([task], hidden: !_live.IsHidden(task)));
         _viewport.DuplicateRequested += () => Duplicate(nudge: false);
-        MissionGraphs.PlacedFrame = _live.PlacedFrame;
+        _workspace.Graphs.Coordinates.PlacedFrame = _live.PlacedFrame;
         _outliner.Activated += _viewport.Frame;
         _workspace.Selection.Changed += () =>
         {
@@ -140,7 +150,8 @@ internal sealed partial class EditorSession : IEditorSession
         };
         _dock.Register(new DockPanel("inspector", "Inspector", inspector) { Icon = KitIcon.Gear });
         _dock.Register(new DockPanel("history", "History", new HistoryPanel(_theme, _workspace)) { Icon = KitIcon.History });
-        _dock.Register(new DockPanel("director", "Director", new DirectorPanel(_theme, () => Director, () => HasDirectorKey, SetDirectorKey)) { Icon = KitIcon.Play });
+        _directorPanel = new DirectorPanel(_theme, () => Director, () => HasDirectorKey, SetDirectorKey);
+        _dock.Register(new DockPanel("director", "Director", _directorPanel) { Icon = KitIcon.Play });
         ScriptPanel script = new(_theme, host, _workspace);
         _dock.Register(new DockPanel("script", "Script", script) { Icon = KitIcon.Script });
         _content = new ContentPanel(_theme, host, path =>
@@ -201,7 +212,7 @@ internal sealed partial class EditorSession : IEditorSession
             host.CutscenePreview?.Finish(reload: true);
         };
         _dock.Register(new DockPanel("sequencer", "Sequencer", _sequencer) { Icon = KitIcon.Play });
-        _guide = new GuidePanel(_theme, _workspace, Core.Missions.MissionGuide.Igi1) { Show = ShowGuideStep };
+        _guide = new GuidePanel(_theme, _workspace, Core.Missions.MissionGuide.For(_host.Authoring)) { Show = ShowGuideStep };
         _dock.Register(new DockPanel("guide", "Getting Started", _guide) { Icon = KitIcon.Info });
         _terrainPanel = new TerrainPanel(_theme, host, brush);
         _dock.Register(new DockPanel("terrain", "Terrain", _terrainPanel) { Icon = KitIcon.Terrain });
@@ -298,6 +309,7 @@ internal sealed partial class EditorSession : IEditorSession
         }
 
         _workspace.Sync();
+        _host.Terrain?.Update(_host.Work);
         UpdateAssets();
         PumpAutomation(elapsedSeconds);
         Autosave(elapsedSeconds);
@@ -374,19 +386,24 @@ internal sealed partial class EditorSession : IEditorSession
         }
 
         _disposed = true;
+        _directorPanel.Release();
+        _director?.Stop();
         DisposeAutomation();
+        StopImportWork();
+        _workspace.Recovery?.Capture();
         SaveLayout();
         _map.Release();
-        // Played outside the editor too (ed_play_project), the project stays over the game when the editor closes.
-        if (!EditorCVars.PlayProject.Value)
-        {
-            _host.UnmountContent(_workspace.Project.LayerId);
-        }
         _content.Release();
         _assets.Release();
         _host.CursorLocked = false;
         _surfaces.Dispose();
         _fonts.Dispose();
+
+        // Keep the project mounted when it is also enabled for play outside the editor.
+        if (!EditorCVars.PlayProject.Value)
+        {
+            _host.UnmountContent(_workspace.Project.LayerId);
+        }
     }
 
     private static string LayoutPath => Path.Combine(SettingsPaths.GetUserDirectory(), "editor", "layout.txt");
@@ -416,7 +433,7 @@ internal sealed partial class EditorSession : IEditorSession
             Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
             File.WriteAllText(LayoutPath, _dock.SaveLayout());
         }
-        catch (IOException error)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _host.Logger.Warning("Editor", $"Could not save the editor layout: {error.Message}");
         }
@@ -592,7 +609,6 @@ internal sealed partial class EditorSession : IEditorSession
         RegisterPublishActions(actions);
         RegisterImportActions(actions);
         RegisterFenceActions(actions);
-        StartAutosave();
         RegisterMissionActions(actions);
         RegisterShellActions(actions);
         actions.Add(new EditorAction("view.light", "Light Theme", () => EditorCVars.LightTheme.Value = !EditorCVars.LightTheme.Value)
@@ -944,7 +960,11 @@ internal sealed partial class EditorSession : IEditorSession
             "Unsaved Changes",
             $"Save the changes to {_workspace.MissionName} first?",
             ("Cancel", static () => { }),
-            ("Don't Save", leave),
+            ("Don't Save", () =>
+            {
+                _workspace.Recovery?.Discard();
+                leave();
+            }),
             ("Save", () =>
             {
                 if (Save())

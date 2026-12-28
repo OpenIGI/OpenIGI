@@ -7,9 +7,9 @@ namespace OpenIGI.Game.Igi2.Weapons;
 /// fired it, made only when the gun names a front or a side sprite (<c>MuzzleFlash_New</c>, <c>igi2 0x4D12A0</c>).
 /// </summary>
 /// <remarks>
-/// It starts at full strength. Once it has been drawn, each tick takes 0.3 off its strength and adds 0.02 to its size, and it is
-/// deleted when no strength is left (<c>MuzzleFlash_RunHandler</c>): four ticks of light. It draws nothing at all without a front
-/// sprite (<c>MuzzleFlash_EnterHandler</c>).
+/// The firing tick shows full strength. Each subsequent tick takes 0.3 off its strength and adds 0.02 to its size until it
+/// expires (<c>MuzzleFlash_RunHandler</c>). Retail starts fading after the first draw. Advancing existing flashes before
+/// firing gives the same four ticks of light even when the weapon is hidden or the simulation runs without a view.
 /// </remarks>
 public sealed class Igi2MuzzleFlash
 {
@@ -47,31 +47,20 @@ public sealed class Igi2MuzzleFlash
     /// <summary>Gets its strength, one when made.</summary>
     public float Intensity { get; private set; } = 1f;
 
-    /// <summary>Gets a value indicating whether it has been drawn, after which it fades.</summary>
-    public bool IsDrawn { get; private set; }
-
     /// <summary>One tick of it, <c>MuzzleFlash_RunHandler</c> (<c>igi2 0x4D11F0</c>).</summary>
     /// <returns>Whether it is still there.</returns>
     public bool Run()
     {
-        if (!IsDrawn)
-        {
-            return true;
-        }
-
         double left = Intensity - Fade;
         Intensity = (float)left;
         Size += Growth;
         return left > 0.0;
     }
 
-    /// <summary>What the flash draws as it stands, marking it drawn.</summary>
+    /// <summary>Samples the current flash for a view (<c>MuzzleFlash_EnterHandler</c>).</summary>
     /// <returns>The flash to draw, or <see langword="null"/> when it draws nothing.</returns>
-    public TitleMuzzleFlash? Present()
-    {
-        IsDrawn = true;
-        return Front is null ? null : new TitleMuzzleFlash(TextureName(Front), Side is null ? null : TextureName(Side), Size, Intensity);
-    }
+    public TitleMuzzleFlash? Present() =>
+        Front is null || Intensity <= 0f ? null : new TitleMuzzleFlash(TextureName(Front), Side is null ? null : TextureName(Side), Size, Intensity);
 
     // A gun names its sprites bare, from the shared textures.
     private static string TextureName(string name) =>
@@ -94,10 +83,10 @@ public sealed class Igi2MuzzleFlashes
         _flashes.Add(flash);
     }
 
-    /// <summary>Runs each flash, dropping those that have faded.</summary>
+    /// <summary>Advances the previous ticks' flashes before the weapon fires, dropping those that have faded.</summary>
     public void Run() => _flashes.RemoveAll(static f => !f.Run());
 
-    /// <summary>The flashes at a weapon object, each marked drawn.</summary>
+    /// <summary>Samples the flashes at a weapon object.</summary>
     /// <param name="weaponObject">The weapon object.</param>
     /// <returns>What they draw, oldest first; <see langword="null"/> for none.</returns>
     public IReadOnlyList<TitleMuzzleFlash>? Present(int weaponObject)

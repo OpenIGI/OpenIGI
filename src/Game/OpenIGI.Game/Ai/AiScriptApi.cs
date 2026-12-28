@@ -52,8 +52,8 @@ public static class AiScriptApi
     /// <summary>The family of the two gunshot ranges, plain distances in engine units.</summary>
     public const string RangeFamily = "AiRange";
 
-    // Every action's last argument (HumanAI_PushAction's third): whether a later action may push over this one.
-    private static readonly NativeParameter Flags =
+    /// <summary>The action argument that allows another action to interrupt this one.</summary>
+    public static NativeParameter ActionFlags { get; } =
         new("Flags", ScriptType.EnumOf(ActionFlagFamily), "AIACTIONFLAG_PUSHABLE lets a later action push over this one.");
 
     // The view setters scale metres to world units (x4096) and degrees to radians as they store.
@@ -67,73 +67,83 @@ public static class AiScriptApi
         new("Seconds", ScriptType.Real, "How long to keep firing."),
         new("Burst delay", ScriptType.Real, "Seconds between bursts."),
         new("Show reload", ScriptType.Bool),
-        Flags,
+        ActionFlags,
     ];
 
     private static readonly NativeParameter[] None = [];
 
-    private static readonly AiNative[] NativeTable =
+    // Keep Project I.G.I.'s registration order and addresses. A shared declaration carries the same
+    // signature into the sequel. Each runtime still owns the code executed by its callback.
+    internal static IReadOnlyList<(AiNative Native, bool Shared)> Declarations { get; } =
     [
         // The eighteen actions, in registration order (0x44CCA0). Each wrapper reads its arguments with
         // Script_GetArgInt/Real/String; the types are those reads and what the action then does with the value.
-        new("AIAction_Patrol", [Arg("Path", ScriptType.PathRef, "The PatrolPath task whose commands are walked."), Arg("Start", ScriptType.Int, "The command to start at."), Flags], AiNativeReturn.Void, 0x44D0E0),
-        new("AIAction_Combat", [Flags], AiNativeReturn.Void, 0x44D160),
-        new("AIAction_Dead", [Flags], AiNativeReturn.Void, 0x44D260),
-        new("AIAction_FallFlat", [Arg("Seconds", ScriptType.Real, "How long to stay down."), Flags], AiNativeReturn.Void, 0x44D2C0),
-        new("AIAction_Activate", [Arg("Task", ScriptType.TaskRef, "The switch, terminal or alarm to press."), Arg("Run", ScriptType.Bool, "Run there rather than walk."), Flags], AiNativeReturn.Void, 0x44D420),
-        new("AIAction_WalkToNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to walk to."), Flags], AiNativeReturn.Void, 0x44D4A0),
-        new("AIAction_RunToNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to run to."), Flags], AiNativeReturn.Void, 0x44D510),
-        new("AIAction_FireAtNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to fire at."), .. FireArguments], AiNativeReturn.Void, 0x44D580),
-        new("AIAction_FireAtTask", [Arg("Task", ScriptType.TaskRef, "The task to fire at."), .. FireArguments], AiNativeReturn.Void, 0x44D630),
-        new("AIAction_PlayAnimation", [Arg("Animation", ScriptType.Int, "The animation id."), Flags], AiNativeReturn.Void, 0x44D6E0),
-        new("AIAction_PlaySound", [Arg("Sound", ScriptType.Text, "The sound definition's name."), Arg("Attached", ScriptType.Bool, "Play it on the soldier rather than where he stands."), Flags], AiNativeReturn.Void, 0x44D750),
-        new("AIAction_MoveToEvent", [Arg("Run", ScriptType.Bool, "Stored as a byte beside the event's position; the runner sets the gait from it."), Flags], AiNativeReturn.Void, 0x44D7D0),
-        new("AIAction_LookAtEvent", [Arg("Seconds", ScriptType.Real, "How long to keep looking."), Flags], AiNativeReturn.Void, 0x44D870),
-        new("AIAction_Stunned", [Arg("Seconds", ScriptType.Real, "How long the stun lasts."), Flags], AiNativeReturn.Void, 0x44D8F0),
-        new("AIAction_KickGrenade", [Flags], AiNativeReturn.Void, 0x44D960),
-        new("AIAction_RunPanicking", [Arg("Seconds", ScriptType.Real, "How long to run."), Flags], AiNativeReturn.Void, 0x44DA00),
-        new("AIAction_Idle", [Flags], AiNativeReturn.Void, 0x44DA80),
-        new("AIAction_SetCombat", [Flags], AiNativeReturn.Void, 0x44DAE0),
+        Common("AIAction_Patrol", [Arg("Path", ScriptType.PathRef, "The PatrolPath task whose commands are walked."), Arg("Start", ScriptType.Int, "The command to start at."), ActionFlags], AiNativeReturn.Void, 0x44D0E0),
+        Igi1Only("AIAction_Combat", [ActionFlags], AiNativeReturn.Void, 0x44D160),
+        Common("AIAction_Dead", [ActionFlags], AiNativeReturn.Void, 0x44D260),
+        Common("AIAction_FallFlat", [Arg("Seconds", ScriptType.Real, "How long to stay down."), ActionFlags], AiNativeReturn.Void, 0x44D2C0),
+        Common("AIAction_Activate", [Arg("Task", ScriptType.TaskRef, "The switch, terminal or alarm to press."), Arg("Run", ScriptType.Bool, "Run there rather than walk."), ActionFlags], AiNativeReturn.Void, 0x44D420),
+        Common("AIAction_WalkToNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to walk to."), ActionFlags], AiNativeReturn.Void, 0x44D4A0),
+        Common("AIAction_RunToNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to run to."), ActionFlags], AiNativeReturn.Void, 0x44D510),
+        Common("AIAction_FireAtNode", [Arg("Node", ScriptType.NodeRef, "The AI graph node to fire at."), .. FireArguments], AiNativeReturn.Void, 0x44D580),
+        Common("AIAction_FireAtTask", [Arg("Task", ScriptType.TaskRef, "The task to fire at."), .. FireArguments], AiNativeReturn.Void, 0x44D630),
+        Common("AIAction_PlayAnimation", [Arg("Animation", ScriptType.Int, "The animation id."), ActionFlags], AiNativeReturn.Void, 0x44D6E0),
+        Common("AIAction_PlaySound", [Arg("Sound", ScriptType.Text, "The sound definition's name."), Arg("Attached", ScriptType.Bool, "Play it on the soldier rather than where he stands."), ActionFlags], AiNativeReturn.Void, 0x44D750),
+        Common("AIAction_MoveToEvent", [Arg("Run", ScriptType.Bool, "Stored as a byte beside the event's position; the runner sets the gait from it."), ActionFlags], AiNativeReturn.Void, 0x44D7D0),
+        Common("AIAction_LookAtEvent", [Arg("Seconds", ScriptType.Real, "How long to keep looking."), ActionFlags], AiNativeReturn.Void, 0x44D870),
+        Common("AIAction_Stunned", [Arg("Seconds", ScriptType.Real, "How long the stun lasts."), ActionFlags], AiNativeReturn.Void, 0x44D8F0),
+        Common("AIAction_KickGrenade", [ActionFlags], AiNativeReturn.Void, 0x44D960),
+        Common("AIAction_RunPanicking", [Arg("Seconds", ScriptType.Real, "How long to run."), ActionFlags], AiNativeReturn.Void, 0x44DA00),
+        Common("AIAction_Idle", [ActionFlags], AiNativeReturn.Void, 0x44DA80),
+        Igi1Only("AIAction_SetCombat", [ActionFlags], AiNativeReturn.Void, 0x44DAE0),
 
         // The thirty-seven functions.
-        new("AIFunction_DefaultHandler", None, AiNativeReturn.Void, 0x44E060),
-        new("AIFunction_RemoveAlarmActions", None, AiNativeReturn.Void, 0x44DBC0),
-        new("AIFunction_SetViewLength", [Metres], AiNativeReturn.Void, 0x44DC40),
-        new("AIFunction_SetAlarmViewLength", [Metres], AiNativeReturn.Void, 0x44DCD0),
-        new("AIFunction_SetViewAlpha", [Degrees], AiNativeReturn.Void, 0x44DD30),
-        new("AIFunction_SetViewGamma", [Degrees], AiNativeReturn.Void, 0x44DD90),
-        new("AIFunction_SetSecondaryViewLength", [Metres], AiNativeReturn.Void, 0x44DDF0),
-        new("AIFunction_SetSecondaryAlarmViewLength", [Metres], AiNativeReturn.Void, 0x44DE80),
-        new("AIFunction_SetSecondaryViewAlpha", [Degrees], AiNativeReturn.Void, 0x44DEE0),
-        new("AIFunction_SetSecondaryViewGamma", [Degrees], AiNativeReturn.Void, 0x44DF40),
-        new("AIFunction_SetEventPriority", [Arg("Event", ScriptType.EnumOf(EventFamily), "The next event in the soldier's priority order.")], AiNativeReturn.Void, 0x44E0C0),
-        new("AIFunction_SetInvulnerability", [Arg("On", ScriptType.Bool)], AiNativeReturn.Void, 0x44E150),
-        new("AIFunction_SetInstantDeath", [Arg("On", ScriptType.Bool, "FALSE turns the head and neck one-shot off.")], AiNativeReturn.Void, 0x44E1B0),
-        new("AIFunction_SetDeathAnimation", [Arg("Animation", ScriptType.Int, "The animation id.")], AiNativeReturn.Void, 0x44E210),
-        new("AIFunction_SetAlarmTriggerID", [Arg("Task", ScriptType.TaskRef, "The switch that raises the alarm.")], AiNativeReturn.Void, 0x44E270),
-        new("AIFunction_SetAlarmControlID", [Arg("Task", ScriptType.TaskRef, "The AlarmControl task.")], AiNativeReturn.Void, 0x44E2D0),
-        new("AIFunction_SetAlarmAccess", [Arg("Access", ScriptType.EnumOf(AlarmAccessFamily))], AiNativeReturn.Void, 0x44E330),
-        new("AIFunction_SetGunnerID", [Arg("Task", ScriptType.TaskRef, "The stationary gun to man.")], AiNativeReturn.Void, 0x44E390),
-        new("AIFunction_SetScriptIntegerValue", [Arg("Slot", ScriptType.Int), Arg("Value", ScriptType.Int)], AiNativeReturn.Void, 0x44E6D0),
-        new("AIFunction_SetScriptRealValue", [Arg("Slot", ScriptType.Int), Arg("Value", ScriptType.Real)], AiNativeReturn.Void, 0x44E790),
-        new("AIFunction_GetAlarmTriggerID", None, AiNativeReturn.Int, 0x44E3F0),
-        new("AIFunction_GetAlarmControlID", None, AiNativeReturn.Int, 0x44E430),
-        new("AIFunction_GetAlarmAccess", None, AiNativeReturn.Int, 0x44E470),
-        new("AIFunction_GetGunnerID", None, AiNativeReturn.Int, 0x44E4B0),
-        new("AIFunction_GetAlarmControlStatus", None, AiNativeReturn.Int, 0x44E4F0),
-        new("AIFunction_GetGunnerStatus", None, AiNativeReturn.Int, 0x44E5E0),
-        new("AIFunction_GetScriptIntegerValue", [Arg("Slot", ScriptType.Int)], AiNativeReturn.Int, 0x44E740),
-        new("AIFunction_GetCurrentEventType", None, AiNativeReturn.Int, 0x44DFA0),
-        new("AIFunction_IsEventBehind", None, AiNativeReturn.Int, 0x44E860),
-        new("AIFunction_GetScriptRealValue", [Arg("Slot", ScriptType.Int)], AiNativeReturn.Real, 0x44E800),
-        new("AIFunction_GetRandomValue", [Arg("Maximum", ScriptType.Real)], AiNativeReturn.Real, 0x44E000),
-        new("AIFunction_GetEventDistance", None, AiNativeReturn.Real, 0x44E930),
-        new("AIFunction_GetAlarmTriggerDistance", None, AiNativeReturn.Real, 0x44E9B0),
-        new("AIFunction_SetAnimationInterval", [Arg("Minimum seconds", ScriptType.Real), Arg("Random seconds", ScriptType.Real)], AiNativeReturn.Void, 0x44EAF0),
-        new("AIFunction_AddAnimationEntry", [Arg("Animation", ScriptType.Int), Arg("Weight", ScriptType.Real)], AiNativeReturn.Void, 0x44EBB0),
-        new("AIFunction_GetAnimationToPlay", None, AiNativeReturn.Int, 0x44ECB0),
-        new("AIFunction_SendResponse", None, AiNativeReturn.Void, 0x44EE40),
+        Common("AIFunction_DefaultHandler", None, AiNativeReturn.Void, 0x44E060),
+        Common("AIFunction_RemoveAlarmActions", None, AiNativeReturn.Void, 0x44DBC0),
+        Common("AIFunction_SetViewLength", [Metres], AiNativeReturn.Void, 0x44DC40),
+        Igi1Only("AIFunction_SetAlarmViewLength", [Metres], AiNativeReturn.Void, 0x44DCD0),
+        Common("AIFunction_SetViewAlpha", [Degrees], AiNativeReturn.Void, 0x44DD30),
+        Common("AIFunction_SetViewGamma", [Degrees], AiNativeReturn.Void, 0x44DD90),
+        Common("AIFunction_SetSecondaryViewLength", [Metres], AiNativeReturn.Void, 0x44DDF0),
+        Igi1Only("AIFunction_SetSecondaryAlarmViewLength", [Metres], AiNativeReturn.Void, 0x44DE80),
+        Common("AIFunction_SetSecondaryViewAlpha", [Degrees], AiNativeReturn.Void, 0x44DEE0),
+        Common("AIFunction_SetSecondaryViewGamma", [Degrees], AiNativeReturn.Void, 0x44DF40),
+        Common("AIFunction_SetEventPriority", [Arg("Event", ScriptType.EnumOf(EventFamily), "The next event in the soldier's priority order.")], AiNativeReturn.Void, 0x44E0C0),
+        Common("AIFunction_SetInvulnerability", [Arg("On", ScriptType.Bool)], AiNativeReturn.Void, 0x44E150),
+        Common("AIFunction_SetInstantDeath", [Arg("On", ScriptType.Bool, "FALSE turns the head and neck one-shot off.")], AiNativeReturn.Void, 0x44E1B0),
+        Common("AIFunction_SetDeathAnimation", [Arg("Animation", ScriptType.Int, "The animation id.")], AiNativeReturn.Void, 0x44E210),
+        Igi1Only("AIFunction_SetAlarmTriggerID", [Arg("Task", ScriptType.TaskRef, "The switch that raises the alarm.")], AiNativeReturn.Void, 0x44E270),
+        Igi1Only("AIFunction_SetAlarmControlID", [Arg("Task", ScriptType.TaskRef, "The AlarmControl task.")], AiNativeReturn.Void, 0x44E2D0),
+        Common("AIFunction_SetAlarmAccess", [Arg("Access", ScriptType.EnumOf(AlarmAccessFamily))], AiNativeReturn.Void, 0x44E330),
+        Common("AIFunction_SetGunnerID", [Arg("Task", ScriptType.TaskRef, "The stationary gun to man.")], AiNativeReturn.Void, 0x44E390),
+        Common("AIFunction_SetScriptIntegerValue", [Arg("Slot", ScriptType.Int), Arg("Value", ScriptType.Int)], AiNativeReturn.Void, 0x44E6D0),
+        Common("AIFunction_SetScriptRealValue", [Arg("Slot", ScriptType.Int), Arg("Value", ScriptType.Real)], AiNativeReturn.Void, 0x44E790),
+        Igi1Only("AIFunction_GetAlarmTriggerID", None, AiNativeReturn.Int, 0x44E3F0),
+        Igi1Only("AIFunction_GetAlarmControlID", None, AiNativeReturn.Int, 0x44E430),
+        Igi1Only("AIFunction_GetAlarmAccess", None, AiNativeReturn.Int, 0x44E470),
+        Common("AIFunction_GetGunnerID", None, AiNativeReturn.Int, 0x44E4B0),
+        Igi1Only("AIFunction_GetAlarmControlStatus", None, AiNativeReturn.Int, 0x44E4F0),
+        Common("AIFunction_GetGunnerStatus", None, AiNativeReturn.Int, 0x44E5E0),
+        Common("AIFunction_GetScriptIntegerValue", [Arg("Slot", ScriptType.Int)], AiNativeReturn.Int, 0x44E740),
+        Common("AIFunction_GetCurrentEventType", None, AiNativeReturn.Int, 0x44DFA0),
+        Common("AIFunction_IsEventBehind", None, AiNativeReturn.Int, 0x44E860),
+        Common("AIFunction_GetScriptRealValue", [Arg("Slot", ScriptType.Int)], AiNativeReturn.Real, 0x44E800),
+        Common("AIFunction_GetRandomValue", [Arg("Maximum", ScriptType.Real)], AiNativeReturn.Real, 0x44E000),
+        Common("AIFunction_GetEventDistance", None, AiNativeReturn.Real, 0x44E930),
+        Igi1Only("AIFunction_GetAlarmTriggerDistance", None, AiNativeReturn.Real, 0x44E9B0),
+        Common("AIFunction_SetAnimationInterval", [Arg("Minimum seconds", ScriptType.Real), Arg("Random seconds", ScriptType.Real)], AiNativeReturn.Void, 0x44EAF0),
+        Common("AIFunction_AddAnimationEntry", [Arg("Animation", ScriptType.Int), Arg("Weight", ScriptType.Real)], AiNativeReturn.Void, 0x44EBB0),
+        Common("AIFunction_GetAnimationToPlay", None, AiNativeReturn.Int, 0x44ECB0),
+        Common("AIFunction_SendResponse", None, AiNativeReturn.Void, 0x44EE40),
     ];
+
+    private static readonly AiNative[] NativeTable = [.. Declarations.Select(static declaration => declaration.Native)];
+
+    private static (AiNative, bool) Common(string name, NativeParameter[] parameters, AiNativeReturn result, uint address) =>
+        (new AiNative(name, parameters, result, address), true);
+
+    private static (AiNative, bool) Igi1Only(string name, NativeParameter[] parameters, AiNativeReturn result, uint address) =>
+        (new AiNative(name, parameters, result, address), false);
 
     // 0x53C94C - AIType -> AiArchetype. The identity prefix is what proves script 0 is rpg, not guard.
     private static readonly AiArchetype[] ArchetypeTable =

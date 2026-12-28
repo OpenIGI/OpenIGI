@@ -31,12 +31,20 @@ public sealed partial class GameHost
         if (_session.LevelRoot is { } level)
         {
             bool paused = level.IsPaused;
-            level.IsPaused = false;
-            level.Receive(TaskMessage.Update);
-            level.IsPaused = paused;
+            try
+            {
+                level.IsPaused = false;
+                level.Receive(TaskMessage.Update);
+            }
+            finally
+            {
+                level.IsPaused = paused;
+            }
         }
 
-        _hosted.Tick.Run(true);
+        _tickInput = default;
+        _lifecycle.Advance();
+        ObserveMissionDaylight();
     }
 
     /// <summary>Loads the mission that is up afresh, keeping the camera where it is, as the editor's own reload does.</summary>
@@ -336,7 +344,8 @@ public sealed partial class GameHost
         /// An editor's change came into the level: the checkpoints from the moment it can act are let go, and the moment shown is
         /// played again from before it, so it shows the change.
         /// </summary>
-        /// <param name="fromSceneSeconds">When the change can first act in the scene: infinity for the camera only, null for any time.</param>
+        /// <param name="fromSceneSeconds">The earliest scene time affected. Infinity preserves simulation checkpoints.
+        /// Null means any time.</param>
         public void Edited(double? fromSceneSeconds)
         {
             if (Scene is not { } id || _reloading || Game is not { } game)

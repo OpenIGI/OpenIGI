@@ -16,6 +16,7 @@ using OpenIGI.Game.Igi2.Scripting;
 using OpenIGI.Game.Igi2.World;
 using OpenIGI.Game.Physics;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Player.Aim;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
 using OpenIGI.TestSupport;
@@ -27,6 +28,25 @@ namespace OpenIGI.Game.Igi2.Tests;
 /// <summary>Project I.G.I.'s soldiers stand, think and are struck in I.G.I. 2's mission one, in a soldier's stead.</summary>
 public sealed class RetailIgi1GuestLevelTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void Live_sight_tuning_follows_the_standing_player_and_its_active_weapon_table()
+    {
+        Igi2TitlePlayer native = Igi2TitlePlayer.Spawn(new Collision.Igi2CollisionWorld([], null),
+            Igi2HumanPlayerGeneral.Unset with { MaxDamageScale = 1f }, default, 0.3f, AiDifficulty.Normal);
+        ITitleFirstPerson firstPerson = new TitlePlayerFeatures(native).FirstPerson!;
+        Assert.Null(firstPerson.AimProfiles);
+
+        PlayerCamera rig = new();
+        Igi1TitlePlayer guest = new(new Igi1HumanPlayer(rig, new Igi1PlayerLife(), new Surroundings()), null);
+        native.StandInPlayer = guest;
+        Assert.Same(AdsProfileTable.Igi1, firstPerson.AimProfiles);
+        rig.AimProfiles = rig.AimProfiles.Overlay("""{ "weapons": { "MOD_RIFLE": { "zoom": 1.75 } } }""");
+        Assert.Same(rig.AimProfiles, firstPerson.AimProfiles);
+        Assert.True(Assert.IsType<AdsProfileTable>(firstPerson.AimProfiles).TryGet("MOD_RIFLE", out _));
+        native.StandInPlayer = null;
+        Assert.Null(firstPerson.AimProfiles);
+    }
+
     [RequiresTitleDataFact("igi1", "igi2")]
     public void A_project_igi_soldier_stands_for_a_mission_one_soldier_thinks_on_its_graph_and_is_struck_where_it_stands()
     {

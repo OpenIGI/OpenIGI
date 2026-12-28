@@ -1,5 +1,7 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Computer;
 using OpenIGI.Game.Igi1.Ai;
@@ -13,6 +15,12 @@ namespace OpenIGI.Game.Igi1.Computer;
 /// <summary>The computer's view of a Project I.G.I. mission: its collision, its humans, cameras and vehicles, its highlights.</summary>
 public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
 {
+    /// <summary>The casing, buttons and fallback font of the computer.</summary>
+    public const string ComputerArchive = "LOCAL:computer/computer.res";
+
+    /// <summary>The in-game menu supplies the computer's text fonts.</summary>
+    public const string MenuArchive = "LOCAL:menusystem/ingamemenu.res";
+
     /// <summary>How far through glass a camera's view ray steps to carry on, world units (<c>0x533880</c>).</summary>
     public const double GlassStep = 20.48;
 
@@ -41,10 +49,33 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
     public IgiRandom Random => _mission.SoundRandom;
 
     /// <inheritdoc/>
-    public IComputerFonts? Fonts { get; set; }
+    public IComputerFonts? Fonts { get; private set; }
 
-    /// <summary>Gets or sets how a sprite's size is read, which the presentation that loaded the sprites answers.</summary>
-    public Func<string, (int Width, int Height)>? SpriteSizes { get; set; }
+    private ComputerLayoutResources? _buttons;
+
+    /// <summary>Attaches the current installation's font and button metrics before the first computer tick.</summary>
+    public void BindLayout(VirtualFileSystem files, IOpenIgiLogger logger)
+    {
+        Fonts = new ComputerLayoutResources(files, logger, [MenuArchive, ComputerArchive]);
+        _buttons = new ComputerLayoutResources(files, logger, [ComputerArchive]);
+    }
+
+    internal void ReleaseLevel()
+    {
+        Strings = null;
+        Variables = null;
+        Fonts = null;
+        _buttons = null;
+        _hilightsOf = null;
+        _expressions = null;
+        _hilightTasks.Clear();
+        _hilights.Clear();
+        _mines.Clear();
+        _humans.Clear();
+        _vehicles.Clear();
+        _lenses.Clear();
+        _holders.Clear();
+    }
 
     /// <summary>Gets or sets how a text resource is found, or <see langword="null"/> before the mission's text is up.</summary>
     public MissionStringResolver? Strings { get; set; }
@@ -53,7 +84,7 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
     public ScriptVarRegistry? Variables { get; set; }
 
     /// <inheritdoc/>
-    public (int Width, int Height) SpriteSize(string sprite) => SpriteSizes?.Invoke(sprite) ?? (0, 0);
+    public (int Width, int Height) SpriteSize(string sprite) => _buttons?.SpriteSize(sprite) ?? (0, 0);
 
     /// <inheritdoc/>
     public void PlaySound(string name) => _audio.PlayComputerSound(name);
@@ -199,7 +230,7 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
 
         foreach (GameTask task in root.Descendants())
         {
-            if (task is DeclaredTask { Type.Name: "AIStationaryGunHolder" } holder
+            if (task is DeclaredTask holder && Igi1TaskTypes.ComputerRole(holder.Type) == ComputerTaskRole.GunHolder
                 && TaskGeometry.TryFindPosition(root, holder.Id, out Vector3d at))
             {
                 _holders.Add(new ComputerObject(holder, ComputerObjectKind.GunHolder, at, 0f, 0f));
@@ -225,7 +256,7 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
             _hilightTasks.Clear();
             foreach (GameTask task in root.Descendants())
             {
-                if (task is DeclaredTask { Type.Name: "ComputerHilight" } declared)
+                if (task is DeclaredTask declared && Igi1TaskTypes.ComputerRole(declared.Type) == ComputerTaskRole.Hilight)
                 {
                     _hilightTasks.Add((declared, Read(declared)));
                 }
@@ -285,7 +316,7 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
     {
         HumanPlayerTask => false,
         HumanTask human => human.Team == 1,
-        DeclaredTask { Type.Name: "Heli" or "Car" or "Plane" } => true,
+        DeclaredTask declared => Igi1TaskTypes.ComputerRole(declared.Type) is ComputerTaskRole.Vehicle or ComputerTaskRole.FollowOnly,
         _ => false,
     };
 
@@ -419,19 +450,19 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
             return;
         }
 
-        switch (declared.Type.Name)
+        switch (Igi1TaskTypes.ComputerRole(declared.Type))
         {
-            case "Building" or "Terminal" or "Cabinet" or "Door" or "Switch" or "Radio" or "GenericTBA" or "PlaceExplosiveTBA":
+            case ComputerTaskRole.Terminal:
                 Terminal(root, declared, found);
                 break;
-            case "GenericPickup":
+            case ComputerTaskRole.Pickup:
                 if (_mission.GenericPickups?.IsCollected(declared) != true)
                 {
                     Terminal(root, declared, found);
                 }
 
                 break;
-            case "Heli" or "Car":
+            case ComputerTaskRole.Vehicle:
                 foreach (ComputerObject vehicle in Vehicles())
                 {
                     if (ReferenceEquals(vehicle.Task, task))
@@ -441,7 +472,7 @@ public sealed class Igi1ComputerWorld : IIgi1ComputerWorld
                 }
 
                 break;
-            case "AIStationaryGunHolder":
+            case ComputerTaskRole.GunHolder:
                 if (TaskGeometry.TryFindPosition(root, declared.Id, out Vector3d at))
                 {
                     found.Add(new ComputerObject(declared, ComputerObjectKind.GunHolder, at, 0f, 0f));

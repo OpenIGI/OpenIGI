@@ -1,4 +1,3 @@
-using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
@@ -194,8 +193,6 @@ internal sealed class WorldFrameState
             _occlusionSettle.Forget();
         }
 
-        // Retire the authored fitting before LOD selection so all passes and kept shadows agree.
-        LampSwitchboard? lamps = GraphicsPresetRegistry.Default.IsVanillaLook ? null : _subsets.Switchboard;
         for (int i = 0; i < _frame.Length; i++)
         {
             ref WorldFrameEntry entry = ref _frame[i];
@@ -222,8 +219,7 @@ internal sealed class WorldFrameState
             // A placement a bomb shattered has left as its pieces, whatever it would otherwise have been drawn as.
             if (((_transforms.IsBroken(authored) || _transforms.Objects?.IsLightGone(authored) == true)
                 && authored.DestroyedReplacement is null)
-                || (_transforms.Shattered.Count > 0 && _transforms.Shattered.Contains(authored))
-                || lamps?.IsFrameRemoved(authored) == true)
+                || (_transforms.Shattered.Count > 0 && _transforms.Shattered.Contains(authored)))
             {
                 NoteGone(wasSkipped, wasModel, wasPosition);
                 entry.Skip = true;

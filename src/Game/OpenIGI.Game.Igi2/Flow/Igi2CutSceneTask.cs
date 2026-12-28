@@ -32,7 +32,7 @@ namespace OpenIGI.Game.Igi2.Flow;
 public sealed partial class Igi2CutSceneTask : Igi2Task
 {
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "CutScene";
+    public const string TypeName = OpenIGI.Game.World.PlacementTaskTypes.CutScene;
 
     /// <summary>The most cameras a cutscene takes, <c>atCutSceneCamera[100]</c>.</summary>
     public const int MaxCameras = 100;

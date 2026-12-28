@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Saves;
 
 namespace OpenIGI.Game.Objects;
 
@@ -32,39 +33,99 @@ public sealed class RadioChatter
     /// <summary>Gets or sets the ticks left before the next sound.</summary>
     public int Countdown { get; set; }
 
+    /// <summary>Gets or sets the simulated sound that holds the countdown, independent of any output voice.</summary>
+    public SoundPlayback Playback { get; set; }
+
     /// <summary>Runs the radio's own part of its update.</summary>
     /// <param name="isOn">
     /// What it is this tick: <see cref="Switched"/> of its explosion and its expression, or what a server told a client.
     /// </param>
-    /// <param name="holdsVoice">Whether it holds a voice from an earlier tick.</param>
-    /// <param name="voicePlaying">Whether that voice still plays.</param>
     /// <param name="random">The level's stream.</param>
     /// <returns>What to do with its sounds.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="random"/> is <see langword="null"/>.</exception>
-    public RadioStep Step(bool isOn, bool holdsVoice, bool voicePlaying, IgiRandom random)
+    public RadioStep Step(bool isOn, IgiRandom random)
     {
         ArgumentNullException.ThrowIfNull(random);
         bool wasOn = IsOn;
         IsOn = isOn;
         if (IsOn)
         {
-            if (holdsVoice && voicePlaying)
+            if (Playback.Active)
             {
-                return default;
+                Playback = Playback.Advance();
+                return Playback.Active ? default : new RadioStep(null, Drop: true, Silence: false, Shutdown: false);
             }
 
             if (Countdown > 0)
             {
                 Countdown--;
-                return new RadioStep(null, Drop: holdsVoice, Silence: false, Shutdown: false);
+                return default;
             }
 
             int slot = (int)random.NextBounded(SoundSlots);
             Countdown = (int)random.NextBounded(SoundGapTicks) + SoundGapTicks;
-            return new RadioStep(slot, Drop: holdsVoice, Silence: false, Shutdown: false);
+            return new RadioStep(slot, Drop: false, Silence: false, Shutdown: false);
         }
 
-        return new RadioStep(null, Drop: holdsVoice, Silence: holdsVoice && voicePlaying, Shutdown: wasOn);
+        bool playing = Playback.Active;
+        Playback = default;
+        return new RadioStep(null, Drop: playing, Silence: playing, Shutdown: wasOn);
+    }
+
+    /// <summary>Optional timing saved separately so existing radio and destructible records keep their layouts.</summary>
+    /// <param name="includeSwitch">Whether the parent lacks fields for the switch and gap.</param>
+    /// <returns>The timer owned by this radio.</returns>
+    public SavedPart TimingPart(bool includeSwitch) => new("RadioTiming", new Timing(this, includeSwitch));
+
+    private sealed class Timing(RadioChatter radio, bool includeSwitch) : ISavedState
+    {
+        private SoundPlayback _loaded;
+        private bool _on;
+        private int _gap;
+
+        public bool IsSavedWithParent => true;
+
+        public bool IsSaved => radio.Playback.Active || (includeSwitch && (radio.IsOn || radio.Countdown != 0));
+
+        public void WriteState(StateWriter writer)
+        {
+            if (includeSwitch)
+            {
+                writer.Bool(radio.IsOn);
+                writer.Int(radio.Countdown);
+            }
+
+            SoundPlayback sound = radio.Playback;
+            writer.Real64(!sound.Active ? 0.0 : double.IsPositiveInfinity(sound.Duration) ? -1.0 : sound.Duration);
+            writer.Real(sound.Active ? sound.Elapsed : 0f);
+        }
+
+        public void ReadState(StateReader reader)
+        {
+            if (includeSwitch)
+            {
+                _on = reader.Bool();
+                _gap = reader.Int();
+            }
+
+            double duration = reader.Real64();
+            _loaded = new SoundPlayback(duration < 0.0 ? double.PositiveInfinity : duration, reader.Real());
+        }
+
+        // Parts are read before their parent. Apply after it has reset, including an empty timer for older saves.
+        public void LoadDone()
+        {
+            if (includeSwitch)
+            {
+                radio.IsOn = _on;
+                radio.Countdown = _gap;
+                _on = false;
+                _gap = 0;
+            }
+
+            radio.Playback = _loaded;
+            _loaded = default;
+        }
     }
 
     /// <summary>What a radio is this tick: off once its object has exploded, else as its expression says, else as it was.</summary>

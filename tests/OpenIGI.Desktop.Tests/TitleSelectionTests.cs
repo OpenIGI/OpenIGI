@@ -148,7 +148,7 @@ public sealed class TitleSelectionTests
         Assert.Equal([TitleCatalog.Default.Title], catalog.Titles);
         Assert.True(catalog.TryResolve(TitleCatalog.Default.Title, out Host.Titles.TitleBinding? binding));
         Assert.Equal("/game", binding.DataRoot);
-        Assert.Same(TitleCatalog.Default, binding.Runtime);
+        Assert.Same(TitleCatalog.Default, binding.Simulation.Runtime);
         Assert.False(catalog.TryResolve(GameTitle.Igi2, out _));
     }
 

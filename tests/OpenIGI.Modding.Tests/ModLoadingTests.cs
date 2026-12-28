@@ -195,6 +195,19 @@ public sealed class ModLoadingTests : IDisposable
     }
 
     [Fact]
+    public void An_incompatible_manifest_reports_both_versions_before_loading_code()
+    {
+        Write("future", """{ "id": "future", "name": "Future", "version": "1", "apiVersion": 99, "assembly": "Unavailable.dll" }""");
+        using MemorySink log = new();
+
+        Assert.Empty(ModLoader.Load(_mods, log).Mods);
+
+        LogRecord warning = Assert.Single(log.Snapshot(), static record => record.Level == LogLevel.Warning);
+        Assert.Contains("modding API 99", warning.Message, StringComparison.Ordinal);
+        Assert.Contains($"this build offers {ModApi.Version}", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_mod_that_cannot_load_is_left_out_and_the_rest_are_kept()
     {
         InstallSample("a-good", """{ "id": "good", "name": "Good", "version": "1", "apiVersion": 1, "assembly": "SampleMod.dll" }""");

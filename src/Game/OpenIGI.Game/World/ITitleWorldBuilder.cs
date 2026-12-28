@@ -1,6 +1,7 @@
 ﻿using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Formats.World;
 
 namespace OpenIGI.Game.World;
 
@@ -77,7 +78,24 @@ public readonly record struct WorldBuildResult(
     IPlacementVisibility? Visibility = null,
     Func<string, WorldModelBinding?>? Models = null,
     Func<OpenIGI.Formats.World.MefModel, string?, IModelAnimator?>? Animators = null,
-    Func<ReadOnlyMemory<byte>, AnimationFilePreview?>? AnimationFiles = null);
+    Func<ReadOnlyMemory<byte>, AnimationFilePreview?>? AnimationFiles = null)
+{
+    /// <summary>Gets the title's shared CPU geometry and material lookup for the level.</summary>
+    public IWorldGeometry? Geometry { get; init; }
+}
+
+/// <summary>Resolves model names and their material slots using the title's own pack precedence.</summary>
+public interface IWorldGeometry
+{
+    /// <summary>Gets the lookup from a placed model name to its mesh.</summary>
+    Func<string, MefModel?> Models { get; }
+
+    /// <summary>Resolves a placed model's material to the texture named by its instance.</summary>
+    /// <param name="name">The virtual model name.</param>
+    /// <param name="slot">The material slot on its mesh.</param>
+    /// <returns>The texture name, or null when the instance has no such material.</returns>
+    string? MaterialTexture(string name, int slot);
+}
 
 /// <summary>Turns a title's loaded level into the shared scene everything downstream consumes.</summary>
 /// <remarks>
@@ -106,6 +124,13 @@ public readonly record struct WorldBuildResult(
 /// </remarks>
 public interface ITitleWorldBuilder
 {
+    /// <summary>Resolves the light and starting hour used by a playable level's clock.</summary>
+    /// <param name="levelRoot">The level's task tree.</param>
+    /// <param name="missionId">The mission's catalogue id.</param>
+    /// <returns>The reference for the daily arc, including any title-specific night binding.</returns>
+    MissionSun ReadMissionSun(GameTask levelRoot, int missionId) =>
+        MissionSun.Bind(DirectionalLightSettings.TryRead(levelRoot, out var light) ? light : null, night: false);
+
     /// <summary>Walks a loaded level and places what it declares.</summary>
     /// <param name="request">The mission, the level and what they are read through.</param>
     /// <returns>The scene, and what it could not place.</returns>

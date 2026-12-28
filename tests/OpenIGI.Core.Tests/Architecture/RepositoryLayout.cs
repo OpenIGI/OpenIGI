@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace OpenIGI.Core.Tests.Architecture;
 
@@ -45,15 +45,13 @@ internal static class RepositoryLayout
             foreach (string file in Directory.EnumerateFiles(areaPath, "*.csproj", SearchOption.AllDirectories))
             {
                 string name = Path.GetFileNameWithoutExtension(file);
-                string text = File.ReadAllText(file);
-
-                // A reference is <ProjectReference Include="..\Other\Other.csproj" />; the referenced
-                // project's assembly name is its file name, which is the identity used throughout.
-                List<string> references = [];
-                foreach (Match match in Regex.Matches(text, @"ProjectReference\s+Include\s*=\s*""([^""]+)"""))
-                {
-                    references.Add(Path.GetFileNameWithoutExtension(match.Groups[1].Value.Replace('\\', '/')));
-                }
+                // Include conditional references for all target platforms. Respect XML comments
+                // and attributes on either side of Include.
+                string[] references = [.. XDocument.Load(file).Descendants("ProjectReference")
+                    .Select(static reference => (string?)reference.Attribute("Include"))
+                    .OfType<string>()
+                    .SelectMany(static include => include.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .Select(static path => Path.GetFileNameWithoutExtension(path.Replace('\\', '/')))];
 
                 projects[name] = new ProjectInfo(name, area, Path.GetDirectoryName(file)!, references);
             }
@@ -70,6 +68,29 @@ internal static class RepositoryLayout
 /// <param name="References">The assembly names it references, analyzers included.</param>
 internal sealed record ProjectInfo(string Name, string Area, string Directory, IReadOnlyList<string> References)
 {
+    /// <summary>Gets whether this project is part of the rendering stack, including the shader libraries.</summary>
+    public bool IsRendering => Path.GetRelativePath(RepositoryLayout.Root, Directory)
+        .StartsWith($"src{Path.DirectorySeparatorChar}Rendering{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+
+    /// <summary>Enumerates all reachable project references, visiting each dependency once.</summary>
+    public IEnumerable<ProjectInfo> Dependencies()
+    {
+        HashSet<string> visited = new(StringComparer.Ordinal) { Name };
+        Queue<string> pending = new(References);
+        while (pending.TryDequeue(out string? name))
+        {
+            if (visited.Add(name))
+            {
+                ProjectInfo project = RepositoryLayout.Projects[name];
+                yield return project;
+                foreach (string reference in project.References)
+                {
+                    pending.Enqueue(reference);
+                }
+            }
+        }
+    }
+
     /// <summary>Enumerates the project's C# sources, skipping build output.</summary>
     public IEnumerable<string> Sources() =>
         System.IO.Directory.EnumerateFiles(Directory, "*.cs", SearchOption.AllDirectories)

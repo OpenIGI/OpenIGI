@@ -33,7 +33,7 @@ public sealed class SoldierRendererHitscanTests
         using Scenario scenario = CreateScenario();
         MeshHitRay ray = FindAnyMeshHitRay(scenario.Renderer);
 
-        Assert.True(scenario.Renderer.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out HumanHit hit));
+        Assert.True(scenario.Renderer.Simulation.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out HumanHit hit));
         Assert.True(hit.Distance > 0.0);
         Assert.InRange(hit.Zone, 0, HumanHitZoneTable.Soldier.Count - 1);
     }
@@ -138,7 +138,7 @@ public sealed class SoldierRendererHitscanTests
 
         Assert.NotEqual(target.View.Position.X, displayedFeet.X);
 
-        Assert.True(scenario.Renderer.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
+        Assert.True(scenario.Renderer.Simulation.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
     }
 
     [RequiresGameDataFact]
@@ -156,14 +156,15 @@ public sealed class SoldierRendererHitscanTests
         Matrix3f orientation = target.Member.DrawnOrientation;
         BlendedOnlyRay ray = FindBlendedOnlyRay(target.View.Bones.Skeleton, target.Mesh, root, orientation);
 
-        // These are the exact two model-space pose snapshots the player collision path receives from
-        // the animated mesh. The test fixture injects a deliberately separated pair so its visible
+        // Give the simulation and its mesh the same two model-space snapshots.
+        // The test fixture injects a deliberately separated pair so its visible
         // midpoint cannot accidentally be hit through either endpoint pose.
         target.Member.SkinnedPose = ray.Current;
         target.Member.PreviousSkinnedPose = ray.Previous;
         target.Member.PoseBlend = 0.5f;
+        CaptureShotHistory(target.Member);
 
-        Assert.True(scenario.Renderer.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
+        Assert.True(scenario.Renderer.Simulation.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
     }
 
     [RequiresGameDataFact]
@@ -184,7 +185,7 @@ public sealed class SoldierRendererHitscanTests
             currentFeet,
             new Vector3f(orientation.M12, orientation.M22, orientation.M32));
 
-        Assert.True(scenario.Renderer.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
+        Assert.True(scenario.Renderer.Simulation.TryShoot(ray.Origin, ray.End, damageFactor: 0.5f, WeaponCategory.Gun, out _));
     }
 
     [Fact]
@@ -239,7 +240,7 @@ public sealed class SoldierRendererHitscanTests
             longRay.View.RootSample.Z,
             out _));
 
-        Assert.True(scenario.Renderer.TryShoot(origin, end, damageFactor: 0.5f, WeaponCategory.Gun, out _));
+        Assert.True(scenario.Renderer.Simulation.TryShoot(origin, end, damageFactor: 0.5f, WeaponCategory.Gun, out _));
     }
 
     /// <summary>
@@ -301,6 +302,6 @@ public sealed class SoldierRendererHitscanTests
         Vector3d origin = new(westOfEverySoldier, 0.0, 0.0);
         Vector3d end = new(westOfEverySoldier - (100 * Metre), 0.0, 0.0);
 
-        Assert.False(scenario.Renderer.TryShoot(origin, end, damageFactor: 0.5f, WeaponCategory.Gun, out _));
+        Assert.False(scenario.Renderer.Simulation.TryShoot(origin, end, damageFactor: 0.5f, WeaponCategory.Gun, out _));
     }
 }

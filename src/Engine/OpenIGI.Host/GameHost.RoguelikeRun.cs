@@ -16,7 +16,7 @@ public sealed partial class GameHost
 
     // Where a roguelite run is kept: the user directory, where this build keeps the player's files.
     private RoguelikeRunStore? RoguelikeRuns =>
-        !_options.SavesUserFiles || _options.SimulationOnly
+        !_options.UsesPlayerServices
             ? null
             : _roguelikeRuns ??= new RoguelikeRunStore(Path.Combine(SettingsPaths.GetUserDirectory(), RoguelikeRun.FileName));
 

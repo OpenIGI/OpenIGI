@@ -33,6 +33,13 @@ public interface IServiceCollector
     /// </remarks>
     T GetOrProvide<T>(Func<T> factory)
         where T : class;
+
+    /// <summary>Gets or creates a service bound to the current loop's script namespace or task tree.</summary>
+    /// <typeparam name="T">The type callers will ask for.</typeparam>
+    /// <param name="factory">Creates a fresh binding in each loop, including preview loops.</param>
+    /// <returns>The binding for this loop.</returns>
+    T GetOrProvideForLoop<T>(Func<T> factory)
+        where T : class;
 }
 
 /// <summary>Reads back what a title's content modules published.</summary>
@@ -62,11 +69,12 @@ public interface IServiceCatalog
 public sealed class ServiceCatalog : IServiceCollector, IServiceCatalog
 {
     private readonly Dictionary<Type, object> _services;
+    private Dictionary<Type, object> _loopServices = [];
 
     /// <summary>Initializes an empty catalogue.</summary>
     public ServiceCatalog() => _services = [];
 
-    /// <summary>Initializes a catalogue holding everything another one holds.</summary>
+    /// <summary>Inherits the title's shared services. Each loop registers its own script bindings.</summary>
     /// <param name="inherited">The catalogue to copy; its tables are shared, not cloned.</param>
     /// <exception cref="ArgumentNullException"><paramref name="inherited"/> is <see langword="null"/>.</exception>
     public ServiceCatalog(ServiceCatalog inherited)
@@ -81,7 +89,7 @@ public sealed class ServiceCatalog : IServiceCollector, IServiceCatalog
     {
         ArgumentNullException.ThrowIfNull(service);
 
-        if (!_services.TryAdd(typeof(T), service))
+        if (_loopServices.ContainsKey(typeof(T)) || !_services.TryAdd(typeof(T), service))
         {
             throw new InvalidOperationException(
                 $"A {typeof(T).Name} is already published; two content modules cannot both own one.");
@@ -98,20 +106,35 @@ public sealed class ServiceCatalog : IServiceCollector, IServiceCatalog
         _services[typeof(T)] = service;
     }
 
+    /// <summary>Switches the script bindings together when a prepared loop becomes playable.</summary>
+    internal void AdoptLoopServices(ServiceCatalog prepared) => _loopServices = prepared._loopServices;
+
     /// <inheritdoc/>
     public T GetOrProvide<T>(Func<T> factory)
+        where T : class => GetOrAdd(_services, _loopServices, factory);
+
+    /// <inheritdoc/>
+    public T GetOrProvideForLoop<T>(Func<T> factory)
+        where T : class => GetOrAdd(_loopServices, _services, factory);
+
+    private static T GetOrAdd<T>(Dictionary<Type, object> entries, Dictionary<Type, object> other, Func<T> factory)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        if (_services.TryGetValue(typeof(T), out object? found))
+        if (entries.TryGetValue(typeof(T), out object? found))
         {
             return (T)found;
         }
 
+        if (other.ContainsKey(typeof(T)))
+        {
+            throw new InvalidOperationException($"A {typeof(T).Name} cannot be both shared and bound to a single loop.");
+        }
+
         T created = factory();
         ArgumentNullException.ThrowIfNull(created);
-        _services[typeof(T)] = created;
+        entries[typeof(T)] = created;
         return created;
     }
 
@@ -119,7 +142,7 @@ public sealed class ServiceCatalog : IServiceCollector, IServiceCatalog
     public bool TryGet<T>([NotNullWhen(true)] out T? service)
         where T : class
     {
-        if (_services.TryGetValue(typeof(T), out object? found))
+        if (_services.TryGetValue(typeof(T), out object? found) || _loopServices.TryGetValue(typeof(T), out found))
         {
             service = (T)found;
             return true;

@@ -16,7 +16,7 @@ namespace OpenIGI.Host;
 public sealed partial class GameHost
 {
     /// <summary>The menu system's own sound archive, which the original mounts apart from any mission.</summary>
-    private const string MenuSoundArchive = "LOCAL:menusystem/sound/sounds.res";
+    private const string MenuSoundArchive = VirtualFileSystem.MenuSystemAlias + "sound/sounds.res";
 
     // The device, the bank, the sounds by name, their definitions and the score.
     private readonly AudioOutput _audioOut;
@@ -38,9 +38,8 @@ public sealed partial class GameHost
     private void OpenAudioDevice()
     {
         _audioOut.Open();
-        Presentation.Hud.Remastered.HudDetectionSounds.Sink = new InterfaceCueSounds(this);
         LoadRainAmbience();
-        _hosted.Audio.OnDeviceOpened();
+        Rigged?.Audio.OnDeviceOpened();
 
         // Only when the front end is where we are going. Launching straight into a mission would
         // otherwise start the menu theme and replace it a second later.
@@ -114,13 +113,13 @@ public sealed partial class GameHost
     /// Clearing is the only thing that can retire a name, because the bank keeps the FIRST mount of one
     /// — faithfully, since the original's loader reports <c>"SOUND - File %s already loaded!"</c> rather
     /// than replacing. Every mission ships its own <c>sounds/game_music.wav</c>, and a mounted entry
-    /// holds the path it was found at rather than the <c>MISSION:</c> alias it was found through, so a
+    /// retains its resolved path after the mission alias changes, so a
     /// bank carried across a load answers <c>game_music</c> with the previous level's score forever.
     /// </para>
     /// </remarks>
     private void ResetSoundsForMission()
     {
-        _hosted.Audio.ResetForMission();
+        Rigged?.Audio.ResetForMission();
         _rainAmbience?.Stop();
         _audioOut.ResetForMission();
     }
@@ -140,9 +139,7 @@ public sealed partial class GameHost
             return;
         }
 
-        // Bind MISSION: first. A cold start had the mission loader do it; a PROMOTED backdrop was loaded
-        // on a worker against its own file system, so this one has never been pointed at the level and
-        // "MISSION:sounds" would not resolve at all.
+        // A promoted preview mounted its sounds on a worker's file system. Bind both before reading the bank.
         _fileSystem.SetAlias(VirtualFileSystem.MissionAlias, loaded.Descriptor.MissionAliasTarget);
         if (!ReferenceEquals(_resourceFileSystem, _fileSystem))
         {
@@ -234,12 +231,8 @@ public sealed partial class GameHost
     /// <summary>Empties the bank and the score for a different game, and starts that game's theme.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The menu's sounds belong to the title, not to the session.</b> Everything under
-    /// <c>menusystem/sound/</c> is read through <c>LOCAL:</c>, and a title switch re-points that device
-    /// at the other installation — so a bank left standing across the switch answers every menu name
-    /// with the outgoing game's sound. The bank keeps the FIRST mount of a name and reports a repeat
-    /// rather than replacing it, faithfully to the original, which means re-mounting alone cannot
-    /// retire anything: only clearing can.
+    /// Switching the installation rebinds the menu alias. The first mount of a name wins,
+    /// so the outgoing bank must be cleared before loading the new menu.
     /// </para>
     /// <para>
     /// The score has to be told as well as silenced, and for two reasons. The player treats a repeat of

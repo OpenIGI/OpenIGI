@@ -6,16 +6,8 @@ namespace OpenIGI.Presentation.Hud.Remastered;
 /// What the threat display's moments sound like (<see cref="HudDetectionCue"/>), by the names the host registers its sounds
 /// under, and where they are played. <b>Not retail.</b>
 /// </summary>
-/// <remarks>
-/// The sink is the host's, set once its sound system is open, and is the one place the display reaches the sound system from:
-/// every title's display, wherever it is made, sounds through it. None set, the display is silent, which is what every test and
-/// every headless run wants.
-/// </remarks>
 public static class HudDetectionSounds
 {
-    /// <summary>Gets or sets where the display's sounds are played, or <see langword="null"/> for silence.</summary>
-    public static IUiSoundSink? Sink { get; set; }
-
     /// <summary>Gets or sets a value indicating whether the moments sound at all, whatever the settings say.</summary>
     /// <remarks>Off for now: the sounds are held back until they are reworked. Turn it on to hear them again.</remarks>
     public static bool Enabled { get; set; }
@@ -44,10 +36,11 @@ public static class HudDetectionSounds
 
     /// <summary>Plays a frame's moments, if there is anywhere to play them.</summary>
     /// <param name="cues">The moments.</param>
-    public static void Play(IReadOnlyList<HudDetectionCue> cues)
+    /// <param name="sink">The current display's sound output, or <see langword="null"/> for silence.</param>
+    public static void Play(IReadOnlyList<HudDetectionCue> cues, IUiSoundSink? sink)
     {
         ArgumentNullException.ThrowIfNull(cues);
-        if (!Enabled || Sink is not { } sink)
+        if (!Enabled || sink is null)
         {
             return;
         }

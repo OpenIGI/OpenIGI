@@ -1,7 +1,8 @@
 namespace OpenIGI.Engine.Flow;
 
 /// <summary>
-/// The eight states the game moves between, and the requests that move it.
+/// Engine actions used by the flow task. The values follow Project I.G.I. layouts.
+/// <see cref="FlowScriptCommands.DecodeEvent"/> maps a title's numeric script requests.
 /// </summary>
 /// <remarks>
 /// <para>

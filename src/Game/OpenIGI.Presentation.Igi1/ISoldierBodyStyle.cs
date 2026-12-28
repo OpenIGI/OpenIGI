@@ -48,12 +48,18 @@ public interface ISoldierBody : IDisposable
     /// <returns>Whether the body says; if not, the game's hand bone does.</returns>
     bool TryGetHeldWeapon(out Vector3f hand, out Matrix3f rotation);
 
-    /// <summary>Casts a round at the body as it was last drawn.</summary>
+    /// <summary>Legacy callback retained for existing body styles. The game no longer queries a drawn body for hits.</summary>
+    /// <remarks>Register a simulation collider on <see cref="SoldierAgent.RoundOverride"/> during mission setup.</remarks>
     /// <param name="origin">Where the round starts, in engine units.</param>
     /// <param name="rayEnd">Where it ends, in engine units.</param>
     /// <param name="hit">Where it met him, when it did.</param>
     /// <returns>Whether it met him; <see langword="null"/> to let his own model answer.</returns>
-    bool? TryMeetRound(Vector3d origin, Vector3d rayEnd, out HumanHit hit);
+    [Obsolete("Register SoldierAgent.RoundOverride during mission setup. Visual styles no longer handle hits.")]
+    bool? TryMeetRound(Vector3d origin, Vector3d rayEnd, out HumanHit hit)
+    {
+        hit = default;
+        return null;
+    }
 
     /// <summary>He has been killed and begins to fall.</summary>
     /// <param name="fall">How the game has him fall.</param>

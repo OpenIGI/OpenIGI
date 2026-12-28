@@ -182,7 +182,7 @@ public sealed partial class PlayerCamera
         // machines just moved. The shake comes first (0x464BD0).
         _firstPerson.AdvanceKicks(_random.NextDouble);
 
-        PoseChanged = true;
+        PoseRevision++;
         SyncView();
 
         // 0x462E50, which HumanPlayer_Update calls after 0x464BD0 has committed the view.

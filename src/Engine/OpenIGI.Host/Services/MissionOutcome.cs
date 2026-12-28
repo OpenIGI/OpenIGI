@@ -5,14 +5,12 @@ using OpenIGI.Engine.Events;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Game.Config;
 using OpenIGI.Game.Events;
+using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
 using OpenIGI.Game.Scoring;
 using OpenIGI.Game.Hosting;
 using OpenIGI.Game.World;
-using OpenIGI.Platform;
-using OpenIGI.Presentation.Rendering;
-using OpenIGI.Rendering;
 
 namespace OpenIGI.Host.Services;
 
@@ -21,9 +19,6 @@ internal interface IMissionOutcomeHost
 {
     /// <summary>Gets how the mission stands by its level, or null before its objectives are built.</summary>
     IMissionProgress? Objectives { get; }
-
-    /// <summary>Gets a value indicating whether one of the mission's cut-scenes is playing.</summary>
-    bool CutscenePlaying { get; }
 
     /// <summary>Tells the host a single player's mission is decided, so its run is finished with how it ended.</summary>
     /// <param name="completed">Whether it was completed.</param>
@@ -34,9 +29,6 @@ internal interface IMissionOutcomeHost
 
     /// <summary>Gets where the menu stands, which the failed page and the campaign's end put up.</summary>
     MenuFlow Menu { get; }
-
-    /// <summary>Gets the window, whose pointer the failed page frees.</summary>
-    IGameWindow Window { get; }
 
     /// <summary>Gets the player profile in use, whose campaign a completion unlocks; null for none.</summary>
     PlayerProfile? ActiveProfile { get; }
@@ -78,17 +70,8 @@ internal interface IMissionOutcomeHost
     /// <summary>Gets the host clock's time now, in milliseconds, which a co-op score's countdown runs on.</summary>
     long Milliseconds { get; }
 
-    // Whether the rank screen is put up at a mission's end: not where nothing is drawn to read it.
-    bool ShowsScoreScreen { get; }
-
-    /// <summary>Gets the words a mission's score is told in, in the language being played.</summary>
-    MissionScoreWords ScoreWords { get; }
-
-    /// <summary>What the remaster's card shows beside retail's figures for a mission just scored; null where it shows none.</summary>
-    /// <param name="sheet">How it was played, and what it asks.</param>
-    /// <param name="rank">The rank it earned.</param>
-    /// <returns>The flair, or null.</returns>
-    MissionScoreFlair? ScoreFlair(MissionScoreSheet sheet, int rank) => null;
+    /// <summary>Builds a card where a player can see it. A remote squad supplies its own totals.</summary>
+    MissionScoreCard? BuildScoreCard(MissionScoreSheet sheet, MissionPoints? points, SquadScore? squad);
 
     /// <summary>
     /// Takes a roguelite run on from a mission it just completed: the run counted and kept, and its choice put up in the
@@ -134,117 +117,39 @@ internal interface IMissionOutcomeHost
 }
 
 /// <summary>
-/// The end of a mission's tick: the objectives' messages held, and the failed page or the next mission once the level has
-/// decided it.
+/// Observes the mission's decision at the end of a tick and updates the client and campaign.
 /// </summary>
 /// <param name="session">The mission being played, which counts the failure's grace and holds the result.</param>
 /// <param name="logger">The log the decision is reported to.</param>
 /// <param name="host">What deciding a mission reads of the host.</param>
 internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logger, IMissionOutcomeHost host) : IHostService
 {
-    // Whether a co-op client has said its mission failed and it waits on its server, so it is said once.
-    private bool _followerToldOfFailure;
-
-    /// <summary>How much longer than the original the remaster holds a status message, in seconds.</summary>
-    private const float RemasteredMessageHoldSeconds = 3f;
-
     /// <inheritdoc/>
     public string Name => "Mission outcome";
 
-    /// <summary>Holds the objectives' messages, and opens the failure menu or moves on once the mission is decided.</summary>
+    /// <summary>Updates objectives, then opens the failure menu or moves on once the mission is decided.</summary>
     /// <param name="state">The frame loop's state, whose shell the failed page and the campaign's end open on.</param>
     public void Settle(FrameLoopState state)
     {
-        if (host.Objectives is { } objectiveTick)
-        {
-            // The remaster holds a message three seconds longer than the original does, because
-            // the authored durations are short and the hold only starts once the last character
-            // has been typed. The retail HUD always retains the original timing and message block,
-            // irrespective of the independently archived tactical-message preference.
-            objectiveTick.ExtraMessageHoldSeconds =
-                RemasteredHudPresentation.UsesTacticalMessages(
-                    HudCVars.RemasteredHud.Value,
-                    HudCVars.TacticalMessages.Value)
-                && !host.CutscenePlaying
-                    ? RemasteredMessageHoldSeconds
-                    : 0f;
-        }
-
-        host.Objectives?.TickAfterLevelState();
-        if (host.PlaysArena)
-        {
-            host.Objectives?.Silenced = true;
-            session.ClearFailure();
-            return;
-        }
-
+        TitleMissionOutcome result = MissionDecision.Settle(host.Objectives, host.TitlePlayer, host.PlaysArena);
         if (host.WatchesReplay)
         {
-            SettleWatched();
+            SettleWatched(result);
             return;
         }
 
-        if (host.Objectives is { IsFailed: true } || host.TitlePlayer is { Outcome: TitleMissionOutcome.Failed })
+        if (result == TitleMissionOutcome.Failed)
         {
-            // The retail grace period first; see MissionSession.CountFailure.
-            bool failureDue = session.CountFailure();
-            if (failureDue && host.RunsUnattended && session.Mission is { } retried)
+            if (!session.ResultHandled && session.CountFailure() && session.Mission is { } mission)
             {
-                // A dedicated server begins the mission again, and its players follow it there. On the failed page, which
-                // nobody at the server can click, it stopped answering: no one could join it again until it was restarted.
-                host.Events?.Raise(new MissionEnded(retried.Id, Completed: false));
-                logger.Information("Mission", $"The level's LevelFlow has failed the mission; a dedicated server begins mission {retried.Id} again.");
-                session.ClearFailure();
-                host.StartMission(retried.Id);
-                return;
+                Fail(state, mission);
             }
 
-            // A co-op client's failure is its server's to settle: the server begins the mission again, or its host chooses on
-            // its own failed page, and this client follows it there. On a failed page of its own it stopped ticking its session,
-            // went quiet, and was let go by the server two seconds later -- never to follow it anywhere.
-            if (failureDue && host.FollowsSession)
-            {
-                if (!_followerToldOfFailure)
-                {
-                    _followerToldOfFailure = true;
-                    logger.Information("Mission", "The level's LevelFlow has failed the mission; waiting for the server to go on.");
-                }
-
-                return;
-            }
-
-            if (failureDue && state.Shell is not null)
-            {
-                session.FailedMenu = true;
-                if (session.Mission is { } failedMission)
-                {
-                    host.Events?.Raise(new MissionEnded(failedMission.Id, Completed: false));
-                    host.MissionDecided(completed: false);
-                }
-
-                // Said out loud because the level decided this, not the player: a LevelFlow
-                // 'Failed' expression is authored out of message and area state, and when it
-                // turns for a reason nobody in the room understands this line is where the
-                // reading starts.
-                logger.Information(
-                    "Mission",
-                    $"The level's LevelFlow has failed the mission; opening the failed page.");
-                string? reason = host.Objectives?.FailureReason;
-                if (session.Mission is { } runMission && (host.EndHardcoreRun(runMission.Id) ?? host.EndRoguelikeRun(runMission.Id)) is { } runOver)
-                {
-                    reason = reason is null ? runOver : $"{reason} {runOver}";
-                }
-
-                host.OpenOverMission(state.Shell, shell => shell.OpenMissionFailed(reason));
-            }
+            return;
         }
-        else
-        {
-            session.ClearFailure();
-            _followerToldOfFailure = false;
-        }
-        if (!session.ResultHandled
-            && (host.Objectives is { IsComplete: true } || host.TitlePlayer is { Outcome: TitleMissionOutcome.Completed })
+
+        session.ClearFailure();
+        if (!session.ResultHandled && result == TitleMissionOutcome.Completed
             && session.Mission is { } completedMission)
         {
             session.ResultHandled = true;
@@ -278,19 +183,51 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
 
             // The rank screen holds the level until the player goes on (MissionScoreScreen_RunHandler: Space), or a co-op squad's
             // countdown runs out.
-            _completed = completedMission;
             if (session.Score is not null)
             {
                 logger.Information("Mission", $"Completed mission {completedMission.Id}; its rank screen is up until the squad goes on.");
                 return;
             }
 
-            GoOn(state);
+            GoOn(state, completedMission);
         }
     }
 
-    // A replay watched: its level's verdict is the viewer's to show, once, and nothing else follows from it.
-    private void SettleWatched()
+    private void Fail(FrameLoopState state, MissionDescriptor mission)
+    {
+        if (host.FollowsSession)
+        {
+            logger.Information("Mission", $"Mission {mission.Id} failed. Waiting for the server to continue.");
+            return;
+        }
+
+        // A missing shell must not suppress the decision or leave a recording running.
+        session.FailedMenu = !host.RunsUnattended && state.Shell is not null;
+        host.Events?.Raise(new MissionEnded(mission.Id, Completed: false));
+        if (host.RunsUnattended)
+        {
+            logger.Information("Mission", $"Mission {mission.Id} failed. Starting it again.");
+            session.ClearFailure();
+            host.StartMission(mission.Id);
+            return;
+        }
+
+        host.MissionDecided(completed: false);
+        logger.Information("Mission", $"Mission {mission.Id} failed.");
+        string? reason = host.Objectives?.FailureReason;
+        if ((host.EndHardcoreRun(mission.Id) ?? host.EndRoguelikeRun(mission.Id)) is { } runOver)
+        {
+            reason = reason is null ? runOver : $"{reason} {runOver}";
+        }
+
+        if (state.Shell is { } shell)
+        {
+            host.OpenOverMission(shell, page => page.OpenMissionFailed(reason));
+        }
+    }
+
+    // A watched recording reports the decision only to its viewer.
+    private void SettleWatched(TitleMissionOutcome result)
     {
         session.ClearFailure();
         if (session.ResultHandled)
@@ -298,10 +235,9 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
             return;
         }
 
-        bool failed = host.Objectives is { IsFailed: true } || host.TitlePlayer is { Outcome: TitleMissionOutcome.Failed };
-        bool completed = host.Objectives is { IsComplete: true } || host.TitlePlayer is { Outcome: TitleMissionOutcome.Completed };
-        if (failed || completed)
+        if (result != TitleMissionOutcome.Running)
         {
+            bool completed = result == TitleMissionOutcome.Completed;
             session.ResultHandled = true;
             logger.Information("Replays", completed ? "The watched run completes its mission." : "The watched run fails its mission.");
             host.ReplayDecided(completed);
@@ -318,7 +254,10 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
         }
 
         session.Score = null;
-        GoOn(state);
+        if (session.ResultHandled && session.Mission is { } mission)
+        {
+            GoOn(state, mission);
+        }
     }
 
     /// <summary>
@@ -334,24 +273,12 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
             return;
         }
 
-        PlayerProfile? profile = host.ActiveProfile;
-        if (MissionScoring.ForSquadMember(squad, own, profile?.MissionRecordOf(host.TitleId, mission.Id), host.ScoreWords) is not { } score)
-        {
-            return;
-        }
-
-        Keep(mission, score, new ScoreHold(score.Card, host.Milliseconds + (squad.SecondsLeft * 1000L), CanContinue: false, squad.HostCanContinue));
-        if (score.Record is not null)
+        if (MissionScoring.SquadSheet(squad, own) is { } sheet
+            && Keep(mission, sheet, points: null, squad))
         {
             host.SaveConfiguration();
         }
     }
-
-    // The mission completed last, which the rank screen holds the way on from.
-    private MissionDescriptor? _completed;
-
-    // The points the mission completed earned, for a roguelite run to count.
-    private int _completedPoints;
 
     /// <summary>
     /// Keeps the campaign as finished in the profile once the mission it has reached, its last, is completed. Retail records
@@ -385,25 +312,22 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
     /// <returns>Whether the profile's record changed.</returns>
     private bool KeepScore(MissionDescriptor mission)
     {
-        // A client's score is its server's to tell, and may already be up: its own level deciding late must not take it down.
         if (host.FollowsSession)
         {
             return false;
         }
 
         session.Score = null;
-        if (host.PlaysArena || host.TitlePlayer?.ScoreSheet(mission.Id) is not { } sheet)
+        if (host.TitlePlayer?.ScoreSheet(mission.Id) is not { } sheet)
         {
             return false;
         }
 
-        TitleMissionRecord? best = host.ActiveProfile?.MissionRecordOf(host.TitleId, mission.Id);
         if (host.PlaysSolo)
         {
-            MissionScoreResult score = MissionScoring.Score(sheet, best, host.ScoreWords);
-            score = score with { Card = score.Card with { Flair = host.ScoreFlair(sheet, score.Card.Rank) } };
-            _completedPoints = score.Card.Flair?.Points.Total ?? 0;
-            return Keep(mission, score, new ScoreHold(score.Card, DeadlineMilliseconds: null, CanContinue: true));
+            MissionPoints points = MissionScoring.PointsFor(sheet, MissionModifiers.Current, host.TitleId);
+            session.CompletionPoints = points.Total;
+            return Keep(mission, sheet, points, squad: null);
         }
 
         if (host.ScoreSession?.AnnounceMissionScore(sheet) is not { } squad)
@@ -411,41 +335,48 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
             return false;
         }
 
-        // The server's own player, where it has one; a dedicated server shows nothing and only waits out the countdown.
-        long deadline = host.Milliseconds + (squad.SecondsLeft * 1000L);
-        MissionScoreResult? own = MissionScoring.ForSquadMember(squad, host.ScoreSession.LocalEntity, best, host.ScoreWords);
-        logger.Information("Mission", $"Mission {mission.Id} scored for {squad.Members.Count} player(s); the squad goes on in {squad.SecondsLeft} s{(squad.HostCanContinue ? " unless the host goes on sooner" : string.Empty)}.");
-        if (own is null)
+        logger.Information("Mission", $"Mission {mission.Id} scored for {squad.Members.Count} player(s). The squad continues in {squad.SecondsLeft} s.");
+        if (MissionScoring.SquadSheet(squad, host.ScoreSession.LocalEntity) is not { } shared)
         {
-            session.Score = new ScoreHold(null, deadline, CanContinue: false);
+            session.Score = SquadHold(squad, card: null, canContinue: false);
             return false;
         }
 
-        own = own with { Card = own.Card with { Flair = host.ScoreFlair(new MissionScoreSheet(squad.Squad, squad.Requirements), own.Card.Rank) } };
-        return Keep(mission, own, new ScoreHold(own.Card, deadline, CanContinue: !host.RunsUnattended));
+        return Keep(mission, shared, MissionScoring.PointsFor(shared, MissionModifiers.Current, host.TitleId), squad);
     }
 
-    // Puts a score's hold on the level -- its card only where somebody is there to read it -- and keeps its record as the profile's
-    // best where it is better.
-    private bool Keep(MissionDescriptor mission, MissionScoreResult score, ScoreHold hold)
+    private ScoreHold SquadHold(SquadScore squad, MissionScoreCard? card, bool canContinue) =>
+        new(card, host.Milliseconds + (squad.SecondsLeft * 1000L), canContinue, host.FollowsSession && squad.HostCanContinue);
+
+    private bool Keep(MissionDescriptor mission, MissionScoreSheet sheet, MissionPoints? points, SquadScore? squad)
     {
-        logger.Information("Mission", $"Mission {mission.Id} earned the rank '{score.Card.RankName}'{(score.Record is null ? string.Empty : "; it is the profile's best")}.");
-        // Where nothing is drawn, a score nobody can see holds nothing -- unless a co-op squad's countdown has others to wait for.
-        MissionScoreCard? card = host.ShowsScoreScreen ? hold.Card : null;
-        session.Score = card is null && hold.DeadlineMilliseconds is null ? null : hold with { Card = card };
-        // The profile keeps retail's one best a mission, so only a run by a preset's rules may set it: a custom set's runs are
-        // ranked against each other on boards and in the replays kept, and a run with cheats on is no best at all. Not retail,
-        // which kept whatever was played.
-        if (score.Record is { } record && host.ActiveProfile is { } profile && PlaysPresetRules())
+        PlayerProfile? profile = host.ActiveProfile;
+        TitleMissionRecord? record = MissionScoring.RecordFor(sheet, profile?.MissionRecordOf(host.TitleId, mission.Id));
+        MissionScoreCard? card = host.BuildScoreCard(sheet, points, squad);
+        if (squad is not null)
         {
-            profile.SetMissionRecord(host.TitleId, mission.Id, record);
-            return true;
+            // A network countdown also holds a host that has no screen.
+            session.Score = SquadHold(squad, card, !host.FollowsSession && !host.RunsUnattended);
+        }
+        else if (card is not null)
+        {
+            session.Score = new ScoreHold(card, DeadlineMilliseconds: null, CanContinue: true);
         }
 
-        return false;
+        if (card is not null)
+        {
+            logger.Information("Mission", $"Mission {mission.Id} earned the rank '{card.RankName}'.");
+        }
+
+        if (record is null || profile is null || !PlaysPresetRules())
+        {
+            return false;
+        }
+
+        profile.SetMissionRecord(host.TitleId, mission.Id, record);
+        return true;
     }
 
-    // Whether the settings in force are the Classic or the Modern rules exactly.
     private bool PlaysPresetRules()
     {
         (Ruleset rules, _) = Ruleset.Of(Ruleset.Snapshot(CVarRegistry.Default), CVarRegistry.Default, ExperiencePresetRegistry.Default, host.TitleId);
@@ -479,16 +410,9 @@ internal sealed class MissionOutcome(MissionSession session, IOpenIgiLogger logg
     }
 
     // On from a completed mission: the next one, or the campaign's end.
-    private void GoOn(FrameLoopState state)
+    private void GoOn(FrameLoopState state, MissionDescriptor completedMission)
     {
-        if (_completed is not { } completedMission)
-        {
-            return;
-        }
-
-        _completed = null;
-        int points = _completedPoints;
-        _completedPoints = 0;
+        int points = session.CompletionPoints;
         if (!host.FollowsSession && (host.ContinueHardcoreRun(state, completedMission.Id) || host.ContinueRoguelikeRun(state, completedMission.Id, points)))
         {
             return;

@@ -4,7 +4,6 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.World;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -123,21 +122,15 @@ public sealed class TerrainLightBindings
 
         if (pages is not null)
         {
-            foreach (GameTask task in levelRoot.Descendants())
+            foreach (GameTask task in levelRoot.DescendantsOfType(TaskType))
             {
-                if (task is not DeclaredTask declared
-                    || !string.Equals(declared.Type.Name, TaskType, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (!WorldScene.TryGetPosition(declared, out Vector3d metres)
+                if (!WorldScene.TryGetPosition(task, out Vector3d metres)
                     || !TryCreate(
                         pages,
                         new Vector3d(metres.X * WorldScene.UnitsPerMetre, metres.Y * WorldScene.UnitsPerMetre, 0d),
-                        IntStrict(declared, "Level", -1),
-                        IntStrict(declared, "Size", -1),
-                        IntStrict(declared, "TextureIndex", -1),
+                        task.GetScriptValueOrDefault("Level", -1),
+                        task.GetScriptValueOrDefault("Size", -1),
+                        task.GetScriptValueOrDefault("TextureIndex", -1),
                         out Entry? entry)
                     || entry is null)
                 {
@@ -217,19 +210,7 @@ public sealed class TerrainLightBindings
     public static Vector3f TerrainAmbient(GameTask levelRoot)
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
-        GameTask? opening = null;
-        float lowest = float.MaxValue;
-        foreach (GameTask task in levelRoot.Descendants())
-        {
-            if (string.Equals(task.Type.Name, "GlobalLightKeyframe", StringComparison.Ordinal)
-                && task.TryGetScriptValue("Time", out object? time)
-                && time is float at
-                && at < lowest)
-            {
-                (opening, lowest) = (task, at);
-            }
-        }
-
+        GameTask? opening = LightKeyframes.OpeningGlobal(levelRoot, includeSelf: false).Key;
         return opening is not null && opening.TryGetScriptValue("Ambient color terrain", out object? colour) && colour is Vector3f ambient
             ? ambient
             : default;

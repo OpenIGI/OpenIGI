@@ -63,6 +63,92 @@ public sealed class FileOverlayTests : IDisposable
         Assert.Equal(archive, files.ReadAllBytes("LOCAL:common/sprites/sprites.res"));
     }
 
+    [Fact]
+    public void Leaving_a_custom_map_forgets_its_whole_archives_and_their_entries()
+    {
+        const string archive = "level/models/level.res";
+        const string model = "LOCAL:models/addon.mef";
+        (VirtualFileSystem files, _) = Mount();
+        Layer(archive, new IlffWriter("IRES").AddName(model).AddBody([4]).ToArray());
+        ResourceRegistry registry = new(files) { Overrides = Overlay(files) };
+
+        Assert.True(registry.TryLoadArchive("LOCAL:" + archive, out _));
+        Assert.Equal([4], registry.Load(model).ToArray());
+        registry.Overrides.Bypassed = true;
+        registry.ReapplyOverrides();
+        Assert.False(registry.TryLoadArchive("LOCAL:" + archive, out _));
+        Assert.False(registry.TryLoad(model, out _));
+    }
+
+    [Fact]
+    public void Removing_a_texture_override_restores_the_pack_that_won_registration()
+    {
+        const string texture = "LOCAL:textures/tile.tex";
+        (VirtualFileSystem files, _) = Mount();
+        Layer("level/textures/tile.tex", [7]);
+        ResourceRegistry registry = new(files) { Overrides = Overlay(files) };
+        registry.Register("LOCAL:common/textures/common.res", new IlffWriter("IRES").AddName(texture).AddBody([1]).ToArray());
+        registry.Register("LOCAL:level/textures/level.res", new IlffWriter("IRES").AddName(texture).AddBody([2]).ToArray(), replaceExisting: true);
+
+        Assert.Equal([7], registry.Load(texture).ToArray());
+        registry.Overrides.Bypassed = true;
+        registry.ReapplyOverrides();
+        Assert.Equal([2], registry.Load(texture).ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_archive_and_the_registry_share_the_winning_replacement_buffer(bool replaceExisting)
+    {
+        const string archive = "level/textures/level.res";
+        const string tile = "LOCAL:textures/tile.tex";
+        byte[] source = new IlffWriter("IRES")
+            .AddName(tile).AddBody([1])
+            .AddName("LOCAL:textures/leaf.tex").AddBody([2])
+            .ToArray();
+        (VirtualFileSystem files, _) = Mount((archive, source));
+        Layer("level/textures/tile.tex", [7, 8]);
+        ResourceRegistry registry = new(files) { Overrides = Overlay(files) };
+        if (replaceExisting)
+        {
+            registry.Register(tile, new byte[] { 9 });
+        }
+
+        Assert.True(registry.TryLoadArchive("LOCAL:" + archive, out IresArchive? read, replaceExisting));
+        ReadOnlyMemory<byte> body = read.FindBody("tile.tex")!.Data;
+        Assert.Equal([7, 8], body.ToArray());
+        Assert.True(body.Equals(registry.Load(tile)));
+        Assert.Equal([2], read.FindBody("leaf.tex")!.Data.ToArray());
+        Assert.Equal(source, registry.Load("LOCAL:" + archive).ToArray());
+
+        registry.Overrides.Bypassed = true;
+        registry.ReapplyOverrides();
+        Assert.Equal([1], registry.Load(tile).ToArray());
+        Assert.True(registry.TryLoadArchive("LOCAL:" + archive, out IresArchive? stock));
+        Assert.Equal([1], stock.FindBody("tile.tex")!.Data.ToArray());
+    }
+
+    [Fact]
+    public void A_shadowed_pack_keeps_its_own_override_until_it_reclaims_the_name()
+    {
+        const string name = "LOCAL:models/look.mef";
+        const string archive = "level/models/level.res";
+        byte[] source = new IlffWriter("IRES").AddName(name).AddBody([2]).ToArray();
+        (VirtualFileSystem files, _) = Mount((archive, source));
+        Layer("level/models/look.mef", [7]);
+        ResourceRegistry registry = new(files) { Overrides = Overlay(files) };
+        registry.Register("LOCAL:common/models/common.res", new IlffWriter("IRES").AddName(name).AddBody([1]).ToArray());
+
+        Assert.True(registry.TryLoadArchive("LOCAL:" + archive, out IresArchive? local));
+        Assert.Equal([7], local.FindBody("look.mef")!.Data.ToArray());
+        Assert.Equal([1], registry.Load(name).ToArray());
+
+        Assert.True(registry.TryLoadArchive("LOCAL:" + archive, out IresArchive? winner, replaceExisting: true));
+        Assert.True(winner.FindBody("look.mef")!.Data.Equals(registry.Load(name)));
+        Assert.Equal([7], registry.Load(name).ToArray());
+    }
+
     public void Dispose() => Directory.Delete(_layer, recursive: true);
 
     private static (VirtualFileSystem Files, MemoryFileDevice Device) Mount(params (string Path, byte[] Data)[] installed)

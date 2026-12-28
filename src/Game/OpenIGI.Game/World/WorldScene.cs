@@ -116,11 +116,6 @@ public sealed class WorldScene
     /// <summary>The retail task that owns a visible, destructible alarm speaker.</summary>
     public const string SirenType = "Siren";
 
-    /// <summary>The human character task types the original engine grounds onto the terrain when it loads them.</summary>
-    private const string AiSoldierType = "HumanSoldier";
-    private const string AiSoldierFemaleType = "HumanSoldierFemale";
-    private const string HumanPlayerType = "HumanPlayer";
-
     /// <summary>The two models an <c>SCamera</c> builds in — its constructor (<c>0x4423F0</c>) hard-codes both.</summary>
     /// <remarks>
     /// The camera head and its mount. They are placed and numbered like any script-declared model,
@@ -142,6 +137,7 @@ public sealed class WorldScene
     {
         ArgumentNullException.ThrowIfNull(task);
 
+        PlacementKind kind = PlacementTaskTypes.KindOf(task);
         string? declaredModelName = null;
 
         if (task.TryGetValue(ModelParameter, out object? raw) && raw is string name && name.Length > 0)
@@ -159,7 +155,7 @@ public sealed class WorldScene
         // Some shipped AmmoPickup tasks carry both fields. The native constructor resolves the
         // ID as a fallback, not as a second object; emitting both creates duplicate meshes at the
         // same coordinates and makes one pickup appear missing/incorrect in the live scene.
-        if (string.Equals(task.Type.Name, "AmmoPickup", StringComparison.Ordinal) && task.TryGetValue("ID", out object? rawAmmoId) && rawAmmoId is string ammoId && AmmoPickupCatalog.ModelNameForScriptId(ammoId) is { Length: > 0 } ammoModel
+        if (kind == PlacementKind.AmmoPickup && task.TryGetValue("ID", out object? rawAmmoId) && rawAmmoId is string ammoId && AmmoPickupCatalog.ModelNameForScriptId(ammoId) is { Length: > 0 } ammoModel
             && !string.Equals(declaredModelName, ammoModel, StringComparison.OrdinalIgnoreCase))
         {
             yield return ammoModel;
@@ -167,7 +163,7 @@ public sealed class WorldScene
 
         // GenericPickup revisions can carry the ammo identity in ID while omitting Model.  Keep
         // that form drawable as well; collection already resolves the same identity from the task.
-        if (string.Equals(task.Type.Name, "GenericPickup", StringComparison.Ordinal)
+        if (kind == PlacementKind.GenericPickup
             && !task.TryGetValue(ModelParameter, out _)
             && task.TryGetValue("ID", out object? rawGenericId)
             && rawGenericId is string genericId
@@ -184,8 +180,7 @@ public sealed class WorldScene
         // the dome that turns and carries the weapon. Left out, the base was never placed, so the dome that hangs from it
         // was never made, and mission 14's sentries were a bare weapon in the air.
         if (declaredModelName is null
-            && (string.Equals(task.Type.Name, StationaryGunType, StringComparison.Ordinal)
-                || string.Equals(task.Type.Name, GunHolderType, StringComparison.Ordinal))
+            && kind is PlacementKind.StationaryGun or PlacementKind.GunHolder
             && task.TryGetValue("Holder model", out object? rawHolderModel)
             && rawHolderModel is string holderModel
             && holderModel.Length > 0)
@@ -195,7 +190,7 @@ public sealed class WorldScene
 
         // Keep a drawable default for older or hand-authored StationaryGun tasks that omit both model fields.
         if (declaredModelName is null
-            && string.Equals(task.Type.Name, StationaryGunType, StringComparison.Ordinal)
+            && kind == PlacementKind.StationaryGun
             && (!task.TryGetValue("Holder model", out object? rawFallbackHolderModel)
                 || rawFallbackHolderModel is not string fallbackHolderModel
                 || fallbackHolderModel.Length == 0))
@@ -203,7 +198,7 @@ public sealed class WorldScene
             yield return "456_13_1";
         }
 
-        if (string.Equals(task.Type.Name, SecurityCameraType, StringComparison.Ordinal))
+        if (kind == PlacementKind.SecurityCamera)
         {
             for (int i = 0; i < SecurityCameraModelParameters.Count; i++)
             {
@@ -224,7 +219,7 @@ public sealed class WorldScene
 
         // An alarm light wears its "On model" from the moment it is made (0x43A450) -- its off model only once it has been on
         // and gone off, which the alarm registry picks (AlarmLightModelParameters).
-        if (string.Equals(task.Type.Name, AlarmLightType, StringComparison.Ordinal)
+        if (kind == PlacementKind.AlarmLight
             && task.TryGetValue(SwitchModelParameter, out object? rawLight)
             && rawLight is string lightModel
             && lightModel.Length > 0)
@@ -236,7 +231,7 @@ public sealed class WorldScene
         // ALARM_SWITCH pad (e.g. "234_01_1"), a door button the wall switch it mounts. A bare switch
         // leans on the literal name "switch" (sub_4450F0), like "waypoint" and "missing" a lowercase
         // entry the common pack registers.
-        if (string.Equals(task.Type.Name, SwitchType, StringComparison.Ordinal))
+        if (kind == PlacementKind.Switch)
         {
             yield return SwitchModelNameOf(task);
         }
@@ -244,7 +239,7 @@ public sealed class WorldScene
         // A spline waypoint owns the segment that spans from the previous waypoint to it
         // (sub_500EF0), and that segment object is numbered like any other. The chain's first
         // waypoint has no previous, so its named model builds no segment and counts nothing.
-        if (string.Equals(task.Type.Name, SplineWaypointType, StringComparison.Ordinal)
+        if (kind == PlacementKind.Waypoint
             && task.TryGetValue(SegmentModelParameter, out object? segment)
             && segment is string segmentName
             && segmentName.Length > 0
@@ -272,8 +267,7 @@ public sealed class WorldScene
     /// </remarks>
     private static IEnumerable<string> LightmapModelNames(DeclaredTask task)
     {
-        if (string.Equals(task.Type.Name, StationaryGunType, StringComparison.Ordinal)
-            || string.Equals(task.Type.Name, GunHolderType, StringComparison.Ordinal))
+        if (PlacementTaskTypes.KindOf(task) is PlacementKind.StationaryGun or PlacementKind.GunHolder)
         {
             yield break;
         }
@@ -300,7 +294,7 @@ public sealed class WorldScene
             }
 
             if (sibling is DeclaredTask declared
-                && string.Equals(declared.Type.Name, SplineWaypointType, StringComparison.Ordinal))
+                && PlacementTaskTypes.KindOf(declared) == PlacementKind.Waypoint)
             {
                 return true;
             }
@@ -509,9 +503,10 @@ public sealed class WorldScene
                 continue;
             }
 
+            PlacementKind kind = PlacementTaskTypes.KindOf(declared);
             // Spline waypoints do not place their own model — each names the segment that spans from
             // it to the next waypoint, and the chains are laid below once every waypoint is known.
-            if (string.Equals(declared.Type.Name, SplineWaypointType, StringComparison.Ordinal))
+            if (kind == PlacementKind.Waypoint)
             {
                 continue;
             }
@@ -520,7 +515,7 @@ public sealed class WorldScene
 
             string[] placedNames = [.. PlacedModelNames(declared)];
             TrainPlacementState? trainPlacement = null;
-            if (string.Equals(declared.Type.Name, "Train", StringComparison.Ordinal))
+            if (kind == PlacementKind.Train)
             {
                 trainPlacement = trains.Place(declared, placedNames);
             }
@@ -539,7 +534,7 @@ public sealed class WorldScene
                 // puts the model at the Start/Stop midpoint, builds an orientation whose local Y follows
                 // the span, and stretches only that axis by length / WORLD_METER. Treating it as an
                 // ordinary task skipped it entirely because it has no parameter literally named Position.
-                if (string.Equals(declared.Type.Name, "Wire", StringComparison.Ordinal)
+                if (kind == PlacementKind.Wire
                     && WireTransform.TryCreate(declared, bound.Model, out WireTransform wire))
                 {
                     MeshGeometry? geometry = wire.Stretch(bound.Model);
@@ -570,7 +565,7 @@ public sealed class WorldScene
                 }
                 else if (!TryGetPosition(declared, out position))
                 {
-                    RailroadPath? railroad = string.Equals(declared.Type.Name, "Train", StringComparison.Ordinal)
+                    RailroadPath? railroad = kind == PlacementKind.Train
                         ? RailroadPath.FromTrain(declared)
                         : null;
                     Vector3d[] coupler = new Vector3d[1];
@@ -589,7 +584,7 @@ public sealed class WorldScene
                 // model for magic vertex 0, rotates that mount through the holder's own orientation,
                 // and adds it to Holder Position (0x4420D0). A live Mission 1 probe verified all five
                 // resulting positions to sub-unit precision.
-                if (string.Equals(declared.Type.Name, SecurityCameraType, StringComparison.Ordinal)
+                if (kind == PlacementKind.SecurityCamera
                     && modelSlot == 1)
                 {
                     position = WorldPlacementOrientation.CameraLensPosition(declared, position, byName);
@@ -637,12 +632,12 @@ public sealed class WorldScene
                     modelSlot,
                     trainPlacement is not null,
                     IsCharacterPlacement(declared),
-                    string.Equals(declared.Type.Name, SecurityCameraType, StringComparison.Ordinal)
+                    kind == PlacementKind.SecurityCamera
                         && modelSlot == 1);
 
                 // The original does not delete a shot camera head. SCameraLens's destruction branch
                 // (0x441770) swaps only that child to Camera Destroyed Model, leaving the holder intact.
-                if (string.Equals(declared.Type.Name, SecurityCameraType, StringComparison.Ordinal)
+                if (kind == PlacementKind.SecurityCamera
                     && modelSlot == 1
                     && declared.TryGetValue(SecurityCameraDestroyedModelParameter, out object? rawDestroyed)
                     && rawDestroyed is string destroyedName
@@ -657,7 +652,7 @@ public sealed class WorldScene
 
                 // A switch wears one of five models by its state (0x4450F0): on, on and pressed, off, off and pressed, and
                 // destroyed, each its own parameter.
-                if (string.Equals(declared.Type.Name, SwitchType, StringComparison.Ordinal))
+                if (kind == PlacementKind.Switch)
                 {
                     WorldModelBinding?[] variants = new WorldModelBinding?[SwitchModelParameters.Length];
                     bool any = false;
@@ -681,7 +676,7 @@ public sealed class WorldScene
 
                 // An alarm light wears its on model or its off model (0x43A270), and its dead model once shot out -- under the
                 // level data's own spelling, "Destroyde model".
-                if (string.Equals(declared.Type.Name, AlarmLightType, StringComparison.Ordinal))
+                if (kind == PlacementKind.AlarmLight)
                 {
                     WorldModelBinding?[] worn = new WorldModelBinding?[AlarmLightModelParameters.Length];
                     for (int i = 0; i < worn.Length; i++)
@@ -726,7 +721,7 @@ public sealed class WorldScene
                 // Level 6 APC is 601_01_1 -> 601_08_1).  Preserve that authored binding on the
                 // placement so the shared destruction path can select it after a launcher hit.
                 if (placement.DestroyedReplacement is null
-                    && string.Equals(task.Type.Name, "Car", StringComparison.Ordinal)
+                    && kind == PlacementKind.Car
                     && vehiclePhysics?.TryGetCar(placement.Instance.Name, out CarPhysicsDefinition car) == true
                     && car.DestroyedModel.Length > 0
                     && TryResolveDestroyedBinding(car.DestroyedModel, placement, mission, byName, destroyedModelArchiveName, out WorldModelBinding? vehicleDestroyed))
@@ -937,13 +932,9 @@ public sealed class WorldScene
     /// <summary>Reads the set name off a task's <c>LightmapInfo</c> child, if it has one.</summary>
     private static bool TryGetLightmapSet(GameTask task, out string set)
     {
-        foreach (GameTask child in task.Children)
+        foreach (GameTask child in task.ChildrenOfType(LightmapInfoType))
         {
-            if (child is DeclaredTask declared
-                && string.Equals(declared.Type.Name, LightmapInfoType, StringComparison.Ordinal)
-                && declared.TryGetValue(LightmapFilenameParameter, out object? raw)
-                && raw is string name
-                && name.Length > 0)
+            if (child.TryGetScriptValue<string>(LightmapFilenameParameter, out var name) && name.Length > 0)
             {
                 set = name;
                 return true;
@@ -969,13 +960,20 @@ public sealed class WorldScene
     /// <param name="position">Receives the position, in metres.</param>
     /// <returns><see langword="false"/> when the task declares none of <see cref="PositionParameters"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="task"/> is <see langword="null"/>.</exception>
-    public static bool TryGetPosition(DeclaredTask task, out Vector3d position)
+    public static bool TryGetPosition(DeclaredTask task, out Vector3d position) =>
+        TryGetPosition((GameTask)task, out position);
+
+    /// <summary>Reads positions from either a compiled handler or a script declaration.</summary>
+    /// <param name="task">The placement record.</param>
+    /// <param name="position">The authored position in metres.</param>
+    /// <returns>Whether a recognized field contains a three-dimensional position.</returns>
+    public static bool TryGetPosition(GameTask task, out Vector3d position)
     {
         ArgumentNullException.ThrowIfNull(task);
 
         foreach (string name in PositionParameters)
         {
-            if (task.TryGetValue(name, out object? value) && value is Vector3d p)
+            if (task.TryGetScriptValue(name, out Vector3d p))
             {
                 position = ToMetres(p);
                 return true;
@@ -992,15 +990,8 @@ public sealed class WorldScene
     /// from exact position cross-reference because it terrain-snaps them at load, so their authored height
     /// need not match the surface they settle on.
     /// </remarks>
-    private static bool IsCharacterPlacement(DeclaredTask declared) => IsCharacterTypeName(declared.Type.Name);
-
-    /// <summary>Returns whether a task type name is one of the human character types retail grounds onto the terrain.</summary>
-    /// <param name="typeName">The task's type name.</param>
-    /// <remarks>The AI soldiers, male and female, and the player body; the name must match exactly.</remarks>
-    internal static bool IsCharacterTypeName(string? typeName) =>
-        string.Equals(typeName, AiSoldierType, StringComparison.Ordinal)
-        || string.Equals(typeName, AiSoldierFemaleType, StringComparison.Ordinal)
-        || string.Equals(typeName, HumanPlayerType, StringComparison.Ordinal);
+    private static bool IsCharacterPlacement(DeclaredTask declared) =>
+        PlacementTaskTypes.RoleOf(declared) == PlacementRole.Character;
 
     /// <summary>Builds an orientation from the three Euler angles level data stores.</summary>
     /// <param name="angles">The alpha, beta and gamma angles in radians.</param>

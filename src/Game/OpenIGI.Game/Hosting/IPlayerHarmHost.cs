@@ -18,13 +18,17 @@ public interface IPlayerHarmHost
     /// <param name="name">The definition.</param>
     /// <param name="positionInUnits">Where, or <see langword="null"/> for the listener's own.</param>
     /// <param name="priority">Its priority.</param>
-    void PlayDefinition(string name, Vector3d? positionInUnits = null, int priority = 0);
+    void PlayDefinition(string name, Vector3d? positionInUnits = null, int priority = 0)
+    {
+    }
 
     /// <summary>Hands the view to the camera that pulls back over the fallen body.</summary>
     /// <param name="position">The body, in world units.</param>
     /// <param name="facing">The way it was thrown.</param>
     /// <param name="walls">What pulls the camera in.</param>
-    void BeginDeathCamera(Vector3d position, float facing, WorldRayCast walls);
+    void BeginDeathCamera(Vector3d position, float facing, WorldRayCast walls)
+    {
+    }
 
     /// <summary>Gives the view back to the player from the death camera, as a co-op player is brought back.</summary>
     void EndDeathCamera()

@@ -26,10 +26,13 @@ public sealed class FlowScriptCommands
         _flow = flow;
     }
 
+    /// <summary>Gets or sets the title's translation of numeric script requests into engine actions.</summary>
+    /// <remarks>An unconfigured, standalone engine loop accepts the engine values directly.</remarks>
+    public Func<int, FlowEvent>? DecodeEvent { get; set; }
+
     /// <summary>The script-visible names of the five flow events that have one, paired with their values.</summary>
     /// <remarks>
-    /// Events 6, 7 and 8 are deliberately absent: the original registers no constants for them and no
-    /// script can request them.
+    /// Both games register only these five names. A script can still pass a number directly.
     /// </remarks>
     public static IReadOnlyList<KeyValuePair<string, FlowEvent>> Constants { get; } =
     [
@@ -57,10 +60,11 @@ public sealed class FlowScriptCommands
 
     private QvmValue OnRequestEvent(QvmCallContext call)
     {
-        // The original passes the raw integer straight through to the pending slot without checking it,
-        // and the switch that reads it back ignores anything outside 1..8. An unknown value therefore
-        // clears any event already pending and then does nothing, which is worth reproducing.
-        _flow.Request(call.ArgumentCount > 0 ? (FlowEvent)call.GetInt32(0) : FlowEvent.None);
-        return QvmValue.Zero;
+        int raw = call.ArgumentCount > 0 ? call.GetInt32(0) : 0;
+        _flow.Request(DecodeEvent?.Invoke(raw) ?? (FlowEvent)raw);
+
+        // Both retail callbacks report success immediately, before the next flow dispatch.
+        // IGI 1 Flow_RequestEvent (0x402780), IGI 2 Flow_RequestEventCB.
+        return QvmValue.FromInt32(1);
     }
 }

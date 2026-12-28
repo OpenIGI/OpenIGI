@@ -127,7 +127,7 @@ public sealed class Igi1TextureCatalogue
                         TextureImage image;
                         try
                         {
-                            image = TexFile.LoadLevelZero(picture.Data.Span);
+                            image = TexFile.LoadLevelZero(picture.Data);
                         }
                         catch (TextureFormatException)
                         {

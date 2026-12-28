@@ -252,10 +252,10 @@ public sealed partial class SoldierSimulation
     internal WorldInteractionRegistry? Interactions { get => _brains.Interactions; set => _brains.Interactions = value; }
 
     /// <inheritdoc cref="SoldierDamage.BodyFell"/>
-    internal Action<SoldierFall>? BodyFell { get => _damage.BodyFell; set => _damage.BodyFell = value; }
+    internal Action<SoldierFall>? BodyFell { get; set; }
 
     /// <inheritdoc cref="GuardGeneratorSpawner.SpawnedBody"/>
-    internal Func<string, SoldierModelGroup, SoldierAgent, SoldierAgent, bool>? SpawnedBody
+    internal Action<SoldierModelGroup, SoldierAgent>? SpawnedBody
     {
         get => _generators.SpawnedBody;
         set => _generators.SpawnedBody = value;
@@ -629,10 +629,11 @@ public sealed partial class SoldierSimulation
         out HumanHit hit) =>
         _rounds.TryShootAiRound(origin, end, hitProbability, weapon, shooter, worldHit, out hit);
 
-    // Send one pressure wave before any damage. Bodies killed by this blast get their impulse
-    // from BodyFell, while each earlier casualty is tested at its current drawn position.
+    // Observes the pressure wave. The simulation applies the impulse even when no observer is attached.
     internal event Action<Vector3d, double, float>? CorpseBlast;
 
+    // Send one pressure wave before any damage. Bodies killed by this blast get their impulse
+    // from BodyFell, while each earlier casualty is tested at its current drawn position.
     internal void BlastCorpses(Vector3d position, float radiusUnits, float falloffUnits, float damageFactor)
     {
         double reach = Math.Max(0.0, radiusUnits) + Math.Max(0.0, falloffUnits);
@@ -640,7 +641,9 @@ public sealed partial class SoldierSimulation
         {
             // A breaking alarm light delivers only a fraction of a grenade's push. Large
             // scripted damage values can force a kill, but must not multiply the throw.
-            CorpseBlast?.Invoke(position, reach, Math.Min(1f, damageFactor));
+            float strength = Math.Min(1f, damageFactor);
+            BlastCorpses(position, reach, strength);
+            CorpseBlast?.Invoke(position, reach, strength);
         }
     }
 
@@ -741,24 +744,6 @@ public sealed partial class SoldierSimulation
         out IReadOnlyList<HumanBodyCrossing> crossings) =>
         (_partnerBodies.TryGetValue(partner, out SoldierPlayerBody? own) && own is { View: not null, Model: not null } ? own : _playerBody)
             .TryCastPlayerBody(origin, end, playerFeetUnits, playerYaw, out crossings);
-
-    /// <summary>Gives a session's other player the body its rounds are met on: the one it is drawn with.</summary>
-    /// <param name="partner">The player, as its body is followed.</param>
-    /// <param name="body">Its body, or <see langword="null"/> to forget it.</param>
-    internal void UsePartnerBody(object partner, SoldierPlayerBody? body)
-    {
-        if (body is null)
-        {
-            _partnerBodies.Remove(partner);
-        }
-        else
-        {
-            _partnerBodies[partner] = body;
-        }
-    }
-
-    // The session's other players' bodies, by their keys.
-    private readonly Dictionary<object, SoldierPlayerBody> _partnerBodies = [];
 
     /// <inheritdoc cref="SoldierSightQueries.HasLineOfSight(WorldRayCast, Vector3d, Vector3d)"/>
     internal static bool HasLineOfSight(WorldRayCast cast, Vector3d from, Vector3d to) =>

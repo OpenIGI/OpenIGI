@@ -8,9 +8,27 @@ using Xunit;
 
 namespace OpenIGI.Game.Igi2.Tests;
 
+/// <summary>Isolates the movement choice while checking the original I.G.I. 2 mouse response.</summary>
+[CollectionDefinition(nameof(MouseInputSettings), DisableParallelization = true)]
+public sealed class MouseInputSettings;
+
 /// <summary>Pending mouse motion can change presentation without running a retail simulation tick.</summary>
+[Collection(nameof(MouseInputSettings))]
 public sealed class RetailIgi2LookPreviewTests
 {
+    [Theory]
+    [InlineData(Igi2MouseFilter.Auto, false, false)]
+    [InlineData(Igi2MouseFilter.Auto, true, true)]
+    [InlineData(Igi2MouseFilter.Raw, false, true)]
+    [InlineData(Igi2MouseFilter.Raw, true, true)]
+    [InlineData(Igi2MouseFilter.Retail, false, false)]
+    [InlineData(Igi2MouseFilter.Retail, true, false)]
+    public void Explicit_mouse_input_overrides_the_legacy_motion_preference(Igi2MouseFilter filter, bool motion, bool raw)
+    {
+        Assert.Equal(raw, Igi2MouseSettings.UseUnfiltered(filter, Igi2PlayerMovement.Igi2, motion));
+        Assert.Equal(motion, Igi2MouseSettings.UseUnfiltered(filter, Igi2PlayerMovement.Igi1, motion));
+    }
+
     /// <summary>Several render frames see distinct aim, while the body's aim and channel history stay unchanged.</summary>
     [RequiresTitleDataFact("igi2")]
     public void Pending_counts_change_the_view_without_changing_the_human()
@@ -114,12 +132,23 @@ public sealed class RetailIgi2LookPreviewTests
         Assert.False(player.CanPreviewLook);
         Assert.Equal(player.LookOrientation, player.PreviewLook(100f, 100f, 0.4f, false));
 
-        Igi2TitlePlayer retail = Player();
-        retail.Tick(new TitlePlayerInput(512f, 4f, default, default, 0.4f, false));
-        Assert.InRange(retail.Human.Gamma, -1.257f, -1.256f);
-        float filteredPitch = retail.Human.View.IdealPitch;
-        retail.Tick(new TitlePlayerInput(0f, 0f, default, default, 0.4f, false));
-        Assert.True(retail.Human.View.IdealPitch < filteredPitch);
+        // Enhanced defaults to Project I.G.I. movement, which always uses the one-to-one response.
+        Igi2MovementCompare previous = GameplayCVars.Igi2MovementCompare.StoredValue;
+        try
+        {
+            GameplayCVars.Igi2MovementCompare.Value = Igi2MovementCompare.Igi2;
+            Igi2TitlePlayer retail = Player();
+            retail.Tick(new TitlePlayerInput(512f, 4f, default, default, 0.4f, false));
+            Assert.False(retail.Human.UnfilteredMouse);
+            Assert.InRange(retail.Human.Gamma, -1.257f, -1.256f);
+            float filteredPitch = retail.Human.View.IdealPitch;
+            retail.Tick(new TitlePlayerInput(0f, 0f, default, default, 0.4f, false));
+            Assert.True(retail.Human.View.IdealPitch < filteredPitch);
+        }
+        finally
+        {
+            GameplayCVars.Igi2MovementCompare.Value = previous;
+        }
     }
 
     /// <summary>Both titles use the same physical count-to-angle curve and zoom scaling, and look the same way.</summary>

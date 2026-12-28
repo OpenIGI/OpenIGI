@@ -3,20 +3,14 @@ using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.World;
-using OpenIGI.Input;
 using OpenIGI.Scripting.Expressions;
 using OpenIGI.Scripting.Runtime;
 
 namespace OpenIGI.Game.Hosting;
 
 /// <summary>What bringing up a title's cutscenes and objectives asks of whatever plays and shows them.</summary>
-public interface IMissionSetupHost : IGuardRoundHost
+public interface IMissionSetupHost : IGuardRoundHost, IMissionInput
 {
-    /// <summary>Whether a shattered standalone lamp has left the collision world.</summary>
-    /// <param name="placement">The exact placed mesh being tested.</param>
-    /// <returns>False for intact fixtures and lights embedded in other objects.</returns>
-    bool IsLampFrameRemoved(WorldPlacement placement) => false;
-
     /// <summary>Gets the log.</summary>
     IOpenIgiLogger Logger { get; }
 
@@ -71,17 +65,18 @@ public interface IMissionSetupHost : IGuardRoundHost
 
     /// <summary>Plays or stops a cutscene's sound.</summary>
     /// <param name="sound">What changed.</param>
-    void CutsceneSound(CutsceneSoundEvent sound);
+    void CutsceneSound(CutsceneSoundEvent sound)
+    {
+    }
 
     /// <summary>Records that a stage of the load has finished, for the load's timings.</summary>
     /// <param name="what">What finished.</param>
-    void EndStage(string what);
+    void EndStage(string what)
+    {
+    }
 
     /// <summary>Stops every cutscene sound.</summary>
-    void StopCutsceneSounds();
-
-    /// <summary>Reads a key, for the <c>Key0..9.isPressed</c> globals.</summary>
-    /// <param name="key">The key.</param>
-    /// <returns>Whether it is held.</returns>
-    bool IsKeyDown(KeyCode key);
+    void StopCutsceneSounds()
+    {
+    }
 }

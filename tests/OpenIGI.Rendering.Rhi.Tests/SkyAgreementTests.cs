@@ -16,6 +16,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// harmonics the last pass reduces the sky to — twenty-eight numbers that every surface in a level
 /// reads its ambient light from, so a disagreement there is a disagreement about every frame.
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class SkyAgreementTests(ITestOutputHelper output)
 {
     [AgreementTheory]

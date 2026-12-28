@@ -9,7 +9,7 @@ namespace OpenIGI.Game.Igi2.World;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>DirlightQTask_UpdateInternalDataHandler</c> spans its keyframes' times; each frame the viewport's time of day sets it
+/// <c>DirlightQTask_UpdateInternalDataHandler</c> prepares its keyframes. A viewport samples its own time of day
 /// (<c>DirlightQTask_DrawCallback</c>, <c>DirlightQTask_SetTime</c>), and a time it is not already at updates it.
 /// </para>
 /// <para>
@@ -25,8 +25,6 @@ public sealed partial class Igi2DirlightTask : Igi2Task
     /// <summary>The script name level data instantiates this type under.</summary>
     public const string TypeName = "Dirlight";
 
-    private float _minTime = float.MaxValue;
-    private float _maxTime = -float.MaxValue;
     private float _time = float.NaN;
 
     /// <summary>Gets or sets a value indicating whether it lights the terrain.</summary>
@@ -73,16 +71,12 @@ public sealed partial class Igi2DirlightTask : Igi2Task
     /// <summary>Gets the time of day it was last set to, <c>vCurrentTime</c>.</summary>
     public float Time => _time;
 
-    /// <summary>Spans its keyframes' times and sets it to the start of the day, <c>DirlightQTask_UpdateInternalDataHandler</c>.</summary>
+    /// <summary>Prepares the authored keys and sets the light to the start of the day, <c>DirlightQTask_UpdateInternalDataHandler</c>.</summary>
     public void Prepare()
     {
-        _minTime = float.MaxValue;
-        _maxTime = -float.MaxValue;
         foreach (Igi2DirlightKeyframeTask keyframe in Keyframes)
         {
             keyframe.Prepare();
-            _maxTime = Math.Max(_maxTime, keyframe.KeyTime);
-            _minTime = Math.Min(_minTime, keyframe.KeyTime);
         }
 
         _time = float.NaN;
@@ -96,48 +90,26 @@ public sealed partial class Igi2DirlightTask : Igi2Task
         if (time != _time)
         {
             _time = time;
-            Update();
+            (FrontColour, BackColour, Direction) = Sample(time) ?? (default, default, new Vector3f(0f, 0f, 1f));
         }
     }
 
     private IEnumerable<Igi2DirlightKeyframeTask> Keyframes => Children.OfType<Igi2DirlightKeyframeTask>();
 
-    // DirlightQTask_Update.
-    private void Update()
+    // A viewport supplies its own hour. Sampling it must not change the task or a second viewport.
+    internal (Vector3f Front, Vector3f Back, Vector3f Direction)? Sample(float time)
     {
-        Igi2DirlightKeyframeTask? first = Keyframes.FirstOrDefault();
-        if (first is null)
-        {
-            FrontColour = default;
-            BackColour = default;
-            Direction = new Vector3f(0f, 0f, 1f);
-            return;
-        }
-
-        if (_maxTime == _minTime)
-        {
-            Take(first);
-            return;
-        }
-
         (Igi2DirlightKeyframeTask? before, Igi2DirlightKeyframeTask? after) =
-            Igi2KeyframeSpan.Bracket(Keyframes, static k => k.KeyTime, _time);
-        if (before is null)
+            Igi2KeyframeSpan.Bracket(Keyframes, static key => key.Hour, time);
+        if (before is null || after is null || ReferenceEquals(before, after))
         {
-            Take(after!);
-            return;
+            return (before ?? after) is { } single
+                ? (single.FrontColour, single.BackColour, single.CalculateDirection())
+                : null;
         }
 
-        if (after is null || ReferenceEquals(before, after) || before.KeyTime == after.KeyTime)
-        {
-            Take(before);
-            return;
-        }
-
-        Fpu t = ((Fpu)_time - before.KeyTime) / ((Fpu)after.KeyTime - before.KeyTime);
-        FrontColour = Igi2KeyframeSpan.Lerp(before.FrontColour, after.FrontColour, t);
-        BackColour = Igi2KeyframeSpan.Lerp(before.BackColour, after.BackColour, t);
-        Vector3f from = before.Direction, to = after.Direction;
+        Fpu t = ((Fpu)time - before.Hour) / ((Fpu)after.Hour - before.Hour);
+        Vector3f from = before.CalculateDirection(), to = after.CalculateDirection();
         Vector3f axis = new(
             (((Fpu)from.Y * to.Z) - ((Fpu)from.Z * to.Y)).F,
             (-(((Fpu)to.Z * from.X) - ((Fpu)to.X * from.Z))).F,
@@ -145,17 +117,14 @@ public sealed partial class Igi2DirlightTask : Igi2Task
         float cosine = (((Fpu)to.Z * from.Z) + ((Fpu)to.X * from.X) + ((Fpu)from.Y * to.Y)).F;
         float angle = ((Fpu)Igi2Pose.Acos(cosine) * t).F;
         float[] m = Igi2KeyframeSpan.RotationAroundAxis(axis, angle);
-        Direction = new Vector3f(
+        Vector3f direction = new(
             (((Fpu)m[1] * from.Y) + ((Fpu)m[2] * from.Z) + ((Fpu)m[0] * from.X)).F,
             (((Fpu)m[4] * from.Y) + ((Fpu)m[5] * from.Z) + ((Fpu)m[3] * from.X)).F,
             (((Fpu)m[7] * from.Y) + ((Fpu)m[8] * from.Z) + ((Fpu)m[6] * from.X)).F);
-    }
-
-    private void Take(Igi2DirlightKeyframeTask keyframe)
-    {
-        FrontColour = keyframe.FrontColour;
-        BackColour = keyframe.BackColour;
-        Direction = keyframe.Direction;
+        return (
+            Igi2KeyframeSpan.Lerp(before.FrontColour, after.FrontColour, t),
+            Igi2KeyframeSpan.Lerp(before.BackColour, after.BackColour, t),
+            direction);
     }
 }
 
@@ -205,14 +174,19 @@ public sealed partial class Igi2DirlightKeyframeTask : Igi2Task
     /// <summary>Works out its direction and keys it at its hour.</summary>
     public void Prepare()
     {
+        KeyTime = Hour;
+        Direction = CalculateDirection();
+    }
+
+    internal Vector3f CalculateDirection()
+    {
         Fpu elevation = (Fpu)FullTurn - Beta;
         Fpu bearing = (Fpu)FullTurn - Gamma;
         Fpu cosElevation = Fpu.Cos(elevation.F);
-        Direction = new Vector3f(
+        return new Vector3f(
             (Fpu.Cos(bearing.F) * cosElevation).F,
             (Fpu.Sin(bearing.F) * cosElevation).F,
             (-Fpu.Sin(elevation.F)).F);
-        KeyTime = Hour;
     }
 }
 
@@ -261,8 +235,6 @@ public sealed partial class Igi2GlobalLightTask : Igi2Task
     public const float FogDensityScale = 0.0005000000237487257f;
 
     private readonly Igi2LightCategory[] _categories = new Igi2LightCategory[Categories];
-    private float _minTime = float.MaxValue;
-    private float _maxTime = -float.MaxValue;
     private float _time = float.NaN;
 
     /// <summary>Gets or sets its radiosity intensity, for the editor's lighting bake.</summary>
@@ -313,17 +285,13 @@ public sealed partial class Igi2GlobalLightTask : Igi2Task
     public float Time => _time;
 
     /// <summary>
-    /// Spans its keyframes' times and sets it to the start of the day, <c>GlobalLightQTask_UpdateInternalDataHandler</c>.
+    /// Prepares the authored keys and sets the light to the start of the day, <c>GlobalLightQTask_UpdateInternalDataHandler</c>.
     /// </summary>
     public void Prepare()
     {
-        _minTime = float.MaxValue;
-        _maxTime = -float.MaxValue;
         foreach (Igi2GlobalLightKeyframeTask keyframe in Keyframes)
         {
             keyframe.Prepare();
-            _maxTime = Math.Max(_maxTime, keyframe.KeyTime);
-            _minTime = Math.Min(_minTime, keyframe.KeyTime);
         }
 
         _time = float.NaN;
@@ -337,66 +305,40 @@ public sealed partial class Igi2GlobalLightTask : Igi2Task
         if (time != _time)
         {
             _time = time;
-            Update();
+            (SkyColour, WaterAmbient, WaterColour) = Sample(time, _categories) ?? default;
         }
     }
 
     private IEnumerable<Igi2GlobalLightKeyframeTask> Keyframes => Children.OfType<Igi2GlobalLightKeyframeTask>();
 
-    // GlobalLightQTask_Update.
-    private void Update()
+    internal (Vector3f Sky, Vector3f WaterAmbient, Vector3f WaterColour)? Sample(float time, Span<Igi2LightCategory> categories)
     {
-        Igi2GlobalLightKeyframeTask? first = Keyframes.FirstOrDefault();
-        if (first is null)
-        {
-            Array.Clear(_categories);
-            SkyColour = default;
-            WaterAmbient = default;
-            WaterColour = default;
-            return;
-        }
-
-        if (_maxTime == _minTime)
-        {
-            Take(first);
-            return;
-        }
-
         (Igi2GlobalLightKeyframeTask? before, Igi2GlobalLightKeyframeTask? after) =
-            Igi2KeyframeSpan.Bracket(Keyframes, static k => k.KeyTime, _time);
-        if (before is null)
+            Igi2KeyframeSpan.Bracket(Keyframes, static key => key.Hour, time);
+        if ((before ?? after) is not { } first)
         {
-            Take(after!);
-            return;
+            categories.Clear();
+            return null;
         }
 
-        if (after is null || ReferenceEquals(before, after) || before.KeyTime == after.KeyTime)
+        first.ResolveLinks(categories);
+        if (before is null || after is null || ReferenceEquals(before, after))
         {
-            Take(before);
-            return;
+            return (first.SkyColour, first.WaterAmbient, first.WaterColour);
         }
 
-        Fpu t = ((Fpu)_time - before.KeyTime) / ((Fpu)after.KeyTime - before.KeyTime);
+        Fpu t = ((Fpu)time - before.Hour) / ((Fpu)after.Hour - before.Hour);
+        Span<Igi2LightCategory> next = stackalloc Igi2LightCategory[Categories];
+        after.ResolveLinks(next);
         for (int i = 0; i < Categories; i++)
         {
-            _categories[i] = Igi2LightCategory.Lerp(before.Linked[i], after.Linked[i], t);
+            categories[i] = Igi2LightCategory.Lerp(categories[i], next[i], t);
         }
 
-        SkyColour = Igi2KeyframeSpan.Lerp(before.SkyColour, after.SkyColour, t);
-        WaterAmbient = Igi2KeyframeSpan.Lerp(before.WaterAmbient, after.WaterAmbient, t);
-        WaterColour = Igi2KeyframeSpan.Lerp(before.WaterColour, after.WaterColour, t);
-    }
-
-    private void Take(Igi2GlobalLightKeyframeTask keyframe)
-    {
-        for (int i = 0; i < Categories; i++)
-        {
-            _categories[i] = keyframe.Linked[i];
-        }
-
-        SkyColour = keyframe.SkyColour;
-        WaterAmbient = keyframe.WaterAmbient;
-        WaterColour = keyframe.WaterColour;
+        return (
+            Igi2KeyframeSpan.Lerp(before.SkyColour, after.SkyColour, t),
+            Igi2KeyframeSpan.Lerp(before.WaterAmbient, after.WaterAmbient, t),
+            Igi2KeyframeSpan.Lerp(before.WaterColour, after.WaterColour, t));
     }
 }
 
@@ -540,19 +482,24 @@ public sealed partial class Igi2GlobalLightKeyframeTask : Igi2Task
         }
 
         KeyTime = Hour;
-        _linked[0] = new Igi2LightCategory(TerrainAmbient, TerrainFogColour, TerrainFogDensity);
-        _linked[1] = new Igi2LightCategory(Category1Ambient, Category1FogColour, Category1FogDensity);
-        _linked[2] = new Igi2LightCategory(Category2Ambient, Category2FogColour, Category2FogDensity);
-        _linked[3] = new Igi2LightCategory(Category3Ambient, Category3FogColour, Category3FogDensity);
-        _linked[4] = new Igi2LightCategory(Category4Ambient, Category4FogColour, Category4FogDensity);
-        int[] links = [TerrainLink, Category1Link, Category2Link, Category3Link, Category4Link];
+        ResolveLinks(_linked);
+    }
+
+    internal void ResolveLinks(Span<Igi2LightCategory> categories)
+    {
+        categories[0] = new Igi2LightCategory(TerrainAmbient, TerrainFogColour, TerrainFogDensity);
+        categories[1] = new Igi2LightCategory(Category1Ambient, Category1FogColour, Category1FogDensity);
+        categories[2] = new Igi2LightCategory(Category2Ambient, Category2FogColour, Category2FogDensity);
+        categories[3] = new Igi2LightCategory(Category3Ambient, Category3FogColour, Category3FogDensity);
+        categories[4] = new Igi2LightCategory(Category4Ambient, Category4FogColour, Category4FogDensity);
+        ReadOnlySpan<int> links = [TerrainLink, Category1Link, Category2Link, Category3Link, Category4Link];
         for (int pass = 0; pass < Igi2GlobalLightTask.Categories; pass++)
         {
             for (int i = 0; i < links.Length; i++)
             {
                 if ((uint)links[i] < Igi2GlobalLightTask.Categories)
                 {
-                    _linked[i] = _linked[links[i]];
+                    categories[i] = categories[links[i]];
                 }
             }
         }

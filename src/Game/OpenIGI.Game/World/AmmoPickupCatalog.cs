@@ -113,7 +113,7 @@ public static class AmmoPickupCatalog
 
         // On an AmmoPickup, "Ammo" is the exact quantity to add. This is why medipack pickups in
         // the shipped levels carry values such as 30, 50, 75, and 100.
-        if (string.Equals(pickup.Task.Type.Name, "AmmoPickup", StringComparison.Ordinal)
+        if (pickup.IsAmmunition
             && pickup.Task.TryGetValue("Ammo", out object? rawAmmo))
         {
             int quantity = rawAmmo switch

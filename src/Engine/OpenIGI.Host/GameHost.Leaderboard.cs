@@ -31,7 +31,7 @@ public sealed partial class GameHost
 
     // The menu's leaderboards, where this run reaches the servers at all: a server, a benchmark or a capture never asks.
     private LeaderboardSource? LeaderboardSourceFor() =>
-        _options.SimulationOnly || !_options.SavesUserFiles ? null : new LeaderboardSource(this);
+        _options.UsesPlayerServices ? new LeaderboardSource(this) : null;
 
     // The single-player boards, opened on the game being played.
     private MissionBoardFeed MissionBoardFeed => _missionBoardFeed ??= new MissionBoardFeed(new MasterRunBoardReader(RunsService), _titleRuntime.Title.Id);
@@ -40,7 +40,7 @@ public sealed partial class GameHost
     // missing or old, so null until it has come. None for rules no board ranks, or a run that never reaches the servers.
     private ShellRecord? MissionRecord(int missionId, int difficulty)
     {
-        if (_options.SimulationOnly || !_options.SavesUserFiles)
+        if (!_options.UsesPlayerServices)
         {
             return null;
         }
@@ -147,7 +147,7 @@ public sealed partial class GameHost
         public IReadOnlyList<(int Id, string Name)> MissionsOf(string title) =>
             title == host._titleRuntime.Title.Id
                 ? [.. host.ShellMissions().Where(static m => m.Campaign is null).Select(static m => (m.Id, m.Name))]
-                : [.. (Core.Titles.GameTitle.All.FirstOrDefault(game => game.Id == title)?.MissionNames ?? []).Select(static (name, i) => (i + 1, name))];
+                : Core.Titles.GameTitle.All.FirstOrDefault(game => game.Id == title)?.CampaignMissions ?? [];
 
         public void Watch(string run) => host.AskBoardReplay(run, race: false);
 

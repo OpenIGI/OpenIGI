@@ -19,18 +19,24 @@ namespace OpenIGI.Editor;
 internal sealed class MissionWorkspace
 {
     private readonly IEditorHost _host;
+    private readonly MissionAutosave _autosaves;
     private MissionDescriptor? _loadedFor;
     private string _missionName = string.Empty;
     private int? _taskCount;
 
-    public MissionWorkspace(IEditorHost host, EditorProject project)
+    public MissionWorkspace(IEditorHost host, EditorProject project, MissionAutosave autosaves)
     {
         _host = host;
+        _autosaves = autosaves;
         Project = project;
         Graphs = new MissionGraphs(host);
         Values = new ValueCatalog(host);
         Logic = new MissionLogic(host);
-        History.Changed += () => Changed?.Invoke();
+        History.Changed += () =>
+        {
+            Recovery?.OnEdit();
+            Changed?.Invoke();
+        };
     }
 
     /// <summary>Gets the project edits are saved into.</summary>
@@ -59,6 +65,9 @@ internal sealed class MissionWorkspace
 
     /// <summary>Gets the open document, or <see langword="null"/> before a mission is open.</summary>
     public MissionDocument? Document { get; private set; }
+
+    /// <summary>Gets the recovery state of this document.</summary>
+    public MissionRecovery? Recovery { get; private set; }
 
     /// <summary>Gets every task's values as last loaded or saved, which the inspector marks changes against.</summary>
     public MissionBaseline Baseline { get; } = new();
@@ -112,6 +121,14 @@ internal sealed class MissionWorkspace
         List<int[]> kept = previous is not null && mission is not null && previous == ObjectsGamePath(mission)
             ? [.. Selection.Items.Select(task => PathOf(Document!, task))]
             : [];
+        if (Document is { } leaving)
+        {
+            Recovery?.Capture();
+            leaving.Changed -= OnDocumentChanged;
+        }
+
+        Recovery = null;
+        Details = null;
         _loadedFor = mission;
         _missionName = mission is null ? string.Empty : _host.MissionName(mission);
         _taskCount = null;
@@ -136,6 +153,7 @@ internal sealed class MissionWorkspace
             }
 
             Document = MissionDocument.Read(image);
+            Recovery = new MissionRecovery(_autosaves, ObjectsGamePath(mission), Document, image, History, _host.Logger);
             Document.Changed += OnDocumentChanged;
             Logic.Load(Project, ObjectsGamePath(mission), Document);
             Baseline.Capture(Document);
@@ -199,12 +217,14 @@ internal sealed class MissionWorkspace
         }
 
         BeforeSave?.Invoke();
-        WriteToProject(ObjectsGamePath(mission), document.ToImage());
+        byte[] image = document.ToImage();
+        WriteToProject(ObjectsGamePath(mission), image);
         Graphs.Save(this);
         Logic.Save(Project, ObjectsGamePath(mission));
         SaveTerrain(mission);
         Saving?.Invoke();
         History.MarkSaved();
+        Recovery?.Saved(image);
         Baseline.Capture(document);
         return true;
     }
@@ -249,6 +269,7 @@ internal sealed class MissionWorkspace
             return false;
         }
 
+        Recovery?.Discard();
         _host.MountContent(Project.LayerId, Project.Name, Project.FilesDirectory);
         Reload();
         _host.ReloadMission();

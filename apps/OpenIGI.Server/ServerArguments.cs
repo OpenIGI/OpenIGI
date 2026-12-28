@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Host.Dedicated;
 using OpenIGI.Host.Multiplayer;
 
@@ -39,12 +40,37 @@ internal static class ServerArguments
     /// <returns><see langword="true"/> when it did.</returns>
     public static bool Given(string[] args, string option) => args.Any(a => string.Equals(a, option, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The file's settings with the command line's put over them.</summary>
-    /// <param name="config">The file's.</param>
-    /// <param name="session">The command line's multiplayer options.</param>
-    /// <param name="args">The command line, to tell what it gave from its defaults.</param>
-    /// <returns>The settings run with.</returns>
-    public static ServerConfig Merge(ServerConfig config, SessionArguments session, string[] args) => config with
+    /// <summary>Reads the server's settings and applies explicit command line overrides.</summary>
+    public static ServerConfig ReadSettings(string path, SessionArguments session, string[] args, IOpenIgiLogger logger)
+    {
+        if (!File.Exists(path))
+        {
+            // An explicit configuration can disable public listing or set a password.
+            // Only a first run with the default path may use the shipped example.
+            if (Given(args, "-config"))
+            {
+                throw new FileNotFoundException($"The server configuration '{path}' was not found.", path);
+            }
+
+            string example = Path.Combine(AppContext.BaseDirectory, "server.cfg.example");
+            if (File.Exists(example))
+            {
+                logger.Warning("Server", $"No {path}. Using the example settings from {example}.");
+                path = example;
+            }
+        }
+
+        List<string> problems = [];
+        ServerConfig config = ServerConfig.Load(path, problems);
+        foreach (string problem in problems)
+        {
+            logger.Warning("Server", $"{path}: {problem}");
+        }
+
+        return Merge(config, session, args);
+    }
+
+    private static ServerConfig Merge(ServerConfig config, SessionArguments session, string[] args) => config with
     {
         Name = Given(args, "-servername") ? session.ServerName : config.Name,
         Port = Given(args, "-port") ? session.Port : config.Port,

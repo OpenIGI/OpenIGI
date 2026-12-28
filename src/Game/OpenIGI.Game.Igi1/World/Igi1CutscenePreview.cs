@@ -87,16 +87,16 @@ public sealed class Igi1CutscenePreview(Igi1Gameplay game) : IMissionCutscenePre
     }
 
     /// <inheritdoc/>
-    public bool Reread(GameTask task)
+    public double Reread(GameTask task)
     {
-        if (World.Cutscenes?.Reread(task) != true)
+        if (World.Cutscenes is not { } scenes || !scenes.Reread(task, out double replayFrom))
         {
-            return false;
+            return double.PositiveInfinity;
         }
 
         // A shot added or taken out moves every task after it in the walk, the player among them.
         game.Tick.RecountPlayerOrder();
-        return true;
+        return replayFrom;
     }
 
     /// <inheritdoc/>

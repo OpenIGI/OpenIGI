@@ -57,6 +57,10 @@ public partial class Igi2ModelLodSettingsContainerTask : Igi2Task
 {
     /// <summary>The script name level data instantiates this type under.</summary>
     public const string TypeName = "ModelLODSettingsContainer";
+
+    /// <summary>Gets or sets the script that supplies the distances for this container.</summary>
+    [ScriptParam(ScriptParamType.String256, "Path")]
+    public string Path { get; set; } = Igi2ModelLodScript.GameFile;
 }
 
 /// <summary>
@@ -64,14 +68,13 @@ public partial class Igi2ModelLodSettingsContainerTask : Igi2Task
 /// it loads the file at its path into itself (<c>LocalModelLODSettingsContainer_UpdateInternalDataAfterLoadHandler</c>), its settings over
 /// the game's.
 /// </summary>
-public sealed partial class Igi2LocalModelLodSettingsContainerTask : Igi2Task
+public sealed partial class Igi2LocalModelLodSettingsContainerTask : Igi2ModelLodSettingsContainerTask
 {
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "LocalModelLODSettingsContainer";
+    public new const string TypeName = "LocalModelLODSettingsContainer";
 
-    /// <summary>Gets or sets the settings file.</summary>
-    [ScriptParam(ScriptParamType.String256, "Path")]
-    public string Path { get; set; } = string.Empty;
+    /// <summary>Uses the level's script unless the author supplies another file.</summary>
+    public Igi2LocalModelLodSettingsContainerTask() => Path = "MISSION:lod.qsc";
 }
 
 /// <summary>

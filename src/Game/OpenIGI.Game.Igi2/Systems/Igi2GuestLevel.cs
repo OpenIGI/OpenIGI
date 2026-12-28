@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Engine.Audio;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Game.Ai;
@@ -46,7 +47,8 @@ public sealed class Igi2GuestLevel
     private readonly List<Interaction.Igi2AlarmControlTask> _alarms = [];
     private Igi2TitlePlayer? _player;
     private Igi2CollisionWorld? _playerWorld;
-    private Igi2Sounds? _sounds;
+    private Game.Player.ITitleAudio? _audio;
+    private IReadOnlyDictionary<string, double>? _sampleLengths;
     private readonly List<Weapons.Igi2StationaryGunTask> _guns = [];
     private readonly GuestTaskIds _ids;
 
@@ -80,6 +82,16 @@ public sealed class Igi2GuestLevel
     /// <summary>Gets the level's own player, I.G.I. 2's, where the host stood one (<see cref="AddPlayer"/>); else <see langword="null"/>.</summary>
     public Igi2TitlePlayer? Player => _player;
 
+    // Igi2TitlePlayer.Tick and Igi2HostedLevel.Finish each run their sounds. Share the metadata
+    // and mixer, while each owner advances its own set of instances exactly once.
+    private Igi2Sounds CreateSounds(Game.Player.ITitleAudio? audio)
+    {
+        _audio ??= audio;
+        _sampleLengths ??= Igi2SoundDefinitions.SampleLengths(
+            SoundBank.ForSimulation(_guest.Resources.FileSystem), _content.SoundBanks);
+        return new Igi2Sounds(_content.SoundDefinitions, _audio) { SampleLengths = _sampleLengths };
+    }
+
     /// <summary>
     /// Stands I.G.I. 2's player in the level in the host's player's stead, as I.G.I. 2 stands its own (<see cref="Igi2Gameplay.CreatePlayer"/>):
     /// dressed and armed, its first-person view and its weapons' effects, moving through the level's collision; before the level
@@ -112,7 +124,7 @@ public sealed class Igi2GuestLevel
             weapons = new Igi2PlayerWeapons(inventory, armoury.FireTaskTypes, _content.Clips);
         }
 
-        _sounds ??= new Igi2Sounds(_content.SoundDefinitions, start.Audio);
+        Igi2Sounds sounds = CreateSounds(start.Audio);
         Igi2TitlePlayer player = Igi2TitlePlayer.Spawn(
             world,
             tuning?.General ?? Igi2HumanPlayerGeneral.Unset,
@@ -123,7 +135,7 @@ public sealed class Igi2GuestLevel
             models(start.Model)?.BoneHierarchy,
             weapons,
             arms is null ? null : models(arms)?.BoneHierarchy,
-            _sounds);
+            sounds);
         player.GameConfig = services.TryGet(out Config.Igi2GameConfig? config) ? config : null;
         // The session's materials name what the player stands on: his steps' sounds, his landings, what his eyes see through.
         player.Materials = services.TryGet(out Igi2GameMaterials? standing) ? standing : null;
@@ -146,8 +158,8 @@ public sealed class Igi2GuestLevel
         Igi2AiWorld? ai = services.TryGet(out Igi2AiWorld? levelAi) ? levelAi : null;
         if (weapons is not null)
         {
-            weapons.Effects = new Igi2LevelWeaponEffects(_sounds, () => player.Human.View.Position, ai, player.EjectCasing);
-            weapons.ImpactEffects = new Igi2LevelImpactEffects(_sounds, ai);
+            weapons.Effects = new Igi2LevelWeaponEffects(sounds, () => player.Human.View.Position, ai, player.EjectCasing);
+            weapons.ImpactEffects = new Igi2LevelImpactEffects(sounds, ai);
             if (services.TryGet(out Igi2GameMaterials? materials))
             {
                 weapons.World = new Igi2LevelGunShotWorld(world, materials, ai);
@@ -388,7 +400,7 @@ public sealed class Igi2GuestLevel
         Igi2HostedLevel? hosted = null;
         Func<int> ticks = () => hosted?.Ticks ?? 0;
 
-        Igi2Sounds sounds = _sounds ??= new(_content.SoundDefinitions, start.Audio);
+        Igi2Sounds sounds = CreateSounds(start.Audio);
         if (_player is not null && !ReferenceEquals(_playerWorld, start.World))
         {
             throw new InvalidOperationException("The level's player moves through another collision than its soldiers.");
@@ -411,7 +423,7 @@ public sealed class Igi2GuestLevel
             {
                 Effects = explosions,
                 Explosions = explosions,
-                MissileSounds = _sounds,
+                MissileSounds = sounds,
             };
             if (services.TryGet(out MissileRandom? missileStream))
             {

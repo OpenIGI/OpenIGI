@@ -95,12 +95,12 @@ public sealed class AlarmSpeaker(
     public bool AccumulatesDamage => DestroyThreshold > 0f;
 
     /// <summary>Gets the damage that breaks it, or zero for an emitter the first hit breaks.</summary>
-    public float DestroyThreshold =>
-        string.Equals(Task.Type.Name, WorldScene.SecurityCameraType, StringComparison.Ordinal)
-            ? CameraDestroyThreshold
-            : string.Equals(Task.Type.Name, WorldScene.SirenType, StringComparison.Ordinal)
-                ? SirenDestroyThreshold
-                : 0f;
+    public float DestroyThreshold => PlacementTaskTypes.KindOf(Task) switch
+    {
+        PlacementKind.SecurityCamera => CameraDestroyThreshold,
+        PlacementKind.Siren => SirenDestroyThreshold,
+        _ => 0f,
+    };
 
     /// <summary>Gets the damage taken so far — the lens's <c>+260</c>.</summary>
     public float Damage { get; set; }

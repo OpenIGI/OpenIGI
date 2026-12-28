@@ -1,6 +1,6 @@
 namespace OpenIGI.Game.Computer;
 
-/// <summary>How a computer measures its text: the fonts the presentation loaded, in both games.</summary>
+/// <summary>How the computer measures text for layout and pointer hit testing.</summary>
 public interface IComputerFonts
 {
     /// <summary>The width of a string in a font, in the screen's pixels: each character's advance added up.</summary>
@@ -15,7 +15,7 @@ public interface IComputerFonts
     int LineHeight(string font);
 }
 
-/// <summary>The measure a computer uses before its presentation has loaded the fonts: eight pixels a letter, sixteen a line.</summary>
+/// <summary>The fallback for missing fonts, eight pixels a letter and sixteen a line.</summary>
 public sealed class EstimatedComputerFonts : IComputerFonts
 {
     /// <inheritdoc/>

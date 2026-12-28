@@ -46,12 +46,10 @@ internal sealed class Igi2Level
         _textures = new(() => Archives(directory, commonDirectory, "textures"));
         _lightmapArchive = new(() => IresArchive.Read(File.ReadAllBytes(LightmapArchivePath(directory))));
         _lightmaps = new(() => Igi2LightmapIndex.Read(_lightmapArchive.Value));
-        _taskIds = new(() =>
-        {
-            HashSet<int> ids = [];
-            CollectIds(root, ids);
-            return ids;
-        });
+        _taskIds = new(() => root.Descendants()
+            .Select(task => task.Id)
+            .Where(id => id != GameTask.NoId)
+            .ToHashSet());
     }
 
     /// <summary>Gets the level's loaded task tree.</summary>
@@ -222,17 +220,18 @@ internal sealed class Igi2Level
     private static string LightmapArchivePath(string directory) =>
         Path.Combine(directory, "lightmaps", "lightmaps.res");
 
-    private static void CollectIds(GameTask task, HashSet<int> into)
+    /// <summary>Reads the initial model from the script, before scene construction filters editor markers.</summary>
+    public static bool WearsNoModel(GameTask task)
     {
-        foreach (GameTask child in task.Children)
-        {
-            if (child.Id != GameTask.NoId)
-            {
-                into.Add(child.Id);
-            }
+        Igi2PlacementBinding binding = Igi2WorldScene.Bindings.GetValueOrDefault(task.Type.Name, Igi2WorldScene.DefaultBinding);
+        string parameter = binding.AlternateWhen.Length > 0 && Value(task, binding.AlternateWhen) is true
+            ? binding.AlternateModel
+            : binding.Model;
+        return Value(task, parameter) is Igi2WorldScene.NoModel;
 
-            CollectIds(child, into);
-        }
+        static object? Value(GameTask task, string name) =>
+            task is IIgi2PlacedTask placed ? (placed.TryGetValue(name, out object? v) ? v : null)
+            : task.TryGetScriptValue(name, out object? raw) ? raw : null;
     }
 
     private static List<IresArchive> Archives(string directory, string commonDirectory, string kind)

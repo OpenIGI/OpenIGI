@@ -31,9 +31,6 @@ public sealed class Igi2HumanAiNatives
     /// <summary>The widest view cone a tuning allows, a quarter turn as a single.</summary>
     private const double QuarterTurn = 1.5707963705062866;
 
-    /// <summary>How many animation entries a mind holds.</summary>
-    private const int AnimationEntryCapacity = 5;
-
     private readonly Igi2AiWorld _world;
 
     /// <summary>Initializes a new instance of the <see cref="Igi2HumanAiNatives"/> class.</summary>
@@ -417,7 +414,7 @@ public sealed class Igi2HumanAiNatives
     /// <summary>Adds an animation and its weight, at most five (<c>HumanAI_AddAnimationEntryCB</c>).</summary>
     private QvmValue AddAnimationEntry(QvmCallContext call)
     {
-        if (call.ArgumentCount == 2 && Ai.AnimationEntries.Count < AnimationEntryCapacity)
+        if (call.ArgumentCount == 2 && Ai.AnimationEntries.Count < AiIdleAnimations.Capacity)
         {
             Ai.AnimationEntries.Add((call.GetInt32(0), call.GetSingle(1)));
         }
@@ -425,42 +422,8 @@ public sealed class Igi2HumanAiNatives
         return Done;
     }
 
-    /// <summary>
-    /// Draws one of the animations by weight (<c>HumanAI_GetAnimationToPlayCB</c>): with weights summing to less than a hundredth,
-    /// any one alike; with none, -1.
-    /// </summary>
-    private QvmValue GetAnimationToPlay(QvmCallContext call)
-    {
-        List<(int Animation, double Weight)> entries = Ai.AnimationEntries;
-        if (entries.Count <= 0)
-        {
-            return QvmValue.FromInt32(-1);
-        }
-
-        Fpu sum = 0.0;
-        foreach ((int _, double weight) in entries)
-        {
-            sum += weight;
-        }
-
-        uint draw = _world.Random.NextRaw();
-        if (sum.Value < 0.01)
-        {
-            return QvmValue.FromInt32(entries[(int)(draw % (uint)entries.Count)].Animation);
-        }
-
-        Fpu left = sum * ((Fpu)(double)(ushort)draw * 0.0000152587890625);
-        for (int i = 0; i < entries.Count; i++)
-        {
-            left -= entries[i].Weight;
-            if (left.Value <= 0.0)
-            {
-                return QvmValue.FromInt32(entries[i].Animation);
-            }
-        }
-
-        return QvmValue.FromInt32(entries[^1].Animation);
-    }
+    private QvmValue GetAnimationToPlay(QvmCallContext call) =>
+        QvmValue.FromInt32(AiIdleAnimations.Pick<Fpu>(Ai.AnimationEntries, _world.Random));
 
     /// <summary>Answers the soldier the event is about with event 6 (<c>HumanAI_SendResponseCB</c>).</summary>
     private QvmValue SendResponse(QvmCallContext call)

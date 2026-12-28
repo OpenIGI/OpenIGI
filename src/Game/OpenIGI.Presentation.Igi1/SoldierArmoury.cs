@@ -104,8 +104,7 @@ internal sealed class SoldierArmoury(
         Dictionary<string, SoldierHeldWeapon?> cache = new(StringComparer.OrdinalIgnoreCase);
         _stationaryWeaponVisuals.Clear();
         _mountedFlames.Clear();
-        _vehicleWeaponVisuals.Clear();
-        _vehicleGuns = null;
+        // A vehicle can already have been armed by the level. Dressing soldiers must preserve its guns.
         _reportedStationaryVisuals.Clear();
         if (_sim.Interactions is { } interactions)
         {
@@ -189,6 +188,8 @@ internal sealed class SoldierArmoury(
     public void Release()
     {
         _heldWeaponsByModel.Clear();
+        _stationaryWeaponVisuals.Clear();
+        _reportedStationaryVisuals.Clear();
         _mountedFlames.Clear();
         _vehicleWeaponVisuals.Clear();
         _vehicleGuns = null;

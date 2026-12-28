@@ -70,6 +70,20 @@ public sealed class TexAtlasFile
     /// <summary>Gets how many tiles the atlas holds, whether or not their pixels are still here.</summary>
     public int TileCount { get; }
 
+    /// <summary>Transfers the decoded images to an independent atlas, leaving this atlas's metadata intact.</summary>
+    /// <returns>The images without copying their pixel buffers, or <see langword="null"/> if already released.</returns>
+    public TexAtlasFile? TakePixels()
+    {
+        if (Tiles.Count == 0)
+        {
+            return null;
+        }
+
+        TexAtlasFile atlas = new(Version, TileWidth, TileHeight, Tiles);
+        ReleasePixels();
+        return atlas;
+    }
+
     /// <summary>Drops the tiles' pixels once whoever draws them has them on the GPU.</summary>
     /// <remarks>
     /// The atlas lives as long as the level's terrain data, and with a texture pack its tiles are full mip

@@ -24,6 +24,24 @@ public sealed class RetailIgi2LevelFlowTests
     /// <summary>What holds the player and the AI, <c>ConditionalContainer_3076</c>: "Player and Game AI disabled during cutscenes".</summary>
     private const int PlayerAndAi = 3076;
 
+    [Fact]
+    public void The_level_observes_a_flow_nested_under_dynamic_as_in_the_weapons_lab()
+    {
+        TaskTypeRegistry types = new();
+        TaskTree tree = new(types);
+        var root = tree.New(tree.Root, types.Register<LevelTask>("Level"));
+        var dynamicTasks = tree.New(root, types.Register<DynamicTask>("Dynamic"));
+        var flow = (Igi2LevelFlowTask)tree.New(dynamicTasks, types.Register<Igi2LevelFlowTask>(Igi2LevelFlowTask.TypeName));
+        flow.CompleteScript = "1";
+        Igi2LevelRun level = new(root, new NativeRegistry(), new Igi2ScriptFunctions());
+
+        Assert.Same(flow, level.LevelFlow);
+        Assert.False(flow.IsComplete);
+        level.Tick();
+        Assert.Equal(1, flow.Tick);
+        Assert.True(flow.IsComplete);
+    }
+
     /// <summary>
     /// The compile rewrites a word at a time: whitespace goes, <c>this.</c> takes the owner's name, a word naming
     /// <c>.isExists</c> is one, <c>//</c> cuts the line, and quoted strings and numbers stay as they are.

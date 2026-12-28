@@ -14,8 +14,29 @@ public static class AiScriptVocabulary
     private const string ActionsCategory = "AI|Actions";
     private const string FunctionsCategory = "AI|Functions";
 
-    /// <summary>Gets every native's signature, in registration order.</summary>
-    public static IReadOnlyList<NativeSignature> Signatures { get; } = [.. AiScriptApi.Natives.Select(ToSignature)];
+    static AiScriptVocabulary()
+    {
+        List<NativeSignature> all = [];
+        List<NativeSignature> shared = [];
+        foreach ((AiNative native, bool common) in AiScriptApi.Declarations)
+        {
+            NativeSignature signature = ToSignature(native);
+            all.Add(signature);
+            if (common)
+            {
+                shared.Add(signature);
+            }
+        }
+
+        Signatures = all;
+        SharedSignatures = shared;
+    }
+
+    /// <summary>Gets every Project I.G.I. native's signature, in registration order.</summary>
+    public static IReadOnlyList<NativeSignature> Signatures { get; }
+
+    /// <summary>Gets the signatures supported by both games, in the same order.</summary>
+    public static IReadOnlyList<NativeSignature> SharedSignatures { get; }
 
     /// <summary>Gets the AI module's constants, grouped into families.</summary>
     public static IReadOnlyList<ConstantFamily> Families { get; } = BuildFamilies();

@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.World;
 
@@ -21,7 +22,7 @@ namespace OpenIGI.Game.Igi2.World;
 public sealed partial class FlatSkyTask : Igi2Task
 {
     /// <summary>The type name a level declares this under.</summary>
-    public const string TypeName = "FlatSky";
+    public const string TypeName = SkyDomePalette.SkyType;
 
     /// <summary>Gets or sets how much the sky is fogged.</summary>
     [ScriptParam(ScriptParamType.Real32, "Fog Amount")]

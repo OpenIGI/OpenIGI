@@ -29,7 +29,7 @@ internal sealed class CarriedTorchLights
     /// <param name="eye">The eye the frame is drawn from, whose view space the renderer works in.</param>
     /// <param name="lights">Where they are written.</param>
     /// <returns>How many were written.</returns>
-    public int Write(Game.Ai.ISoldierBodies? bodies, in Camera3D eye, Span<DeferredLocalLight> lights)
+    public int Write(Game.Ai.ISoldierRoster? bodies, in Camera3D eye, Span<DeferredLocalLight> lights)
     {
         float intensity = FlashlightCVars.CarriedTorchIntensity.Value;
         if (bodies is null || lights.IsEmpty || intensity <= 0f || !PlayerFlashlight.FlashlightAvailable)

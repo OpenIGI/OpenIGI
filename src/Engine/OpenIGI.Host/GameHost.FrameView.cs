@@ -299,7 +299,7 @@ public sealed partial class GameHost
             Grain: PostCVars.Grain.Value,
             ChromaticAberration: MathF.Max(PostCVars.ChromaticAberration.Value, binocularAberration) + (concussion.Stun * 2.5f),
             Sharpen: PostCVars.Sharpen.Value,
-            MotionBlur: MathF.Max(PostCVars.MotionBlur.Value, computerFlightBlur),
+            MotionBlur: MathF.Max(CameraMotionBlur, computerFlightBlur),
             SpatialAa: PostCVars.SpatialAa.Value,
             SpatialAaThreshold: PostCVars.SpatialAaThreshold.Value,
             ColourLookup: PostCVars.ColourLookup.Value * (1f - sensor),

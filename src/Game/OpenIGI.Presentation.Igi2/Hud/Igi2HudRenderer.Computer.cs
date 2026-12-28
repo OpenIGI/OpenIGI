@@ -17,7 +17,7 @@ namespace OpenIGI.Presentation.Igi2.Hud;
 public sealed partial class Igi2HudRenderer : OpenIGI.Game.Computer.IComputerFonts
 {
     /// <summary>The lines the computer's screens are laid out in.</summary>
-    public const float ComputerLines = 480f;
+    public const float ComputerLines = Igi2ComputerDisplay.LayoutHeight;
 
     /// <summary>The line filter's tiles across the screen, <c>ComputerFilter_D3DDraw</c>'s texture coordinates.</summary>
     public const int FilterColumns = 40;
@@ -49,6 +49,7 @@ public sealed partial class Igi2HudRenderer : OpenIGI.Game.Computer.IComputerFon
 
     private BitmapTextRenderer? Font(string font)
     {
+        font = OpenIGI.Game.Igi2.World.Igi2ScreenResources.ComputerFont(font);
         if (string.Equals(font, Igi2ComputerDisplay.LogFont, StringComparison.OrdinalIgnoreCase))
         {
             if (_logFont is null && _assets?.Get(Igi2ComputerDisplay.LogFont) is { IsFont: true } log)
@@ -79,6 +80,7 @@ public sealed partial class Igi2HudRenderer : OpenIGI.Game.Computer.IComputerFon
             return;
         }
 
+        _computerScale = screenHeight / ComputerLines;
         float w = display.Width, h = display.Height;
 
         // Only the map shows the world (the game screen's world flag); the other screens black it out. A plan fills the screen
@@ -428,18 +430,6 @@ public sealed partial class Igi2HudRenderer : OpenIGI.Game.Computer.IComputerFon
 
     private static Bgra32 Colour128(float r, float g, float b) =>
         Bgra32.FromRgba(Channel(r / 128f), Channel(g / 128f), Channel(b / 128f), 255);
-
-    /// <summary>Tells the computer the screen its pages are laid out in and the fonts it measures them in, before it opens.</summary>
-    private void MeasureComputer(Igi2TitlePlayer title, int screenWidth, int screenHeight)
-    {
-        _computerScale = screenHeight / ComputerLines;
-        if (title.ComputerDisplay is { } display)
-        {
-            display.Width = screenWidth / _computerScale;
-            display.Height = ComputerLines;
-            display.Fonts = this;
-        }
-    }
 
     private void ComputerRect(SpriteBatch batch, float x, float y, float width, float height, Bgra32 colour, BlendMode blend) =>
         batch.FillRect(new RectF(x * _computerScale, y * _computerScale, width * _computerScale, height * _computerScale), colour, blend);

@@ -4,8 +4,9 @@ namespace OpenIGI.Modding;
 
 /// <summary>The game's events, for a mod to be told of: one of <c>OpenIGI.Game.Events</c>, as each happens in play.</summary>
 /// <remarks>
-/// A handler is told inside the tick, in the order the mods subscribed, and is told nothing the game would not have done
-/// without it: an event no mod hears costs the game nothing, and one a mod hears changes nothing of play by being heard.
+/// Handlers run synchronously in subscription order. Use <see cref="Game.Events.MissionStarted"/> and
+/// <see cref="Game.Events.MissionUnloading"/> to own resources for one playthrough, including missions abandoned
+/// without a <see cref="Game.Events.MissionEnded"/> outcome.
 /// </remarks>
 public sealed class ModEvents
 {

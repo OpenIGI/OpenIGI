@@ -5,6 +5,7 @@ using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.Ai;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Ai;
+using OpenIGI.Game.Animation.Ik;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
@@ -32,7 +33,7 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// them share one <see cref="SoldierContext"/>, so every part reads the same roster, brains and random stream.
 /// </para>
 /// </remarks>
-public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level.ITaskRun<GuardGeneratorTask>
+public sealed partial class SoldierSimulation : ISoldierRoster, IHumanEvents, OpenIGI.Game.Level.ITaskRun<GuardGeneratorTask>
 {
     /// <summary>The damage factor a knife stab carries into a soldier with no fight on (<c>0x46DFB0</c>: <c>0x447A0000</c>).</summary>
     public const float KnifeUnawareDamageFactor = 1000f;
@@ -74,7 +75,9 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
 
     private readonly SoldierDiagnostics _diagnostics;
 
-    private readonly SoldierPlayerBody _playerBody = new();
+    private readonly SoldierPlayerBody _playerBody;
+
+    internal IOpenIgiLogger Logger => _logger;
 
     /// <summary>Gets the player's body's state, which its renderer and the soldiers' code share.</summary>
     internal SoldierPlayerBody PlayerBodyState => _playerBody;
@@ -99,6 +102,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _context = new SoldierContext(_logger);
+        _playerBody = new SoldierPlayerBody(this);
 
         // The parts play a script's sound through whatever sink is set when it plays, not the one set when they were made.
         Action<string, Vector3d, Func<Vector3d>?> scriptSound = (name, at, follow) => ScriptSound?.Invoke(name, at, follow);
@@ -109,7 +113,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         _staging = new SoldierCutsceneStaging(_context);
         _carriers = new SoldierCarriers(_context);
         _footsteps = new SoldierFootsteps(_context);
-        _damage = new SoldierDamage(_context, _footsteps, scriptSound);
+        _damage = new SoldierDamage(_context, _footsteps, scriptSound) { BodyFell = OnBodyFell };
         _footsteps.LandSound = (sound, at) => scriptSound(sound, at, null);
         _rounds = new SoldierGunShotRounds(_context, _sight, _noise);
         _fire = new SoldierWeaponFire(_context, _rounds, _noise);
@@ -136,8 +140,19 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     /// <summary>Gets or sets the tick the last detection shout was sounded on, or -1 for none this mission.</summary>
     internal int LastDetectionShoutTick { get; set; } = -1;
 
-    /// <summary>Marks the simulation as gone with its renderer.</summary>
-    internal void Retire() => _disposed = true;
+    /// <summary>Optional visual feedback attached for the lifetime of a client view.</summary>
+    internal ISoldierEffects? Effects { get; set; }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            Effects = null;
+            Clear();
+        }
+    }
 
     /// <summary>One soldier's update: its rig, then its AI and movement.</summary>
     internal void TickSoldier(SoldierView view, Igi1HumanAi brain)
@@ -339,7 +354,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
 
         // Not retail: the gestures a guard makes of his own accord, and his gun carried up at his shoulder (a behaviour's bearing).
         view.GestureWith(brain.Behaviours is { HasSenses: true } gesturing ? gesturing.Gesture : default);
-        view.CarryGun(brain.Behaviours is { HasSenses: true, GunUp: true } ? ShoulderedClip(brain, view) : -1, IkTickSeconds);
+        view.CarryGun(brain.Behaviours is { HasSenses: true, GunUp: true } ? ShoulderedClip(brain, view) : -1, IkTuning.TickSeconds);
         view.TorchLit = brain.Behaviours is { HasSenses: true, TorchOn: true };
 
         // Not retail: the feet put on the ground and held where they plant.
@@ -449,9 +464,10 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(enemy);
+        ForgetGroundSnaps();
         TickCount++;
         Enemy = enemy;
-        if (TickCount % BodyCheckTicks == 0)
+        if (GuardBodySight.IsDue(TickCount))
         {
             DiscoverBodies();
         }
@@ -699,8 +715,10 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         FinishTick();
+        StepRagdolls();
         CorpsesMove?.Invoke();
         TickAfterCorpses();
+        CaptureSoldierPoses();
         TickClosed?.Invoke();
     }
 
@@ -1097,7 +1115,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         // from the attached model origin drops the rider by a hip height before the first clip starts.
         bool ridingLift = brain.GraphInParentFrame
             && Cutscenes?.TryGetAttachmentParent(view.Soldier, out GameTask? parent) == true
-            && parent?.Type.Name == "Elevator";
+            && PlacementTaskTypes.KindOf(parent) == PlacementKind.Elevator;
         if (authoredAnimation || ridingLift)
         {
             _staging.AttachCutsceneActorToMovingGround(
@@ -1155,7 +1173,7 @@ public sealed partial class SoldierSimulation : IHumanEvents, OpenIGI.Game.Level
         SoldierAgent? corpse = _context.FindAgent(view);
         // Endless waves takes a fifth a step off how long a generator's dead stays before its replacement comes.
         int sooner = (int)(Igi1HumanAi.BodyStayTicks * 0.2f * (int)OpenIGI.Game.Modifiers.ModifierCVars.Waves.Value);
-        if (brain.TickDeadAi(corpse?.DrawnLastRender ?? false, _generators.IsGenerated(view), GameplayCVars.BodiesStay.Value, sooner))
+        if (brain.TickDeadAi(corpse?.DrawnLastRender ?? false, _generators.IsGenerated(view), Igi1GameplayCVars.BodiesStay.Value, sooner))
         {
             // 0x44F410 unregisters the body (0x4609A0) and the Human's own update no longer runs.
             _context.RemoveBody(view);

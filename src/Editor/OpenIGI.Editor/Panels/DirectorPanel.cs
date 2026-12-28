@@ -100,17 +100,23 @@ internal sealed class DirectorPanel : EditorElement
     /// <inheritdoc/>
     protected override void OnPointerUp(in PointerEvent e) => _scroll.ReleaseGrab();
 
+    /// <summary>Stops listening for replies before the session is replaced or closed.</summary>
+    public void Release()
+    {
+        if (_watched is not null)
+        {
+            _watched.Changed -= MarkDirty;
+            _watched = null;
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnUpdate(float elapsedSeconds)
     {
         DirectorSession? session = _session();
         if (!ReferenceEquals(session, _watched))
         {
-            if (_watched is not null)
-            {
-                _watched.Changed -= MarkDirty;
-            }
-
+            Release();
             _watched = session;
             if (session is not null)
             {

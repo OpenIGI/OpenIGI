@@ -81,7 +81,6 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private float _casterSlope;
 
     // What the ray-traced world traces instead of the pages: this frame's chunks, morphed as drawn.
-    private readonly Core.Threading.IWorkScheduler? _work;
     private readonly TerrainShadowCaster _caster;
 
     // Whether the last frame asked for the caster to be built for the sun's cascades as well as for the
@@ -98,6 +97,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     private readonly List<TerrainBatchPage> _drawPages = [];
     private readonly List<TerrainBatchPage> _queryPages = [];
     private readonly TerrainTileTextures _tiles;
+    private TexAtlasFile? _pendingMaterials;
     private readonly TerrainGrass _grass;
 
     // The level's terrain lightmap pages, uploaded through its light ramp the first time a chunk names one.
@@ -173,20 +173,15 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         DetailMaps = detailMaps;
         _batcher = new TerrainBatcher(device, _cache, _geometryPool);
         _grass = new TerrainGrass(device, _logger);
-        _tiles = new TerrainTileTextures(device, _logger, detailMaps, surface.Terrain.Tiles, derivedDetail, materials,
+        TexAtlasFile? atlas = _terrain.OpenTileAtlas();
+        _tiles = new TerrainTileTextures(device, _logger, detailMaps, atlas, derivedDetail, materials,
             surface.Terrain.TileOverride, overrides, work, deferAuthored);
-
-        // On the GPU now; the level's terrain data need not hold the pictures as well.
-        if (!deferAuthored)
-        {
-            _terrain.Tiles?.ReleasePixels();
-        }
+        _pendingMaterials = deferAuthored ? atlas : null;
         _caster = new TerrainShadowCaster(device, work);
         if (!deferAuthored)
         {
             _caster.WarmForPlay();
         }
-        _work = work;
     }
 
     /// <summary>Gets how many chunks the last <see cref="Draw"/> selected.</summary>
@@ -301,7 +296,6 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             if (_editable is null && !_disposed)
             {
                 _editable = Igi1EditableTerrain.For(_surface);
-                _editable.Work ??= _work;
                 _editable.Changed += OnGroundChanged;
                 _editable.Painted += OnPainted;
                 _editable.Rebuilt += OnRebuilt;
@@ -422,9 +416,6 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
         bool deferShadowCaster = false)
     {
         FinishShadowCaster();
-        // A mountain area rebuilt away from the main thread goes in place before the ground is walked.
-        _editable?.Poll();
-
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         // The traversal works in engine units, which is the octree's own space; the camera arrives in
@@ -1107,6 +1098,7 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
             }
         }
 
+        _pendingMaterials = null;
         _tiles.Destroy();
         foreach (TextureHandle page in _lightPages.Values)
         {
@@ -1160,17 +1152,18 @@ public sealed partial class TerrainRenderer : ITerrainPresenter
     {
         _grass.Clear();
         _tiles.Reload(tiles, tileOverride);
+        _pendingMaterials = null;
     }
 
     /// <inheritdoc/>
     public void PrepareForPlay()
     {
         _caster.WarmForPlay();
-        if (_terrain.Tiles is { Tiles.Count: > 0 } atlas)
+        if (_pendingMaterials is { } atlas)
         {
             _grass.Clear();
             _tiles.PrepareMaterials(atlas, _terrain.TileOverride);
-            atlas.ReleasePixels();
+            _pendingMaterials = null;
         }
     }
 

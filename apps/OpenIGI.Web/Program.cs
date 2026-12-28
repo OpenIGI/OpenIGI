@@ -42,7 +42,7 @@ public static partial class Program
     public const string GameRoot = "/game";
 
     private static GameHost? _game;
-    private static IDisposable? _session;
+    private static MultiplayerLifetime? _session;
 
     /// <summary>Nothing: the page boots the game once its files are in place.</summary>
     public static void Main()
@@ -130,8 +130,9 @@ public static partial class Program
 
         // Who this player is to every host: identity.js's key, kept in the page's storage.
         PlayerIdentities.Default = new BrowserPlayerIdentity();
-        _session = RoomSessions.Start(session, runtime.Title.Id, options.StartMission, Version(), new BrowserRtcPeerFactory(), logger);
-        _game.TickObserver = _session as IHostTickObserver;
+        _session = new MultiplayerLifetime(RoomSessions.Start(
+            session, TitleCatalog.Titles.Get(runtime.Title).Simulation, options.StartMission, Version(), new BrowserRtcPeerFactory(), logger));
+        _game.AttachMultiplayer(_session);
         _game.RoomPeers = new BrowserRtcPeerFactory();
         _game.OpenLink = WebLinks.Open;
         _game.OpenTitleElsewhere = WebLinks.OpenGame;

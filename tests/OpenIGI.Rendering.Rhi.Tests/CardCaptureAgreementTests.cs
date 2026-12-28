@@ -22,6 +22,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// against before it trusts a normal or a depth.
 /// </para>
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class CardCaptureAgreementTests(ITestOutputHelper output)
 {
     private const int Size = 32;

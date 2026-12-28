@@ -178,13 +178,9 @@ public static class ExposureCVars
     /// because a mission whose sun set halfway through is a different mission to play.
     /// </para>
     /// </remarks>
-    public static readonly BoolCVar DayNightCycle = CVar.Bool(
-        "r_day_night_cycle",
-        false,
-        CVarOptions.Archive,
-        "Let the time of day run while a mission is played; r_day_length says how long a day takes.");
+    public static readonly BoolCVar DayNightCycle = MissionTimeCVars.DayNightCycle;
 
-    /// <summary>How long a whole day of the cycle takes, in real minutes.</summary>
+    /// <summary>How long a whole day of the cycle takes, in minutes of play.</summary>
     /// <remarks>
     /// <para>
     /// Forty minutes by default: long enough that the light is a setting rather than a strobe, short
@@ -203,13 +199,7 @@ public static class ExposureCVars
     /// those sweep a day in thirty seconds and are meant to be held and watched.
     /// </para>
     /// </remarks>
-    public static readonly NumericCVar<float> DayLength = CVar.Float(
-        "r_day_length",
-        40f,
-        0.5f,
-        720f,
-        CVarOptions.Archive,
-        "How long a whole day takes when the day/night cycle is on, in real minutes.");
+    public static readonly NumericCVar<float> DayLength = MissionTimeCVars.DayLength;
 
     /// <summary>Which of the level's lamps go off by day and come on at dusk.</summary>
     /// <remarks>
@@ -381,13 +371,7 @@ public static class ExposureCVars
     /// session and no longer.
     /// </para>
     /// </remarks>
-    public static readonly NumericCVar<float> TimeOfDay = CVar.Float(
-        "r_time_of_day",
-        -1f,
-        -1f,
-        24f,
-        CVarOptions.None,
-        "Hour of day the sun starts a level at, 0-24; -1 (the default) is the level's own authored hour.");
+    public static readonly NumericCVar<float> TimeOfDay = MissionTimeCVars.TimeOfDay;
 
     /// <summary>Whether the exposure adapts to the scene's own brightness over time.</summary>
     /// <remarks>

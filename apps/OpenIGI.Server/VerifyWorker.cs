@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text;
 using OpenIGI.Core.Diagnostics;
@@ -89,30 +88,24 @@ internal static class VerifyWorker
     // whether it took them.
     private static async Task<bool> PublishFingerprintsAsync(HttpClient http, PlayerRequestSigner signer, Uri master, IOpenIgiLogger logger, CancellationToken stop)
     {
-        ProcessStartInfo start = new(Environment.ProcessPath ?? "OpenIGI.Server") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add("-fingerprints");
-        using Process run = Process.Start(start) ?? throw new IOException("The fingerprints could not be worked out.");
-        Task<string> output = run.StandardOutput.ReadToEndAsync(stop);
-        _ = run.StandardError.ReadToEndAsync(stop);
-        await run.WaitForExitAsync(stop).ConfigureAwait(false);
-        string json = (await output.ConfigureAwait(false)).Trim();
-        if (run.ExitCode != 0 || json.Length == 0)
+        (int exitCode, string json) = await VerifierProcess.RunAsync(Limit, stop, "-fingerprints").ConfigureAwait(false);
+        if (!VerifierProcess.HasFingerprints(exitCode, json))
         {
-            logger.Warning(LogCategory, "No game is installed here to tell the master the official files of.");
+            logger.Warning(LogCategory, "The checker returned no usable fingerprints for this build.");
             return false;
         }
 
         using HttpRequestMessage send = await SignedRequest.CreateAsync(
-            signer, HttpMethod.Post, master, "/v1/verifier/fingerprints", System.Text.Encoding.UTF8.GetBytes(json), "application/json").ConfigureAwait(false);
+            signer, HttpMethod.Post, master, "/v1/verifier/fingerprints", Encoding.UTF8.GetBytes(json), "application/json").ConfigureAwait(false);
         using HttpResponseMessage sent = await http.SendAsync(send, stop).ConfigureAwait(false);
-        logger.Information(LogCategory, $"Told the master the official files of {OpenIGI.Host.GameHost.BuildVersion}: it said {(int)sent.StatusCode}.");
+        logger.Information(LogCategory, $"Told the master the official files of {OpenIGI.Host.Content.SessionContent.BuildVersion}: it said {(int)sent.StatusCode}.");
         return sent.IsSuccessStatusCode;
     }
 
     // One run taken and checked, if one is waiting: whether one was.
     private static async Task<bool> CheckNextAsync(HttpClient http, PlayerRequestSigner signer, Uri master, string scratch, IOpenIgiLogger logger, CancellationToken stop)
     {
-        using HttpRequestMessage ask = await SignedRequest.CreateAsync(signer, HttpMethod.Get, master, "/v1/verifier/next?version=" + Uri.EscapeDataString(OpenIGI.Host.GameHost.BuildVersion), []).ConfigureAwait(false);
+        using HttpRequestMessage ask = await SignedRequest.CreateAsync(signer, HttpMethod.Get, master, "/v1/verifier/next?version=" + Uri.EscapeDataString(OpenIGI.Host.Content.SessionContent.BuildVersion), []).ConfigureAwait(false);
         using HttpResponseMessage next = await http.SendAsync(ask, stop).ConfigureAwait(false);
         if (next.StatusCode == HttpStatusCode.NoContent)
         {
@@ -129,17 +122,18 @@ internal static class VerifyWorker
 
         string file = Path.Combine(scratch, id + ".oigr");
         string written = Path.Combine(scratch, id + ".checked.oigr");
-        await File.WriteAllBytesAsync(file, await next.Content.ReadAsByteArrayAsync(stop).ConfigureAwait(false), stop).ConfigureAwait(false);
         try
         {
-            (int code, string verdict) = await CheckAsync(file, written, stop).ConfigureAwait(false);
-            if (code == VerifyMode.Unchecked)
+            await File.WriteAllBytesAsync(file, await next.Content.ReadAsByteArrayAsync(stop).ConfigureAwait(false), stop).ConfigureAwait(false);
+            (int code, string verdict) = await VerifierProcess.RunAsync(Limit, stop, "-verify", file, "-out", written).ConfigureAwait(false);
+            byte[] replay = code == VerifyMode.Verified && File.Exists(written)
+                ? await File.ReadAllBytesAsync(written, stop).ConfigureAwait(false) : [];
+            if (!VerifierProcess.HasVerdict(code, verdict, replay.Length > 0))
             {
-                logger.Warning(LogCategory, $"Run {id} could not be checked here ({verdict}); left for another checker.");
-                return true;
+                logger.Warning(LogCategory, $"Run {id} had no complete verdict (checker exit {code}). Leaving it for another checker.");
+                return false;
             }
 
-            byte[] replay = code == VerifyMode.Verified && File.Exists(written) ? await File.ReadAllBytesAsync(written, stop).ConfigureAwait(false) : [];
             using HttpRequestMessage send = await SignedRequest.CreateAsync(
                 signer, HttpMethod.Post, master, $"/v1/verifier/runs/{id}", VerdictBody(verdict, replay), "application/octet-stream").ConfigureAwait(false);
             using HttpResponseMessage sent = await http.SendAsync(send, stop).ConfigureAwait(false);
@@ -151,39 +145,6 @@ internal static class VerifyWorker
             File.Delete(file);
             File.Delete(written);
         }
-    }
-
-    // A run checked in a process of its own, within the limit: its exit code and its verdict's JSON line.
-    private static async Task<(int Code, string Verdict)> CheckAsync(string file, string written, CancellationToken stop)
-    {
-        ProcessStartInfo start = new(Environment.ProcessPath ?? "OpenIGI.Server")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add("-verify");
-        start.ArgumentList.Add(file);
-        start.ArgumentList.Add("-out");
-        start.ArgumentList.Add(written);
-
-        using Process check = Process.Start(start) ?? throw new IOException("The check could not be started.");
-        Task<string> output = check.StandardOutput.ReadToEndAsync(stop);
-        _ = check.StandardError.ReadToEndAsync(stop);
-        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        limit.CancelAfter(Limit);
-        try
-        {
-            await check.WaitForExitAsync(limit.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
-        {
-            check.Kill(entireProcessTree: true);
-            return (VerifyMode.Refused, """{"verified":false,"reason":"its check ran out of time","checked":true}""");
-        }
-
-        string line = (await output.ConfigureAwait(false)).Trim();
-        return (check.ExitCode, line.Length > 0 ? line : """{"verified":false,"reason":"its check said nothing","checked":false}""");
     }
 
     /// <summary>The body a verdict goes to the master in: its JSON's length (four bytes, little-endian), the JSON, the replay.</summary>

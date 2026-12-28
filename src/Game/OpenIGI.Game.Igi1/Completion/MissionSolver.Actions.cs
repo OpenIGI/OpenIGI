@@ -1,6 +1,7 @@
 using OpenIGI.Game.Config;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Weapons;
@@ -97,6 +98,11 @@ public sealed partial class MissionSolver
                 }
             }
 
+            if (interaction.Type == InteractionActivateType.Terminal && interaction.DurationTicks > 0 && _spots.Count > 0)
+            {
+                ClearTerminalApproach(new Vector3d(0, 0, eyeHeight));
+            }
+
             _spots.AddRange(fallback);
             NextSpot();
         }
@@ -153,6 +159,37 @@ public sealed partial class MissionSolver
         {
             Note($"no result from the press at {Fmt(_spots[_spot])}");
             NextSpot();
+        }
+    }
+
+    // At some terminals every usable position is exposed to a sentry. Clear only a hostile
+    // guarding the approach, and fire from the previous goal, before moving into blast range.
+    private void ClearTerminalApproach(Vector3d eyeOffset)
+    {
+        if (_mission.Soldiers is not { } soldiers || _mission.Trace is not { } trace)
+        {
+            return;
+        }
+
+        foreach (SoldierView guard in soldiers.SoldierViews)
+        {
+            if (guard.IsDead || !ConditionalContainerGate.IsTaskActive(guard.Soldier)
+                || soldiers.BrainOf(guard) is not { PlayerIsEnemy: true, IsInvulnerable: false } brain
+                || !_spots.Any(spot => Vector3d.Distance(guard.Position, spot) <= MissileExplosion.RadiusUnits))
+            {
+                continue;
+            }
+
+            Vector3d aim = guard.Position + new Vector3d(0, 0, 2048);
+            if (Vector3d.Distance(_player.Body.Position, aim) > MissileExplosion.RadiusUnits
+                && !soldiers.SoldierViews.Any(other => !other.IsDead && !ReferenceEquals(other, guard)
+                    && Vector3d.Distance(other.Position, aim) <= MissileExplosion.RadiusUnits)
+                && _spots.All(spot => SoldierSightQueries.HasLineOfSight(
+                    trace, brain.Eye.Position, spot + eyeOffset, Igi1HumanAi.MinimumSightVisibility)))
+            {
+                Rocket(aim);
+                return;
+            }
         }
     }
 

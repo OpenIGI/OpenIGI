@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    What a mod's tests are written with: a harness that configures a mod as the game does (ModHarness), a Project I.G.I.
-    mission loaded headless (MissionFixture), and the game's own test support a mod needs: the facts that ask for a
+    What a mod's tests are written with: a harness that configures a mod as the game does (ModHarness), either game's
+    mission loaded without a display (MissionFixture), and the game's own test support a mod needs: the facts that ask for a
     game's installation, and the recording graphics and audio devices. A mod's test project gets it from the SDK:
     <Project Sdk="OpenIGI.Modding.Sdk/x.y.z"> with <ModTests>true</ModTests>.
   -->
   <PropertyGroup>
     <PackageId>OpenIGI.Modding.Testing</PackageId>
-    <Description>Test OpenIGI mods: configure a mod as the game does, load a Project I.G.I. mission headless, and record what it draws.</Description>
+    <Description>Test OpenIGI mods: configure a mod as the game does, run a mission in either game without a display, and record what it draws.</Description>
     <PackageTags>openigi;igi;mod;modding;testing</PackageTags>
     <IsTestProject>false</IsTestProject>
     <IsPackable>true</IsPackable>
@@ -36,6 +36,13 @@
     <Compile Include="..\..\tests\OpenIGI.TestSupport\TestOutputLogger.cs" Link="TestSupport\TestOutputLogger.cs" />
     <Compile Include="..\..\tests\OpenIGI.TestSupport\RecordingAudioDevice.cs" Link="TestSupport\RecordingAudioDevice.cs" />
     <Compile Include="..\..\tests\OpenIGI.TestSupport\RecordingGraphicsDevice*.cs" Link="TestSupport\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MissionFixture prepares lamp collisions with the same definitions as the game. -->
+    <None Include="..\..\apps\OpenIGI.Simulation.Composition\Assets\lamps.json" Link="Assets\lamps.json"
+          CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Assets/"
+          PackageCopyToOutput="true" />
   </ItemGroup>
 
   <!-- Every project it builds on is a package of its own at the same version, as the SDK's are. -->

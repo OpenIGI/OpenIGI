@@ -77,7 +77,7 @@ internal static class WorldAttachmentWalker
             // verified Bell/Mil attachment families remain rotor presentation objects even when that
             // lookup misses; keep this fallback alongside the develop-side destructible metadata.
             if (!isRotor
-                && owner is DeclaredTask { Type.Name: "Heli" }
+                && owner is DeclaredTask && PlacementTaskTypes.KindOf(owner) == PlacementKind.Helicopter
                 && HelicopterRotorCatalog.IsKnownRotorModel(child.Name))
             {
                 isRotor = true;

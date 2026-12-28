@@ -12,6 +12,7 @@ using OpenIGI.Formats.Textures;
 using OpenIGI.Frontend;
 using OpenIGI.Frontend.Saves;
 using OpenIGI.Game.Config;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Audio;
@@ -192,22 +193,21 @@ public sealed partial class GameHost
         // The level first, because it holds the largest things and two of them are worker threads still
         // tracing it. Everything below replaces what the level was built out of, so releasing it after
         // would release it against a session it never belonged to.
+        EndLookPreview();
+        _previewLook = null;
         ReleasePlayedMission();
         ReleaseTitleScopedPresentation();
 
-        _titleRuntime = binding.Runtime;
+        _simulation = binding.Simulation;
         HoldTitleGraphicsPreset();
-        _gameplayFiles = binding.GameplayFiles ?? Game.Multiplayer.GameplayFileLayout.None;
         _presentation = binding.Presentation;
         _hudOverlay = null;
         _firstPerson = null;
         (_worldView as IDisposable)?.Dispose();
         _worldView = null;
         _viewpoint = null;
-        _worldBuilder = binding.WorldBuilder;
-        BindMission(_titles, binding);
+        BindMission(_simulation);
         RestoreTitleInputBindings();
-        _missionCatalogue = binding.Missions;
         _gamePath = dataRoot;
 
         // The shared animation sets are read from _gamePath, so they belong to the title and not to the
@@ -215,7 +215,7 @@ public sealed partial class GameHost
         // skeletons -- and a set that is merely present is enough to send the mission down a path it
         // would otherwise have skipped, which is how a switch to a title with no animations at all
         // ended in an unhandled exception rather than a warning.
-        _hosted.Prefetch();
+        Rigged?.Prefetch();
 
         // The same file system, re-pointed. VirtualFileSystem keys devices by name, so registering a
         // second LOCAL replaces the first -- which matters because the console, the audio system and the
@@ -307,12 +307,15 @@ public sealed partial class GameHost
         // console has started and the player's log verbosity is in force.
         _overrideScan = _overrides.Rescan();
 
-        // The editor's project, played as well as edited: mounted before the missions are looked for, so a mission made in
-        // the editor is in the menus.
-        string project = Editor.EditorProjects.DefaultFiles(_titleRuntime.Title.Id);
-        if (Editor.EditorCVars.PlayProject.Value && Directory.Exists(project))
+        // Mount before discovery so new missions reach the menus. Local edits would change the
+        // mission recorded by a lockstep capture under the same title, mission id and settings.
+        if (_options.ReadsDefaultEditorProject && Editor.EditorCVars.PlayProject.Value)
         {
-            _overrideScan = _overrides.Mount(new OverrideLayer(Editor.EditorProjects.DefaultLayerId, "Editor project", project));
+            string project = Editor.EditorProjects.DefaultFiles(_titleRuntime.Title.Id);
+            if (Directory.Exists(project))
+            {
+                _overrideScan = _overrides.Mount(new OverrideLayer(Editor.EditorProjects.DefaultLayerId, "Editor project", project));
+            }
         }
 
         // The text, in the language the player chose (GameHost.Language.cs).
@@ -344,12 +347,7 @@ public sealed partial class GameHost
         // that the title's own editor emits no declaration for it, and the two games disagree by one
         // name. A loop carrying the wrong set refuses every level of the other game.
         GameLoop outgoing = _loop;
-        _loop = new GameLoop(
-            time: _timeSource,
-            host: _flowHost,
-            renderer: _scheduler,
-            logger: _logger,
-            structuralTypes: _titleRuntime.Layout.StructuralTaskTypes);
+        _loop = _simulation.CreateLoop(_timeSource, _logger, _flowHost, _scheduler);
 
         if (outgoing is not null)
         {
@@ -359,38 +357,21 @@ public sealed partial class GameHost
         // A build that offers only the opening of the campaign cuts the catalogue itself, so every route
         // into a mission -- the lists, a save slot, the command line, a finished mission's successor --
         // meets the same limit without knowing there is one.
-        IMissionCatalogue<MissionDescriptor> titleMissions = _missionCatalogue(_logger);
-
-        // A mod's campaigns are listed apart from the game's, so their missions are kept out of its progression.
-        _sideCampaigns = _titleRuntime.Campaigns.Count > 0 ? new SideCampaignMissionCatalogue(titleMissions, _titleRuntime.Campaigns) : null;
-        IMissionCatalogue<MissionDescriptor> gameMissions = (IMissionCatalogue<MissionDescriptor>?)_sideCampaigns ?? titleMissions;
-        CampaignLimitedMissionCatalogue? limitedMissions = _options.CampaignMissionLimit is { } limit
-            ? new CampaignLimitedMissionCatalogue(gameMissions, limit)
-            : null;
-        _missions = limitedMissions ?? gameMissions;
-        _missions.Register(_loop.Natives);
-        _missionState.Register(_loop.Natives);
-
-        if (_audioOut.Music is not null)
-        {
-            new GameMusicNatives(_audioOut.Music).Register(_loop.Natives);
-        }
-
-        // Every session can find the other games' installations, for content that reads one game's data in another.
+        SimulationTitle simulation = new(_simulation, _logger, _options.CampaignMissionLimit);
+        _sideCampaigns = simulation.SideCampaigns;
+        _missions = simulation.Missions;
+        CampaignLimitedMissionCatalogue? limitedMissions = _missions as CampaignLimitedMissionCatalogue;
         ServiceCatalog hostServices = new();
         hostServices.Provide<ITitleDataLocator>(new InstalledTitles(_titles, _titleRuntime.Title, _gamePath));
         hostServices.Provide<ITitleAudioMixer>(new GuestAudioMixer(_audioOut, _logger));
-        hostServices.Provide(new PlayedMods(_titleRuntime.Mods));
-        _title = TitleSession.Start(
-            _titleRuntime.Modules, _loop, _fileSystem, _resources, _logger, loadTables: false, inherited: hostServices);
+        _title = simulation.Register(_loop, _resources, _missionState, hostServices, _logger, _audioOut.Music);
         LoadModPostPasses();
 
         _mission.AdoptTitleServices(_title.Services);
 
         try
         {
-            _missions.Scan(_fileSystem, _resources, _loop.Natives);
-            _title.LoadTables(_loop, _fileSystem, _resources, _logger);
+            simulation.Load(_title, _loop, _resources, _logger);
             _menuMissions = _missions;
 
             if (limitedMissions is not null)
@@ -440,7 +421,7 @@ public sealed partial class GameHost
             _timeSource,
             _flowHost,
             _scheduler,
-            _missionState,
+            _simulation,
             _detailMaps,
             // A copy: a change of language rewrites the session's while a worker may be registering these.
             new Dictionary<string, byte[]>(_sessionArchives),
@@ -448,14 +429,9 @@ public sealed partial class GameHost
             _lampManifest,
             _sdfCache,
             _title.Services,
-            _titleRuntime.Modules,
-            _titleRuntime.Layout.StructuralTaskTypes,
-            _titleRuntime.Formats,
-            _worldBuilder,
+            _fileSystem.Fork(),
             _device.Capabilities.SupportsCompute,
-            _titleRuntime.Title.Id,
-            _device.Capabilities.SupportsBlockCompression,
-            _loadGate);
+            _device.Capabilities.SupportsBlockCompression);
     }
 
     /// <summary>The campaign as the shell lists it, for the title running now.</summary>

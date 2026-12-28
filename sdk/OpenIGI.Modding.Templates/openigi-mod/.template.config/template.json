@@ -12,7 +12,9 @@
   "sources": [
     {
       "modifiers": [
-        { "condition": "(kind == 'data')", "exclude": [ "MyMod.cs" ] },
+        { "condition": "(kind != 'code' && kind != 'shader')", "exclude": [ "MyMod.cs" ] },
+        { "condition": "(kind != 'guard-count')", "exclude": [ "GuardCensus.cs" ] },
+        { "condition": "(kind != 'mission-log')", "exclude": [ "MissionLog.cs" ] },
         { "condition": "(kind != 'shader')", "exclude": [ "shaders/**" ] }
       ]
     }
@@ -39,6 +41,8 @@
       "defaultValue": "code",
       "choices": [
         { "choice": "code", "description": "Code, with data/ files beside it." },
+        { "choice": "guard-count", "description": "Count placed soldier tasks before AI setup in either game." },
+        { "choice": "mission-log", "description": "Log each playable mission until it unloads in either game." },
         { "choice": "data", "description": "Files alone: textures, sounds, missions, which win over the game's." },
         { "choice": "shader", "description": "A pass over the picture, with the settings that switch it on and tune it." }
       ]

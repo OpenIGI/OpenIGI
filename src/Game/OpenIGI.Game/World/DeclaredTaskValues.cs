@@ -15,7 +15,7 @@ public static class DeclaredTaskValues
 {
     /// <summary>Reads a string parameter as stored, or an empty string when it is missing or not a string.</summary>
     public static string TextOrEmpty(DeclaredTask task, string name) =>
-        task.TryGetValue(name, out object? value) && value is string text ? text : string.Empty;
+        task.GetScriptValueOrDefault(name, string.Empty);
 
     /// <summary>Reads a string parameter with any trailing carriage returns and line feeds removed, or an empty string when it is missing or not a string.</summary>
     public static string TextTrimmed(DeclaredTask task, string name) =>
@@ -75,7 +75,7 @@ public static class DeclaredTaskValues
 
     /// <summary>Reads a parameter stored as an <see cref="int"/>, or <paramref name="fallback"/> for any other type.</summary>
     public static int IntStrict(DeclaredTask task, string name, int fallback = 0) =>
-        task.TryGetValue(name, out object? value) && value is int number ? number : fallback;
+        task.GetScriptValueOrDefault(name, fallback);
 
     /// <summary>Reads a parameter stored as an <see cref="int"/>, or <see langword="null"/> for any other type.</summary>
     public static int? IntStrictOrNull(DeclaredTask task, string name) =>

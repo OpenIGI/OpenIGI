@@ -44,7 +44,7 @@ public sealed class Igi2LaserDot
     /// <summary>The colour the dot's texture is multiplied by, as the draw packs it.</summary>
     public static readonly Bgra32 Colour = Bgra32.FromRgba(255, 255, 128, 255);
 
-    private readonly WorldLineTrace _trace = new(1);
+    private readonly WorldLineTrace _trace = new(1) { ObserveOnly = true };
 
     /// <summary>Whether a weapon shows its dot.</summary>
     /// <param name="item">The weapon in hand, or none.</param>

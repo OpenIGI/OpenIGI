@@ -100,13 +100,7 @@ public sealed partial class MissionDocument
 
     /// <summary>Builds the syntax tree the document saves as.</summary>
     /// <returns>The script.</returns>
-    public QscScript ToScript() =>
-        new([.. Statements.Select(WriteStatement)], _header.Version)
-        {
-            RequestedStackSizeBytes = _header.RequestedStackSizeBytes,
-            RequestedMaxLocals = _header.RequestedMaxLocals,
-            FileInfo = _header.FileInfo,
-        };
+    public QscScript ToScript() => _header.WithStatements([.. Statements.Select(WriteStatement)]);
 
     /// <summary>Compiles the document to a QVM image.</summary>
     /// <returns>The image.</returns>

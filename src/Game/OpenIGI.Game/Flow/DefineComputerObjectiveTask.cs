@@ -60,7 +60,7 @@ public sealed class ComputerObjective
 /// <para>
 /// One type in both games (Project I.G.I. <c>ComputerObjective_Open</c>, run handler <c>0x467410</c>; I.G.I. 2
 /// <c>DefineComputerObjective</c>), with six rows in the first and eight in the second, which is why each title has a class
-/// of its own for the parameter list and this one holds the handler.
+/// of its own. <see cref="ComputerObjectiveBindings"/> holds their common parameters and this class runs the definition.
 /// </para>
 /// <para>
 /// Its run handler: a definition whose <c>Objectives Valid</c> slot is empty or holds becomes the computer's -- the last

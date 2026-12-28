@@ -34,7 +34,7 @@ public sealed class TaskType
     public string Name { get; }
 
     /// <summary>Gets the parent type, or <see langword="null"/> for a root type.</summary>
-    public TaskType? Parent { get; }
+    public TaskType? Parent { get; private set; }
 
     /// <summary>Gets a value indicating whether this is a root type.</summary>
     /// <remarks>The original marks these with flag bit <c>0x20000000</c> and a parent id of 385.</remarks>
@@ -49,7 +49,7 @@ public sealed class TaskType
     /// spawning any. That lets a whole mission's object tree load and be inspected long before all ~150
     /// task classes are implemented, which is what makes the retail corpus usable as a test fixture now.
     /// </remarks>
-    public bool IsDeclarationOnly { get; }
+    public bool IsDeclarationOnly { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the class that makes this type takes whatever parameters level data declares for it,
@@ -133,6 +133,17 @@ public sealed class TaskType
     public ITaskParameterAdapter? ParameterAdapter { get; private set; }
 
     // Swaps the class that implements this type, keeping its id, its name and its parent.
+    // A type can already be referenced by tasks, derived types and schema readers when its
+    // implementation arrives. Preserve that identity and its slot in the registry.
+    internal void CompleteDeclaration(TaskType implementation)
+    {
+        Parent = implementation.Parent;
+        Parameters = implementation.Parameters;
+        TakesDeclaredParameters = implementation.TakesDeclaredParameters;
+        _factory = implementation._factory;
+        IsDeclarationOnly = false;
+    }
+
     internal void Reimplement(Func<GameTask> factory, ITaskParameterAdapter? adapter = null)
     {
         _factory = factory;

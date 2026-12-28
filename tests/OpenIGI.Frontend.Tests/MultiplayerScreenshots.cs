@@ -225,6 +225,9 @@ public sealed class MultiplayerScreenshots
 
     internal sealed class FakeRooms : ICoopRooms
     {
+        public Game.Multiplayer.MultiplayerProfile Profile { get; } = new(
+            Game.Multiplayer.PlayerSkins.Igi1, [MatchModes.Coop, MatchModes.TeamDeathmatch, MatchModes.FreeForAll, MatchModes.Elimination, MatchModes.SearchAndDestroy]);
+
         public CoopStatus Status { get; init; }
 
         public IReadOnlyList<CoopRoomInfo>? Listing { get; init; }

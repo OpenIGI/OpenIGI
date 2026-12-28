@@ -1,14 +1,15 @@
 ﻿using OpenIGI.Core.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Core.Threading;
 using OpenIGI.Engine.Flow;
-using OpenIGI.Engine.Level;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Formats.Textures;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Lighting;
 using OpenIGI.Presentation.Cameras;
@@ -24,7 +25,7 @@ namespace OpenIGI.Host.Menu;
 /// <remarks>
 /// <para>
 /// <b>Why a level load could not simply be moved onto a thread.</b> Loading a mission rebinds the file
-/// system's <c>MISSION:</c> alias, registers the level's packs into a resource registry, and builds a task
+/// system's mission alias, registers the level's packs into a resource registry, and builds a task
 /// tree by running scripts against a namespace of natives and variables. In the game those three are one
 /// each, shared, and the render thread is reading all of them — ticking the live level's tasks, resolving
 /// its models — every frame. A worker doing the same work would be rebinding an alias and mutating a tree
@@ -53,9 +54,7 @@ namespace OpenIGI.Host.Menu;
 /// moment and never touches the game.
 /// </para>
 /// </remarks>
-/// <param name="gamePath">The installation to read from.</param>
-/// <param name="missions">The mission table, complete and read-only after the start-up scan.</param>
-/// <param name="magic">The magic-object table, likewise read-only after start-up.</param>
+/// <param name="missions">The live catalogue. The requesting thread captures the selected mission before dispatch.</param>
 /// <param name="probeFields">The shipped and per-user probe caches, read for a mission's baked lighting.</param>
 /// <param name="cameras">The authored orbit styles each mission's showcase points are based on.</param>
 /// <param name="context">What a built preview needs to be promotable into the played mission.</param>
@@ -65,9 +64,7 @@ namespace OpenIGI.Host.Menu;
 /// that asks -- where it cannot.
 /// </param>
 public sealed class MissionPreviewLoader(
-    string gamePath,
     IMissionCatalogue<MissionDescriptor> missions,
-    MagicObjectRegistry? magic,
     GiBakeCache probeFields,
     MenuCameraLibrary cameras,
     MissionPreviewContext context,
@@ -85,9 +82,34 @@ public sealed class MissionPreviewLoader(
 
     private readonly Lock _gate = new();
     private MissionPreview? _ready;
-    private int _wanted = -1;
-    private int _building = -1;
+    private Selection? _wanted;
+    private bool _building;
     private bool _disposed;
+
+    // A rescan may replace the active catalogue while the worker is opening the previous selection.
+    private sealed record Selection(MissionDescriptor Descriptor, long Revision) : IMissionLookup<MissionDescriptor>
+    {
+        public bool TryGet(int id, [NotNullWhen(true)] out MissionDescriptor? descriptor)
+        {
+            descriptor = id == Descriptor.Id ? Descriptor : null;
+            return descriptor is not null;
+        }
+    }
+
+    /// <summary>Gets the snapshot of the title, language and mounted files used for this loader.</summary>
+    internal MissionPreviewContext Context => context;
+
+    /// <summary>Gets the last selection so it can be reissued after a session change.</summary>
+    internal int? SelectedMissionId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _wanted?.Descriptor.Id;
+            }
+        }
+    }
 
     /// <summary>Gets a value indicating whether a built preview is waiting to be collected.</summary>
     /// <remarks>
@@ -110,32 +132,40 @@ public sealed class MissionPreviewLoader(
     /// <param name="missionId">The mission to build.</param>
     public void Request(int missionId)
     {
+        Selection request;
         lock (_gate)
         {
-            if (_disposed || _wanted == missionId)
+            if (_disposed)
             {
                 return;
             }
 
-            _wanted = missionId;
-
-            // A result for a mission nobody wants any more is not worth handing over -- nor is the field it
-            // may still be baking for a level nobody is going to look at.
-            if (_ready is not null && _ready.MissionId != missionId)
+            long revision = context.Overrides.Revision;
+            if (!missions.TryGet(missionId, out MissionDescriptor? descriptor))
             {
-                _ready.PendingDistanceField?.Cancel();
+                _wanted = null;
+                _ready?.PendingDistanceField?.Cancel();
                 _ready = null;
+                return;
             }
 
-            if (_building >= 0)
+            if (_wanted is not null && ReferenceEquals(_wanted.Descriptor, descriptor) && _wanted.Revision == revision)
             {
-                return; // the worker is busy; it will pick the newest request up when it finishes
+                return;
             }
 
-            _building = missionId;
+            request = _wanted = new Selection(descriptor, revision);
+            _ready?.PendingDistanceField?.Cancel();
+            _ready = null;
+            if (_building)
+            {
+                return; // the worker will pick up the newest request when it finishes
+            }
+
+            _building = true;
         }
 
-        Start(missionId);
+        Start(request);
     }
 
     /// <summary>Builds a mission on the calling thread and returns it, for tooling rather than for play.</summary>
@@ -146,7 +176,10 @@ public sealed class MissionPreviewLoader(
     /// It exists for <c>-poidump</c>, which walks every mission and writes out the places it found; a
     /// backdrop must never use it, because the point of this class is that the render thread does not wait.
     /// </remarks>
-    public MissionPreview BuildForTooling(int missionId) => Build(missionId, forceDerivedPoints: true);
+    public MissionPreview BuildForTooling(int missionId) =>
+        missions.TryGet(missionId, out MissionDescriptor? descriptor)
+            ? Build(new Selection(descriptor, context.Overrides.Revision), forceDerivedPoints: true)
+            : throw new EngineFatalException($"The mission ID {missionId} does not exist.");
 
     /// <summary>Takes a finished preview, if one is waiting. Call from the render thread.</summary>
     /// <param name="preview">Receives the preview, or <see langword="null"/> when none is ready.</param>
@@ -162,8 +195,18 @@ public sealed class MissionPreviewLoader(
             }
 
             _ready = null;
-            return true;
+            if (preview.IsCurrent(context) && missions.TryGet(preview.MissionId, out MissionDescriptor? current)
+                && ReferenceEquals(preview.Mission.Descriptor, current))
+            {
+                return true;
+            }
         }
+
+        // Content or the descriptor changed after the worker published its result.
+        preview.PendingDistanceField?.Cancel();
+        Request(preview.MissionId);
+        preview = null;
+        return false;
     }
 
     /// <inheritdoc/>
@@ -174,66 +217,76 @@ public sealed class MissionPreviewLoader(
             _disposed = true;
             _ready?.PendingDistanceField?.Cancel();
             _ready = null;
-            _wanted = -1;
+            _wanted = null;
         }
     }
 
-    private void Start(int missionId) => _ = work.Run(() =>
+    private void Start(Selection request) => _ = work.Run(() =>
     {
         MissionPreview? built = null;
         try
         {
-            built = Build(missionId);
+            built = Build(request);
         }
         catch (Exception ex) when (ex is EngineFatalException or IOException or InvalidDataException)
         {
-            // A backdrop that cannot be built is not a reason to take the menu down with it; the shell
-            // keeps showing whatever level is already up.
-            logger.Warning(LogCategory, $"Mission {missionId} could not be previewed: {ex.Message}");
+            logger.Warning(LogCategory, $"Mission {request.Descriptor.Id} could not be previewed: {ex.Message}");
         }
-
-        int next;
-        lock (_gate)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _building = -1;
-            if (_disposed)
-            {
-                return;
-            }
-
-            // Only publish what is still wanted; if the selection moved on while this was building, the
-            // work is dropped and the newest request is started instead.
-            if (built is not null && _wanted == missionId)
-            {
-                _ready = built;
-            }
-            else if (built is not null)
-            {
-                built.PendingDistanceField?.Cancel();
-                logger.Debug(LogCategory, $"Mission {missionId}'s backdrop finished after the selection moved on; dropped.");
-            }
-
-            next = _wanted != missionId && _wanted >= 0 ? _wanted : -1;
-            if (next >= 0)
-            {
-                _building = next;
-            }
+            // A content module can throw while registering the preview. Keep later selections usable.
+            logger.Error(LogCategory, $"Mission {request.Descriptor.Id} failed during preview preparation.", ex);
         }
-
-        if (next >= 0)
+        finally
         {
-            Start(next);
+            FinishRequest(request, built);
         }
     });
 
-    /// <param name="missionId">The mission to build.</param>
+    private void FinishRequest(Selection request, MissionPreview? built)
+    {
+        Selection? next;
+        lock (_gate)
+        {
+            if (ReferenceEquals(_wanted, request) && request.Revision != context.Overrides.Revision)
+            {
+                _wanted = request with { Revision = context.Overrides.Revision };
+            }
+
+            next = ReferenceEquals(_wanted, request) ? null : _wanted;
+            _building = next is not null;
+            if (!_disposed && ReferenceEquals(_wanted, request))
+            {
+                _ready = built;
+                if (built is null)
+                {
+                    _wanted = null; // allow an explicit retry of a failed load
+                }
+            }
+            else
+            {
+                built?.PendingDistanceField?.Cancel();
+            }
+        }
+
+        if (next is not null)
+        {
+            Start(next);
+        }
+    }
+
+    /// <param name="request">The selected mission and its effective content revision.</param>
     /// <param name="forceDerivedPoints">
     /// Ignore any hand-authored showcase points and derive them from the level. What <c>-poidump</c> needs:
     /// without it the tool reads back the file it wrote last time and republishes it unchanged, so a change
     /// to how the places are found would never show up in its output.
     /// </param>
-    private MissionPreview Build(int missionId, bool forceDerivedPoints = false)
+    private MissionPreview Build(Selection request, bool forceDerivedPoints = false)
     {
+        int missionId = request.Descriptor.Id;
+        SimulationPackage package = context.Package;
+        IGameTitleRuntime runtime = package.Runtime;
+        string titleId = package.Title.Id;
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
         // The private context. Its own alias table, its own resource registry, its own task tree: none of
@@ -246,9 +299,7 @@ public sealed class MissionPreviewLoader(
         // measured time from its own origin would make every elapsed reading in the frame loop jump at
         // the moment of the swap. None of the three is called here; the loop's constructor only stores
         // them, and a preview that is never promoted is still never advanced.
-        var fileSystem = new VirtualFileSystem(logger);
-        fileSystem.RegisterDevice(new LocalFileDevice(gamePath));
-        fileSystem.Arrival = context.Arrival;
+        VirtualFileSystem fileSystem = context.Files.Fork();
         var resources = new ResourceRegistry(fileSystem, logger);
 
         // Before a single Register call, because registering an archive substitutes its entries on the
@@ -257,12 +308,7 @@ public sealed class MissionPreviewLoader(
         // to the game wholesale -- so a registry built without it plays the mission from the game's own
         // archives no matter what is in the folder.
         resources.Overrides = context.Overrides;
-        var loop = new GameLoop(
-            time: context.TimeSource,
-            host: context.Host,
-            renderer: context.Scheduler,
-            logger: logger,
-            structuralTypes: context.StructuralTaskTypes);
+        GameLoop loop = package.CreateLoop(context.TimeSource, logger, context.Host, context.Scheduler);
 
         // The archives that belong to the session rather than to this level. Registered from bytes the
         // composition root read at start-up: once promoted, this registry is the one the menus, the
@@ -272,42 +318,20 @@ public sealed class MissionPreviewLoader(
             resources.Register(archive.Key, archive.Value);
         }
 
-        // The same content the playing session registers, from the same list rather than from a second
-        // copy of it maintained by hand -- which is what this was, and it had already drifted by an
-        // entry. loadTables is false because a preview does not play the mission: it needs every type
-        // registered so the tree comes out properly typed rather than as untyped placeholders, and it
-        // reads the tables the playing session already loaded through `inherited`.
-        TitleSession.Start(
-            context.TitleModules,
-            loop,
-            fileSystem,
-            resources,
-            logger,
-            loadTables: false,
-            inherited: context.TitleServices);
-
-        // The two natives the composition root installs at boot and a look-only preview never needed.
-        // DefineMission's table is already scanned and lives on the shared registry, so this is the hook
-        // and nothing more; Game_SetMission likewise. Both write only into this loop's own namespace.
-        missions.Register(loop.Natives);
-        context.MissionState.Register(loop.Natives);
+        // Register in the same order as a direct launch. A preview script may define a mission,
+        // select one or change the music, but those commands must never reach the active session.
+        SimulationTitle.RegisterNatives(loop, package.Missions(logger), new GameMissionState());
+        TitleSession session = TitleSession.Start(
+            runtime.Modules, loop, fileSystem, resources, logger, loadTables: false, inherited: context.TitleServices);
 
         var levelRoot = (LevelTask)loop.Tasks.New(loop.Tasks.Root, loop.Types.Get(EngineTaskTypes.Level));
-        var levelLoader = new LevelLoader(levelRoot, loop.TaskCommands, loop.Natives, resources, logger);
-        var terrainLoader = new TerrainLoader(resources, loop.Natives, logger);
-        var missionLoader = new MissionLoader(
-            missions, fileSystem, resources, levelLoader, logger, terrainLoader, soundBank: null, context.Formats);
-
-        LoadedMission loaded = missionLoader.Load(missionId);
-
-        // The same gate the played mission runs, so a preview does not show the intro and outro actors the
-        // original leaves unregistered.
-        var gate = new ConditionalContainerGate(loop.Variables, logger);
-        gate.Prepare(levelRoot);
+        ConditionalContainerGate gates = new(loop.Variables, logger);
+        LoadedMission loaded = MissionPreparation.Load(
+            request, loop, levelRoot, resources, runtime.Formats, missionId, logger, gates: gates);
 
         // Every section a level streams in by area is in: a backdrop has no player to stand in one, and the last
         // mission -- whose halls and tunnels all wait on areas -- was nothing but fog. Undone before Play.
-        Action beforePlay = gate.OpenEveryArea(levelRoot);
+        Action beforePlay = gates.OpenEveryArea(levelRoot);
 
         // The ground tiles' derived detail maps, started here and collected at the very end. They need only
         // the terrain, which the load has just produced, so they run alongside everything below rather than
@@ -322,15 +346,9 @@ public sealed class MissionPreviewLoader(
             ? DeriveGroundDetailAsync(loaded.Terrain)
             : Task.FromResult<Bgra32[][]>([]);
 
-        // The title's own walk, not the first game's. A promoted backdrop IS the mission, scene and
-        // all, so these two cannot be allowed to differ.
-        // With the vehicle table, as the played mission's walk has it: a promoted backdrop keeps this scene,
-        // and without the table its cars have no wreck to become.
-        context.TitleServices.TryGet(out VehiclePhysicsRegistry? vehiclePhysics);
-        WorldBuildResult built = context.WorldBuilder.Build(
-            new WorldBuildRequest(loaded, levelRoot, resources, magic, logger, vehiclePhysics));
-        WorldScene scene = built.Scene;
-        ObjectCollisionIndex solids = built.Solids ?? ObjectCollisionIndex.Build([]);
+        PreparedWorld prepared = PreparedWorld.Build(
+            package.WorldBuilder, loaded, levelRoot, resources, session.Services, logger);
+        WorldScene scene = prepared.Result.Scene;
 
         TerrainSurface? surface = loaded.Terrain is { IsUsable: true } usable
             ? TerrainSurface.Build(usable, levelRoot, logger)
@@ -341,9 +359,9 @@ public sealed class MissionPreviewLoader(
         // placements is arithmetic the render thread has no business doing. A mission with a hand-authored
         // set in menu-cameras.json uses that instead.
         IReadOnlyList<ShowcasePoint> pointsOfInterest =
-            !forceDerivedPoints && cameras.PointsFor(missionId, context.TitleId) is { Count: > 0 } authored
+            !forceDerivedPoints && cameras.PointsFor(missionId, titleId) is { Count: > 0 } authored
                 ? authored
-                : MissionShowcasePoints.Extract(scene, levelRoot, ShowcasePointCount, cameras.For(missionId, context.TitleId), logger);
+                : MissionShowcasePoints.Extract(scene, levelRoot, ShowcasePointCount, cameras.For(missionId, titleId), logger);
 
         DirectionalLightSettings? sun =
             DirectionalLightSettings.TryRead(levelRoot, out DirectionalLightSettings read) ? read : null;
@@ -361,8 +379,7 @@ public sealed class MissionPreviewLoader(
         // to about 140 ms -- and it is half of what makes a backdrop look like the mission: a lamplit
         // interior previewed with its lamps out is simply a different, darker picture.
         EmissiveLightProposer.Proposal lamps = LocalLightCVars.GlobalIlluminationLamps.Value != 0
-            ? EmissiveLightProposer.Propose(
-                scene, resources, context.Lamps, missionId, context.TitleId, logger, context.Formats)
+            ? prepared.PrepareLamps(missionId, titleId, runtime.Formats, context.Lamps)
             : EmissiveLightProposer.Proposal.None;
 
         // The other half: the distance field the real-time lighting traces against. Cached, it is a file
@@ -418,29 +435,8 @@ public sealed class MissionPreviewLoader(
             $"Built the backdrop for mission {missionId} in {clock.ElapsedMilliseconds} ms off the render thread.");
 
         return new MissionPreview(
-            missionId,
-            loaded,
-            loop,
-            levelRoot,
-            scene,
-            solids,
-            surface,
-            detail,
-            pointsOfInterest,
-            sun,
-            probeField,
-            resources,
-            fileSystem,
-            lamps,
-            distanceField,
-            pendingField,
-            fieldResolution,
-            decoded,
-            built.Ground,
-            built.Spins,
-            built.Visibility,
-            beforePlay,
-            built.Models);
+            prepared, context, request.Revision, session, loop, surface, detail, pointsOfInterest, sun, probeField, lamps, distanceField,
+            pendingField, fieldResolution, decoded, beforePlay);
     }
 
     /// <summary>Gets whether the selected render preset can consume derived ground detail.</summary>

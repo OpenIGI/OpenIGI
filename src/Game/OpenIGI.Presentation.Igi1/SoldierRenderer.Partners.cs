@@ -110,19 +110,10 @@ public sealed partial class SoldierRenderer
 
     // The rig's chest, which the charge rides on.
     private const int BombBone = 3;
-    private (LoadedMission Mission, string Model, BoneAnimationSet Animations)? _partnerLoad;
 
-    // The model each partner's body was built from, so a change of look rebuilds it.
-    private readonly Dictionary<object, string> _partnerModels = [];
-
-    // The player's clips on each look's own skeleton, by skeleton id: built once, shared by every body of that skeleton.
-    private readonly Dictionary<int, BoneAnimationSet> _lookAnimations = [];
-
-    /// <inheritdoc/>
-    public void FollowPartnerBodies(IReadOnlyList<PartnerBody> partners)
+    private void PresentPartners(IReadOnlyList<PartnerBody> partners)
     {
-        ArgumentNullException.ThrowIfNull(partners);
-        if (_partnerLoad is not { } load)
+        if (_sim.PartnerLoad is not { } load)
         {
             return;
         }
@@ -130,16 +121,15 @@ public sealed partial class SoldierRenderer
         HashSet<object> present = [];
         foreach (PartnerBody partner in partners)
         {
-            present.Add(partner.Key);
+            if (_sim.BodyOf(partner.Key) is not { } state)
+            {
+                continue;
+            }
 
-            // Its look, from this level or the one that ships it; the level's own player's otherwise. A look changed (the
-            // scoreboard naming it a moment after the body first showed) builds the body again.
-            (LoadedMission lookMission, string look) = ResolveLook(load.Mission, partner.Model, load.Model);
-            BoneAnimationSet animations = AnimationsFor(look, lookMission, load.Animations);
-            if (_partners.TryGetValue(partner.Key, out PlayerBodyRenderer? body) && _partnerModels.GetValueOrDefault(partner.Key) != look)
+            present.Add(partner.Key);
+            if (_partners.TryGetValue(partner.Key, out PlayerBodyRenderer? body) && !ReferenceEquals(body.State, state))
             {
                 body.Release();
-                _sim.UsePartnerBody(partner.Key, null);
                 _partners.Remove(partner.Key);
                 _fallen.Remove(partner.Key);
                 body = null;
@@ -147,17 +137,13 @@ public sealed partial class SoldierRenderer
 
             if (body is null)
             {
-                SoldierPlayerBody state = new();
                 body = new PlayerBodyRenderer(this, _device, _sim, _logger, state);
-                if (!body.Load(lookMission, look, animations, partner.Feet, partner.Facing))
+                if (!body.Present())
                 {
                     continue;
                 }
 
-                // Its rounds are met on the body it is drawn with, in its own stance.
-                _sim.UsePartnerBody(partner.Key, state);
                 _partners[partner.Key] = body;
-                _partnerModels[partner.Key] = look;
             }
 
             // A name shown over its head only while the session shows it: a team mate's, never an enemy's.
@@ -170,44 +156,13 @@ public sealed partial class SoldierRenderer
                 _partnerNames.Remove(partner.Key);
             }
 
-            // A fallen partner falls once and lies there; stood up again, it walks on from where it lay.
             if (partner.Dead)
             {
-                if (!_fallen.ContainsKey(partner.Key))
-                {
-                    body.Kill(OpenIGI.Game.Igi1.Player.HumanPlayerDeath.Choose(0, OpenIGI.Game.Player.HumanHitZoneTable.Player, 0), partner.Feet, partner.Facing);
-                }
-
                 _fallen[partner.Key] = (partner.Feet, partner.Revive);
-                body.Tick();
                 continue;
             }
 
-            if (_fallen.Remove(partner.Key))
-            {
-                body.Revive();
-            }
-
-            // A partner on a ladder or at a task is posed where its own body is, on the path the player's own is drawn on:
-            // the clip held at its time, its root height the ladder's or the interaction's. Anyone else walks as the
-            // player's body follows the player.
-            if (partner.ClipTime is { } time)
-            {
-                body.PoseClip(partner.Animation, time, partner.Feet, partner.Facing);
-            }
-            else
-            {
-                body.StopClimbing();
-                PlayerBodyPose pose = partner.Pose;
-                body.Follow(partner.Feet, partner.Facing, partner.Animation, partner.Loops, in pose);
-                body.Tick();
-            }
-
-            if (partner.Name is { Length: > 0 } name)
-            {
-                _partnerNames[partner.Key] = name;
-            }
-
+            _fallen.Remove(partner.Key);
             _partnerHealth[partner.Key] = partner.Health;
             if (partner.Shielded)
             {
@@ -248,7 +203,6 @@ public sealed partial class SoldierRenderer
         foreach (object gone in _partners.Keys.Where(key => !present.Contains(key)).ToArray())
         {
             _partners[gone].Release();
-            _sim.UsePartnerBody(gone, null);
             _partners.Remove(gone);
             _partnerGuns.Remove(gone);
             _partnerBombs.Remove(gone);
@@ -257,7 +211,6 @@ public sealed partial class SoldierRenderer
             _partnerHealth.Remove(gone);
             _partnerShielded.Remove(gone);
             _fallen.Remove(gone);
-            _partnerModels.Remove(gone);
         }
     }
 
@@ -274,59 +227,6 @@ public sealed partial class SoldierRenderer
     /// <returns>Whether it holds one.</returns>
     internal bool PartnerHoldsGunForTesting(object key) =>
         _partners.TryGetValue(key, out PlayerBodyRenderer? body) && body.HandAttachment() is not null;
-
-    /// <inheritdoc/>
-    public Func<int, LoadedMission?>? BorrowLevel { get; set; }
-
-    // Where a look's model comes from: this mission's packs, else the level the look's catalogue entry names as one that
-    // ships it (BorrowLevel, the host opening that level's own pack), else the fallback model of this mission.
-    private (LoadedMission Mission, string Model) ResolveLook(LoadedMission mission, string? wanted, string fallback)
-    {
-        if (wanted is not { Length: > 0 } || mission.TryGetModel(wanted, out _))
-        {
-            return (mission, wanted is { Length: > 0 } ? wanted : fallback);
-        }
-
-        if (OpenIGI.Game.Multiplayer.PlayerSkins.Igi1.All.FirstOrDefault(s => s.Model == wanted) is { } skin
-            && BorrowLevel?.Invoke(skin.HomeLevel) is { } home
-            && home.TryGetModel(wanted, out _))
-        {
-            return (home, wanted);
-        }
-
-        return (mission, fallback);
-    }
-
-    // The clips a look's body plays: the player's own, on the look's own skeleton. Every human skeleton but one shares the
-    // player's 33 bones and their order, and a clip is a root track and a rotation per bone, so the player's motion poses
-    // any of them -- each on its own proportions, which its skeleton's rest pose carries. A look whose skeleton the
-    // mission hasn't loaded, or one of another shape, keeps the player's set.
-    private BoneAnimationSet AnimationsFor(string model, LoadedMission mission, BoneAnimationSet player)
-    {
-        if (OpenIGI.Game.Multiplayer.PlayerSkins.Igi1.All.FirstOrDefault(s => s.Model == model) is not { } skin || skin.Skeleton == player.Skeleton.Id)
-        {
-            return player;
-        }
-
-        if (_lookAnimations.TryGetValue(skin.Skeleton, out BoneAnimationSet? built))
-        {
-            return built;
-        }
-
-        BoneAnimationSet? own = mission.PacksInLoadOrder.SelectMany(static p => p.AnimationSets).FirstOrDefault(s => s.Skeleton.Id == skin.Skeleton);
-        if (own is null || own.Skeleton.BoneCount != player.Skeleton.BoneCount || !own.Skeleton.Parents.SequenceEqual(player.Skeleton.Parents))
-        {
-            return player;
-        }
-
-        built = BoneAnimationSet.Create(own.Skeleton, [.. player.Animations]);
-        _lookAnimations[skin.Skeleton] = built;
-        return built;
-    }
-
-    // The player's body was built from these; each partner's is built the same way.
-    private void RememberPartnerLoad(LoadedMission mission, string model, BoneAnimationSet animations) =>
-        _partnerLoad = (mission, model, animations);
 
     private void ResolvePartnerFrameStates()
     {
@@ -404,10 +304,9 @@ public sealed partial class SoldierRenderer
 
     private void ReleasePartners()
     {
-        foreach ((object key, PlayerBodyRenderer body) in _partners)
+        foreach (PlayerBodyRenderer body in _partners.Values)
         {
             body.Release();
-            _sim.UsePartnerBody(key, null);
         }
 
         _partners.Clear();
@@ -421,7 +320,7 @@ public sealed partial class SoldierRenderer
         _partnerNames.Clear();
         _partnerHealth.Clear();
         _partnerShielded.Clear();
-        _partnerLoad = null;
+        _fallen.Clear();
         ReleaseGhost();
     }
 }

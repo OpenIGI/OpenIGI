@@ -330,7 +330,11 @@ public sealed record Ruleset(string Id, string Name)
             }
 
             string expected = asked.TryGetValue(variable, out string? value) ? value : variable.DefaultText;
-            string actual = held.Remove(variable.Name, out string? recorded) ? recorded : variable.DefaultText;
+            // Legacy runs did not record corpse or lamp damage. Preserve their original board and custom id.
+            string actual = held.Remove(variable.Name, out string? recorded) ? recorded
+                : variable.Name is Igi1GameplayCVars.CorpseImpactsName or Igi1GameplayCVars.LampDamageName
+                    && ReplaySettings.PredatesCombatSettings(settings) ? expected
+                : variable.DefaultText;
             if (!SameValue(variable, expected, actual))
             {
                 string normal = variable.TryNormalizeText(actual, out string normalized) ? normalized.ToLowerInvariant() : actual;

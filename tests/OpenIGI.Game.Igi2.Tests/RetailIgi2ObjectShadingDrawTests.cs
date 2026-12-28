@@ -2,7 +2,9 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats;
+using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi2.World;
+using OpenIGI.Game.World;
 using OpenIGI.Presentation;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
@@ -20,10 +22,9 @@ namespace OpenIGI.Game.Igi2.Tests;
 /// <remarks>
 /// <para>
 /// Drawn from beside location1/level1's storage tank — a model in the lightmapped format that the
-/// archive holds no bake for — so that one frame carries both kinds of sub-mesh: those with a page,
-/// which must be doubled and take no sun, and those without, which must be drawn at one and lit from
-/// the level's sun in their own frame. A renderer that applied either term to the wrong kind would
-/// pass a test that looked at only one.
+/// archive holds no bake for. One frame contains baked surfaces, unbaked surfaces with authored
+/// normals, and unbaked surfaces whose normals the mesh builder derives for modern lighting.
+/// The original fixed-function sun lights only the second group.
 /// </para>
 /// </remarks>
 public sealed class RetailIgi2ObjectShadingDrawTests
@@ -31,7 +32,7 @@ public sealed class RetailIgi2ObjectShadingDrawTests
     /// <summary>The storage tank on location1/level1, <c>414_03_1</c>, in metres.</summary>
     private static readonly Vector3d Tank = new(-476.25, 209.59, 17.55);
 
-    /// <summary>A bake is doubled and takes no sun; a sub-mesh without one is drawn at one and lit by it.</summary>
+    /// <summary>A bake is doubled. Unbaked surfaces receive the directional sun only with authored normals.</summary>
     [RequiresTitleDataFact("igi2")]
     public void Baked_sub_meshes_are_doubled_and_unbaked_ones_are_sunlit()
     {
@@ -40,7 +41,7 @@ public sealed class RetailIgi2ObjectShadingDrawTests
         Assert.NotNull(shading);
         Assert.NotNull(shading.Value.Sun);
 
-        RecordingGraphicsDevice device = Draw(level, shading.Value);
+        (RecordingGraphicsDevice device, ILookup<Matrix4f, WorldPlacement> placements) = Draw(level, shading.Value);
 
         List<RecordingGraphicsDevice.MeshDrawCall> baked = device.MeshDraws.Where(draw => draw.Lightmap != TextureHandle.None).ToList();
         List<RecordingGraphicsDevice.MeshDrawCall> unbaked = device.MeshDraws.Where(draw => draw.Lightmap == TextureHandle.None).ToList();
@@ -53,14 +54,27 @@ public sealed class RetailIgi2ObjectShadingDrawTests
             Assert.Equal(Vector3f.Zero, draw.VertexSun);
         });
 
-        // In the placement's own frame the direction is still a unit vector: an orientation is a
-        // rotation, and a rotation does not change a length. Its components do change with the
-        // placement, which is the point of carrying it per draw.
+        // Inspect the original MEF vertices, before the renderer generates missing normals.
+        // Match each submission to its placement and verify the direction in that model's frame.
+        Vector3f direction = shading.Value.Sun.Value.Direction;
+        int ambientOnly = 0;
         Assert.All(unbaked, draw =>
         {
             Assert.Equal(1f, draw.LightmapScale);
-            Assert.Equal(1f, draw.VertexSun.Length, 4);
+            Vector3f expected = Assert.Single(placements[draw.ModelView]
+                .Select(p => HasNormals(p.Model) ? p.Orientation.Transform(direction) : Vector3f.Zero)
+                .Distinct());
+            Assert.Equal(expected, draw.VertexSun);
+            if (expected == Vector3f.Zero)
+            {
+                ambientOnly++;
+            }
+            else
+            {
+                Assert.Equal(1f, draw.VertexSun.Length, 4);
+            }
         });
+        Assert.InRange(ambientOnly, 1, unbaked.Count - 1);
 
         // And the device is left clean for whatever draws after the world: the terrain lights itself.
         Assert.Equal(1f, device.LightmapScale);
@@ -75,7 +89,7 @@ public sealed class RetailIgi2ObjectShadingDrawTests
     [RequiresTitleDataFact("igi2")]
     public void The_default_shading_changes_no_draw()
     {
-        RecordingGraphicsDevice device = Draw(LevelOne(), ObjectShading.Default);
+        RecordingGraphicsDevice device = Draw(LevelOne(), ObjectShading.Default).Device;
 
         Assert.NotEmpty(device.MeshDraws);
         Assert.All(device.MeshDraws, draw =>
@@ -85,7 +99,20 @@ public sealed class RetailIgi2ObjectShadingDrawTests
         });
     }
 
-    private static RecordingGraphicsDevice Draw(Igi2Level level, ObjectShading shading)
+    private static bool HasNormals(MefModel model)
+    {
+        foreach (MefVertex vertex in model.Vertices)
+        {
+            if (vertex.Normal == Vector3f.Zero)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static (RecordingGraphicsDevice Device, ILookup<Matrix4f, WorldPlacement> Placements) Draw(Igi2Level level, ObjectShading shading)
     {
         (Igi2DrawableSceneResult built, ResourceRegistry resources) = Igi2LevelScene.Build(level);
         RecordingGraphicsDevice device = new();
@@ -97,7 +124,7 @@ public sealed class RetailIgi2ObjectShadingDrawTests
         Matrix4f projection = Matrix4f.CreatePerspective(MathF.PI / 3f, 16f / 9f, 0.1f, 400f);
         renderer.Draw(built.Scene, camera, projection);
 
-        return device;
+        return (device, built.Scene.Placements.ToLookup(p => camera.CreateModelView(p.Position, p.Orientation)));
     }
 
     private static Igi2Level LevelOne() =>

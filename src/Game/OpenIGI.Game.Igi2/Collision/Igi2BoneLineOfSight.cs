@@ -44,7 +44,7 @@ public static class Igi2BoneLineOfSight
             return;
         }
 
-        BonePose? pose = body.CurrentPose();
+        BonePose? pose = sight.ObserveOnly ? body.SamplePose() : body.CurrentPose();
         if (sight.Includes is { } includes && !includes(collider.Owner))
         {
             return;

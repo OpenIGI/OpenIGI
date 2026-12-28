@@ -11,9 +11,6 @@ namespace OpenIGI.Game.Igi2.Humans;
 /// <content>The body's IK: its feet put on the ground and held where they plant. <b>Not retail.</b></content>
 public abstract partial class Igi2Human
 {
-    // The simulation's tick, in seconds.
-    private const float IkTickSeconds = 1f / 30f;
-
     private readonly BodyIk _ik = new();
 
     // Under the body's middle and under each foot, cast together.
@@ -34,7 +31,7 @@ public abstract partial class Igi2Human
             return clip;
         }
 
-        BodyFrame frame = Frame();
+        BodyFrame frame = BodyFrame.FromWorld(Orientation);
         if (step)
         {
             StepIk(clip, rig, frame);
@@ -68,7 +65,7 @@ public abstract partial class Igi2Human
             grounded = false;
         }
 
-        _ik.Step(clip, rig, placement, left, right, grounded, IkTickSeconds);
+        _ik.Step(clip, rig, placement, left, right, grounded, IkTuning.TickSeconds);
     }
 
     // The ground under the body's middle and under each foot; whether there is any under its middle.
@@ -94,21 +91,7 @@ public abstract partial class Igi2Human
             return FootGround.None;
         }
 
-        Vector3f n = foot.Normal;
-        return new FootGround(
-            true,
-            (float)(foot.Position.Z - body.Position.Z),
-            new Vector3f(Vector3f.Dot(n, frame.Right), Vector3f.Dot(n, frame.Ahead), Vector3f.Dot(n, frame.Up)));
-    }
-
-    private BodyFrame Frame()
-    {
-        Matrix3f o = Orientation;
-        return new BodyFrame(
-            new Vector3f(o.M11, o.M21, o.M31),
-            new Vector3f(o.M12, o.M22, o.M32),
-            new Vector3f(o.M13, o.M23, o.M33),
-            (float)WorldScene.UnitsPerMetre);
+        return FootGround.FromWorld(frame, body.Position.Z, foot.Position.Z, foot.Normal);
     }
 
     private HumanRig? IkRig(Igi2BoneHierarchy hierarchy)

@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Core.Threading;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Level;
 using OpenIGI.Engine.Resources;
@@ -41,6 +42,43 @@ public sealed class TerrainStreamingTests
 
     /// <summary>What <c>r_terrain_cache</c> asks for at the ultra preset.</summary>
     private const int UltraCacheLimit = 24576;
+
+    [RequiresGameDataFact]
+    public void ReattachingTheSameTerrainReloadsTilesWithoutKeepingTheUploadedPixels()
+    {
+        using Harness harness = Harness.Load(1);
+        TerrainData terrain = harness.Surface.Terrain;
+        Assert.NotNull(terrain.Tiles);
+        Assert.True(harness.Terrain.TileCount > 0);
+        Assert.Empty(terrain.Tiles.Tiles);
+        using RecordingGraphicsDevice second = new();
+        using TerrainRenderer preview = new(second, harness.Surface, deferAuthored: true);
+        Assert.Equal(harness.Terrain.TileCount, preview.TileCount);
+        using TerrainRenderer playing = new(second, harness.Surface);
+        Assert.Equal(harness.Terrain.TileCount, playing.TileCount);
+        preview.PrepareForPlay();
+        Assert.Empty(terrain.Tiles.Tiles);
+    }
+
+    [RequiresGameDataFact]
+    public void OnlyTheEditorUpdatePublishesACompletedMountainRebuild()
+    {
+        using Harness harness = Harness.Load(1);
+        IEditableTerrain editing = Assert.IsAssignableFrom<IEditableTerrain>(harness.Terrain.Editable);
+        editing.Update(InlineWorkScheduler.Instance);
+        ITerrainHeightGrid? area = editing.AddMountain(new Vector3d(5376, -14080, 0));
+        Assert.NotNull(area);
+        int revision = harness.Surface.Terrain.GeometryRevision;
+        int x = area.Width / 2;
+        int y = area.Height / 2;
+        area.SetHeight(x, y, area.GetHeight(x, y) + 1);
+        editing.Refresh(area, x, y, x, y);
+        harness.Frame(harness.Eye, 0f);
+        harness.Frame(harness.Eye, 1f);
+        Assert.Equal(revision, harness.Surface.Terrain.GeometryRevision);
+        editing.Update(InlineWorkScheduler.Instance);
+        Assert.Equal(revision + 1, harness.Surface.Terrain.GeometryRevision);
+    }
 
     /// <summary>Standing still, the first frame drawn at a pose is the same frame as the thirtieth.</summary>
     [RequiresGameDataFact]

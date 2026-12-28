@@ -35,6 +35,19 @@ public sealed class ScopedServiceCatalog(IServiceCatalog parent) : IServiceColle
             return found;
         }
 
+        return GetOrProvideForLoop(factory);
+    }
+
+    /// <inheritdoc/>
+    public T GetOrProvideForLoop<T>(Func<T> factory)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        if (_services.TryGetValue(typeof(T), out object? found))
+        {
+            return (T)found;
+        }
+
         T created = factory();
         ArgumentNullException.ThrowIfNull(created);
         _services[typeof(T)] = created;

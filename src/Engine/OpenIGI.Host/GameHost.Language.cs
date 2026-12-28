@@ -1,7 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Game;
-using OpenIGI.Game.World;
+using OpenIGI.Game.Hosting;
 
 namespace OpenIGI.Host;
 
@@ -34,28 +34,8 @@ public sealed partial class GameHost
     /// The bytes are kept as the session's archives, which every backdrop registers, so a mission promoted from the menu reads
     /// the same language.
     /// </remarks>
-    private void MountLanguage()
-    {
-        // An installation without the chosen language reads its English rather than a screen of placeholders.
-        string language = LanguageCVars.Directory;
-        if (!_fileSystem.Exists(MenuStringTable.GetArchiveName(language)))
-        {
-            _logger.Warning(TitleLogCategory, $"No '{language}' text in this installation; using {MenuStringTable.DefaultLanguageDirectory}.");
-            language = MenuStringTable.DefaultLanguageDirectory;
-        }
-
-        _sessionArchives.Clear();
-        foreach (string archive in LanguageArchives(language))
-        {
-            if (ReadLanguageArchive(archive) is { } bytes)
-            {
-                _sessionArchives[archive] = bytes;
-            }
-        }
-
-        MountLanguage(_textResources!);
-        _menuStrings!.LanguageDirectory = language;
-    }
+    private void MountLanguage() =>
+        _menuStrings!.LanguageDirectory = TitleLanguage.Load(_textResources!, _titleRuntime.Layout, _sessionArchives, _logger);
 
     /// <summary>Mounts the language the saved settings chose, where the title's archives were mounted before they were read.</summary>
     /// <remarks>
@@ -74,21 +54,8 @@ public sealed partial class GameHost
 
     /// <summary>Puts the session's language archives into a registry in place of any other language's.</summary>
     /// <param name="registry">The registry.</param>
-    private void MountLanguage(ResourceRegistry registry)
-    {
-        foreach (string language in MenuStringTable.LanguageNames)
-        {
-            foreach (string archive in LanguageArchives(language))
-            {
-                registry.Free(archive);
-            }
-        }
-
-        foreach ((string archive, byte[] bytes) in _sessionArchives)
-        {
-            registry.Register(archive, bytes);
-        }
-    }
+    private void MountLanguage(ResourceRegistry registry) =>
+        TitleLanguage.Mount(registry, _titleRuntime.Layout, _sessionArchives);
 
     /// <summary>Changes the language between frames, after the setting changed.</summary>
     /// <param name="state">The frame loop's state, for the shell's campaign list.</param>
@@ -117,26 +84,4 @@ public sealed partial class GameHost
 
         _logger.Information(TitleLogCategory, $"Text is now read in '{_menuStrings?.LanguageDirectory}'.");
     }
-
-    // A language archive whole: a content layer's copy first (an editor project's or a mod's, which adds the names of the
-    // missions it makes), else the installation's. Its entries are context strings, which the overrides' per-entry index does
-    // not carry, so the archive is taken as one file.
-    private byte[]? ReadLanguageArchive(string archive)
-    {
-        string relative = archive[(archive.IndexOf(':', StringComparison.Ordinal) + 1)..].TrimStart('/');
-        if (!_overrides.Bypassed && _overrides.TryReadFile(relative, out ReadOnlyMemory<byte> layered))
-        {
-            return layered.ToArray();
-        }
-
-        return _fileSystem.Exists(archive) ? _fileSystem.ReadAllBytes(archive) : null;
-    }
-
-    // The archives a language's text is in, for the title running now.
-    private IEnumerable<string> LanguageArchives(string language) =>
-        [
-            MenuStringTable.GetArchiveName(language),
-            MenuStringTable.GetMissionArchiveName(language),
-            .. _titleRuntime.Layout.StringArchives(language),
-        ];
 }

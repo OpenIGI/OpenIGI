@@ -1,4 +1,6 @@
 using OpenIGI.Game.Hardcore;
+using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Titles;
 using Xunit;
 
 namespace OpenIGI.Game.Tests.Hardcore;
@@ -11,6 +13,22 @@ namespace OpenIGI.Game.Tests.Hardcore;
 public sealed class HardcoreRunTests
 {
     private static readonly int[] Campaign = [.. Enumerable.Range(1, 14)];
+
+    [Theory]
+    [InlineData("igi1", true)]
+    [InlineData("igi2", false)]
+    [InlineData("unregistered", false)]
+    public void The_campaign_and_its_recorded_kit_require_the_same_game_support(string titleId, bool supported)
+    {
+        Assert.Equal(supported, HardcoreCVars.IsOfferedIn(titleId));
+        Assert.Equal(supported, HardcoreCVars.Run.IsReadIn([titleId]));
+        Assert.Equal(supported, HardcoreCVars.Index.IsReadIn([titleId]));
+        Assert.Equal(supported, HardcoreCVars.Kit.IsReadIn([titleId]));
+        if (supported)
+        {
+            Assert.True(GameTitle.RunsOffered(titleId));
+        }
+    }
 
     [Fact]
     public void A_kit_reads_back_from_its_code()

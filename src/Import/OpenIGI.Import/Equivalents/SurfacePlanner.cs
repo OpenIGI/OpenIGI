@@ -153,7 +153,7 @@ public sealed class SurfacePlanner(Igi1TextureCatalogue catalogue, Func<string, 
             UvTransform uv = new(size * fit.Scale, fit.RotationDegrees, fit.OffsetU, fit.OffsetV);
             if (fit.Tone > 0 && scene.Textures[plan.Texture].Image is { } source)
             {
-                TextureImage tinted = Tinted(TexFile.LoadLevelZero(bytes.Span), source, fit.Tone);
+                TextureImage tinted = Tinted(TexFile.LoadLevelZero(bytes), source, fit.Tone);
                 PackPicture.Frame frame = new(tinted, tinted.Width, tinted.Height);
                 byte[] picture = PackPicture.Write(new PackPicture.Content([frame], tinted.Width, tinted.Height, 0, 0, ReadOnlyMemory<byte>.Empty));
                 standIns.Add(plan.Texture, new Igi1StandIn($"{TonedPrefix}{++toned:0000}", picture, uv));

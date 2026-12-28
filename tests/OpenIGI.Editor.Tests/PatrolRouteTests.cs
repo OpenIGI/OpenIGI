@@ -15,8 +15,9 @@ public sealed class PatrolRouteTests
     public void New_guard_scripts_are_level_ones_own()
     {
         string ai = Path.Combine(GameData.RequireRoot(), "missions", "location0", "level1", "ai");
-        Assert.Equal(File.ReadAllBytes(Path.Combine(ai, "2226.qvm")), AiGuardScript.NewGuard(AiGuardOrders.None, squads: false));
-        Assert.Equal(File.ReadAllBytes(Path.Combine(ai, "2203.qvm")), AiGuardScript.NewGuard(AiGuardOrders.None with { PatrolPathId = 2403 }, squads: false));
+        GuardScriptFormat guards = new Game.Igi1.Igi1Runtime().CreatePackage().Authoring.GuardScripts;
+        Assert.Equal(File.ReadAllBytes(Path.Combine(ai, "2226.qvm")), guards.Create(AiGuardOrders.None));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(ai, "2203.qvm")), guards.Create(AiGuardOrders.None with { PatrolPathId = 2403 }));
     }
 
     /// <summary>Every patrol of level 1 reads as a route and writes back as the same commands.</summary>

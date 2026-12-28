@@ -17,7 +17,7 @@ namespace OpenIGI.Host;
 public sealed partial class GameHost
 {
     /// <summary>The level's baked lighting: the probe field, the path-traced lightmaps and the distance fields, started.</summary>
-    private void MissionLightBakes(MissionBuild b)
+    private void MissionLightBakes(MissionLevelBuild b)
     {
         if (_scene is null)
         {
@@ -133,7 +133,7 @@ public sealed partial class GameHost
     }
 
     /// <summary>The terrain, sky, sun, grade and camera; the lamps and the surface cache; what impact effects trace against; the player's state reset.</summary>
-    private void MissionPicture(MissionBuild b)
+    private void MissionPicture(MissionLevelBuild b)
     {
         if (_scene is null)
         {
@@ -166,7 +166,7 @@ public sealed partial class GameHost
             // the two coexist without either pretending to the other's shape.
             _terrain?.Dispose();
             _terrain = _presentation.Presenters.Create<GroundPresentationRequest, ITerrainPresenter>(
-                new GroundPresentationRequest(_device, levelRoot, _resources, _logger));
+                new GroundPresentationRequest(_device, levelRoot, _resources, _logger) { Geometry = _mission.Geometry });
 
             _terrain ??= loaded.Terrain is { IsUsable: true } usable
                 ? _presentation.Presenters.Create<TerrainPresentationRequest, ITerrainPresenter>(new TerrainPresentationRequest(
@@ -239,7 +239,7 @@ public sealed partial class GameHost
         // open to the sky, and says so (MapSky). Decided after either route built the ground, and before the surface cache is
         // lit, so the cache converges sunless too.
         _timeOfDay.Sunless = _terrain is null
-            && !levelRoot.DescendantsAndSelf().Any(static t => t.Type.Name == Game.MapLogic.MapLogicTypes.Sky);
+            && !levelRoot.DescendantsOfType(Game.MapLogic.MapLogicTypes.Sky, includeSelf: true).Any();
         if (_timeOfDay.Sunless)
         {
             _logger.Information("Light", "Fully enclosed level. Sun and precipitation disabled.");
@@ -272,8 +272,8 @@ public sealed partial class GameHost
         {
             _gi.ApplyLamps(
                 LocalLightCVars.GlobalIlluminationLamps.Value != 0
-                    ? EmissiveLightProposer.Propose(
-                        _scene, _resources, _lampManifest, id, ActiveTitle.Id, _logger, _titleRuntime.Formats)
+                    ? (b.PreparedWorld ?? throw MissingSystem(MissionSystemNames.Scene))
+                        .PrepareLamps(id, ActiveTitle.Id, _titleRuntime.Formats, _lampManifest)
                     : EmissiveLightProposer.Proposal.None,
                 id);
         }
@@ -283,18 +283,11 @@ public sealed partial class GameHost
         // loop calls when the lighting model is switched on mid-level.
         _gi.EnsureSurfaceCache();
 
-        // The walk has already spoken for a title that keeps its ground in the level; for the one that
-        // keeps it in the mission, the terrain IS the ground.
-        _mission.Ground ??= _mission.Terrain;
-        _mission.ForgetPlayer();
         _titleFeatures = null;
         _titleHud?.Dispose();
         _titleHud = null;
         _playerMode = false;
 
-        // A fresh mission is a fresh life: the last one's death, its red wash and its death camera do not
-        // carry over.
-        _mission.StartFreshLife();
         Viewpoint?.ResetDeathView();
         _flashlight.Reset();
 
@@ -302,7 +295,7 @@ public sealed partial class GameHost
     }
 
     /// <summary>The forest and the water, the menu's renderer and backdrop dropped, and the mission reported built.</summary>
-    private void MissionAdornments(MissionBuild b)
+    private void MissionAdornments(MissionLevelBuild b)
     {
         bool promoted = b.Promoted;
         LoadedMission loaded = b.Loaded;
@@ -391,14 +384,20 @@ public sealed partial class GameHost
     /// <remarks>Also what an override change rebuilds them with; see <c>RebuildTitleScenery</c>.</remarks>
     private void BuildAdornments(LoadedMission loaded, LevelTask levelRoot)
     {
+        IWorldGeometry? geometry = _mission.Geometry;
         ScenePresentationRequest adornments = new(
             _device,
             levelRoot,
             _resources,
-            name => loaded.TryGetModel(name, out MefModel? model) ? model : null,
-            (name, slot) => loaded.TryGetTextureName(name, slot, out string texture) ? texture : null,
+            geometry?.Models ?? (name => loaded.TryGetModel(name, out MefModel? model) ? model : null),
+            geometry is not null
+                ? geometry.MaterialTexture
+                : (name, slot) => loaded.TryGetTextureName(name, slot, out string texture) ? texture : null,
             _logger,
-            _title?.Services);
+            _title?.Services)
+        {
+            Geometry = geometry,
+        };
 
         _forest?.Dispose();
         _forest = _presentation.Presenters.Create<ScenePresentationRequest, IForestPresenter>(adornments);
@@ -434,7 +433,7 @@ public sealed partial class GameHost
         }
 
         ITerrainPresenter? ground = _presentation.Presenters.Create<GroundPresentationRequest, ITerrainPresenter>(
-            new GroundPresentationRequest(_device, levelRoot, _resources, _logger));
+            new GroundPresentationRequest(_device, levelRoot, _resources, _logger) { Geometry = _mission.Geometry });
 
         if (ground is null)
         {

@@ -98,12 +98,6 @@ public abstract partial class Igi2Human : IIgi2BonedBody
             return new Igi2BodyPose(posed, null, 0);
         }
 
-        // Read as the frame is drawn -- a trace for the laser's dot or a marker, the body's own draw -- it takes nothing.
-        if (OpenIGI.Game.World.SimulationPhase.IsPresenting)
-        {
-            return PresentedPose();
-        }
-
         if (_isPoseStale)
         {
             _pose = null;
@@ -226,6 +220,9 @@ public abstract partial class Igi2Human : IIgi2BonedBody
 
     /// <inheritdoc/>
     public BonePose? CurrentPose() => BodyPose()?.Pose;
+
+    /// <inheritdoc/>
+    public BonePose? SamplePose() => PresentedPose()?.Pose;
 
     /// <inheritdoc/>
     public Igi2BoneMesh? BoneMesh(int level) => Model?.Mesh(level);

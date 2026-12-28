@@ -50,7 +50,7 @@ public sealed class MissionLoader
     /// </remarks>
     public const string MissionSoundDirectory = "MISSION:sounds";
 
-    private readonly IMissionCatalogue<MissionDescriptor> _registry;
+    private readonly IMissionLookup<MissionDescriptor> _registry;
 
     // Which encodings this title's packs may hold. Null keeps the reader's own defaults, which is what
     // Project I.G.I. has always used; I.G.I. 2 ships mesh version 0.16 where the first game ships 0.10,
@@ -81,7 +81,7 @@ public sealed class MissionLoader
     /// </param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     public MissionLoader(
-        IMissionCatalogue<MissionDescriptor> registry,
+        IMissionLookup<MissionDescriptor> registry,
         VirtualFileSystem fileSystem,
         ResourceRegistry resources,
         LevelLoader levelLoader,
@@ -131,25 +131,11 @@ public sealed class MissionLoader
 
         List<string> pending = [];
 
-        // 3-4. Terrain, from the extensionless base path the loader appends each extension to. It runs
-        //      before the packs because its own script has to see a clean namespace for its two natives.
-        TerrainData? terrain = null;
-        if (_terrainLoader is null)
-        {
-            pending.Add($"terrain from '{descriptor.TerrainBasePath}'");
-        }
-        else
-        {
-            terrain = _terrainLoader.Load(descriptor.TerrainBasePath);
-            if (terrain is null)
-            {
-                pending.Add($"terrain from '{descriptor.TerrainBasePath}' (files absent)");
-            }
-            else if (!terrain.IsUsable)
-            {
-                pending.Add($"terrain from '{descriptor.TerrainBasePath}' ({string.Join("; ", terrain.Defects)})");
-            }
-        }
+        // Loose terrain registers its script before the packs. A title whose world builder reads
+        // terrain from the level tasks and packed maps has no loose files to mount or report missing.
+        TerrainData? terrain = _formats?.TerrainExtensions.IsEmpty == true
+            ? null
+            : LoadLooseTerrain(descriptor.TerrainBasePath, pending);
 
         // 5-7. The packs, in the order the title opens them, each from its own directory. The search
         //      directory moves first every time: a pack's archives are addressed relative to it, so
@@ -200,6 +186,27 @@ public sealed class MissionLoader
         }
 
         return new LoadedMission(descriptor, common, level, pending, terrain, packs);
+    }
+
+    private TerrainData? LoadLooseTerrain(string basePath, List<string> pending)
+    {
+        if (_terrainLoader is null)
+        {
+            pending.Add($"terrain from '{basePath}'");
+            return null;
+        }
+
+        TerrainData? terrain = _terrainLoader.Load(basePath);
+        if (terrain is null)
+        {
+            pending.Add($"terrain from '{basePath}' (files absent)");
+        }
+        else if (!terrain.IsUsable)
+        {
+            pending.Add($"terrain from '{basePath}' ({string.Join("; ", terrain.Defects)})");
+        }
+
+        return terrain;
     }
 
     private void MountShared(List<string> pending)

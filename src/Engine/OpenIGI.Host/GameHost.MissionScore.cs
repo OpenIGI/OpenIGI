@@ -89,7 +89,7 @@ public sealed partial class GameHost
     // Each figure a tick as it comes in, and the rank and each feat a choice: the menus' own sounds. None once cut short.
     private void SoundScoreBeats(Game.Scoring.MissionScoreCard? card)
     {
-        if (card is null || _options.SimulationOnly || _scoreRevealSkipped || _options.Lockstep)
+        if (card is null || _scoreRevealSkipped || _options.Lockstep)
         {
             return;
         }

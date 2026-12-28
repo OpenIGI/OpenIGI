@@ -19,21 +19,25 @@ public static class AutomationServer
         + "Edits report problems the checks found with what they changed; fix them as you go. Look at your work with view_render and view_overhead, "
         + "run mission_validate before mission_save, and save often. Read the openigi://guide/ resources (conventions first) before designing a mission, a multiplayer map or a cutscene; the prompts design-sp-mission, design-mp-map, direct-cutscene and polish-pass lay out the whole workflow.";
 
-    /// <summary>Gets the standard tools every host offers.</summary>
+    /// <summary>Gets the standard tools that the selected game supports.</summary>
+    /// <param name="authoring">The game's authoring operations.</param>
     /// <returns>The tools.</returns>
-    public static IEnumerable<AutomationTool> StandardTools() =>
-        SessionTools.All()
+    public static IEnumerable<AutomationTool> StandardTools(Game.Hosting.MissionAuthoring authoring)
+    {
+        ArgumentNullException.ThrowIfNull(authoring);
+        return SessionTools.All(authoring.CanCreateBlankMission)
             .Concat(CatalogueTools.All())
             .Concat(ObjectTools.All())
             .Concat(CheckTools.All())
             .Concat(ViewTools.All())
-            .Concat(CutsceneTools.All())
+            .Concat(CutsceneTools.All(authoring.CanCueConditionalSound))
             .Concat(RuleTools.All())
             .Concat(MultiplayerTools.All())
-            .Concat(AssetTools.All())
+            .Concat(authoring.CanImportGeometry ? AssetTools.All() : [])
             .Concat(TextTools.All())
             .Concat(ObjectiveTools.All())
             .Concat(SoundTools.All());
+    }
 
     /// <summary>Makes the server.</summary>
     /// <param name="toolbox">The tools.</param>

@@ -76,7 +76,17 @@ public static class SkyDomeGeometry
     public static (Vector3f[] Positions, Bgra32[] Colours) Build(
         float radius,
         float halfAngle,
-        ReadOnlySpan<Vector3f> colours)
+        ReadOnlySpan<Vector3f> colours) =>
+        Build(radius, halfAngle, colours, indexed: false);
+
+    // One renderer derives each angle from its index. The other increments the angles and sweep.
+    // Rounding at the horizon and the byte conversion is observable in recorded frames.
+    internal static (Vector3f[] Positions, Bgra32[] Colours) BuildIndexed(
+        float radius, float halfAngle, ReadOnlySpan<Vector3f> colours) =>
+        Build(radius, halfAngle, colours, indexed: true);
+
+    private static (Vector3f[] Positions, Bgra32[] Colours) Build(
+        float radius, float halfAngle, ReadOnlySpan<Vector3f> colours, bool indexed)
     {
         if (colours.Length != ColourCount)
         {
@@ -98,7 +108,7 @@ public static class SkyDomeGeometry
         {
             // Stepped before use, so the first ring already sits six degrees below the apex and the
             // fifteenth lands exactly on the horizon.
-            theta -= RingStep;
+            theta = indexed ? (MathF.PI / 2f) - ((ring + 1) * RingStep) : theta - RingStep;
 
             // Which pair of bands this ring lies between, and how far across it is.
             int band;
@@ -116,22 +126,27 @@ public static class SkyDomeGeometry
             }
 
             float down = 1f - across;
-            float ringRadius = MathF.Cos(theta) * radius;
+            float cosTheta = MathF.Cos(theta);
+            float ringRadius = cosTheta * radius;
             float height = MathF.Sin(theta) * radius;
 
             float phi = 0f;
             float sweep = 0f;
             for (int i = 0; i < RingVertexCount; i++)
             {
-                positions[next] = new Vector3f(MathF.Cos(phi) * ringRadius, MathF.Sin(phi) * ringRadius, height);
+                float x = MathF.Cos(phi);
+                float y = MathF.Sin(phi);
+                positions[next] = indexed
+                    ? new Vector3f(x * radius * cosTheta, y * radius * cosTheta, height)
+                    : new Vector3f(x * ringRadius, y * ringRadius, height);
 
                 // A triangle wave round the compass: one at due north, nought at due south.
                 float around = sweep >= 1f ? sweep - 1f : 1f - sweep;
                 shades[next] = Shade(colours[band], colours[band + 1], colours[band + 2], colours[band + 3], around, down);
 
                 next++;
-                phi += VertexStep;
-                sweep += 0.1f;
+                phi = indexed ? (i + 1) * VertexStep : phi + VertexStep;
+                sweep = indexed ? (i + 1) * 0.1f : sweep + 0.1f;
             }
         }
 

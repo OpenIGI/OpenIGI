@@ -1,4 +1,11 @@
+using OpenIGI.Core.Configuration;
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Titles;
+using OpenIGI.Game.Ai;
+using OpenIGI.Game.Hosting;
+using OpenIGI.Game.Replays;
+using OpenIGI.Presentation.Cameras;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.Game.Player;
 using OpenIGI.Host;
 using OpenIGI.Rendering.Headless;
@@ -7,17 +14,9 @@ using Xunit;
 
 namespace OpenIGI.Parity.Tests;
 
-/// <summary>
-/// A mission played from the same inputs plays the same whether it is drawn or only simulated, as the dedicated server and the
-/// replay checker run it: the level's fingerprint (<see cref="GameHost.SimulationDigest"/>) agrees tick for tick.
-/// </summary>
-/// <remarks>
-/// A replay is nothing but the inputs, so anything the simulation reads that the inputs do not carry -- what was drawn, whether
-/// a sound could be heard, the presentation's own camera -- would make a run played again on the server part from the run the
-/// player played. The first tick the two fingerprints differ on is the first such read, which is where this test points. The
-/// inputs are held by level tick, not by frame, because a drawn run withholds its level while the lighting settles and one
-/// only simulated does not.
-/// </remarks>
+/// <summary>Compares a drawing client, a client skipping its draws and the standalone server runtime.</summary>
+/// <remarks>Input edges and aim samples come from the client that drew the frame. The standalone runtime must
+/// reproduce its state at the end of every tick, including after views detach and reconnect.</remarks>
 [Collection(ParityGroup.Name)]
 public sealed class DeterminismTests
 {
@@ -39,17 +38,22 @@ public sealed class DeterminismTests
     [RequiresGameDataTheory]
     [InlineData(1)]
     [InlineData(3)]
+    [InlineData(14)]
     public void Igi1_mission_plays_the_same_drawn_or_only_simulated(int mission) =>
         Compare(GameDataSource.Igi1, GameTitle.Igi1, mission);
 
     [RequiresTitleDataTheory("igi2")]
+    [InlineData(11)]
     [InlineData(21)]
+    [InlineData(31)]
     public void Igi2_mission_plays_the_same_drawn_or_only_simulated(int mission) =>
         Compare(GameDataSource.Igi2, GameTitle.Igi2, mission);
 
     private static void Compare(GameDataSource data, GameTitle title, int mission)
     {
-        ulong[] drawn = Play(data, title, mission, simulationOnly: false);
+        List<TitlePlayerInput> commands = [];
+        ulong[] drawn = Play(data, title, mission, simulationOnly: false, commands);
+        IReadOnlyList<(string Name, string Value)> settings = Ruleset.Snapshot(CVarRegistry.Default);
         ulong[] simulated = Play(data, title, mission, simulationOnly: true);
 
         Assert.True(drawn.Length >= Ticks, $"The drawn run ran {drawn.Length} ticks of {Ticks}.");
@@ -65,18 +69,64 @@ public sealed class DeterminismTests
                 $"{title.Id} m{mission}: the level drawn and the level only simulated part on tick {tick + 1}: "
                 + $"{drawn[tick]:x16} drawn, {simulated[tick]:x16} simulated.");
         }
+
+        Assert.True(SimulationCatalog.TryResolve(title.Id, out SimulationPackage? package));
+        using ReplaySettingLease restore = new(NullLogger.Instance);
+        restore.Apply(settings);
+        using SimulationSession game = SimulationInstallation.Open(package, data.RequireRoot(), NullLogger.Instance,
+            new SimulationSettings { Difficulty = AiDifficulty.Normal, PlayCutscenes = false });
+        game.StartMission(mission);
+        TitlePlayerFeatures player = new(Assert.IsAssignableFrom<ITitlePlayer>(game.Player));
+        TitlePlayerPresentation? view = null;
+        for (int tick = 0; tick < Ticks; tick++)
+        {
+            game.Step(commands[tick]);
+            if (tick is 70 or 300)
+            {
+                view = new TitlePlayerPresentation();
+                view.Reset(player);
+            }
+            if (tick == 210)
+            {
+                view = null;
+            }
+            ulong actual = PlaythroughDigest.Of(game.Ticks, game.Loop.Variables, game.Gameplay, game.Player);
+            Assert.True(actual == drawn[tick],
+                $"{title.Id} m{mission} tick {tick + 1} has {drawn[tick]:x16} drawn, {actual:x16} standalone.");
+
+            if (view is not null)
+            {
+                view.CaptureTick(player);
+                int reads = tick % 5;
+                for (int i = 0; i < reads; i++)
+                {
+                    float blend = (float)i / reads;
+                    _ = view.Camera(blend);
+                    _ = view.FieldOfView(blend);
+                    _ = view.FirstPerson(blend);
+                }
+
+                ulong afterView = PlaythroughDigest.Of(game.Ticks, game.Loop.Variables, game.Gameplay, game.Player);
+                Assert.True(actual == afterView,
+                    $"{title.Id} m{mission} tick {tick + 1} changed after {reads} view samples.");
+            }
+        }
     }
 
     // The level's fingerprint after each of its first ticks, the script's controls held as each tick comes.
-    private static ulong[] Play(GameDataSource data, GameTitle title, int mission, bool simulationOnly)
+    private static ulong[] Play(GameDataSource data, GameTitle title, int mission, bool simulationOnly, List<TitlePlayerInput>? commands = null)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = ParityHost.Create(data, title, mission, device, frames: 400 * Ticks, simulationOnly);
+        using GameHost host = ParityHost.Create(data, title, mission, device, frames: 400 * Ticks, simulationOnly, "-difficulty", "normal");
         List<ulong> digests = [];
+        OpenIGI.Input.InputState input = new();
+        host.ScriptedViewInput = input;
         host.TickDigested = (tick, digest) =>
         {
+            commands?.Add(host.LastCommandForTesting);
             digests.Add(digest);
             host.TitleHeldForTesting = HeldAfter(tick);
+            input.Keyboard.SetKey(OpenIGI.Input.KeyCode.D7, tick is >= 46 and < 49);
         };
 
         host.Start();
@@ -85,6 +135,11 @@ public sealed class DeterminismTests
         }
 
         host.Stop();
+        if (commands is not null)
+        {
+            Assert.Contains(commands, command => (command.Raw & TitleRawKeys.Digit7) != 0);
+        }
+
         return [.. digests];
     }
 

@@ -74,7 +74,7 @@ public sealed class ElevatorSplineFrame
 
         List<DeclaredTask> waypoints = splineObj.Children
             .OfType<DeclaredTask>()
-            .Where(static child => string.Equals(child.Type.Name, "SplineObjWaypoint", StringComparison.Ordinal))
+            .Where(static child => PlacementTaskTypes.KindOf(child) == PlacementKind.Waypoint)
             .ToList();
         if (waypoints.Count == 0)
         {

@@ -34,6 +34,9 @@ internal interface IDebugOverlaysHost
     /// <summary>Gets the soldiers' bodies, or null before a mission has them.</summary>
     ISoldierBodies? Soldiers { get; }
 
+    /// <summary>Gets the level's actor and hit queries.</summary>
+    ISoldierRoster? Roster { get; }
+
     /// <summary>Gets a value indicating whether the frame is looked at through the player rather than the free camera.</summary>
     bool PlayerMode { get; }
 
@@ -335,8 +338,8 @@ internal sealed class DebugOverlays(
                 target = I($"target: OBJECT {objLabel} @ {objHit.Distance / WorldScene.UnitsPerMetre:F1}m ({objHit.Position.X:F0}, {objHit.Position.Y:F0}, {objHit.Position.Z:F0}) mat={objHit.Material} tex={surface}");
             }
 
-            if (soldiers is not null
-                && soldiers.TryPick(originU, fwd, ReachU, out string botName, out double botT, out Vector3d feetU, out int botZone)
+            if (host.Roster is { } roster
+                && roster.TryPick(originU, fwd, ReachU, out string botName, out double botT, out Vector3d feetU, out int botZone)
                 && botT < bestT)
             {
                 // The floor the game's collision puts under this soldier's feet — so a sunk guard shows
@@ -362,8 +365,8 @@ internal sealed class DebugOverlays(
             Vector3d watchedEye = host.PlayerMode && host.Viewpoint?.EyeUnits is { } playerEye
                 ? playerEye
                 : camera.Position;
-            if (soldiers is not null
-                && soldiers.TryDetectionInfo(originU, fwd, ReachU, watchedEye, out string detectInfo))
+            if (host.Roster is { } actors
+                && actors.TryDetectionInfo(originU, fwd, ReachU, watchedEye, out string detectInfo))
             {
                 detect = detectInfo;
             }

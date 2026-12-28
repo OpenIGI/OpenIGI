@@ -62,6 +62,7 @@ public sealed class Igi1PlayerLife
     {
         Health = new(HumanHitZoneTable.Player, MaximumHealth) { DamageScale = DamageScaleFor(difficulty) };
         IsDead = false;
+        HitQuietUntil = 0;
         DamageFlash = new();
         FlashbangFlash = new();
     }

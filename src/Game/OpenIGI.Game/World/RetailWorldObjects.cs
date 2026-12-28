@@ -24,8 +24,6 @@ public sealed class RetailWorldObjects : ILevelReset
     /// <summary>The grid cell size in world units (16 m).</summary>
     private const double Cell = 65536.0;
 
-    private static readonly HashSet<string> MovingTypes = new(StringComparer.Ordinal) { "Car", "Heli", "Train", "Plane" };
-
     private readonly List<object> _objects = [];
     private readonly Dictionary<(long, long), List<int>> _grid = [];
     private readonly List<object> _candidates = [];
@@ -108,13 +106,13 @@ public sealed class RetailWorldObjects : ILevelReset
                 continue;
             }
 
-            if (string.Equals(declared.Type.Name, WorldScene.SplineObjType, StringComparison.Ordinal))
+            if (PlacementTaskTypes.KindOf(declared) == PlacementKind.Spline)
             {
                 set.AddSpline(declared, models);
                 continue;
             }
 
-            if (MovingTypes.Contains(declared.Type.Name)
+            if (PlacementTaskTypes.RoleOf(declared) == PlacementRole.Vehicle
                 || Value(declared, WorldScene.ModelParameter) is not string name
                 || name.Length == 0
                 || Value(declared, "Position") is not Vector3d position
@@ -400,7 +398,7 @@ public sealed class RetailWorldObjects : ILevelReset
         foreach (GameTask child in spline.Children)
         {
             if (child is DeclaredTask waypoint
-                && string.Equals(waypoint.Type.Name, WorldScene.SplineWaypointType, StringComparison.Ordinal))
+                && PlacementTaskTypes.KindOf(waypoint) == PlacementKind.Waypoint)
             {
                 waypoints.Add(waypoint);
             }
@@ -532,7 +530,7 @@ public sealed class RetailWorldObjects : ILevelReset
         bool passed = false;
         foreach (GameTask child in spline.Children)
         {
-            if (child is not DeclaredTask sibling || !string.Equals(sibling.Type.Name, waypoint.Type.Name, StringComparison.Ordinal))
+            if (child is not DeclaredTask sibling || sibling.Type != waypoint.Type)
             {
                 continue;
             }

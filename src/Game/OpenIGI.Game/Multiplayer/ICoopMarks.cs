@@ -7,7 +7,7 @@ namespace OpenIGI.Game.Multiplayer;
 /// mark where it lies with how far its revival has gone. The host's display draws them, whichever title answers.
 /// </summary>
 /// <remarks>
-/// A title whose soldier renderer draws the other players answers there (<see cref="ISoldierBodies.NameTags"/>); a title that
+/// A title whose soldier renderer draws the other players answers there (the view supplies their name tags); a title that
 /// runs its own level behind its player answers from its own level.
 /// </remarks>
 public interface ICoopMarks

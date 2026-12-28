@@ -13,7 +13,7 @@ internal sealed class MissionSession : IHostService
 {
     /// <summary>How many ticks a failed mission is held before the failure page opens.</summary>
     /// <remarks>MainMenu state 9 polls LevelFlow_LevelFailed and opens the in-game menu after its counter passes 150 (0x4181E5..0x41821A).</remarks>
-    private const int FailureGraceTicks = 151;
+    private const int FailureGraceTicks = Game.Hosting.MissionDecision.FailureGraceTicks;
 
     /// <inheritdoc/>
     public string Name => "Mission session";
@@ -39,6 +39,9 @@ internal sealed class MissionSession : IHostService
     /// </summary>
     public ScoreHold? Score { get; set; }
 
+    /// <summary>Gets or sets the points earned for the campaign run, whether or not a score card is shown.</summary>
+    public int CompletionPoints { get; set; }
+
     /// <summary>Starts a mission's session in a level tree.</summary>
     /// <param name="mission">The mission.</param>
     /// <param name="levelRoot">The level task its tree hangs off.</param>
@@ -48,8 +51,7 @@ internal sealed class MissionSession : IHostService
         ArgumentNullException.ThrowIfNull(levelRoot);
         LevelRoot = levelRoot;
         Mission = mission;
-        ResultHandled = false;
-        Score = null;
+        ResetOutcome();
     }
 
     /// <summary>Forgets how the last mission was settling, as a mission being let go of does.</summary>
@@ -59,11 +61,12 @@ internal sealed class MissionSession : IHostService
         FailedMenu = false;
         ResultHandled = false;
         Score = null;
+        CompletionPoints = 0;
     }
 
     /// <summary>Counts one more tick of the mission standing failed.</summary>
-    /// <returns>Whether the failure page is due: it is not up yet and the retail grace period has passed.</returns>
-    public bool CountFailure() => !FailedMenu && ++FailureTicks > FailureGraceTicks;
+    /// <returns>True once after the retail grace period, even when no failure screen is available.</returns>
+    public bool CountFailure() => FailureTicks <= FailureGraceTicks && ++FailureTicks > FailureGraceTicks;
 
     /// <summary>Clears the count when the mission is no longer standing failed.</summary>
     public void ClearFailure() => FailureTicks = 0;

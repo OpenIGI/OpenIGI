@@ -12,18 +12,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\OpenIGI.Composition\OpenIGI.Composition.csproj" />
-    <ProjectReference Include="..\..\src\Engine\OpenIGI.Host\OpenIGI.Host.csproj" />
+    <ProjectReference Include="..\OpenIGI.Simulation.Composition\OpenIGI.Simulation.Composition.csproj" />
+    <ProjectReference Include="..\..\src\Engine\OpenIGI.Sessions\OpenIGI.Sessions.csproj" />
     <ProjectReference Include="..\..\src\Engine\OpenIGI.Net\OpenIGI.Net.csproj" />
     <ProjectReference Include="..\..\src\Engine\OpenIGI.Net.Udp\OpenIGI.Net.Udp.csproj" />
     <ProjectReference Include="..\..\src\Engine\OpenIGI.Net.WebRtc\OpenIGI.Net.WebRtc.csproj" />
-    <ProjectReference Include="..\..\src\Audio\OpenIGI.Audio\OpenIGI.Audio.csproj" />
-    <ProjectReference Include="..\..\src\Platform\OpenIGI.Platform\OpenIGI.Platform.csproj" />
-    <ProjectReference Include="..\..\src\Rendering\OpenIGI.Rendering\OpenIGI.Rendering.csproj" />
     <ProjectReference Include="..\..\src\Game\OpenIGI.Game\OpenIGI.Game.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenIGI.Server.Tests" />
     <Content Include="server.cfg.example" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

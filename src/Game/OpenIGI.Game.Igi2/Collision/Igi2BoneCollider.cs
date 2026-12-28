@@ -78,6 +78,10 @@ public interface IIgi2BonedBody
     /// <summary>Gets its bones as they now stand, <c>patBone</c> after <c>BoneDynCubeObj_UpdateHierarchy</c> (<c>igi2 0x564B50</c>).</summary>
     /// <returns>The pose, or <see langword="null"/> when it has none.</returns>
     BonePose? CurrentPose();
+
+    /// <summary>Samples the bones without advancing simulation callbacks or changing the root.</summary>
+    /// <returns>The sampled pose, or <see langword="null"/> when the body has no rig.</returns>
+    BonePose? SamplePose();
 }
 
 /// <summary>
@@ -146,7 +150,7 @@ public static class Igi2BoneTrace
         }
 
         // The bones are brought up to date first, and with them the root the sphere is centred on.
-        BonePose? pose = body.CurrentPose();
+        BonePose? pose = trace.ObserveOnly ? body.SamplePose() : body.CurrentPose();
         if (trace.Includes is { } includes && !includes(collider.Owner))
         {
             return;

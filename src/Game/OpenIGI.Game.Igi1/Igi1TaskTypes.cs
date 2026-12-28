@@ -1,15 +1,61 @@
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Igi1.World;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1;
 
-/// <summary>The level task types Project I.G.I. alone has a class for, registered in one place.</summary>
+internal enum ComputerTaskRole
+{
+    None,
+    Terminal,
+    Pickup,
+    Vehicle,
+    FollowOnly,
+    GunHolder,
+    Hilight,
+}
+
+/// <summary>Project I.G.I.'s task registrations and the roles assigned to its script types.</summary>
 /// <remarks>
 /// A level's loader registers these beside the shared ones (<see cref="OpenIGI.Game.Flow.LevelTaskTypes"/>); a type registered
 /// by neither is made as a placeholder that holds its parameters and does nothing.
 /// </remarks>
 public static class Igi1TaskTypes
 {
+    // The marker is a data record. No additional handler or task id is registered for it.
+    internal const string ComputerHilight = "ComputerHilight";
+
+    // The computer dispatches by the exact type in the level, including raw declarations
+    // and mod implementations. A terminal's controller subclasses have no terminal marker.
+    private static readonly Dictionary<string, ComputerTaskRole> ComputerRoles = new(StringComparer.Ordinal)
+    {
+        [Igi1SectorVisibility.SectorObjectType] = ComputerTaskRole.Terminal,
+        [TerminalTask.TypeName] = ComputerTaskRole.Terminal,
+        [CabinetTask.TypeName] = ComputerTaskRole.Terminal,
+        [DoorTask.TypeName] = ComputerTaskRole.Terminal,
+        [SwitchTask.TypeName] = ComputerTaskRole.Terminal,
+        [RadioTask.TypeName] = ComputerTaskRole.Terminal,
+        [GenericTbaTask.TypeName] = ComputerTaskRole.Terminal,
+        [PlaceExplosiveTbaTask.TypeName] = ComputerTaskRole.Terminal,
+        [GenericPickupTask.TypeName] = ComputerTaskRole.Pickup,
+        [HeliTask.TypeName] = ComputerTaskRole.Vehicle,
+        [CarTask.TypeName] = ComputerTaskRole.Vehicle,
+        [PlaneTask.TypeName] = ComputerTaskRole.FollowOnly,
+        [StationaryGunHolderTask.TypeName] = ComputerTaskRole.GunHolder,
+        [ComputerHilight] = ComputerTaskRole.Hilight,
+    };
+
+    // KnifeStab is a transient contact in the original and has no level-task class.
+    private static readonly HashSet<string> MineExclusions = new(StringComparer.Ordinal)
+    {
+        DoorTask.TypeName, VehiclePhysicsRegistry.MissileTaskType, "KnifeStab",
+    };
+
+    internal static ComputerTaskRole ComputerRole(TaskType type) => ComputerRoles.GetValueOrDefault(type.Name);
+
+    internal static bool RefusesMine(GameTask owner) =>
+        PlacementTaskTypes.RoleOf(owner) == PlacementRole.Vehicle || MineExclusions.Contains(owner.Type.Name);
+
     /// <summary>Registers the first game's own level types, leaving alone any a class already makes.</summary>
     /// <param name="types">The registry a level's tasks are made from.</param>
     /// <exception cref="ArgumentNullException"><paramref name="types"/> is <see langword="null"/>.</exception>

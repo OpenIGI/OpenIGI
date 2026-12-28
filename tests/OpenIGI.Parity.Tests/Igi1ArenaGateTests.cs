@@ -8,6 +8,7 @@ using Xunit;
 namespace OpenIGI.Parity.Tests;
 
 /// <summary>A versus match's switch-worked gates: worked both ways, and from both sides.</summary>
+[Collection(ParityGroup.Name)]
 public sealed class Igi1ArenaGateTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     // Mission 1's gate by the yard (doors 402 and 403), opened by switch 500 on its east side only.

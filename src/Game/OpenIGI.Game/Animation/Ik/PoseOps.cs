@@ -29,9 +29,11 @@ public static class PoseOps
         }
 
         hips -= up * Math.Max(Sink(pose, rig.LeftLeg, hips, up), Sink(pose, rig.RightLeg, hips, up));
-        BonePose moved = Shifted(pose, hips);
-        moved = Reached(moved, rig.LeftLeg, pose.Positions[rig.LeftLeg.End], ahead);
-        return Reached(moved, rig.RightLeg, pose.Positions[rig.RightLeg.End], ahead);
+        BonePose.Builder moved = pose.Edit();
+        moved.Shift(hips);
+        Reach(moved, rig.LeftLeg, pose.Positions[rig.LeftLeg.End], ahead);
+        Reach(moved, rig.RightLeg, pose.Positions[rig.RightLeg.End], ahead);
+        return moved.Build();
     }
 
     /// <summary>Moves every bone of a pose by one offset.</summary>
@@ -46,13 +48,9 @@ public static class PoseOps
             return pose;
         }
 
-        Vector3f[] positions = pose.Positions.ToArray();
-        for (int i = 0; i < positions.Length; i++)
-        {
-            positions[i] += by;
-        }
-
-        return BonePose.FromBones(pose.Rotations, positions, pose.Parents);
+        BonePose.Builder moved = pose.Edit();
+        moved.Shift(by);
+        return moved.Build();
     }
 
     /// <summary>Turns a bone and all below it about its joint.</summary>
@@ -82,13 +80,21 @@ public static class PoseOps
     public static BonePose Laid(BonePose pose, int bone, Matrix3f rotation)
     {
         ArgumentNullException.ThrowIfNull(pose);
+        BonePose.Builder laid = pose.Edit();
+        Lay(laid, bone, rotation);
+        return laid.Build();
+    }
+
+    private static void Lay(BonePose.Builder pose, int bone, Matrix3f rotation)
+    {
         Matrix3f back = rotation * pose.Rotations[bone].Transposed();
         Quaternion32 q = BonePose.ToQuaternion(back);
         float w = Math.Clamp(q.W, -1f, 1f);
         float half = MathF.Sqrt(Math.Max(0f, 1f - (w * w)));
-        return half < 1e-5f
-            ? pose
-            : pose.TurnSubtree(bone, new Vector3f(q.X / half, q.Y / half, q.Z / half), 2f * SimMathF.Acos(w));
+        if (half >= 1e-5f)
+        {
+            pose.TurnSubtree(bone, new Vector3f(q.X / half, q.Y / half, q.Z / half), 2f * SimMathF.Acos(w));
+        }
     }
 
     /// <summary>Bends a limb onto a mark with the two-bone solve, keeping its end turned as it was.</summary>
@@ -101,10 +107,18 @@ public static class PoseOps
     public static BonePose Reached(BonePose pose, LimbChain limb, Vector3f mark, Vector3f pole, float soften = 1f)
     {
         ArgumentNullException.ThrowIfNull(pose);
+        BonePose.Builder bent = pose.Edit();
+        Reach(bent, limb, mark, pole, soften);
+        return bent.Build();
+    }
+
+    internal static void Reach(BonePose.Builder pose, LimbChain limb, Vector3f mark, Vector3f pole, float soften = 1f)
+    {
         Matrix3f endRotation = pose.Rotations[limb.End];
         TwoBoneSolution solved = TwoBoneIk.Solve(pose.Positions[limb.Upper], pose.Positions[limb.Lower], pose.Positions[limb.End], mark, pole, soften);
-        BonePose bent = Turned(Turned(pose, limb.Upper, solved.Upper), limb.Lower, solved.Lower);
-        return Laid(bent, limb.End, endRotation);
+        pose.TurnSubtree(limb.Upper, solved.Upper.Axis, solved.Upper.Angle);
+        pose.TurnSubtree(limb.Lower, solved.Lower.Axis, solved.Lower.Angle);
+        Lay(pose, limb.End, endRotation);
     }
 
     // How much farther the hips must sink, moved by an offset, for a leg to reach its foot still.

@@ -10,6 +10,7 @@ using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Igi2.World;
 using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.Player;
+using OpenIGI.Game.Player.Aim;
 using OpenIGI.Game.World;
 using OpenIGI.Game.Weapons;
 
@@ -19,6 +20,9 @@ namespace OpenIGI.Game.Igi2.Player;
 public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, ITitleWorldModels, IWeaponWheelPlayer, IShotTallySource, OpenIGI.Game.Replays.IGhostSource,
     IPlayerTimeScale, ICloseCombatPromptSource, IInteractionPromptSource
 {
+    /// <inheritdoc/>
+    public AdsProfileTable? AimProfiles => (ActingStandIn as ITitleFirstPerson)?.AimProfiles;
+
     /// <inheritdoc/>
     public InspectableWeapon? Inspectable
     {
@@ -434,8 +438,7 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
     public Weapons.Igi2GunCasings? Casings { get; set; }
 
     /// <summary>
-    /// Throws a casing from the player's weapon object: the one the first-person view holds, or, while the body is drawn working,
-    /// the one in the body's hand.
+    /// Throws a casing using the same weapon attachment that produced this tick's flash.
     /// </summary>
     /// <param name="ejection">What the shot drew for it.</param>
     internal void EjectCasing(Weapons.Igi2CasingEjection ejection)
@@ -445,7 +448,7 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
             return;
         }
 
-        if (IsBodyShown && Human.Model is { } body)
+        if (Human.UsesBodyWeapon && Human.Model is { } body)
         {
             EjectFrom(casings, ejection, Igi2BodyFrame.Build(Human, Human.PresentedPose(), body.Name, held, _ticks), held, Human.TotalSpeed);
             return;
@@ -728,8 +731,8 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayer, ITitleFirstPerson, I
         Igi2PlayerAction pressed = Map(input.Pressed) | (Igi2PlayerAction)input.TitlePressed;
         _pressedThisTick = pressed;
         _reader.MouseSensitivity = input.MouseSensitivity;
-        Human.SteadyTurns = GameplayCVars.SteadyTurns.Value;
-        Human.Loadout = GameplayCVars.Igi2Loadout.Value;
+        Human.SteadyTurns = Igi2GameplayCVars.SteadyTurns.Value;
+        Human.Loadout = Igi2GameplayCVars.Loadout.Value;
         Human.GrenadeCook = GameplayCVars.GrenadeCook.Value;
         TakeMovementChoice(Igi2MovementChoice.Current);
         // Retail keeps the profile's flag the other way round from its menu (config.c: isInvertMouse is 1 by default, and the menu's

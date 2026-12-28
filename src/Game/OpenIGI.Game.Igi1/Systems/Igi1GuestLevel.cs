@@ -52,6 +52,7 @@ public sealed class Igi1GuestLevel
         _ids = new GuestTaskIds(_loop.Tasks);
         Root = root;
         GunPickups = GunPickupRegistry.Empty(content.Arsenal.Ammunition);
+        GunPickups.UseWeaponModels(content.Mission.TryGetModel, content.Guest.Session.Services.Require<MagicObjectRegistry>());
     }
 
     /// <summary>Gets the level's root, in the guest's task tree.</summary>
@@ -105,7 +106,7 @@ public sealed class Igi1GuestLevel
 
         if (!soldier.Orders.IsEmpty)
         {
-            _content.Scripts.SoldierScripts[mind.Id] = AiGuardScript.Build(soldier.Orders, squads: false);
+            _content.Scripts.SoldierScripts[mind.Id] = AiGuardScript.Build(soldier.Orders, Igi1GuardScripts.Format);
         }
 
         return body;
@@ -414,10 +415,16 @@ public sealed class Igi1GuestLevel
         Igi1HostedLevel hosted, PlayerCamera rig, Igi1PlayerLife life, IIgi1PlayerSurroundings surroundings, Igi1GuestWeaponSounds? reports)
     {
         hosted.PlayerRig = rig;
+        if (_content.PlayerAnimations.Body is { } bodyClips)
+        {
+            hosted.Soldiers.LoadPlayerBody(_content.Mission, Igi1GuestContent.PlayerModel, bodyClips, rig.Body.Position, -rig.Body.Yaw);
+        }
+
         AnimTriggerRegistry? triggers = _content.Guest.Session.Services.TryGet(out AnimTriggerRegistry? table) ? table : null;
         if (surroundings is Igi1GuestPlayerSurroundings own)
         {
-            own.Bodies = () => hosted.Presenter;
+            own.Soldiers = hosted.Soldiers;
+            hosted.OnLeave(() => own.Soldiers = null);
         }
 
         hosted.EachTick(() =>
@@ -425,7 +432,7 @@ public sealed class Igi1GuestLevel
             reports?.TickPlayer(rig, triggers);
             life.DamageFlash.Tick();
             life.FlashbangFlash.Tick();
-            hosted.Presenter?.TickPlayerBody();
+            hosted.Soldiers.PlayerBodyState.Tick();
             hosted.Soldiers.ObserveFrom(rig.Camera, rig.SmoothedSightZoom(1f).TanX, cull: null);
         });
         if (reports is not null)
@@ -436,23 +443,21 @@ public sealed class Igi1GuestLevel
 
     // The player's climbs and its work by hand, which the game's own mission runs beside the rig each tick
     // (Igi1MissionTick.TickClimbsAndInteractions): the ladder's rungs and slide, the clip that carries the body over a fence or
-    // along a wire, and the clip it works a lock, a computer or a cabinet with. Where a presenter draws the soldiers the body is
-    // the player's own drawn one, framed by the view's orbit round it as the game's own missions frame theirs; else one only the
-    // simulation keeps, as a headless run's is.
+    // along a wire, and the clip it works a lock, a computer or a cabinet with. A missing model still allows clip-only traversal.
     private static void RunClimbs(
         Igi1HostedLevel hosted, PlayerCamera rig, Igi1TitlePlayer? view, IGroundHeightField? ground, WorldRayCast? walls)
     {
         LadderClimb climb = new();
         InteractionMotion motion = new();
         ILadderBody? simulated = null;
-        ILadderBody? Body() => hosted.Presenter is { } drawn
-            ? new PresentedLadderBody(drawn)
+        ILadderBody? Body() => hosted.Soldiers.PlayerBodyState is { View: not null } loaded
+            ? loaded
             : simulated ??= rig.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
 
         // Mode 3 round the climbing or working body: begun as it gets on, then following it.
         void Frame(Core.Numerics.Vector3d origin, float facing)
         {
-            if (view is null || hosted.Presenter is null)
+            if (view is null)
             {
                 return;
             }

@@ -58,12 +58,25 @@ public sealed class Igi2ScreenTasksTests
         Assert.Equal([40960f, 40960f, 81920f, 81920f, 122880f], distances);
     }
 
+    [Fact]
+    public void Both_lod_containers_expose_their_own_default_path_to_scripts()
+    {
+        Igi2ModelLodSettingsContainerTask defaults = new();
+        Igi2LocalModelLodSettingsContainerTask local = new();
+        Assert.Equal(Igi2ModelLodScript.GameFile, defaults.GetScriptValueOrDefault("Path", string.Empty));
+        Assert.Equal("MISSION:lod.qsc", local.GetScriptValueOrDefault("Path", string.Empty));
+        local.Path = "MISSION:custom.qsc";
+        Assert.Equal("MISSION:custom.qsc", local.GetScriptValueOrDefault("Path", string.Empty));
+    }
+
     /// <summary>The game's own settings file loads at start-up, giving models distances of their own.</summary>
     [RequiresTitleDataFact("igi2")]
     public void The_games_settings_load_at_start_up()
     {
         Igi2Session session = Igi2Session.Start();
         Assert.True(session.Require<OpenIGI.Game.World.ModelLodTable>().Count > 0);
+        Assert.Same(session.Loop.Types.Get(Igi2ModelLodSettingsContainerTask.TypeName),
+            session.Loop.Types.Get(Igi2LocalModelLodSettingsContainerTask.TypeName).Parent);
     }
 
     private static Igi2LevelRun Level()

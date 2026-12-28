@@ -69,7 +69,6 @@ public sealed class GuardRounds
     /// </remarks>
     public void AttachGunShotWorld()
     {
-        _impacts.Runtime.UseRandom(_mission.SoundRandom);
         _soldiers.SetGunShotWorld(new MarchedWorld(this), new GunShotSoundWindows(), _impacts.Runtime.DetonatePendingChips);
     }
 
@@ -521,7 +520,7 @@ public sealed class GuardRounds
             }
 
             // A grenade or a laid mine is a solid object of the world like any other the round's trace meets.
-            if (mission.Player?.Grenades is { } grenades
+            if (mission.LevelProjectileRig?.Grenades is { } grenades
                 && grenades.TryStrike(start, limit, out double explosiveDistance, out object? explosive)
                 && explosiveDistance < best)
             {

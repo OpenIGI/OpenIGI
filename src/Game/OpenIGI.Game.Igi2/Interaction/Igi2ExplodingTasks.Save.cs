@@ -40,10 +40,7 @@ public sealed partial class Igi2AlarmControlTask : ISavedState
         ArgumentNullException.ThrowIfNull(writer);
         Explosive.WriteState(writer);
         Terminal.WriteState(writer);
-        writer.Bool(_isTrigger != 0);
-        writer.Bool(_isAlarm != 0);
-        writer.Bool(_isLastAlarm != 0);
-        writer.Int(_triggerLastTick);
+        _signal.Exchange(StateExchange.Writing(writer));
     }
 
     /// <inheritdoc/>
@@ -52,10 +49,7 @@ public sealed partial class Igi2AlarmControlTask : ISavedState
         ArgumentNullException.ThrowIfNull(reader);
         Explosive.ReadState(reader);
         Terminal.ReadState(reader);
-        _isTrigger = reader.Bool() ? 1 : 0;
-        _isAlarm = reader.Bool() ? 1 : 0;
-        _isLastAlarm = reader.Bool() ? 1 : 0;
-        _triggerLastTick = reader.Int();
+        _signal.Exchange(StateExchange.Reading(reader));
     }
 }
 

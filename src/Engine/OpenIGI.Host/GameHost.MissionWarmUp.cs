@@ -1,6 +1,7 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Frontend;
+using OpenIGI.Game.Replays;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Lighting;
 using OpenIGI.Host.Menu;
@@ -41,8 +42,8 @@ public sealed partial class GameHost
     // The backdrop asked for while its mission's files were still arriving; see RequestBackdrop.
     private int? _backdropAwaitingFiles;
 
-    // The mission -mission asked for while its files were still arriving; see StartMissionWhenReadable.
-    private int? _startAwaitingFiles;
+    // Keep a pending replay with its mission. Its settings take effect only when the files arrive.
+    private (int Mission, ReplayFile? Replay, bool Race)? _startAwaitingFiles;
 
     /// <summary>What the load gate last said it was waiting for, so it is reported once rather than every frame.</summary>
     private string? _loadGateWaitingFor;
@@ -204,36 +205,50 @@ public sealed partial class GameHost
         loader.Request(missionId);
     }
 
-    /// <summary>Starts a mission the command line asked for, now or once the gate lets its files be read.</summary>
+    /// <summary>Starts a mission now or once the gate lets its files be read.</summary>
     /// <param name="missionId">The mission.</param>
+    /// <param name="replay">A recording to play or race when the level starts.</param>
+    /// <param name="race">Whether to race the recording's ghost.</param>
     /// <remarks>
     /// The desktop's gate always says yes, so this is the plain start there. A browser fetches a level's
     /// large files when the level is first wanted, and being asked is what starts the fetch: the start
     /// waits in <see cref="_startAwaitingFiles"/> and <see cref="RunCommandLineMissionIfDue"/> asks
     /// again each frame. Started regardless, the level came up with its terrain and models absent.
     /// </remarks>
-    private void StartMissionWhenReadable(int missionId)
+    private void StartMissionWhenReadable(int missionId, ReplayFile? replay = null, bool race = false)
     {
-        if (MissionFilesReady(missionId, out string? waitingFor))
+        _startAwaitingFiles = (missionId, replay, race);
+        RunCommandLineMissionIfDue(reportWait: true);
+    }
+
+    /// <summary>Starts the pending mission once its files are there. Call between frames.</summary>
+    /// <param name="reportWait">Whether this is the initial request.</param>
+    private void RunCommandLineMissionIfDue(bool reportWait = false)
+    {
+        if (_startAwaitingFiles is not { } request)
         {
-            StartMission(missionId);
             return;
         }
 
-        _startAwaitingFiles = missionId;
-        _logger.Information("Mission", $"Mission {missionId} waits for {waitingFor ?? "its files"}.");
-    }
-
-    /// <summary>Starts the command line's mission once its files are there. Call between frames.</summary>
-    private void RunCommandLineMissionIfDue()
-    {
-        if (_startAwaitingFiles is not { } missionId || !MissionFilesReady(missionId, out _))
+        if (!MissionFilesReady(request.Mission, out string? waitingFor))
         {
+            if (reportWait)
+            {
+                _logger.Information("Mission", $"Mission {request.Mission} waits for {waitingFor ?? "its files"}.");
+            }
+
             return;
         }
 
         _startAwaitingFiles = null;
-        StartMission(missionId);
+        if (request.Replay is { } replay)
+        {
+            StartRecordedMission(replay, request.Race);
+        }
+        else
+        {
+            StartMission(request.Mission);
+        }
     }
 
     /// <summary>Runs the deferred load once the departure has played. Call between frames.</summary>
@@ -311,7 +326,7 @@ public sealed partial class GameHost
 
         _warmUp = new MissionWarmUpGate(FrameCVars.MissionWarmUp.Value);
 
-        // Nobody watches a dedicated server's level: there is no picture to settle, so nothing to withhold it for.
+        // A client that skips rendering has no lighting history to warm up.
         if (_options.SimulationOnly)
         {
             return;

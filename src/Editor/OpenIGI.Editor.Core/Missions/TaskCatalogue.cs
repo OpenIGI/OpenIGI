@@ -19,6 +19,9 @@ public enum PinDirection
 /// <param name="Direction">Which way it faces.</param>
 public sealed record TaskPin(string Name, ScriptType Type, PinDirection Direction)
 {
+    /// <summary>Gets the game's description of the parameter or exported field.</summary>
+    public string? Help { get; init; }
+
     /// <summary>Gets the declared parameter type, for an input; <see langword="null"/> for an output.</summary>
     public ScriptParamType? ParamType { get; init; }
 
@@ -39,6 +42,9 @@ public sealed record TaskPin(string Name, ScriptType Type, PinDirection Directio
 /// <param name="Outputs">Its exported fields, in binding order.</param>
 public sealed record TaskNodeDefinition(string TypeName, IReadOnlyList<TaskPin> Inputs, IReadOnlyList<TaskPin> Outputs)
 {
+    /// <summary>Gets the task description supplied by the active modules.</summary>
+    public string? Help { get; init; }
+
     /// <summary>Gets a value indicating whether the type holds child tasks: drawn as a frame rather than a node.</summary>
     public bool IsContainer { get; init; }
 
@@ -73,7 +79,7 @@ public sealed class TaskCatalogue
         catalogue._definitions[ContainerType] = new TaskNodeDefinition(ContainerType, [], []) { IsContainer = true };
         foreach (TaskDeclaration declaration in declarations)
         {
-            catalogue._definitions[declaration.TypeName] = Define(declaration, vocabulary);
+            catalogue._definitions[declaration.TypeName] = Describe(declaration, vocabulary);
         }
 
         return catalogue;
@@ -140,14 +146,28 @@ public sealed class TaskCatalogue
         _ => ScriptType.Any,
     };
 
-    private static TaskNodeDefinition Define(TaskDeclaration declaration, ScriptVocabulary vocabulary)
+    /// <summary>Describes a task as declared in the level, using only this game's exported fields and help.</summary>
+    /// <param name="declaration">The level's parameter names and types.</param>
+    /// <param name="vocabulary">The active modules' vocabulary.</param>
+    /// <returns>The task and its input and output pins.</returns>
+    public static TaskNodeDefinition Describe(TaskDeclaration declaration, ScriptVocabulary vocabulary)
     {
-        List<TaskPin> inputs = [.. declaration.Parameters.Select(p => InputOf(declaration.TypeName, p))];
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(vocabulary);
+        List<TaskPin> inputs = [.. declaration.Parameters.Select(p => InputOf(declaration.TypeName, p) with
+        {
+            Help = vocabulary.HelpOf(declaration.TypeName, p.Name),
+        })];
         List<TaskPin> outputs = vocabulary.TaskFields.TryGetValue(declaration.TypeName, out IReadOnlyList<NativeParameter>? fields)
-            ? [.. fields.Select(static f => new TaskPin(f.Name, f.Type, PinDirection.Output) { IsLinkable = true })]
+            ? [.. fields.Select(f => new TaskPin(f.Name, f.Type, PinDirection.Output)
+            {
+                IsLinkable = true,
+                Help = f.Doc ?? vocabulary.StateOf(f.Name),
+            })]
             : [];
         return new TaskNodeDefinition(declaration.TypeName, inputs, outputs)
         {
+            Help = vocabulary.HelpOf(declaration.TypeName),
             IsContainer = string.Equals(declaration.TypeName, ConditionalContainerType, StringComparison.Ordinal),
         };
     }

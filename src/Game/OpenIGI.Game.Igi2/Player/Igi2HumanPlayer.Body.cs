@@ -19,7 +19,7 @@ public sealed partial class Igi2HumanPlayer
     public const float TuckedCollisionLift = 2048f;
 
     /// <summary>The task type a train answers to, whose deck a body lying flat is checked from an upright height.</summary>
-    public const string TrainType = "Train";
+    public const string TrainType = OpenIGI.Game.World.PlacementTaskTypes.Train;
 
     /// <summary>
     /// Fits the collision body to the posture: <c>HumanPlayer_MaintainCollisionZOffset</c> (<c>igi2 0x4B89A0</c>),

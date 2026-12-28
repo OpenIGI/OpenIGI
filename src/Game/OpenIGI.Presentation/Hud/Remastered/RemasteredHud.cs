@@ -83,6 +83,10 @@ public sealed class RemasteredHud : IDisposable
     private readonly IGraphicsDevice _device;
     private readonly IOpenIgiLogger _logger;
     private readonly HudReactiveState _reactive = new();
+
+    /// <summary>Gets the sound output owned by this display's client.</summary>
+    public IUiSoundSink? Sounds { get; init; }
+
     private HudFonts? _fonts;
     private RhiBackdrop? _glass;
     private BackdropBlur? _blur;
@@ -173,7 +177,7 @@ public sealed class RemasteredHud : IDisposable
         _reactive.Update(model, frame.Seconds);
         if (frame.Threats && frame.ThreatSounds)
         {
-            HudDetectionSounds.Play(_reactive.Detection.Cues);
+            HudDetectionSounds.Play(_reactive.Detection.Cues, Sounds);
         }
 
         if (_fonts is not { } fonts || frame.Width <= 0 || frame.Height <= 0 || model.Show == HudParts.None)

@@ -35,6 +35,21 @@ public sealed class GuestTitle
         Session = session;
     }
 
+    /// <summary>Exposes a running title as a guest without registering modules or opening any files a second time.</summary>
+    /// <param name="runtime">The registered gameplay runtime.</param>
+    /// <param name="loop">Its task tree and script registries.</param>
+    /// <param name="resources">Its mounted resources.</param>
+    /// <param name="session">The live title session.</param>
+    /// <returns>A borrowed view whose lifetime is that of the caller's session.</returns>
+    public static GuestTitle FromSession(IGameTitleRuntime runtime, GameLoop loop, ResourceRegistry resources, TitleSession session)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(loop);
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(session);
+        return new GuestTitle(runtime, loop, resources.FileSystem, resources, session);
+    }
+
     /// <summary>Gets the game.</summary>
     public IGameTitleRuntime Runtime { get; }
 

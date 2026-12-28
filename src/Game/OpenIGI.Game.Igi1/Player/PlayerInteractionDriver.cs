@@ -120,7 +120,7 @@ internal sealed class PlayerInteractionDriver
     /// Fence animation 171 carries Jones across the obstacle in its root track, and the mover (<c>0x4614B0</c>)
     /// applies all three components of the step to the Human's origin -- the height included, which is how the
     /// origin rises over the fence. The body is drawn at that origin with the root's own height taken out
-    /// (<see cref="Ai.ISoldierPresenter.StartPlayerInteractionAnimation"/>), as on a ladder. Keeping the task at its
+    /// (<see cref="ILadderBody.StartInteractionClip"/>), as on a ladder. Keeping the task at its
     /// mount height and drawing the root height on top instead put the whole vault 0.96 m too high: the mount
     /// is already the origin, 3891.2 above the fence's base, and the clip's first root sample is 3938.6.
     /// </para>

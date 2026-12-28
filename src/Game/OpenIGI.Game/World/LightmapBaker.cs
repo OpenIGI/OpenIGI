@@ -359,7 +359,7 @@ public static class LightmapBaker
                 && data.Length >= 4
                 && TexFile.IsTexture(data.Span))
             {
-                colour = MeanColour(TexFile.LoadLevelZero(data.Span));
+                colour = MeanColour(TexFile.LoadLevelZero(data));
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)

@@ -60,7 +60,7 @@ public sealed class DayNightCycle
     /// are meant to be held and watched.
     /// </para>
     /// </remarks>
-    public const float AutomaticTicksPerDay = 3600f;
+    public const float AutomaticTicksPerDay = DayProgress.StepsPerDay;
 
     /// <summary>What the moon carries when the level does not say: about an eightieth of a sun, cool.</summary>
     /// <remarks>
@@ -85,8 +85,7 @@ public sealed class DayNightCycle
     /// <summary>And the fill a night crosses to when the level does not say: a faint blue.</summary>
     public static readonly Vector3f DefaultNightAmbient = new(0.03f, 0.045f, 0.08f);
 
-    private const float HoursPerDay = 24f;
-    private const float Tau = MathF.PI * 2f;
+    private const float HoursPerDay = MissionSun.HoursPerDay;
 
     // How fast the re-orientation keys turn the arc, in radians a second -- about fifty degrees.
     private const float TurnRate = 0.9f;
@@ -111,13 +110,18 @@ public sealed class DayNightCycle
     private float _rotX;
     private float _rotY;
     private float _rotZ;
-    private float _automaticSeconds;
+    private DayProgress _preview;
+    private float _missionHours;
     private Vector3f _lastDirection = Vector3f.UnitZ;
     private Vector3f _nightColour = DefaultNightColour;
     private Vector3f _nightAmbient = DefaultNightAmbient;
 
     /// <summary>Gets the current time of day, an hour in [0, 24).</summary>
-    public float TimeHours => _timeHours;
+    public float TimeHours => MissionSun.Wrap(_timeHours + _missionHours + _preview.Hours);
+
+    /// <summary>Follows a mission's automatic clock while retaining any local sky adjustment.</summary>
+    /// <param name="daylight">The latest simulation sample. Repeating a sample advances nothing.</param>
+    public void Observe(in MissionDaylight daylight) => _missionHours = daylight.ElapsedHours;
 
     /// <summary>Gets the sun direction the last <see cref="Apply"/> produced, for the gizmo to point at.</summary>
     public Vector3f Direction => _lastDirection;
@@ -205,7 +209,7 @@ public sealed class DayNightCycle
 
     /// <summary>Moves the clock to an hour, as holding the scrub keys would, without touching anything else.</summary>
     /// <param name="hours">The hour of day; wrapped into [0, 24).</param>
-    public void SetHour(float hours) => _timeHours = hours - (MathF.Floor(hours / HoursPerDay) * HoursPerDay);
+    public void SetHour(float hours) => _timeHours = MissionSun.Wrap(hours - _missionHours - _preview.Hours);
 
     /// <summary>Sweeps the clock forward to an hour over a time, as holding the scrub key would.</summary>
     /// <param name="hours">The hour to arrive at.</param>
@@ -218,8 +222,8 @@ public sealed class DayNightCycle
             return;
         }
 
-        float target = hours - (MathF.Floor(hours / HoursPerDay) * HoursPerDay);
-        float ahead = target - _timeHours;
+        float target = MissionSun.Wrap(hours);
+        float ahead = target - TimeHours;
         if (ahead < 0f)
         {
             ahead += HoursPerDay;
@@ -237,14 +241,14 @@ public sealed class DayNightCycle
     /// <param name="startHours">The hour of day to open on; wrapped into [0, 24).</param>
     public void Reset(float startHours = 12f)
     {
-        _timeHours = startHours - (MathF.Floor(startHours / HoursPerDay) * HoursPerDay);
+        _timeHours = MissionSun.Wrap(startHours - _missionHours);
         _rotX = 0f;
         _rotY = 0f;
         _rotZ = 0f;
 
         // A fresh level opens exactly on its hour: whatever the last one had banked towards its next tick
         // is not this one's, and carrying it over would move the sun off the authored hour immediately.
-        _automaticSeconds = 0f;
+        _preview = default;
         _sweepLeft = 0f;
         _sweepRate = 0f;
 
@@ -264,11 +268,8 @@ public sealed class DayNightCycle
     /// </remarks>
     public void ResetForLevel(DirectionalLightSettings? authored, float overrideHours = -1f)
     {
-        float hour = overrideHours >= 0f
-            ? overrideHours
-            : authored is { TimeOfDay: > 0f and <= 24f } sun ? sun.TimeOfDay : 12f;
-
-        Reset(hour);
+        _missionHours = 0f;
+        Reset(MissionSun.StartHour(authored, overrideHours));
         LevelEpoch++;
     }
 
@@ -328,19 +329,7 @@ public sealed class DayNightCycle
         // Accumulating and then spending the WHOLE accumulator, rather than one step of it, is what keeps
         // the clock honest at any frame rate: a pass longer than a step still contributes every second it
         // took, and a run of short passes contributes them together.
-        if (automaticSecondsPerDay > 0f)
-        {
-            _automaticSeconds += deltaSeconds;
-            if (_automaticSeconds >= automaticSecondsPerDay / AutomaticTicksPerDay)
-            {
-                _timeHours += (HoursPerDay / automaticSecondsPerDay) * _automaticSeconds;
-                _automaticSeconds = 0f;
-            }
-        }
-        else
-        {
-            _automaticSeconds = 0f;
-        }
+        _preview = _preview.Advance(deltaSeconds, automaticSecondsPerDay);
 
         float hourStep = (HoursPerDay / SecondsPerDay) * deltaSeconds;
 
@@ -362,7 +351,7 @@ public sealed class DayNightCycle
             _timeHours -= hourStep;
         }
 
-        _timeHours -= MathF.Floor(_timeHours / HoursPerDay) * HoursPerDay;
+        _timeHours = MissionSun.Wrap(_timeHours);
 
         float turn = TurnRate * deltaSeconds;
 
@@ -415,7 +404,7 @@ public sealed class DayNightCycle
         // fade through. It closes at a sun still a little above the horizon rather than at zero, because a
         // level whose authored sun barely rises has its arc clamped to about that elevation and must still
         // read as full day at its own noon.
-        Nightfall = 1f - Smoothstep(-0.35f, 0.10f, direction.Z);
+        Nightfall = MissionSun.Nightfall(direction.Z);
         StarVisibility = 1f - Smoothstep(-0.30f, -0.08f, direction.Z);
         MoonDirection = -direction;
         SunDirection = direction;
@@ -489,67 +478,15 @@ public sealed class DayNightCycle
             Direction = direction,
             Colour = colour,
             Ambient = ambient,
-            TimeOfDay = _timeHours,
+            TimeOfDay = TimeHours,
         };
     }
 
     /// <summary>The sun's direction at the current hour and re-orientation, under the horizon included.</summary>
     /// <param name="authored">The level's sun, read at its authored hour.</param>
     /// <param name="reference">Receives the authored sun's own direction, normalised.</param>
-    private Vector3f Sweep(DirectionalLightSettings authored, out Vector3f reference)
-    {
-        // The authored sun decomposed into the arc's reference -- its elevation above the horizon and its
-        // compass bearing, at its own hour. World Z is up; Direction points towards the sun.
-        Vector3f d = authored.Direction;
-        float length = d.Length;
-        if (length > 1e-5f)
-        {
-            d /= length;
-        }
-
-        float referenceElevation = MathF.Asin(Math.Clamp(d.Z, -1f, 1f));
-        float referenceAzimuth = MathF.Atan2(d.Y, d.X);
-        float referenceHour = authored.TimeOfDay is > 0f and <= 24f ? authored.TimeOfDay : 12f;
-
-        // Elevation follows a sine over the day, peaking at noon and dipping below the horizon at night,
-        // scaled so that at the authored hour it lands back on the authored elevation. The bearing drifts a
-        // full turn over the day, so at the authored hour it too returns to the authored value.
-        float referencePhase = ((referenceHour - 6f) / 12f) * MathF.PI;
-        float referenceSine = MathF.Sin(referencePhase);
-        float peakElevation = MathF.Abs(referenceSine) > 0.05f
-            ? referenceElevation / referenceSine
-            : referenceElevation;
-        peakElevation = Math.Clamp(peakElevation, 0.15f, 1.5533f);
-
-        float phase = ((_timeHours - 6f) / 12f) * MathF.PI;
-        float height = MathF.Sin(phase);
-        // A low moon authored at midnight says nothing about the height of the noon sun.
-        // Keep the entire night arc and ease towards at least 35 degrees by day. The
-        // correction vanishes with zero slope at both horizons.
-        if (referenceSine < 0f && height > 0f)
-        {
-            peakElevation += MathF.Max(0f, (35f * MathF.PI / 180f) - peakElevation) * Smoothstep(0f, 0.35f, height);
-        }
-
-        float elevation = peakElevation * height;
-        float azimuth = referenceAzimuth + (((_timeHours - referenceHour) / HoursPerDay) * Tau);
-
-        float cosElevation = MathF.Cos(elevation);
-        Vector3f arc = new(
-            cosElevation * MathF.Cos(azimuth),
-            cosElevation * MathF.Sin(azimuth),
-            MathF.Sin(elevation));
-
-        // The player's re-orientation of the whole arc, around the three world axes.
-        Vector3f direction = (Matrix3f.RotationZ(_rotZ) * Matrix3f.RotationY(_rotY) * Matrix3f.RotationX(_rotX))
-            .Transform(arc);
-
-        float directionLength = direction.Length;
-        direction = directionLength > 1e-5f ? direction / directionLength : Vector3f.UnitZ;
-
-        reference = d;
-        return direction;
-    }
+    private Vector3f Sweep(DirectionalLightSettings authored, out Vector3f reference) =>
+        MissionSun.DirectionAt(authored, TimeHours, new Vector3f(_rotX, _rotY, _rotZ), out reference);
 
     private static float Smoothstep(float edge0, float edge1, float x)
     {

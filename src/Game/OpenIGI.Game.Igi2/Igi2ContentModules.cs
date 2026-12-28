@@ -6,12 +6,14 @@ namespace OpenIGI.Game.Igi2;
 
 /// <summary>I.G.I. 2: Covert Strike's content, as the modules a session registers.</summary>
 /// <remarks>
-/// The list grows one module per gameplay milestone. Everything not covered by a module still loads:
-/// a type level data declares with no class behind it becomes a <c>DeclaredTask</c> placeholder with its
-/// parameters intact, so a level is always structurally complete and only ever behaviourally partial.
+/// A module installs handlers, resources and script vocabulary in the active title's services.
+/// Level records without a compiled handler retain their declared fields for the editor and world readers.
 /// </remarks>
 public static class Igi2ContentModules
 {
+    internal static Scripting.Igi2ScriptFunctions ScriptFunctions(ContentRegistrationContext context) =>
+        context.Services.GetOrProvideForLoop(static () => new Scripting.Igi2ScriptFunctions());
+
     /// <summary>Gets every module, in the order a session registers them.</summary>
     /// <remarks>
     /// Order is behaviour: a module whose natives another module's tables call has to declare first, and
@@ -82,7 +84,7 @@ public sealed class Igi2ScriptVocabularyModule : IContentModule
 
         // Config_Open: the configuration's file natives, its graphics options and the settings the menus and scripts read.
         context.Services.GetOrProvide(() => new Config.Igi2GameConfig())
-            .Register(context.Natives, context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions()));
+            .Register(context.Natives, Igi2ContentModules.ScriptFunctions(context));
     }
 
     /// <inheritdoc/>
@@ -123,7 +125,7 @@ public sealed class Igi2PlayerContentModule : IContentModule
         context.Types.Register<Player.Igi2HumanPlayerTask>("HumanPlayer");
         context.Types.Register<Player.HumanPlayerConfigItemTask>(Player.HumanPlayerConfigItemTask.TypeName);
         context.Types.Register<Player.Igi2HumanPlayerInputTask>(Player.Igi2HumanPlayerInputTask.TypeName);
-        Scripting.Igi2ScriptFunctions functions = context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions());
+        Scripting.Igi2ScriptFunctions functions = Igi2ContentModules.ScriptFunctions(context);
         context.Services.GetOrProvide(() => new Player.Igi2PlayerTuning(context.Logger)).RegisterNatives(context.Natives, functions);
     }
 
@@ -178,8 +180,8 @@ public sealed class Igi2WeaponContentModule : IContentModule
         context.Types.Register<Weapons.Igi2LaserDotSwitchTask>(Weapons.Igi2LaserDotSwitchTask.TypeName);
         Weapons.Igi2WeaponConstants.Register(context.Natives, context.Types);
         Weapons.Igi2WeaponTables tables = context.Services.GetOrProvide(() => new Weapons.Igi2WeaponTables(context.Logger));
-        Scripting.Igi2ScriptFunctions functions = context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions());
-        context.Services.GetOrProvide(() => new Weapons.Igi2HumanWeapons(context.Natives, functions, tables));
+        Scripting.Igi2ScriptFunctions functions = Igi2ContentModules.ScriptFunctions(context);
+        context.Services.GetOrProvideForLoop(() => new Weapons.Igi2HumanWeapons(context.Natives, functions, tables));
     }
 
     /// <inheritdoc/>
@@ -284,7 +286,7 @@ public sealed class Igi2FlowContentModule : IContentModule
         context.Types.Register<Multiplayer.Igi2C4BombAreaTask>(Multiplayer.Igi2C4BombAreaTask.TypeName);
         context.Types.Register<Interaction.Igi2SecurityCameraTask>(Interaction.Igi2SecurityCameraTask.TypeName);
 
-        Scripting.Igi2ScriptFunctions functions = context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions());
+        Scripting.Igi2ScriptFunctions functions = Igi2ContentModules.ScriptFunctions(context);
         context.Services.GetOrProvide(() => new Flow.Igi2FlowState()).Register(context.Natives, functions);
         context.Services.GetOrProvide(() => new Flow.Igi2LevelNatives()).Register(context.Natives, functions);
         Flow.Igi2SequenceCommandTask.Register(context.Natives, functions);
@@ -377,7 +379,7 @@ public sealed class Igi2AiContentModule : IContentModule
         context.Types.Register<Ai.Igi2PatrolPathCommandTask>(Ai.Igi2PatrolPathCommandTask.TypeName);
         Ai.Igi2AiConstants.Register(context.Natives);
         Ai.Igi2PatrolPathCommandTask.RegisterCommands(context.Natives);
-        context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions());
+        Igi2ContentModules.ScriptFunctions(context);
         context.Services.GetOrProvide(() => new Ai.Igi2HumanAiConfig());
 
         // HumanAI_Open and AISquad_Open bind the soldiers' and squads' natives once, for every level the game plays.
@@ -613,8 +615,8 @@ public sealed class Igi2ModelLodContentModule : IContentModule
     public void Register(ContentRegistrationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        context.Types.Register<World.Igi2ModelLodSettingsContainerTask>(World.Igi2ModelLodSettingsContainerTask.TypeName);
-        context.Types.Register<World.Igi2LocalModelLodSettingsContainerTask>(World.Igi2LocalModelLodSettingsContainerTask.TypeName);
+        var container = context.Types.Register<World.Igi2ModelLodSettingsContainerTask>(World.Igi2ModelLodSettingsContainerTask.TypeName);
+        context.Types.Register<World.Igi2LocalModelLodSettingsContainerTask>(World.Igi2LocalModelLodSettingsContainerTask.TypeName, container);
         context.Types.Register<World.Igi2ModelLodSettingsTask>(World.Igi2ModelLodSettingsTask.TypeName);
         context.Services.GetOrProvide(static () => new OpenIGI.Game.World.ModelLodTable());
     }
@@ -625,8 +627,9 @@ public sealed class Igi2ModelLodContentModule : IContentModule
     {
         ArgumentNullException.ThrowIfNull(context);
         OpenIGI.Game.World.ModelLodTable table = context.Services.Require<OpenIGI.Game.World.ModelLodTable>();
-        Engine.Tasks.GameTask container = context.Tasks.New(context.Tasks.Root, context.Tasks.Types.Get(World.Igi2ModelLodSettingsContainerTask.TypeName));
-        table.Load(container, World.Igi2ModelLodScript.GameFile, context.Resources, context.Natives);
+        var container = context.Tasks.New(context.Tasks.Root, context.Tasks.Types.Get(Igi2ModelLodSettingsContainerTask.TypeName));
+        string path = container.GetScriptValueOrDefault("Path", Igi2ModelLodScript.GameFile);
+        table.Load(container, path, context.Resources, context.Natives);
         table.KeepAsGame();
     }
 }
@@ -669,7 +672,7 @@ public sealed class Igi2MenuContentModule : IContentModule
         context.Types.Register<Menus.Igi2ControlsMenuTask>(Menus.Igi2ControlsMenuTask.TypeName);
         Menus.Igi2InGameMenu menu = context.Services.GetOrProvide(static () => new Menus.Igi2InGameMenu());
         Menus.Igi2SoundMix mix = context.Services.GetOrProvide(static () => new Menus.Igi2SoundMix());
-        Scripting.Igi2ScriptFunctions functions = context.Services.GetOrProvide(() => new Scripting.Igi2ScriptFunctions());
+        Scripting.Igi2ScriptFunctions functions = Igi2ContentModules.ScriptFunctions(context);
         menu.Register(context.Natives, functions);
         Menus.Igi2MenuNatives.Register(
             context.Natives,

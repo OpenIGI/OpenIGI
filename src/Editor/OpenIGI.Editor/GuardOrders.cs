@@ -170,7 +170,7 @@ internal sealed class GuardOrders
     /// <returns>The script's bytes; null when it has none, or its changed orders cannot be written into it.</returns>
     public byte[]? Current(int aiId) =>
         _pending.TryGetValue(aiId, out AiGuardOrders? orders)
-            ? Script(aiId) is { } existing ? Write(existing, orders) : AiGuardScript.NewGuard(orders, Squads)
+            ? Write(aiId, orders)
             : Script(aiId)?.ToArray();
 
     // A mind's script as the game finds it, or null when it has none (an empty file, which the game stands in for a
@@ -190,20 +190,21 @@ internal sealed class GuardOrders
                 : (ReadOnlyMemory<byte>?)null;
     }
 
+    private byte[]? Write(int aiId, AiGuardOrders orders) =>
+        Script(aiId) is { } existing ? Write(existing, orders) : _host.Authoring.GuardScripts.Create(orders);
+
     // A script changed to orders, or null when it cannot be.
     private byte[]? Write(ReadOnlyMemory<byte> existing, AiGuardOrders orders)
     {
         try
         {
-            return AiGuardScriptEdit.Apply(existing, orders, Squads);
+            return _host.Authoring.GuardScripts.Edit(existing, orders);
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException or QvmFormatException or InvalidOperationException)
         {
             return null;
         }
     }
-
-    private bool Squads => Equals(_host.Title, global::OpenIGI.Core.Titles.GameTitle.Igi2);
 
     private AiGuardOrders Read(int aiId)
     {
@@ -234,7 +235,7 @@ internal sealed class GuardOrders
         foreach ((int aiId, AiGuardOrders orders) in _pending)
         {
             // A script of its own changed where the orders are said; a guard with none given one in the games' shape.
-            byte[]? bytes = Script(aiId) is { } existing ? Write(existing, orders) : AiGuardScript.NewGuard(orders, Squads);
+            byte[]? bytes = Write(aiId, orders);
             if (bytes is null)
             {
                 _host.Logger.Warning("Editor", $"The script of mind {aiId} could not be changed to its new orders; it is left as it was.");

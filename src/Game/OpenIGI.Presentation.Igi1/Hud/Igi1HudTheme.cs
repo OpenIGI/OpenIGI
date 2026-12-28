@@ -4,6 +4,7 @@ using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Presentation.Hud.Remastered;
+using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
 namespace OpenIGI.Presentation.Igi1.Hud;
@@ -89,7 +90,7 @@ public static class Igi1HudTheme
             mission.Player,
             mission.PlayerLife.Health.RemainingFraction,
             mission.Soldiers,
-            messages ? mission.Objectives?.DisplayedMessages : null,
+            messages ? mission.Objectives?.MessagesWithHistory(RemasteredHudPresentation.TacticalMessageHistoryTicks) : null,
             mission.Objectives?.Objectives,
             worldPrompt,
             iconFor,

@@ -111,6 +111,19 @@ public sealed class FlowTask : GameTask
             RunScheduledFrame(now);
         }
 
+        FinishUpdate();
+    }
+
+    // A caller which supplies absolute tick deadlines has no presentation or suspension to schedule.
+    internal void UpdateSimulation()
+    {
+        Clock.MarkFrameInstant();
+        UpdateTasks(presenting: false);
+        FinishUpdate();
+    }
+
+    private void FinishUpdate()
+    {
         ProcessPendingEvent();
 
         PublishedTickCount = Clock.TickCount;
@@ -175,23 +188,44 @@ public sealed class FlowTask : GameTask
             _renderer.Reset();
         }
 
-        bool isStartupTick = Clock.IsStartupTick;
-        if (isStartupTick)
+        UpdateTasks(presenting: true);
+    }
+
+    private void UpdateTasks(bool presenting)
+    {
+        bool excludeStartup = presenting && Clock.IsStartupTick;
+        if (excludeStartup)
         {
             Clock.BeginExcludedTime();
         }
 
-        _renderer.SetFirstFrame(isStartupTick);
-
-        ForwardToChildren(TaskMessage.Update);
-        SystemTasks.Update();
-
-        if (isStartupTick)
+        try
         {
-            Clock.EndExcludedTime();
+            if (presenting)
+            {
+                _renderer.SetFirstFrame(excludeStartup);
+            }
+
+            ForwardToChildren(TaskMessage.Update);
+            SystemTasks.Update();
+        }
+        finally
+        {
+            if (excludeStartup)
+            {
+                Clock.EndExcludedTime();
+            }
         }
 
-        Clock.CompleteTick();
+        if (presenting)
+        {
+            Clock.CompleteTick();
+        }
+        else
+        {
+            Clock.CompleteSimulationTick();
+        }
+
         LastOutcome = FrameOutcome.Tick;
     }
 

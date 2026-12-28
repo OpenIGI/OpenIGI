@@ -14,9 +14,8 @@ namespace OpenIGI.Engine.Titles;
 /// with a comment in one saying it matched the other; they had already drifted by one entry.
 /// </para>
 /// <para>
-/// A host that only needs the tree's shape passes <c>loadTables: false</c>. That is the preview loader's
-/// case: it wants every task type registered so a level builds properly typed, and none of the tables,
-/// because it is not going to play the mission.
+/// A preview passes <c>loadTables: false</c> and inherits the title's loaded tables. It registers
+/// its own script bindings so the loop can run the mission immediately if the player chooses it.
 /// </para>
 /// </remarks>
 public sealed class TitleSession
@@ -24,11 +23,13 @@ public sealed class TitleSession
     private const string LogCategory = "Title";
 
     private readonly ServiceCatalog _services;
+    private readonly IServiceCatalog? _inherited;
 
-    private TitleSession(IReadOnlyList<IContentModule> modules, ServiceCatalog services)
+    private TitleSession(IReadOnlyList<IContentModule> modules, IServiceCatalog? inherited)
     {
         Modules = modules;
-        _services = services;
+        _inherited = inherited;
+        _services = inherited is ServiceCatalog seed ? new ServiceCatalog(seed) : new ServiceCatalog();
     }
 
     /// <summary>Gets the modules this session registered, in registration order.</summary>
@@ -36,6 +37,19 @@ public sealed class TitleSession
 
     /// <summary>Gets the tables the modules published.</summary>
     public IServiceCatalog Services => _services;
+
+    /// <summary>Adopts a prepared loop's bindings while keeping the title's loaded tables and event listeners.</summary>
+    /// <param name="prepared">The preview session registered from this session's services.</param>
+    public void AdoptLoopServices(TitleSession prepared)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        if (!ReferenceEquals(prepared._inherited, _services))
+        {
+            throw new InvalidOperationException("The prepared loop belongs to another title session.");
+        }
+
+        _services.AdoptLoopServices(prepared._services);
+    }
 
     /// <summary>Registers a title's content and, optionally, loads its tables.</summary>
     /// <param name="modules">The title's content modules, in registration order.</param>
@@ -71,9 +85,7 @@ public sealed class TitleSession
         ArgumentNullException.ThrowIfNull(resources);
 
         IOpenIgiLogger log = logger ?? NullLogger.Instance;
-        TitleSession session = new(
-            modules,
-            inherited is ServiceCatalog seed ? new ServiceCatalog(seed) : new ServiceCatalog());
+        TitleSession session = new(modules, inherited);
 
         // Every session tells what happens in its own play: a preview inherits the played session's tables, never its listeners.
         session._services.Own(new GameEvents(log));

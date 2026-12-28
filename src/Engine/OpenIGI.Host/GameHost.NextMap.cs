@@ -13,20 +13,41 @@ public sealed partial class GameHost
 {
     private NextMapFlow? _nextMap;
     private HostedSession? _nextMapFor;
+    private int? _voteMission;
+
+    private void ReleaseNextMap()
+    {
+        if (_nextMapFor is { } session)
+        {
+            session.ChangeMap = null;
+        }
+
+        _nextMap = null;
+        _nextMapFor = null;
+        _voteMission = null;
+    }
+
+    private void ApplyMapVote(FrameLoopState state)
+    {
+        if (_voteMission is { } voted)
+        {
+            _voteMission = null;
+            GoIntoMission(state, voted);
+        }
+    }
 
     /// <summary>Gets the missions this game has, in campaign order, with their names: what a server's vote offers.</summary>
     /// <remarks>A name is its menus' string; where the menus' language table isn't read (a server), it is empty and the vote
     /// names the mission by its number.</remarks>
     public IReadOnlyList<(int Id, string Name)> MissionList =>
-        _missions is null ? [] : [.. _missions.InCampaignOrder().Select(m => (m.Id, _menuStrings?.Get(m.Name) is { } shown && shown != m.Name ? shown : string.Empty))];
+        _missions is null ? [] : Content.SessionContent.Maps(_resources, _missions, _menuStrings);
 
     // Once a frame: the listen host's session followed from match to match.
     private void UpdateNextMap()
     {
         if (TickObserver is not HostedSession { IncludesHost: true } hosted)
         {
-            _nextMap = null;
-            _nextMapFor = null;
+            ReleaseNextMap();
             return;
         }
 
@@ -39,7 +60,9 @@ public sealed partial class GameHost
                 hosted,
                 () =>
                 {
-                    IReadOnlyList<MapChoice> offered = NextMapFlow.Around(ArenaMissionList, MissionOf(hosted), hosted.Mode, Random.Shared);
+                    IReadOnlyList<MapChoice> offered = [.. NextMapFlow.Around(ArenaMissionList, MissionOf(hosted), hosted.Mode, Random.Shared)
+                        .Where(choice => _missions.TryGet(choice.Mission, out Game.World.MissionDescriptor? level) && level is not null
+                            && _simulation.Multiplayer.ResolveMode(level, choice.Mode) is not null)];
                     _logger.Information("Coop", $"The match is decided; voting on the next map: {string.Join(", ", offered.Select(c => $"{c.Mission} {c.Mode}"))}.");
                     return offered;
                 },
@@ -49,6 +72,7 @@ public sealed partial class GameHost
                     if (GoOnTo(hosted, picked?.Mission ?? MissionOf(hosted), picked?.Mode) is { } problem)
                     {
                         _logger.Warning("Coop", $"The next map can't be played: {problem}");
+                        hosted.ReplayCurrentMap();
                     }
                 });
         }
@@ -59,25 +83,35 @@ public sealed partial class GameHost
     // The same map under the mode asked starts over where it stands; another is gone into, the joined players following.
     private string? GoOnTo(HostedSession hosted, int mission, string? mode)
     {
-        if (mode is { Length: > 0 } && !hosted.UseMode(mode))
+        bool replay = hosted.CanReplayMap(mission, mode);
+        if (hosted.ScheduleMap(mission, mode, QueueVotedMission) is { } problem)
         {
-            return $"'{mode}' is not a mode";
+            return problem;
         }
 
         hosted.RotatesMaps = ArenaLevel.IsVersus(hosted.Mode);
-        if (mission == MissionOf(hosted))
+        if (replay)
         {
             hosted.PlayAgain();
-            return null;
         }
 
-        if (_missions is null || !_missions.TryGet(mission, out _))
-        {
-            return $"this game has no mission {mission}";
-        }
-
-        _voteMission = mission;
         return null;
+
+        bool QueueVotedMission(int id)
+        {
+            if (replay)
+            {
+                return true;
+            }
+
+            if (_missions is null || !Content.SessionContent.CanHost(_resources, _missions, id))
+            {
+                return false;
+            }
+
+            _voteMission = id;
+            return true;
+        }
     }
 
     private static int MissionOf(HostedSession hosted) =>

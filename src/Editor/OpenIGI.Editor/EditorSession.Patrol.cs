@@ -23,24 +23,24 @@ internal sealed partial class EditorSession
             Category = "Tools",
             Shortcut = KeyChord.Parse("P"),
             IsChecked = () => _viewport.Tool == ViewportTool.Patrol,
-            CanExecute = () => _host.Title.Id == "igi1" && PatrolTool.IsSoldier(_workspace.Selection.Primary),
+            CanExecute = () => _host.Authoring.CanBuildGuardPatrols && PatrolTool.IsSoldier(_workspace.Selection.Primary),
             DynamicTitle = () => PatrolTool.IsSoldier(_workspace.Selection.Primary) ? "Patrol Tool" : "Patrol Tool (select a soldier first)",
         });
         actions.Add(new EditorAction("ai.patrolround", "Patrol Round Selection", PatrolRound)
         {
             Category = "Tools",
-            CanExecute = () => _host.Title.Id == "igi1" && _workspace.Selection.Items.Any(PatrolTool.IsSoldier),
+            CanExecute = () => _host.Authoring.CanBuildGuardPatrols && _workspace.Selection.Items.Any(PatrolTool.IsSoldier),
         });
         actions.Add(new EditorAction("ai.guardbuilding", "Guard This Building", GuardBuilding)
         {
             Category = "Tools",
-            CanExecute = () => _host.Title.Id == "igi1" && _workspace.Selection.Primary is { } picked && !PatrolTool.IsSoldier(picked)
+            CanExecute = () => _host.Authoring.CanBuildGuardPatrols && _workspace.Selection.Primary is { } picked && !PatrolTool.IsSoldier(picked)
                 && TaskPresentation.PositionMetres(picked) is not null && _workspace.Document?.Declarations.ContainsKey("HumanSoldier") == true,
         });
         actions.Add(new EditorAction("ai.addguard", "Add Guard Here", () => AddGuard(null))
         {
             Category = "Tools",
-            CanExecute = () => _host.Title.Id == "igi1" && _workspace.Document?.Declarations.ContainsKey("HumanSoldier") == true && _host.Terrain is not null,
+            CanExecute = () => _host.Authoring.CanBuildGuardPatrols && _workspace.Document?.Declarations.ContainsKey("HumanSoldier") == true && _host.Terrain is not null,
         });
 
         // Picking another soldier while patrolling edits that one's patrol; picking anything else puts the tool down.
@@ -210,7 +210,7 @@ internal sealed partial class EditorSession
         (MissionTask? Task, double Distance) best = (null, 100);
         foreach (MissionTask task in document.EnumerateTasks().Where(MissionGraphs.IsGraph))
         {
-            if (_workspace.Graphs.Get(mission, task) is { } graph && MissionGraphs.BoundsMetres(task, graph) is { } bounds)
+            if (_workspace.Graphs.Get(mission, task) is { } graph && _workspace.Graphs.Coordinates.BoundsMetres(task, graph) is { } bounds)
             {
                 double distance = Math.Max(0, Vector3d.Distance(bounds.Centre, at) - bounds.Radius);
                 if (distance < best.Distance)
@@ -229,7 +229,7 @@ internal sealed partial class EditorSession
     // its own script, changed only there (GuardOrders, AiGuardScriptEdit).
     private void WriteSoldierScripts()
     {
-        if (_workspace.Document is not { } document || _host.Title.Id != "igi1")
+        if (_workspace.Document is not { } document || !_host.Authoring.CanBuildGuardPatrols)
         {
             return;
         }
@@ -253,7 +253,7 @@ internal sealed partial class EditorSession
     private bool WrittenOnSave(string path)
     {
         string name = path.Replace('\\', '/');
-        return _host.Title.Id == "igi1"
+        return _host.Authoring.CanBuildGuardPatrols
             && name.StartsWith("ai/", StringComparison.OrdinalIgnoreCase)
             && name.EndsWith(".qvm", StringComparison.OrdinalIgnoreCase)
             && int.TryParse(name.AsSpan(3, name.Length - 7), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int mind)

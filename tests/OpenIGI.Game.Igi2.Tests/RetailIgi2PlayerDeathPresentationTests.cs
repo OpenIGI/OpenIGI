@@ -1,3 +1,4 @@
+using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Game.Igi2.Animation;
@@ -51,8 +52,7 @@ public sealed class RetailIgi2PlayerDeathPresentationTests
         Assert.NotEqual(human.View.Position, player.EyePosition);
         Vector3d cameraToBody = human.HeldRootPosition() - player.EyePosition;
         Assert.True(cameraToBody.Length > 4096.0, "The initial clearance search must place the camera outside the body.");
-        Vector3f forward = player.ViewOrientation.Row3;
-        Assert.InRange(((cameraToBody.X * forward.X) + (cameraToBody.Y * forward.Y) + (cameraToBody.Z * forward.Z)) / cameraToBody.Length, 0.999, 1.001);
+        AssertLookingAtBody(player);
         float heading = human.Gamma;
         bool poseChanged = false;
         for (int i = 0; i < 300; i++)
@@ -61,6 +61,7 @@ public sealed class RetailIgi2PlayerDeathPresentationTests
             TitleWorldModel body = Assert.Single(player.WorldModels, m => ReferenceEquals(m.Instance, human));
             poseChanged |= !body.Pose!.Positions.SequenceEqual(firstPose);
             Igi2CameraClearance.AssertClear(mission.Collision!, human, player.EyePosition);
+            AssertLookingAtBody(player);
             Assert.Equal(clip, animation.Main.Clip.Name);
             Assert.Null(player.FirstPerson);
         }
@@ -69,5 +70,21 @@ public sealed class RetailIgi2PlayerDeathPresentationTests
         Assert.True(human.IsDeathAnimationDone);
         Assert.Equal(animation.MainTotalTime, animation.MainTime);
         Assert.Equal(heading, human.Gamma);
+
+        Vector3d eye = player.EyePosition;
+        Matrix3f facing = player.ViewOrientation;
+        Camera3D preview = player.PreviewOrbit(1f, 60f, 0f, 0.6f, false);
+        Assert.NotEqual(eye, preview.Position * HumanOrbitCamera.UnitsPerMetre);
+        Igi2CameraClearance.AssertClear(mission.Collision!, human, preview.Position * HumanOrbitCamera.UnitsPerMetre);
+        Assert.Equal(eye, player.EyePosition);
+        Assert.Equal(facing, player.ViewOrientation);
+        Assert.Equal(animation.MainTotalTime, animation.MainTime);
+    }
+
+    private static void AssertLookingAtBody(Igi2TitlePlayer player)
+    {
+        Vector3d toBody = player.Human.HeldRootPosition() - player.EyePosition;
+        Vector3f forward = player.ViewOrientation.Row3;
+        Assert.InRange(((toBody.X * forward.X) + (toBody.Y * forward.Y) + (toBody.Z * forward.Z)) / toBody.Length, 0.999, 1.001);
     }
 }

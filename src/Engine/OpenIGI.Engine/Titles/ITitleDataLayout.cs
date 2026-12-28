@@ -26,6 +26,12 @@ public interface ITitleDataLayout
     /// </remarks>
     IReadOnlyList<KeyValuePair<string, string>> StartupAliases { get; }
 
+    /// <summary>
+    /// Gets an installation script compatible with the shared profile format, or <see langword="null"/>
+    /// when the title handles its own settings. The client imports this only as a starting profile.
+    /// </summary>
+    string? ProfileTemplate => null;
+
     /// <summary>Gets the directory the mission scan walks.</summary>
     string MissionRoot { get; }
 

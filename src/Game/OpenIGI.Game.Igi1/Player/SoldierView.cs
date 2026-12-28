@@ -624,6 +624,16 @@ public sealed partial class SoldierView : OpenIGI.Game.Saves.IExchangedState
     /// </remarks>
     public Vector3f RootMotion() => _bones.RootMotionDelta();
 
+    // A local traversal and a remote player's traversal must consume the same root sample and events.
+    internal void AdvanceLadderClip(float facing, out Vector3d rootDelta, out float? eventTime, out bool ended)
+    {
+        Tick();
+        Vector3f root = RootMotion();
+        rootDelta = SoldierDeathFall.RotateAboutZ(new Vector3d(root.X, root.Y, root.Z), facing);
+        eventTime = LadderBoundaryTime;
+        ended = ClipEndedThisTick;
+    }
+
     /// <summary>Gets a value indicating whether this soldier has been killed.</summary>
     public bool IsDead { get; private set; }
 
@@ -820,6 +830,9 @@ public sealed partial class SoldierView : OpenIGI.Game.Saves.IExchangedState
 
     /// <summary>Gets whether the soldier stands in a pose another body lends it (<see cref="BorrowPose"/>).</summary>
     public bool IsPoseBorrowed => _borrowed is not null;
+
+    /// <summary>Gets the active rig size without sampling any animation or IK.</summary>
+    public int BoneCount => _borrowed?.BoneCount ?? _bones.Set.Skeleton.BoneCount;
 
     /// <summary>
     /// Stands the soldier in a pose another body lends it, in place of its own clips', until given back: what it is drawn in and

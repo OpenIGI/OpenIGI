@@ -154,15 +154,9 @@ public sealed partial class GameHost
                 }
             }
 
-            if (tape.BreaksAt(tick))
+            if (ReplayTimeline.BreakAt(tape, tick, _mission))
             {
-                if (!tape.BreaksAt(tick - 1))
-                {
-                    _cutsceneSounds.StopAll();
-                    _mission.Progress?.ClearCutsceneMessages();
-                }
-
-                _mission.Scenes?.RequestBreak();
+                _cutsceneSounds.StopAll();
             }
 
             return;
@@ -175,7 +169,7 @@ public sealed partial class GameHost
 
         InputTape recording = _tape!;
         recording.SetBreak(tick, _cutsceneSkip.Breaking);
-        if (tick % SightCheckTicks == 0 && _sightCheckedTick != tick && _soldiers is { } soldiers)
+        if (tick % SightCheckTicks == 0 && _sightCheckedTick != tick && ActorRoster is { } soldiers)
         {
             _sightCheckedTick = tick;
             soldiers.Snapshot(_tapeSoldiers);
@@ -256,20 +250,18 @@ public sealed partial class GameHost
     // A recorded command, given again: the cheats as they were set, the player stood where he was stood.
     private void ApplyRecordedCommand(string command)
     {
-        string[] words = command.Split(' ');
-        if (ApplyPlaybackCommand(words))
+        if (_playback is not null)
         {
+            ApplyPlaybackCommand(command);
             return;
         }
 
-        switch (words)
+        switch (command.Split(' '))
         {
-            case ["god", string on]:
-                OpenPlaytestCheats();
+            case ["god", string on] when OpenPlaytestCheats():
                 PlayerCheatCVars.InfiniteHealth.Value = on == "1";
                 break;
-            case ["unseen", string on]:
-                OpenPlaytestCheats();
+            case ["unseen", string on] when OpenPlaytestCheats():
                 PlayerCheatCVars.Unseen.Value = on == "1";
                 break;
             case ["place", string x, string y, string z, string heading]
@@ -325,8 +317,19 @@ public sealed partial class GameHost
 
         // A replay being watched keeps its level through the load: it is the same run, from its start.
         _playbackReloading = _playback is not null && _playbackLoad >= 0;
-        ReloadLevelInPlace();
-        _playbackReloading = false;
+        try
+        {
+            ReloadLevelInPlace();
+        }
+        catch
+        {
+            StopPlayback();
+            throw;
+        }
+        finally
+        {
+            _playbackReloading = false;
+        }
         _tapeCheckpoints.Clear();
         _replayLoad = _levelLoads;
         _replayTarget = to > 0 ? to : null;
@@ -349,6 +352,11 @@ public sealed partial class GameHost
     // The cheats as the recording had them at a tick: as it began, then each god or unseen it was given before the tick.
     private void PlaytestCheatsAt(int tick)
     {
+        if (_playback is not null)
+        {
+            return;
+        }
+
         PlaytestCheatsAsAtStart();
         if (_replay is not { } tape)
         {

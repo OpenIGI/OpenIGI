@@ -73,6 +73,7 @@ public sealed class ViewportToolTests
     public void Igi1_graph_frames()
     {
         MissionDocument document = Read(Sample);
+        GraphCoordinates coordinates = new();
         MissionTask inHut = document.EnumerateTasks().Single(static t => t.Id == 4);
         MissionTask open = document.EnumerateTasks().Single(static t => t.Id == 5);
         Vector3d node = new(0, 4096, 0);
@@ -80,14 +81,14 @@ public sealed class ViewportToolTests
         // The hut stands at 10 m and is turned a quarter about Z; the graph sits 1 m along the hut's own X.
         Matrix3f hut = Matrix3f.FromEngineEulerAngles(0f, 0f, 1.5707963f);
         Vector3d expected = (new Vector3d(40960, 0, 0) + hut.Transform(new Vector3d(4096, 4096, 0))) / WorldUnits.PerMetre;
-        AssertClose(expected, MissionGraphs.ToWorldMetres(inHut, node));
-        AssertClose(node, MissionGraphs.ToLocalUnits(inHut, MissionGraphs.ToWorldMetres(inHut, node)));
+        AssertClose(expected, coordinates.ToWorldMetres(inHut, node));
+        AssertClose(node, coordinates.ToLocalUnits(inHut, coordinates.ToWorldMetres(inHut, node)));
 
-        AssertClose(new Vector3d(0, 2, 0), MissionGraphs.ToWorldMetres(open, node));
-        AssertClose(node, MissionGraphs.ToLocalUnits(open, new Vector3d(0, 2, 0)));
+        AssertClose(new Vector3d(0, 2, 0), coordinates.ToWorldMetres(open, node));
+        AssertClose(node, coordinates.ToLocalUnits(open, new Vector3d(0, 2, 0)));
 
         // Moving a graph's origin goes back through the same frame to the value its parameter holds.
-        AssertClose(new Vector3d(4096, 0, 0), MissionGraphs.OffsetForOrigin(inHut, MissionGraphs.OriginMetres(inHut)));
+        AssertClose(new Vector3d(4096, 0, 0), coordinates.OffsetForOrigin(inHut, coordinates.OriginMetres(inHut)));
     }
 
     /// <summary>I.G.I. 2: a relative graph rides its parent and ignores its position; any other is position plus node, in the world.</summary>
@@ -95,14 +96,34 @@ public sealed class ViewportToolTests
     public void Igi2_graph_frames()
     {
         MissionDocument document = Read(Igi2Sample, QvmProgram.Igi2Version);
+        GraphCoordinates coordinates = new();
         MissionTask relative = document.EnumerateTasks().Single(static t => t.Id == 4);
         MissionTask world = document.EnumerateTasks().Single(static t => t.Id == 5);
         Vector3d node = new(0, 4096, 0);
 
         Matrix3f hut = Matrix3f.FromEngineEulerAngles(0f, 0f, 1.5707963f);
-        AssertClose((new Vector3d(40960, 0, 0) + hut.Transform(node)) / WorldUnits.PerMetre, MissionGraphs.ToWorldMetres(relative, node));
-        AssertClose(new Vector3d(1, 1, 0), MissionGraphs.ToWorldMetres(world, node));
-        AssertClose(node, MissionGraphs.ToLocalUnits(relative, MissionGraphs.ToWorldMetres(relative, node)));
+        AssertClose((new Vector3d(40960, 0, 0) + hut.Transform(node)) / WorldUnits.PerMetre, coordinates.ToWorldMetres(relative, node));
+        AssertClose(new Vector3d(1, 1, 0), coordinates.ToWorldMetres(world, node));
+        AssertClose(node, coordinates.ToLocalUnits(relative, coordinates.ToWorldMetres(relative, node)));
+    }
+
+    /// <summary>Two editors can show the same train graph at independent positions along its track.</summary>
+    [Fact]
+    public void Train_frames_belong_to_their_workspace()
+    {
+        MissionDocument document = Read("""
+            Task_DeclareParameters("Train", "Position", "Real32");
+            Task_DeclareParameters("AIGraph", "Graph position", "ObjectPos");
+            Task_New(-1, "Train", "Engine", 50,
+                Task_New(4, "AIGraph", "", 4096, 0, 0));
+            """);
+        MissionTask graph = document.EnumerateTasks().Single(static t => t.Id == 4);
+        GraphCoordinates first = new() { PlacedFrame = static _ => (new Vector3d(20, 0, 0), Matrix3f.Identity) };
+        GraphCoordinates second = new() { PlacedFrame = static _ => (new Vector3d(80, 0, 0), Matrix3f.Identity) };
+
+        AssertClose(new Vector3d(21, 0, 0), first.OriginMetres(graph));
+        AssertClose(new Vector3d(81, 0, 0), second.OriginMetres(graph));
+        AssertClose(new Vector3d(1, 0, 0), new GraphCoordinates().OriginMetres(graph));
     }
 
     private static readonly IEqualityComparer<double> Close = EqualityComparer<double>.Create(static (a, b) => Math.Abs(a - b) < 1e-3, static _ => 0);

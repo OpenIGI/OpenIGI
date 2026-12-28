@@ -619,7 +619,6 @@ async function start() {
   console.log(`Read ${read.files} files; ${read.deferred} wait for their missions.`);
   if (source.hosted) source.onDownload = null;
 
-  platform.install(canvas);
   runtime.setModuleImports('openigi-platform', platform.imports);
   runtime.setModuleImports('openigi-rtc', rtc.imports);
   runtime.setModuleImports('openigi-identity', identity.imports);
@@ -650,9 +649,11 @@ async function start() {
   keptFiles = kept;
   if (kept.files) console.log(`Restored ${kept.files} of the player's files.`);
 
-  // The canvas takes the page before Boot: the game sizes itself to it.
+  // Start observing only after the canvas has a layout. A resize queued while the landing
+  // page covers it would shrink the first menu frame to 1x1 after Boot measured the full view.
   landing.hidden = true;
   canvas.hidden = false;
+  platform.install(canvas);
   canvas.focus();
   game.Boot(args);
 

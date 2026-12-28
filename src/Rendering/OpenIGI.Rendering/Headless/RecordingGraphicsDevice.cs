@@ -9,8 +9,9 @@ namespace OpenIGI.Rendering.Headless;
 /// context, and testing it here means those tests run in CI where no GPU exists.
 /// </para>
 /// <para>
-/// A dedicated server runs the whole host on one with <see cref="IsRecording"/> off: the frame is composed as on a
-/// client and goes nowhere, and nothing it asked for is kept.
+/// A client can exercise presentation with <see cref="IsRecording"/> off to avoid retaining every
+/// draw and mesh. <see cref="CaptureMeshData"/> controls mesh inspection independently.
+/// Dedicated simulation does not create a graphics device.
 /// </para>
 /// </remarks>
 public sealed partial class RecordingGraphicsDevice : IGraphicsDevice
@@ -21,6 +22,13 @@ public sealed partial class RecordingGraphicsDevice : IGraphicsDevice
     /// <inheritdoc/>
     public void Dispose()
     {
+        UploadingAnimatedMesh = null;
+        _vertexCapacities.Clear();
+        Meshes.Clear();
+        PreviousPoseStreams.Clear();
+        AnimatedMeshUpdates.Clear();
+        MeshStorageCapacities.Clear();
+        MeshRangeUploads.Clear();
     }
 
     private void Record<T>(List<T> list, T item)

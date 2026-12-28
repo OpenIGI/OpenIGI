@@ -3,6 +3,7 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Game.Ai;
 using OpenIGI.Host.Menu;
 using OpenIGI.Host.Services;
+using OpenIGI.Presentation.Cameras;
 using OpenIGI.Rendering;
 
 namespace OpenIGI.Host;
@@ -27,9 +28,25 @@ public sealed partial class GameHost
     /// <summary>Gets or sets whether Play promotes the backdrop under -lockstep too, as it does a player's: for a test of that route.</summary>
     internal bool PromotesBackdropUnderLockstep { get; set; }
 
+    private MissionPreviewLoader CreatePreviewLoader(MenuCameraLibrary cameras) =>
+        new(_missions, _baked.ProbeCache, cameras, _previewContext, _logger, _work);
+
     /// <summary>Arms, cycles and swaps the level behind the menu.</summary>
     private void UpdateMenuBackdrop(FrameLoopState state)
     {
+        // A language change creates a new archive snapshot. A worker holding the old one
+        // must not publish into this menu, even if the player is still on the same mission.
+        if (state.PreviewLoader is { } previous && !ReferenceEquals(previous.Context, _previewContext))
+        {
+            int? selected = _backdropAwaitingFiles ?? previous.SelectedMissionId;
+            previous.Dispose();
+            state.PreviewLoader = CreatePreviewLoader(_menuCameras);
+            if (_menuFlow.OverShowcase && selected is { } id)
+            {
+                RequestBackdrop(state.PreviewLoader, id);
+            }
+        }
+
         // The showcase's first backdrop, asked for a couple of menu frames in so the shell is already on
         // screen. It is built on a worker like every other one; until it arrives the menu sits over its
         // dark backdrop rather than over a blank blue clear.

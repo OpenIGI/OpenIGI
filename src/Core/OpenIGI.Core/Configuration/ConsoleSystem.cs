@@ -15,7 +15,7 @@ namespace OpenIGI.Core.Configuration;
 /// with its own parser.
 /// </para>
 /// </remarks>
-public sealed class ConsoleSystem
+public sealed class ConsoleSystem : IDisposable
 {
     /// <summary>How deep alias expansion may nest before it is treated as a loop.</summary>
     private const int MaxAliasDepth = 16;
@@ -34,6 +34,9 @@ public sealed class ConsoleSystem
         Commands = commands ?? new CommandRegistry();
         Variables.Added += AdoptKeptSetting;
     }
+
+    /// <summary>Stops applying saved values to variables registered after this console closed.</summary>
+    public void Dispose() => Variables.Added -= AdoptKeptSetting;
 
     /// <summary>Occurs for every line written to the console.</summary>
     public event EventHandler<ConsoleLine>? LineWritten;

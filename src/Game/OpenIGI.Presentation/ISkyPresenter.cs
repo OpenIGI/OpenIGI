@@ -47,11 +47,8 @@ public readonly record struct SkyFrame(Camera3D Camera, Matrix4f Projection, flo
 /// <summary>Draws a title's sky: whatever backdrop stands behind the world.</summary>
 /// <remarks>
 /// <para>
-/// An interface because the host was building one game's sky by name. <c>SkyRenderer</c> finds its
-/// <c>FlatSky</c> by walking the tree for a <c>DeclaredTask</c> called that, which is how a title with
-/// no class for the type carries it — and I.G.I. 2 <em>has</em> a class for it, so the same walk finds
-/// nothing and the sequel drew no sky at all. The two also disagree about where a layer's texture comes
-/// from and about how large the dome is. None of that is the host's business.
+/// Each title supplies its own projection, texture lookup and cloud animation. The host can
+/// read the clear colour and draw the selected backdrop without interpreting the sky records.
 /// </para>
 /// <para>
 /// The properties are the ones a frame needs from a sky that are not drawing: the fog colour is what the

@@ -54,7 +54,7 @@ public sealed record GameTitle(
         return colon < 0 ? displayName : displayName[..colon].Trim();
     }
 
-    /// <summary>Gets Project I.G.I. (2000) — the active, supported title.</summary>
+    /// <summary>Gets Project I.G.I. (2000).</summary>
     public static GameTitle Igi1 { get; } = new(
         "igi1",
         "Project I.G.I.",
@@ -63,36 +63,16 @@ public sealed record GameTitle(
         ["missions", "common", "language", "menusystem"],
         "IGI_GAME_PATH")
     {
-        MissionCount = 14,
-        MissionNames =
+        CampaignMissions =
         [
-            "Trainyard", "SAM Base", "Military Airbase", "GOD", "Radar Base", "Get Priboi", "Border Crossing",
-            "Re-Supply", "Missile Trainyard", "Defend Priboi", "Eagle's Nest I", "Eagle's Nest II", "Nuclear Infiltration", "Finding the Bomb",
+            (1, "Trainyard"), (2, "SAM Base"), (3, "Military Airbase"), (4, "GOD"),
+            (5, "Radar Base"), (6, "Get Priboi"), (7, "Border Crossing"), (8, "Re-Supply"),
+            (9, "Missile Trainyard"), (10, "Defend Priboi"), (11, "Eagle's Nest I"),
+            (12, "Eagle's Nest II"), (13, "Nuclear Infiltration"), (14, "Finding the Bomb"),
         ],
     };
 
-    /// <summary>Gets I.G.I. 2: Covert Strike (2003).</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Supported means "this build can load and render it", not "it is finished".</b> The sequel's
-    /// levels load, its world, ground, sky, forest and water draw, and the shell can switch to it while
-    /// the game is running; it has no player, weapons or AI yet, so a level opens in the free camera.
-    /// Listing it as unavailable once the port could draw it would have been the shell telling the
-    /// player something untrue about their own installation.
-    /// </para>
-    /// <para>
-    /// Support is still a claim about the port rather than about the disk. Whether it can actually be
-    /// played from here is <see cref="GameProfile.Availability"/>, which needs this AND the signature
-    /// file to be present.
-    /// </para>
-    /// <para>
-    /// The data root is the installation's <c>pc</c> directory, not the directory above it: a retail
-    /// install puts <c>igi2.exe</c> in <c>pc</c> alongside <c>config.qvm</c>, <c>missions</c>,
-    /// <c>common</c>, <c>language</c> and <c>menusystem</c>. So the asset roots are those content
-    /// directories, exactly as they are for <see cref="Igi1"/>, and <c>pc</c> is not one of them — it is
-    /// the root they hang off. Checked against a retail 1.1 installation.
-    /// </para>
-    /// </remarks>
+    /// <summary>Gets I.G.I. 2: Covert Strike (2003). Its installation root is the pc directory.</summary>
     public static GameTitle Igi2 { get; } = new(
         "igi2",
         "I.G.I. 2: Covert Strike",
@@ -101,14 +81,19 @@ public sealed record GameTitle(
         ["missions", "common", "language", "menusystem"],
         "IGI2_GAME_PATH")
     {
-        MissionCount = 19,
+        // English fallback labels from missions.res. The scripts use location-based IDs.
+        CampaignMissions =
+        [
+            (11, "Infiltration"), (12, "Deep in the Mines"), (13, "The Weather Station"),
+            (14, "Bridge Across the Dnestr"), (15, "Ambush"), (16, "Production Facility"), (17, "Border Crossing"),
+            (21, "Libyan Rendezvous"), (22, "Prison Escape"), (23, "Priboi's Villa"), (24, "The Airfield"),
+            (25, "Zaleb's Stronghold"), (26, "Showdown at the Docks"), (31, "Island Assault"),
+            (32, "Air-Strike"), (33, "The Ancient Temple"), (34, "Secret Weapons Lab"),
+            (35, "Mission Control"), (36, "The Launch Pad"),
+        ],
 
         // Its missions' lighting under the remastered presets is still being tuned; the menu shows them as coming soon.
         GraphicsPresetHeld = Configuration.Presets.GraphicsPreset.Vanilla,
-
-        // Its runs are not yet proven as Project I.G.I.'s are, played again to the end by the boards' checker: none is recorded
-        // or ranked, and the boards show it as coming soon.
-        RunsHeld = true,
     };
 
     /// <summary>Gets the one graphics preset the title offers for now, or <see langword="null"/> when it offers every one.</summary>
@@ -136,16 +121,32 @@ public sealed record GameTitle(
     public static string RunsOfferedFor(string titleId) =>
         RunsOffered(titleId) ? titleId : All.First(static t => !t.RunsHeld).Id;
 
-    /// <summary>Gets how many missions the title's campaign has, each a map a server can play.</summary>
+    /// <summary>Gets the campaign as shipped, for clients without the installed game's localized catalogue.</summary>
+    public IReadOnlyList<(int Id, string Name)> CampaignMissions
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+            MissionCount = value.Count;
+        }
+    } = [];
+
+    /// <summary>Gets the number of campaign missions, independent of how their IDs are assigned.</summary>
     public int MissionCount { get; init; }
 
-    /// <summary>Gets the campaign's missions' names as the menus show them, by mission id from 1; empty where not known.</summary>
-    public IReadOnlyList<string> MissionNames { get; init; } = [];
+    /// <summary>Gets the campaign names in order. A legacy list of names uses consecutive IDs starting at one.</summary>
+    public IReadOnlyList<string> MissionNames
+    {
+        get => [.. CampaignMissions.Select(static m => m.Name)];
+        init => CampaignMissions = [.. value.Select(static (name, index) => (index + 1, name))];
+    }
 
-    /// <summary>Gets a mission's name (Trainyard) by its id, which a server lists its map by.</summary>
-    /// <param name="mission">The mission's id, from 1.</param>
-    /// <returns>Its name, or <see langword="null"/> where not known.</returns>
-    public string? MissionName(int mission) => mission >= 1 && mission <= MissionNames.Count ? MissionNames[mission - 1] : null;
+    /// <summary>Gets the fallback label for an actual campaign mission ID.</summary>
+    /// <param name="mission">The mission's script ID.</param>
+    /// <returns>The label, or <see langword="null"/> for a different map.</returns>
+    public string? MissionName(int mission) => CampaignMissions.FirstOrDefault(m => m.Id == mission).Name;
 
     /// <summary>Gets how many ranks a mission's score may earn at each difficulty.</summary>
     public const int RanksPerDifficulty = 3;

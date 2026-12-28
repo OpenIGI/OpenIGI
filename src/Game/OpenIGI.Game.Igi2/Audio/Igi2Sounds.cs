@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Audio;
 using OpenIGI.Game.Igi2.Humans;
+using OpenIGI.Game.Objects;
 using OpenIGI.Game.Player;
 
 namespace OpenIGI.Game.Igi2.Audio;
@@ -28,6 +29,9 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
 
     /// <summary>Gets the level's definitions.</summary>
     public Igi2SoundDefinitions Definitions { get; } = definitions ?? throw new ArgumentNullException(nameof(definitions));
+
+    /// <summary>Gets the sample lengths available without a mixer, detached from their audio buffers.</summary>
+    public IReadOnlyDictionary<string, double>? SampleLengths { get; init; }
 
     /// <summary>Gets the sounds made and not yet ended or deleted.</summary>
     public IReadOnlyList<Igi2Sound> Playing => _playing;
@@ -77,25 +81,24 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
         bool atMicrophone)
     {
         Vector3d? heard = atMicrophone ? null : position;
-        if (!Definitions.TryResolve(name, out SoundDefinition? definition))
+        if (!Definitions.TryResolve(name, out SoundDefinition? definition) || definition is null)
         {
-            // A name this game never defines may still be heard where the mixer finds it elsewhere: I.G.I. 2's clips name all
-            // of Project I.G.I.'s reload clicks and ship two. Played or not at all.
-            if (audio is null || !audio.CanBorrow(name) || audio.Play(name, heard, looping) is not { } borrowed)
+            // Some reload clips name the first game's clicks. A borrowed click is output only.
+            // Its availability cannot create a task for AI, scripts or ambient areas to wait on.
+            if (audio?.CanBorrow(name) == true)
             {
-                return null;
+                audio.Play(name, heard, looping: false);
             }
 
-            Igi2Sound found = new(this, name, borrowed, atMicrophone ? null : follow);
-            _playing.Add(found);
-            return found;
+            return null;
         }
 
         // A group, a graph or a trigger is instantiated whole and driven by its owner (SoundSys_NewSoundFn makes the definition's
         // tree as a child of the owner); a plain sound is one voice.
-        Igi2Sound sound = definition is { IsPlayable: false }
-            ? new(this, name, null, follow, audio?.PlaySet(name), position, parameters, isSet: true)
-            : new(this, name, audio?.Play(name, heard, looping), atMicrophone ? null : follow);
+        SoundPlayback playback = new(PlaybackSeconds(definition, looping));
+        Igi2Sound sound = definition.IsPlayable
+            ? new(this, name, playback, audio?.Play(name, heard, looping), atMicrophone ? null : follow)
+            : new(this, name, playback, null, follow, audio?.PlaySet(name), position, parameters);
         _playing.Add(sound);
         return sound;
     }
@@ -112,6 +115,39 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
     public int LengthTicks(string name) =>
         Definitions.TryResolve(name, out SoundDefinition? definition) && definition is not null ? LengthTicks(definition, 0) : 0;
 
+    // SoundDefGroup_RunHandler deletes an instance once its last child goes away.
+    // Graphs and triggers are driven by their owner and survive individual samples.
+    private double PlaybackSeconds(SoundDefinition definition, bool? looping)
+    {
+        if (definition.IsPlayable)
+        {
+            return (looping ?? definition.Loop) ? double.PositiveInfinity : SampleSeconds(definition.BankKey);
+        }
+
+        if (definition.Kind != SoundDefinitionKind.Group)
+        {
+            return double.PositiveInfinity;
+        }
+
+        double longest = 0.0;
+        foreach (SoundDefinition child in definition.Children)
+        {
+            longest = Math.Max(longest, PlaybackSeconds(child, null));
+        }
+
+        return longest;
+    }
+
+    private double SampleSeconds(string key)
+    {
+        if (SampleLengths is { } lengths)
+        {
+            return lengths.GetValueOrDefault(key);
+        }
+
+        return audio?.SampleSeconds(key) ?? 0.0;
+    }
+
     /// <summary>Runs the sounds one tick: each follows what it hangs off, and counts the time it has played.</summary>
     /// <remarks>One ended or deleted is let go.</remarks>
     public void Run()
@@ -119,13 +155,10 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
         for (int i = _playing.Count - 1; i >= 0; i--)
         {
             Igi2Sound sound = _playing[i];
-            if (!sound.IsAlive)
+            if (!sound.Tick())
             {
                 _playing.RemoveAt(i);
-                continue;
             }
-
-            sound.Tick();
         }
     }
 
@@ -142,7 +175,7 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
         }
 
         // The sample's length is taken as a float, then by the frequency, and cut.
-        float seconds = (float)(audio?.SampleSeconds(definition.BankKey) ?? 0.0);
+        float seconds = (float)SampleSeconds(definition.BankKey);
         int ticks = Fpu.ToInt32((Fpu)(double)Frequency * seconds);
         return ticks > longest ? ticks : longest;
     }
@@ -167,29 +200,26 @@ public sealed class Igi2Sounds(Igi2SoundDefinitions definitions, ITitleAudio? au
 /// <summary>One sound the level made: its voice, and what it follows.</summary>
 public sealed class Igi2Sound : IIgi2SoundInstance
 {
-    /// <summary>The length of a tick, in seconds.</summary>
-    private const float TickSeconds = 1f / 30f;
-
     private readonly Igi2Sounds _owner;
     private readonly ITitleVoice? _voice;
     private readonly Func<Vector3d>? _follow;
     private readonly ITitleSoundSet? _set;
     private readonly Func<IReadOnlyList<float>>? _parameters;
     private readonly Vector3d _made;
-    private readonly bool _isSet;
+    private bool _finished;
     private bool _deleted;
 
     internal Igi2Sound(
         Igi2Sounds owner,
         string name,
+        SoundPlayback playback,
         ITitleVoice? voice,
         Func<Vector3d>? follow,
         ITitleSoundSet? set = null,
         Vector3d made = default,
-        Func<IReadOnlyList<float>>? parameters = null,
-        bool isSet = false)
+        Func<IReadOnlyList<float>>? parameters = null)
     {
-        _isSet = isSet;
+        Playback = playback;
         _owner = owner;
         Name = name;
         _voice = voice;
@@ -202,8 +232,11 @@ public sealed class Igi2Sound : IIgi2SoundInstance
     /// <summary>Gets the definition's name.</summary>
     public string Name { get; }
 
+    /// <summary>Gets the timing a radio can save independently of the mixer's voice.</summary>
+    internal SoundPlayback Playback { get; private set; }
+
     /// <summary>Gets how long it has played, in seconds.</summary>
-    public float Seconds { get; private set; }
+    public float Seconds => Playback.Elapsed;
 
     /// <summary>Gets the sound's own volume, <c>vBaseVolume</c>: one unless set.</summary>
     public float BaseVolume { get; private set; } = 1f;
@@ -226,16 +259,15 @@ public sealed class Igi2Sound : IIgi2SoundInstance
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Until it is deleted, and while the mixer still plays it: one never heard has nothing to end but its deletion. A set -- a
-    /// car's engine group -- lasts until it is deleted, heard or not: its graphs loop.
+    /// Squad actions and ambient areas wait for this sound task. A stolen voice or a silent session
+    /// leaves the wait unchanged. A loop or a driven sound set lasts until its owner deletes it.
     /// </remarks>
-    public bool IsAlive => !_deleted && (_isSet || _voice is { IsPlaying: true });
+    public bool IsAlive => !_deleted && !_finished;
 
     /// <summary>
-    /// Gets a value indicating whether a voice was made for it and has played to its end, as a sound task the original deletes once
-    /// its sample is done; one never heard -- no mixer, as on a server or in a test -- has not.
+    /// Gets a value indicating whether its sample clock reached the end without an explicit deletion.
     /// </summary>
-    public bool HasPlayedOut => !_deleted && !_isSet && _voice is { IsPlaying: false };
+    public bool HasPlayedOut => !_deleted && _finished;
 
     /// <summary>Gets a value indicating whether it was deleted, by its owner or by a load (<see cref="Igi2Sounds.DeleteAll"/>).</summary>
     public bool IsDeleted => _deleted;
@@ -264,10 +296,19 @@ public sealed class Igi2Sound : IIgi2SoundInstance
     }
 
     /// <summary>One tick: it follows, and its time goes on.</summary>
-    internal void Tick()
+    internal bool Tick()
     {
+        // SoundDefSound_RunHandler compares the sample duration to the previous elapsed time.
+        // Only the simulation clock decides when references to this task expire.
+        if (!Playback.Active)
+        {
+            _finished = true;
+            return false;
+        }
+
+        Playback = Playback.Advance();
         MoveToHuman();
         _set?.Tick(_follow?.Invoke() ?? _made, _parameters?.Invoke() ?? []);
-        Seconds += TickSeconds;
+        return true;
     }
 }

@@ -109,8 +109,15 @@ public sealed partial class Igi1EditableTerrain
         }
     }
 
-    /// <summary>Puts a rebuild that finished away from the main thread in place, and starts the next if the samples moved
-    /// meanwhile. Called once a frame by whatever draws the ground.</summary>
+    /// <inheritdoc/>
+    public void Update(IWorkScheduler work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        Work ??= work;
+        Poll();
+    }
+
+    /// <summary>Installs a completed rebuild and starts the next one if the samples changed meanwhile.</summary>
     public void Poll()
     {
         if (_building is { IsCompleted: true } building)

@@ -40,7 +40,7 @@ internal static class ObjectCollisionIndexBuilder
             for (GameTask? current = placement.Owner; current is not null; current = current.Parent)
             {
                 if (current is DeclaredTask declared
-                    && string.Equals(declared.Type.Name, "Elevator", StringComparison.Ordinal))
+                    && PlacementTaskTypes.KindOf(declared) == PlacementKind.Elevator)
                 {
                     return true;
                 }
@@ -196,7 +196,7 @@ internal static class ObjectCollisionIndexBuilder
         origin0 = origin1 = default;
         if (placement.BentGeometry is null
             || placement.Owner is not DeclaredTask waypoint
-            || !string.Equals(waypoint.Type.Name, WorldScene.SplineWaypointType, StringComparison.Ordinal)
+            || PlacementTaskTypes.KindOf(waypoint) != PlacementKind.Waypoint
             || waypoint.Parent is not { } spline)
         {
             return false;
@@ -211,7 +211,7 @@ internal static class ObjectCollisionIndexBuilder
             }
 
             if (child is DeclaredTask candidate
-                && string.Equals(candidate.Type.Name, WorldScene.SplineWaypointType, StringComparison.Ordinal))
+                && PlacementTaskTypes.KindOf(candidate) == PlacementKind.Waypoint)
             {
                 previous = candidate;
             }
@@ -260,5 +260,5 @@ internal static class ObjectCollisionIndexBuilder
     }
 
     private static bool IsCharacterPlacement(WorldPlacement placement) =>
-        WorldScene.IsCharacterTypeName(placement.Owner.Type.Name);
+        PlacementTaskTypes.RoleOf(placement.Owner) == PlacementRole.Character;
 }

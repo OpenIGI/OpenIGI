@@ -1,5 +1,8 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Igi2.Multiplayer;
+using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Soldiers;
+using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Multiplayer;
 using OpenIGI.Input;
 using OpenIGI.TestSupport;
@@ -93,7 +96,7 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
                     && last.TryGetValue(i, out Vector3d stood) && (shown.Position - stood).Length > 0.01 * Metre)
                 {
                     wounded++;
-                    shown.WeaponHit(new OpenIGI.Game.Igi2.Weapons.Igi2WeaponHit(
+                    shown.WeaponHit(new Igi2WeaponHit(
                         new OpenIGI.Game.Physics.WorldIntersection { Position = shown.Position }, 1_000_000f, new Vector3f(40960f, 0f, 0f),
                         pair.Joiner.Human, pair.Joiner.Weapons!.Inventory.Current!.WeaponType, null));
                 }
@@ -175,43 +178,88 @@ public sealed class Igi2CoopGuardMotionTests(Xunit.Abstractions.ITestOutputHelpe
         }
 
         ClientSession session = pair.Client.Session!;
-        OpenIGI.Game.Igi2.Player.Igi2HumanPlayer partner = Assert.Single(pair.Host!.NetworkHumans).Human;
+        Igi2NetworkHuman remote = Assert.Single(pair.Host!.NetworkHumans);
+        Igi2HumanPlayer partner = remote.Human;
         Igi2HumanSoldier guard = pair.Host.Soldiers!.Bodies.First(static s => s is { IsActive: true, IsDead: false } && s.Weapon.Inventory?.Current is not null);
         pair.RunUntil(() => false, 150);
 
         // What the line costs with no hit at all, over the same walk.
-        CoopPair<OpenIGI.Game.Igi2.Player.Igi2TitlePlayer>.Hold(pair.JoinerInput, KeyCode.W, walking);
+        CoopPair<Igi2TitlePlayer>.Hold(pair.JoinerInput, KeyCode.W, walking);
         long before = session.Reconciler.Corrections;
         pair.RunUntil(() => false, 240);
         long idle = session.Reconciler.Corrections - before;
 
         before = session.Reconciler.Corrections;
-        int hits = 0, flinchedHere = 0, flinchedThere = 0;
+        const int frames = 480;
+        const int shotInterval = 40;
+        Igi2HumanPlayer own = pair.Joiner!.Human;
+        Dictionary<long, (int State, int Clip, int Time)> predicted = new(frames);
+        long sampled = remote.Commands.LastTakenTick;
+        long dropped = remote.Commands.Dropped;
+        int hits = 0, compared = 0, flinching = 0;
         double worst = 0;
-        OpenIGI.Game.Igi2.Player.Igi2HumanPlayer own = pair.Joiner!.Human;
-        for (int frame = 0; frame < 480 && pair.Step(); frame++)
+
+        static (int State, int Clip, int Time) Pose(Igi2HumanPlayer player) =>
+            (player.Locomotion.CurrentState, player.Animation.LastState, player.Animation.MainTime);
+
+        // A server step can run zero or several commands. Compare its final pose with the client's
+        // prediction for that exact command, even when a live guard fires between the scripted shots.
+        void CheckHost()
         {
-            flinchedHere += own.Locomotion.CurrentState == OpenIGI.Game.Igi2.Player.Igi2PlayerState.Hit ? 1 : 0;
-            flinchedThere += partner.Locomotion.CurrentState == OpenIGI.Game.Igi2.Player.Igi2PlayerState.Hit ? 1 : 0;
-            if (frame % 40 == 20)
+            worst = Math.Max(worst, session.Reconciler.LastError);
+            long tick = remote.Commands.LastTakenTick;
+            if (tick == sampled || !predicted.TryGetValue(tick, out var expected))
+            {
+                return;
+            }
+
+            sampled = tick;
+            var actual = Pose(partner);
+            Assert.True(expected == actual, $"Command {tick} (state, clip, time) predicted {expected}, host {actual}");
+            compared++;
+            if (actual.State == Igi2PlayerState.Hit)
+            {
+                flinching++;
+            }
+        }
+
+        for (int frame = 0; frame < frames; frame++)
+        {
+            Assert.True(pair.Step());
+            predicted.Add(session.SentCommands[^1].Tick, Pose(own));
+            CheckHost();
+            if (frame % shotInterval == shotInterval / 2)
             {
                 hits++;
-                partner.WeaponHit(new OpenIGI.Game.Igi2.Weapons.Igi2WeaponHit(
+                partner.WeaponHit(new Igi2WeaponHit(
                     new OpenIGI.Game.Physics.WorldIntersection { Position = partner.Position }, 0.0001f, new Vector3f(40960f, 0f, 0f),
                     guard, guard.Weapon.Inventory!.Current!.WeaponType, null));
             }
-
-            worst = Math.Max(worst, session.Reconciler.LastError);
         }
 
-        CoopPair<OpenIGI.Game.Igi2.Player.Igi2TitlePlayer>.Hold(pair.JoinerInput, KeyCode.W, false);
+        // Allow up to one second for the tail of the measured input to reach the host.
+        long last = session.SentCommands[^1].Tick;
+        for (int wait = 0; wait < 30 && remote.Commands.LastTakenTick < last; wait++)
+        {
+            Assert.True(pair.Step());
+            CheckHost();
+        }
+
+        CoopPair<Igi2TitlePlayer>.Hold(pair.JoinerInput, KeyCode.W, false);
         long corrections = session.Reconciler.Corrections - before;
         string report = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"igi2 hits ping {ping * 1000:0} ms bad {bad} walking {walking}: {hits} hits, {corrections} corrections, {flinchedHere}/{flinchedThere} ticks flinching here/there ({idle} in 8 s with none), worst error {worst / Metre:0.00} m, dead {pair.Joiner!.Human.IsDead}");
+            $"igi2 hits ping {ping * 1000:0} ms bad {bad} walking {walking}: {hits} hits, {corrections} corrections, {flinching} flinching in {compared} matched commands ({idle} corrections in 8 s with no hits), worst error {worst / Metre:0.00} m, dead {own.IsDead}");
         output.WriteLine(report);
+        Assert.True(remote.Commands.LastTakenTick >= last, report);
+        Assert.Equal(dropped, remote.Commands.Dropped);
+        if (!bad)
+        {
+            Assert.Equal(frames, compared);
+        }
+
         Assert.Equal(0, idle);
         Assert.True(corrections == 0, report);
-        Assert.True(flinchedHere > hits && flinchedHere == flinchedThere, report);
+        Assert.True(flinching > hits, report);
     }
 
     /// <summary>

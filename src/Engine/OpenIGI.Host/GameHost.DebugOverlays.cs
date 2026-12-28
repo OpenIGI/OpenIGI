@@ -26,6 +26,7 @@ public sealed partial class GameHost
         public ObjectCollisionIndex? Solids => host._mission.Solids;
 
         public ISoldierBodies? Soldiers => host._soldiers;
+        public ISoldierRoster? Roster => host.ActorRoster;
 
         public bool PlayerMode => host._playerMode;
 

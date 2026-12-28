@@ -33,6 +33,24 @@ public sealed class Igi2OverShoulderTests
     }
 
     [Fact]
+    public void The_command_selects_the_weapon_even_when_no_frame_or_several_frames_are_drawn()
+    {
+        Igi2TitlePlayer player = Player();
+        Tick(player, new TitleAim(new Vector3d(2048, 0, 0), new Vector3f(0, 1, 0)));
+        Assert.True(player.Human.IsOverShoulder);
+        Assert.NotNull(player.Human.AimConvergence);
+
+        player.PresentOverShoulder(true);
+        player.PresentOverShoulder(false);
+        Assert.True(player.Human.IsOverShoulder);
+
+        Tick(player);
+        player.PresentOverShoulder(true);
+        Assert.False(player.Human.IsOverShoulder);
+        Assert.Null(player.Human.AimConvergence);
+    }
+
+    [Fact]
     public void Over_the_shoulder_the_round_turns_onto_the_crosshairs_ray_and_keeps_its_hand()
     {
         Igi2TitlePlayer player = Player();

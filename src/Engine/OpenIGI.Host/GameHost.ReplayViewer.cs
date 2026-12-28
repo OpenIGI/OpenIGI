@@ -139,7 +139,7 @@ public sealed partial class GameHost
         }
         else if (_replayThirdPersonBefore is null)
         {
-            _replayThirdPersonBefore = GameplayCVars.ThirdPerson.Value;
+            _replayThirdPersonBefore = GameplayCVars.ThirdPerson.StoredValue;
             GameplayCVars.ThirdPerson.Value = true;
         }
 
@@ -170,10 +170,7 @@ public sealed partial class GameHost
         _replayCamera = ReplayCamera.Eyes;
         _replayBarHidden = false;
         _replayDecided = null;
-        _playbackDecidedAt = null;
-        _playbackScore = null;
-        _playbackRank = -1;
-        _playbackEndKit = string.Empty;
+        _playbackCompletion = null;
         RestoreReplayThirdPerson();
     }
 

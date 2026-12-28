@@ -70,6 +70,24 @@ public static class MissionScoreCardBuilder
             IsCompleted: score.Ticks != 0);
     }
 
+    /// <summary>Displays the shared rank and each player's contribution, highlighting the local player.</summary>
+    public static MissionScoreCard BuildSquad(SquadScore squad, int? ownEntity, MissionScoreWords words)
+    {
+        ArgumentNullException.ThrowIfNull(squad);
+        MissionScoreCard card = Build(squad.Requirements, squad.Squad, words);
+        MissionSquadLine[] lines =
+        [
+            .. squad.Members.Select(member => new MissionSquadLine(
+                member.Name,
+                member.Score.TimesSpotted,
+                HealthText(member.Score),
+                AccuracyText(member.Score, words),
+                member.Score.Kills,
+                member.Entity == ownEntity)),
+        ];
+        return card with { Squad = lines };
+    }
+
     /// <summary>The health left, as the card says it: a whole percentage.</summary>
     /// <param name="score">The score.</param>
     /// <returns>The text.</returns>

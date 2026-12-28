@@ -289,6 +289,17 @@ public sealed class Igi2InGameMenu
         return Manager is not null;
     }
 
+    internal void ReleaseLevel()
+    {
+        Manager = null;
+        _active = null;
+        _failedTicks = 0;
+        Navigator.Reset(-1, MenuManagerState.Idle);
+        (Request, PopupScreen, CurrentScreen) = (Igi2MenuRequest.None, null, null);
+        LevelFailed = static () => false;
+        PlayerDead = static () => false;
+    }
+
     /// <summary>Gets a screen of the menu by its id, among the menu's own tasks.</summary>
     /// <param name="id">The screen's id.</param>
     /// <returns>The screen, or <see langword="null"/>.</returns>

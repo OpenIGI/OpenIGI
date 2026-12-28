@@ -22,13 +22,7 @@ namespace OpenIGI.Parity.Tests;
 /// Each game is played on its own mission: a game that runs its level behind its player takes none of another game's
 /// mission systems, and a switch of game takes up the other's mission and gives the first back unchanged.
 /// </summary>
-/// <remarks>
-/// Run it in a process of its own (<c>--filter FullyQualifiedName~TitleSwitchTests</c>). A host left standing in the menu
-/// disturbs what a later host in the same process draws -- with or without a switch of game; the cause is not found -- so a
-/// trace run after it in one process fails at its first frame.
-/// </remarks>
 [Collection(ParityGroup.Name)]
-[Trait("Process", "Own")]
 public sealed class TitleSwitchTests
 {
     private const int Leg = 60;
@@ -37,29 +31,12 @@ public sealed class TitleSwitchTests
     public void A_title_with_no_data_root_is_rejected_without_releasing_the_active_session()
     {
         Core.Configuration.CVarRegistry.Default.ResetAll();
-        string root = GameDataSource.Igi1.RequireRoot();
-        IGameTitleRuntime runtime = TitleCatalog.For(GameTitle.Igi1);
         foreach (string? blankRoot in new string?[] { null, string.Empty, "   " })
         {
             using RecordingGraphicsDevice device = new();
-            VirtualFileSystem fileSystem = new(NullLogger.Instance);
-            fileSystem.RegisterDevice(new LocalFileDevice(root));
-            FileSystemConfig.LoadOrDefault(Path.Combine(root, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(fileSystem);
             MemorySink logger = new();
             ITitleCatalog catalog = new BlankRootCatalog(TitleCatalog.Catalog, GameTitle.Igi2, blankRoot);
-            GameHost host = new(
-                new HeadlessPlatformHost(),
-                new HeadlessGameWindow(),
-                device,
-                NullAudioDeviceFactory.Instance,
-                InlineWorkScheduler.Instance,
-                AlwaysReadyLoadGate.Instance,
-                catalog,
-                runtime.Title,
-                fileSystem,
-                HostOptions.Parse(["-lockstep", "-nosave"]),
-                root,
-                logger);
+            using GameHost host = Open(GameDataSource.Igi1, device, catalog, logger);
 
             IHostedMission currentSession = host.HostedForTesting;
             host.RequestTitleSwitchForTesting(GameTitle.Igi2);
@@ -73,53 +50,105 @@ public sealed class TitleSwitchTests
         }
     }
 
-    [RequiresTitleDataFact("igi2")]
+    [RequiresTitleDataFact("igi1", "igi2")]
     public void A_switch_of_game_takes_up_that_games_own_mission_and_back()
     {
         Core.Configuration.CVarRegistry.Default.ResetAll();
-        string root = GameDataSource.Igi1.RequireRoot();
-        IGameTitleRuntime runtime = TitleCatalog.For(GameTitle.Igi1);
-        using RecordingGraphicsDevice device = new();
-        VirtualFileSystem fileSystem = new(NullLogger.Instance);
-        fileSystem.RegisterDevice(new LocalFileDevice(root));
-        FileSystemConfig.LoadOrDefault(Path.Combine(root, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(fileSystem);
-        HostOptions options = HostOptions.Parse(
-            ["-lockstep", "-nosave", "-titlecycle", Leg.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-
-        GameHost host = new(
-            new HeadlessPlatformHost(),
-            new HeadlessGameWindow(),
-            device,
-            NullAudioDeviceFactory.Instance,
-            InlineWorkScheduler.Instance,
-            AlwaysReadyLoadGate.Instance,
-            TitleCatalog.Catalog,
-            runtime.Title,
-            fileSystem,
-            options,
-            root,
-            NullLogger.Instance);
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = Open(GameDataSource.Igi1, device, TitleCatalog.Catalog, NullLogger.Instance,
+            "-titlecycle", Leg.ToString(System.Globalization.CultureInfo.InvariantCulture));
         host.Start();
         try
         {
             IHostedMission first = host.HostedForTesting;
-            Assert.IsNotType<TitleMission>(first);
+            Assert.Equal(GameTitle.Igi1, host.ActiveTitle);
 
             // One leg on, the other game is up, on a mission of its own.
             Run(host, Leg + (Leg / 2));
             IHostedMission second = host.HostedForTesting;
             Assert.NotSame(first, second);
-            Assert.IsType<TitleMission>(second);
+            Assert.Equal(GameTitle.Igi2, host.ActiveTitle);
+            Assert.NotSame(first.World, second.World);
 
             // And back: the first game's mission is the one it had.
             Run(host, Leg);
             Assert.Same(first, host.HostedForTesting);
-
+            Assert.Equal(GameTitle.Igi1, host.ActiveTitle);
         }
         finally
         {
             host.Stop();
         }
+    }
+
+    [RequiresTitleDataFact("igi2")]
+    public void A_single_sequel_installation_runs_its_campaign_without_the_first_game()
+    {
+        Core.Configuration.CVarRegistry.Default.ResetAll();
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        var data = GameDataSource.Igi2;
+        ITitleCatalog only = TitleCatalog.Rooted(TitleCatalog.For(data.Title), data.RequireRoot());
+        using GameHost host = Open(data, device, only, NullLogger.Instance, "-mission", "11", "-skipcutscene");
+        host.Start();
+        Run(host, Leg);
+        Assert.Equal(GameTitle.Igi2, host.ActiveTitle);
+        Assert.NotNull(host.TitlePlayerForTesting);
+        Assert.Contains(host.MissionList, m => m.Id == 11);
+        Assert.False(host.RequestTitle(GameTitle.Igi1.Id));
+        Run(host, Leg);
+        Assert.Equal(GameTitle.Igi2, host.ActiveTitle);
+        host.Stop();
+    }
+
+    [RequiresTitleDataFact("igi1", "igi2")]
+    public void A_menu_switch_and_return_leave_the_next_hosts_first_draws_unchanged()
+    {
+        string[] initial = FirstDraws();
+        using (RecordingGraphicsDevice device = new() { IsRecording = false })
+        using (GameHost menu = Open(GameDataSource.Igi2, device, TitleCatalog.Catalog, NullLogger.Instance))
+        {
+            menu.Start();
+            Run(menu, Leg);
+            Assert.True(menu.RequestTitle(GameTitle.Igi1.Id));
+            Run(menu, Leg);
+            Assert.Equal(GameTitle.Igi1, menu.ActiveTitle);
+            Assert.True(menu.RequestTitle(GameTitle.Igi2.Id));
+            Run(menu, Leg);
+            Assert.Equal(GameTitle.Igi2, menu.ActiveTitle);
+            menu.Stop();
+        }
+
+        Assert.Equal(initial, FirstDraws());
+    }
+
+    private static string[] FirstDraws()
+    {
+        using RecordingGraphicsDevice device = new();
+        using GameHost host = ParityHost.Create(GameDataSource.Igi1, GameTitle.Igi1, 1, device, frames: 120);
+        host.Start();
+        string[] result = new string[12];
+        for (int i = 0; i < result.Length; i++)
+        {
+            Assert.True(host.Step());
+            result[i] = SimulationTraceTests.FrameHash(device);
+        }
+
+        host.Stop();
+        Assert.Contains(result, draw => !draw.EndsWith(" 0", StringComparison.Ordinal));
+        return result;
+    }
+
+    private static GameHost Open(
+        GameDataSource data, RecordingGraphicsDevice device, ITitleCatalog catalog, IOpenIgiLogger logger, params string[] arguments)
+    {
+        string root = data.RequireRoot();
+        IGameTitleRuntime runtime = TitleCatalog.For(data.Title);
+        VirtualFileSystem files = new(logger);
+        files.RegisterDevice(new LocalFileDevice(root));
+        FileSystemConfig.LoadOrDefault(Path.Combine(root, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(files);
+        return new GameHost(new HeadlessPlatformHost(), new HeadlessGameWindow(), device, NullAudioDeviceFactory.Instance,
+            InlineWorkScheduler.Instance, AlwaysReadyLoadGate.Instance, catalog, data.Title, files,
+            HostOptions.Parse(["-lockstep", "-nosave", .. arguments]), root, logger);
     }
 
     private static void Run(GameHost host, int frames)
@@ -150,7 +179,5 @@ public sealed class TitleSwitchTests
 
             return true;
         }
-
-        public IHostedMission CreateHostedMission(IMissionHostServices services) => inner.CreateHostedMission(services);
     }
 }

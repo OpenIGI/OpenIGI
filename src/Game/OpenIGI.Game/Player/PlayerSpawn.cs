@@ -60,7 +60,7 @@ public static class PlayerSpawn
     public static bool TryFindGameplay(GameTask root, out PlayerSpawnPoint spawn)
     {
         ArgumentNullException.ThrowIfNull(root);
-        HumanPlayerTask? player = FindById(root, 0) ?? FindAny(root);
+        HumanPlayerTask? player = FindGameplayTask(root);
         if (player is null)
         {
             spawn = default;
@@ -86,7 +86,18 @@ public static class PlayerSpawn
     public static HumanPlayerTask? FindGameplayTask(GameTask root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        return FindById(root, 0) ?? FindAny(root);
+        HumanPlayerTask? first = null;
+        foreach (HumanPlayerTask player in root.Descendants().OfType<HumanPlayerTask>())
+        {
+            if (player.Id == 0)
+            {
+                return player;
+            }
+
+            first ??= player;
+        }
+
+        return first;
     }
 
     private static HumanPlayerTask? FindFirst(GameTask task)
@@ -112,38 +123,6 @@ public static class PlayerSpawn
             }
         }
 
-        return null;
-    }
-
-    private static HumanPlayerTask? FindById(GameTask task, int id)
-    {
-        foreach (GameTask child in task.Children)
-        {
-            if (child is HumanPlayerTask player && player.Id == id)
-            {
-                return player;
-            }
-            if (FindById(child, id) is { } found)
-            {
-                return found;
-            }
-        }
-        return null;
-    }
-
-    private static HumanPlayerTask? FindAny(GameTask task)
-    {
-        foreach (GameTask child in task.Children)
-        {
-            if (child is HumanPlayerTask player)
-            {
-                return player;
-            }
-            if (FindAny(child) is { } found)
-            {
-                return found;
-            }
-        }
         return null;
     }
 }

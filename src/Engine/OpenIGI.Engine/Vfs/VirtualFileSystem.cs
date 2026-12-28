@@ -85,6 +85,20 @@ public sealed class VirtualFileSystem
     /// <summary>Gets or sets what says whether a folder fetched only when wanted is in place; <see langword="null"/> for one whose folders always are.</summary>
     public IFolderArrival? Arrival { get; set; }
 
+    /// <summary>Creates a private device and alias table for another level in this installation.</summary>
+    /// <returns>A file system sharing the devices, layer rules and download services, with independent alias bindings.</returns>
+    public VirtualFileSystem Fork()
+    {
+        VirtualFileSystem copy = new(_logger) { Overlay = Overlay, Pins = Pins, Arrival = Arrival };
+        foreach ((string name, IFileDevice device) in _devices)
+        {
+            copy._devices.Add(name, device);
+        }
+
+        copy._aliases.AddRange(_aliases);
+        return copy;
+    }
+
     /// <summary>Gets whether a folder of the installation is in place now; asking starts fetching it where folders are fetched when wanted.</summary>
     /// <param name="directory">The folder, relative to the installation, such as <c>missions/multiplayer/common</c>.</param>
     /// <returns><see langword="true"/> when its files can be read.</returns>
@@ -241,8 +255,12 @@ public sealed class VirtualFileSystem
     /// <param name="stream">Receives the opened stream, which the caller disposes.</param>
     /// <returns><see langword="true"/> when the file was opened.</returns>
     /// <exception cref="EngineFatalException">A candidate names a device that is not registered.</exception>
-    public bool TryOpenRead(string name, [NotNullWhen(true)] out Stream? stream)
+    public bool TryOpenRead(string name, [NotNullWhen(true)] out Stream? stream) =>
+        TryOpenRead(name, out stream, out _);
+
+    internal bool TryOpenRead(string name, [NotNullWhen(true)] out Stream? stream, out bool fromLayer)
     {
+        fromLayer = false;
         foreach (string candidate in ResolveCandidates(name))
         {
             IFileDevice device = RequireDevice(candidate, out string devicePath);
@@ -254,6 +272,7 @@ public sealed class VirtualFileSystem
 
             if (Overlay is { } overlay && !IsArchive(candidate) && overlay.TryRead(OverridePath.For(candidate), out ReadOnlyMemory<byte> replaced))
             {
+                fromLayer = true;
                 stream = new MemoryStream(replaced.ToArray(), writable: false);
                 return true;
             }
@@ -267,6 +286,7 @@ public sealed class VirtualFileSystem
             // A file only a layer has -- a new mission's script or pack -- is read whole.
             if (Overlay is { } adding && adding.TryReadFile(OverridePath.For(candidate), out ReadOnlyMemory<byte> added))
             {
+                fromLayer = true;
                 stream = new MemoryStream(added.ToArray(), writable: false);
                 return true;
             }
@@ -309,7 +329,17 @@ public sealed class VirtualFileSystem
             throw new EngineFatalException($"Couldn't load file: {name}");
         }
 
-        IresArchive archive = IresArchive.Read(ReadAllBytes(resolved));
+        return DecodeArchive(resolved, ReadAllBytes(resolved));
+    }
+
+    /// <summary>Decodes a registered archive using the same per-entry content layers as <see cref="ReadArchive"/>.</summary>
+    /// <param name="resolved">The archive's device path, which selects its override directory.</param>
+    /// <param name="bytes">The archive's complete bytes, including any entries shadowed in the global registry.</param>
+    /// <returns>The entries for this archive alone, with replacements applied.</returns>
+    public IresArchive DecodeArchive(string resolved, ReadOnlyMemory<byte> bytes)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resolved);
+        IresArchive archive = IresArchive.Read(bytes);
         if (Overlay is not { } overlay)
         {
             return archive;

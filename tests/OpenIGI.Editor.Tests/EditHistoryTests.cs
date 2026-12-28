@@ -56,6 +56,27 @@ public sealed class EditHistoryTests
         Assert.Equal(0, value);
     }
 
+    /// <summary>Background work becomes stale even when the visible undo stack has the same length.</summary>
+    [Fact]
+    public void Rebuilds_can_distinguish_merged_edits_new_saves_and_reloaded_documents()
+    {
+        MissionDocument document = Read();
+        MissionTask a = document.EnumerateTasks().Single(static t => t.Label == "A");
+        EditHistory history = new();
+        history.Execute(SetParameterCommand.Numbers(document, a, "Position", [1, 0, 0]));
+        long start = history.Revision;
+        history.Execute(SetParameterCommand.Numbers(document, a, "Position", [2, 0, 0]));
+        Assert.Single(history.Done);
+        Assert.NotEqual(start, history.Revision);
+
+        long merged = history.Revision;
+        history.MarkSaved();
+        long saved = history.Revision;
+        Assert.NotEqual(merged, saved);
+        history.Clear();
+        Assert.NotEqual(saved, history.Revision);
+    }
+
     /// <summary>The frames of one drag merge; a break starts a new step.</summary>
     [Fact]
     public void A_gesture_merges_until_broken()

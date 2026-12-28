@@ -2,7 +2,6 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.World;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -102,15 +101,9 @@ public sealed class TerrainSurface
         List<TerrainTileLayer> layers = [];
         int skippedModifiers = 0;
 
-        foreach (GameTask task in levelRoot.Descendants())
+        foreach (GameTask task in levelRoot.DescendantsOfType(TextureModifierType))
         {
-            if (task is not DeclaredTask declared
-                || !string.Equals(declared.Type.Name, TextureModifierType, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!WorldScene.TryGetPosition(declared, out Vector3d metres))
+            if (!WorldScene.TryGetPosition(task, out Vector3d metres))
             {
                 skippedModifiers++;
                 continue;
@@ -124,9 +117,9 @@ public sealed class TerrainSurface
 
             if (TerrainTileLayer.TryCreate(
                     position,
-                    IntStrict(declared, "Level", -1),
-                    IntStrict(declared, "Material Index", -1),
-                    IntStrict(declared, "Bitmap ID", -1),
+                    task.GetScriptValueOrDefault("Level", -1),
+                    task.GetScriptValueOrDefault("Material Index", -1),
+                    task.GetScriptValueOrDefault("Bitmap ID", -1),
                     terrain.Visibility,
                     out TerrainTileLayer? layer)
                 && layer is not null)

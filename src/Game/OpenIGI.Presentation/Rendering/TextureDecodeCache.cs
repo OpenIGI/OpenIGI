@@ -47,9 +47,6 @@ public sealed class TextureDecodeCache
     /// </remarks>
     public const float AlphaTestCutoff = 0.5f;
 
-    private const string TexturePrefix = "LOCAL:textures/";
-    private const string TextureSuffix = ".tex";
-
     /// <summary>How many cores the decode may take, leaving the rest to the thread drawing the frame.</summary>
     /// <remarks>
     /// Unbounded, this and the detail pack's own pass between them took every core the machine had, and
@@ -126,13 +123,11 @@ public sealed class TextureDecodeCache
 
         foreach (ResourceEntry entry in resources.Entries)
         {
-            if (!entry.Name.StartsWith(TexturePrefix, StringComparison.OrdinalIgnoreCase)
-                || !entry.Name.EndsWith(TextureSuffix, StringComparison.OrdinalIgnoreCase))
+            if (LoadedPack.TextureName(entry.Name) is not { } name)
             {
                 continue;
             }
 
-            string name = entry.Name[TexturePrefix.Length..^TextureSuffix.Length];
             if (only is not null && !only.Contains(name))
             {
                 continue;

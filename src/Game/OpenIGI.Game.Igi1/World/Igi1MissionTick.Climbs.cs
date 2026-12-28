@@ -9,13 +9,13 @@ namespace OpenIGI.Game.Igi1.World;
 /// <summary>The ladders and the world interactions the mission's own player is in, a tick at a time.</summary>
 public sealed partial class Igi1MissionTick
 {
-    // The own player's ladder body when nothing draws it: a dedicated server's, a headless run's.
+    // Clip-only fallback when the level could not supply a player model.
     private ILadderBody? _ownLadderBody;
 
     /// <summary>Advances the ladder and the world interactions on the fixed tick, and the camera that frames them.</summary>
     private void TickClimbsAndInteractions()
     {
-        ISoldierPresenter? soldiers = mission.SoldierPresenter;
+        ILadderBody? rig = mission.Soldiers?.PlayerBodyState is { View: not null } loaded ? loaded : null;
         // The complete IGI1 ladder graph: 37 pauses animation 168 at authored event 8, 38/39 play
         // animation 170 backwards/forwards at the top, and 40 loops 169 while its damped velocity
         // falls to a ground collision. Every advance happens here, on the fixed 30 Hz tick.
@@ -24,13 +24,9 @@ public sealed partial class Igi1MissionTick
             mission.Player.InputProfile = host.InputProfile;
 
             // Up, down and use as the tick's input frame has them -- the frame a co-op client sends its server, whose copy
-            // climbs on exactly these (Igi1NetworkPlayer), so both copies take the same rung and start the same slide. A body
-            // nothing draws -- a dedicated server's, a headless run's -- climbs on one only the simulation keeps, as a
-            // partner's does.
+            // climbs on exactly these (Igi1NetworkPlayer), so both copies take the same rung and start the same slide.
             PlayerInputFrame frame = mission.Player.LastFrame;
-            ILadderBody? body = soldiers is not null
-                ? new PresentedLadderBody(soldiers)
-                : _ownLadderBody ??= mission.Player.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null;
+            ILadderBody? body = rig ?? (_ownLadderBody ??= mission.Player.BodyAnimations is { } set ? new SimulatedLadderBody(set) : null);
             _ownClimb.Tick(
                 mission.Player,
                 body,
@@ -64,7 +60,7 @@ public sealed partial class Igi1MissionTick
         if (mission.Player is { IsInWorldInteraction: true } interacting)
         {
             // A search takes its movement and drawer events from the body even without a renderer.
-            ILadderBody? body = soldiers is not null ? new PresentedLadderBody(soldiers) : null;
+            ILadderBody? body = rig;
             if (body is null && interacting.ActiveCabinet is not null && interacting.BodyAnimations is { } animations)
             {
                 body = _ownLadderBody ??= new SimulatedLadderBody(animations);

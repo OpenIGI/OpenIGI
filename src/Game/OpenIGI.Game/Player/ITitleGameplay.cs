@@ -6,18 +6,10 @@ using OpenIGI.Scripting.Runtime;
 
 namespace OpenIGI.Game.Player;
 
-/// <summary>A title that brings its own player rather than walking the host's.</summary>
+/// <summary>Creates a title's player and declares its additional controls.</summary>
 /// <remarks>
-/// <para>
-/// The host's walking rig is Project I.G.I.'s, built over that game's body, weapons and HUD. A title whose player
-/// is a different machine — I.G.I. 2's <c>HumanPlayer</c>, with its own states, collision and view — supplies it
-/// here, and the host steps it and looks through its eyes. A title that has none returns <see langword="null"/>
-/// from the composition root and keeps the host's own player.
-/// </para>
-/// <para>
-/// A fifth lookup in the composition root for the reason the other four are: the reference graph forbids putting it
-/// on <see cref="IGameTitleRuntime"/>, and only that root may name a title.
-/// </para>
+/// Each mission provides its own implementation. A replacement registered in the level services
+/// gets the first chance to create the player and can defer to the game by returning null.
 /// </remarks>
 public interface ITitleGameplay
 {
@@ -56,7 +48,7 @@ public readonly record struct TitlePlayerRequest(
 /// <param name="MouseSensitivity">The profile's mouse sensitivity.</param>
 /// <param name="InvertMouse">Whether the profile inverts the vertical look.</param>
 /// <param name="BreakCutscene">Whether the cutscene break key is down: Escape, the key retail's level scripts read.</param>
-/// <param name="UnfilteredMouse">Whether Smooth Motion uses linear mouse counts instead of the title's tick filters.</param>
+/// <param name="UnfilteredMouse">Whether this command uses linear mouse counts. Replays carry the original choice.</param>
 /// <param name="TitleHeld">Additional held actions in the title's vocabulary.</param>
 /// <param name="TitlePressed">Additional actions pressed since the last tick.</param>
 /// <param name="Raw">The fixed keys and buttons held, and the wheel's turns since the last tick, which a title's own screens read past the bindings.</param>
@@ -154,6 +146,36 @@ public enum TitleRawKeys
 
     /// <summary>Either Ctrl.</summary>
     Control = 0x400,
+
+    /// <summary>The 0 key on the number row.</summary>
+    Digit0 = 0x800,
+
+    /// <summary>The 1 key on the number row.</summary>
+    Digit1 = 0x1000,
+
+    /// <summary>The 2 key on the number row.</summary>
+    Digit2 = 0x2000,
+
+    /// <summary>The 3 key on the number row.</summary>
+    Digit3 = 0x4000,
+
+    /// <summary>The 4 key on the number row.</summary>
+    Digit4 = 0x8000,
+
+    /// <summary>The 5 key on the number row.</summary>
+    Digit5 = 0x10000,
+
+    /// <summary>The 6 key on the number row.</summary>
+    Digit6 = 0x20000,
+
+    /// <summary>The 7 key on the number row.</summary>
+    Digit7 = 0x40000,
+
+    /// <summary>The 8 key on the number row.</summary>
+    Digit8 = 0x80000,
+
+    /// <summary>The 9 key on the number row.</summary>
+    Digit9 = 0x100000,
 }
 
 /// <summary>A title's own player, as the host steps it and looks through it.</summary>

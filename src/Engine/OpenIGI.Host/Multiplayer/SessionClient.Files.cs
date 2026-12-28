@@ -32,6 +32,38 @@ public sealed partial class SessionClient
     /// </remarks>
     public Func<string, bool>? MapFilesInPlace { get; set; }
 
+    // A renderer change creates a new host while a transfer, its verified pins and held lists stay
+    // with the network connection. These readers must resolve the currently attached installation.
+    private readonly Installation _installation = new();
+
+    internal SessionFileSync AttachInstallation(ISessionFileSource source, string cache, Func<string, bool> ready)
+    {
+        _installation.Source = source;
+        _installation.Ready = ready;
+        MapFilesInPlace ??= _installation.IsReady;
+        return Files ??= new SessionFileSync(_installation, cache, _logger);
+    }
+
+    internal void DetachInstallation()
+    {
+        _installation.Source = null;
+        _installation.Ready = null;
+    }
+
+    private sealed class Installation : ISessionFileSource
+    {
+        public ISessionFileSource? Source { get; set; }
+        public Func<string, bool>? Ready { get; set; }
+
+        public bool IsReady(string map) => Ready?.Invoke(map) == true;
+
+        private ISessionFileSource Active => Source ?? throw new InvalidOperationException("No installation is attached.");
+
+        public GameplayFileRules Rules => Active.Rules;
+        public IEnumerable<string> ListFiles(string directory) => Active.ListFiles(directory);
+        public byte[]? Read(string path) => Active.Read(path);
+    }
+
     /// <summary>Gets whether the server's files are in -- or none are compared -- so the level may be loaded and the join made.</summary>
     public bool FilesReady => Files is null || _synced || _ended is not null;
 

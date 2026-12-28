@@ -84,7 +84,7 @@ internal static partial class AssetTools
 
     private static ToolOutcome Build(AutomationContext context, ToolArguments arguments)
     {
-        RequireIgi1(context);
+        RequireGeometryImport(context);
         ToolArguments spec = arguments.OptionalObject("params") is { } p ? new ToolArguments(p) : new ToolArguments([]);
         string kind = arguments.String("kind").ToLowerInvariant();
         ShapeBuilder shape = Shape(kind, spec, arguments.OptionalInteger("seed") ?? 1);
@@ -93,7 +93,7 @@ internal static partial class AssetTools
 
     private static ToolOutcome Import(AutomationContext context, ToolArguments arguments)
     {
-        RequireIgi1(context);
+        RequireGeometryImport(context);
         string? path = arguments.OptionalString("path");
         byte[] data = arguments.FileBytes("a .gltf or .glb file");
         string? folder = path is null ? null : Path.GetDirectoryName(Path.GetFullPath(path));
@@ -144,9 +144,9 @@ internal static partial class AssetTools
         return AddToLevel(context, arguments, scene, name);
     }
 
-    private static void RequireIgi1(AutomationContext context)
+    private static void RequireGeometryImport(AutomationContext context)
     {
-        if (context.Session.TitleId != "igi1")
+        if (!context.Session.Facts.Authoring.CanImportGeometry)
         {
             throw new ToolException("New models are made for I.G.I. 1 levels here.");
         }

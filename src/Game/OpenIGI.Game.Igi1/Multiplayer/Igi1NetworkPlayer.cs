@@ -235,9 +235,9 @@ public sealed class Igi1NetworkPlayer(PlayerCamera player, HumanHealth health) :
                 continue;
             }
 
-            BeforeCommand?.Invoke(this, Commands.LastTakenTick, Commands.LastViewTick, Commands.LastViewFraction);
             try
             {
+                BeforeCommand?.Invoke(this, Commands.LastTakenTick, Commands.LastViewTick, Commands.LastViewFraction);
                 RunCommand(ground, rung);
             }
             finally

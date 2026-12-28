@@ -18,6 +18,9 @@ public sealed class GenericPickup : Saves.IExchangedState
     /// <summary>Gets the task whose <c>isPickedUp</c> variable represents this item.</summary>
     public DeclaredTask Task { get; }
 
+    /// <summary>Gets whether this item uses the ammunition payload, cue and removal rules.</summary>
+    public bool IsAmmunition => PickupTask.IsAmmunition(Task);
+
     /// <summary>Gets the pickup centre in engine units.</summary>
     public Vector3d Position { get; }
 

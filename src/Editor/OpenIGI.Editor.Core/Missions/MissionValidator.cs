@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Editor.Core.Commands;
 using OpenIGI.Editor.Core.Projects;
+using OpenIGI.Game.Hosting;
 
 namespace OpenIGI.Editor.Core.Missions;
 
@@ -56,8 +57,8 @@ public interface IMissionFacts
     /// <summary>Gets the title's script vocabulary, which the graph check reads expressions against, or null without one.</summary>
     Scripting.Vocabulary.ScriptVocabulary? Vocabulary => null;
 
-    /// <summary>Gets which game's level expression rules the mission's text follows.</summary>
-    Scripting.Expressions.LevelExpressionDialect Dialect => Scripting.Expressions.LevelExpressionDialect.Igi1;
+    /// <summary>Gets how the selected game interprets this mission.</summary>
+    MissionAuthoring Authoring { get; }
 
     /// <summary>Gets the step that makes the mission OpenIGI only, or null.</summary>
     IEditorCommand? MakeOpenIgiOnly();
@@ -92,30 +93,27 @@ public static partial class MissionValidator
         new(TargetCheck, "Something the mission's target cannot run: OpenIGI features in a mission made for the original game."),
     ];
 
-    /// <summary>Checks a mission from its script alone.</summary>
+    /// <summary>Checks a mission using the game's rules and any available level data.</summary>
     /// <param name="document">The mission.</param>
-    /// <returns>The problems, errors first.</returns>
-    public static IReadOnlyList<MissionIssue> Validate(MissionDocument document) => Validate(document, facts: null);
-
-    /// <summary>Checks a mission, with what the running level can say about it.</summary>
-    /// <param name="document">The mission.</param>
-    /// <param name="facts">The running level's facts, or null to check the script alone.</param>
+    /// <param name="facts">The running level's facts or <see cref="ScriptMissionFacts"/> for an offline check.</param>
     /// <returns>The problems, errors first, then by check.</returns>
-    public static IReadOnlyList<MissionIssue> Validate(MissionDocument document, IMissionFacts? facts)
+    public static IReadOnlyList<MissionIssue> Validate(MissionDocument document, IMissionFacts facts)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(facts);
         List<MissionIssue> issues = [];
         CheckIds(document, issues);
         CheckDeclarations(document, issues);
         CheckGraph(document, facts, issues);
-        CheckStructure(document, issues);
-        if (facts is not null)
+        CheckStructure(document, facts.Authoring, issues);
+        CheckLimits(document, facts, issues);
+        if (facts.Authoring.RequiresGuardScripts)
         {
-            CheckLimits(document, facts, issues);
             CheckAiScripts(document, facts, issues);
-            CheckModels(document, facts, issues);
-            CheckGround(document, facts, issues);
         }
+
+        CheckModels(document, facts, issues);
+        CheckGround(document, facts, issues);
 
         return [.. issues.OrderByDescending(static i => i.Severity).ThenBy(static i => CheckOrder(i.Check))];
     }

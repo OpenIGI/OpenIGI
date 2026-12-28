@@ -325,17 +325,17 @@ public sealed partial class GameHost
         BoneAttachment? playerGun = null;
         if (thirdPersonBody
             && _soldiers is { } handBody
-            && _heldWeapon is { IsReady: true } thirdPersonGun
+            && _heldWeapon is { } thirdPersonGun
             && WorldView?.TryHeldWeapon(out int heldShotSequence) == true)
         {
             // The cycle changes the model as well as the animation, and out here nothing else is
             // watching for that: the first-person block that normally does is not running.
             if (_loadedMissionForWeapon is { } missionForBody)
             {
-                FirstPersonView?.FollowHeldWeapon(_heldWeapon, missionForBody);
+                FirstPersonView?.FollowHeldWeapon(thirdPersonGun, missionForBody);
             }
 
-            if (handBody.PlayerBodyHandAttachment() is { } handAttachment)
+            if (thirdPersonGun.IsReady && handBody.PlayerBodyHandAttachment() is { } handAttachment)
             {
                 playerGun = handAttachment;
                 thirdPersonGun.Draw(

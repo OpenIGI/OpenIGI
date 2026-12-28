@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using OpenIGI.Core.Numerics;
 
 namespace OpenIGI.Game.Player.Aim;
@@ -166,11 +167,21 @@ public static class AdsLiveTuning
                 continue;
             }
 
+            // A previous rig may have left changes for weapons the current table does not contain.
+            if (written++ != 0)
+            {
+                text.AppendLine(",");
+            }
+
             AdsProfile now = Tuned(entry, tune);
             static string V(Vector3f v) => FormattableString.Invariant($"[{v.X:0.0000}, {v.Y:0.000}, {v.Z:0.0000}]");
-            text.Append(CultureInfo.InvariantCulture, $"    \"{id}\": {{ \"rear\": {V(now.RearSight)}, \"front\": {V(now.FrontSight)}, ");
+            text.Append(CultureInfo.InvariantCulture, $"    \"{JsonEncodedText.Encode(id)}\": {{ \"rear\": {V(now.RearSight)}, \"front\": {V(now.FrontSight)}, ");
             text.Append(CultureInfo.InvariantCulture, $"\"relief\": {now.EyeReliefMetres:0.000}, \"viewModelTan\": {now.ViewModelTanX:0.000}, \"zoom\": {now.Magnification:0.00} }}");
-            text.AppendLine(++written < tuned.Length ? "," : string.Empty);
+        }
+
+        if (written > 0)
+        {
+            text.AppendLine();
         }
 
         text.AppendLine("  }");

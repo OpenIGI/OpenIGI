@@ -283,31 +283,45 @@ public sealed partial class GameHost
         _editorPendingCommands.Clear();
     }
 
+    // The frame loop can stop with the editor still open. Release its session without reopening the menu.
+    private void ReleaseEditor()
+    {
+        IEditorSession? editor = _editor;
+        _editor = null;
+        try
+        {
+            editor?.Dispose();
+        }
+        finally
+        {
+            RestorePlayerPreset();
+            if (_world is { } world && ReferenceEquals(world.Motions, _editorMotion))
+            {
+                world.Motions = _editorMotion.Inner;
+            }
+
+            _editorMotion.Clear();
+            _editorMotion.Inner = null;
+            if (_world is { } culled && ReferenceEquals(culled.Visibility, _editorVisibility))
+            {
+                culled.Visibility = _editorVisibility.Inner;
+            }
+
+            _editorVisibility.Clear();
+            _editorVisibility.Inner = null;
+        }
+    }
+
     private void CloseEditor(FrameLoopState state)
     {
-        if (_editor is not { } editor)
+        if (_editor is null)
         {
             return;
         }
 
         _logger.Information("Editor", "Closing the editor.");
-        _editor = null;
-        editor.Dispose();
-        RestorePlayerPreset();
-        if (_world is { } world && ReferenceEquals(world.Motions, _editorMotion))
-        {
-            world.Motions = _editorMotion.Inner;
-        }
+        ReleaseEditor();
 
-        _editorMotion.Clear();
-        _editorMotion.Inner = null;
-        if (_world is { } culled && ReferenceEquals(culled.Visibility, _editorVisibility))
-        {
-            culled.Visibility = _editorVisibility.Inner;
-        }
-
-        _editorVisibility.Clear();
-        _editorVisibility.Inner = null;
 
         // Back to the front end, as abandoning a mission is: the level the editor had open is released.
         CancelMissionWarmUp();
@@ -508,7 +522,7 @@ public sealed partial class GameHost
     private sealed class EditorHostServices(GameHost host) : IEditorHost
     {
         private Scripting.Vocabulary.ScriptVocabulary? _vocabulary;
-        private Core.Titles.GameTitle? _vocabularyTitle;
+        private Engine.Titles.IGameTitleRuntime? _vocabularyOwner;
 
         public Core.Threading.IWorkScheduler Work => host._work;
 
@@ -536,6 +550,8 @@ public sealed partial class GameHost
         }
 
         public GameTitle Title => host.ActiveTitle;
+
+        public Game.Hosting.MissionAuthoring Authoring => host._simulation.Authoring;
 
         public IReadOnlyList<GameTitle> InstalledTitles =>
             [.. host._titles.Titles.Where(t => host._titles.TryResolve(t, out Titles.TitleBinding? binding) && binding.IsInstalled)];
@@ -601,11 +617,11 @@ public sealed partial class GameHost
         {
             get
             {
-                // The title can switch under a live editor (New Mission for the other game), so the cache is per title.
-                if (_vocabulary is null || !Equals(_vocabularyTitle, host._titleRuntime.Title))
+                // A new module set can change fields and help without changing the title id.
+                if (_vocabulary is null || !ReferenceEquals(_vocabularyOwner, host._titleRuntime))
                 {
                     _vocabulary = host._titleRuntime.CreateScriptVocabulary();
-                    _vocabularyTitle = host._titleRuntime.Title;
+                    _vocabularyOwner = host._titleRuntime;
                 }
 
                 return _vocabulary;
@@ -695,7 +711,7 @@ public sealed partial class GameHost
         public void SnapshotSoldiers(List<Game.Ai.SoldierSnapshot> into)
         {
             ArgumentNullException.ThrowIfNull(into);
-            if (host._soldiers is { } soldiers)
+            if (host.ActorRoster is { } soldiers)
             {
                 soldiers.Snapshot(into);
             }

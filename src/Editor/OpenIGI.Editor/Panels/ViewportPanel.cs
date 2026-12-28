@@ -52,7 +52,7 @@ internal sealed partial class ViewportPanel : EditorElement
     private readonly LiveWorldLink _live;
     private readonly TranslateGizmo _gizmo = new();
     private readonly RotateGizmo _rotate = new();
-    private readonly GraphOverlay _graph = new();
+    private readonly GraphOverlay _graph;
     private readonly BoxGizmo _box = new();
     private readonly TerrainTool _terrain;
     private MissionTask? _graphTask;
@@ -69,6 +69,7 @@ internal sealed partial class ViewportPanel : EditorElement
     {
         _host = host;
         _workspace = workspace;
+        _graph = new GraphOverlay(workspace.Graphs.Coordinates);
         _live = live;
         _terrain = terrain;
     }
@@ -142,7 +143,7 @@ internal sealed partial class ViewportPanel : EditorElement
             ? node
             : _workspace.Selection.Primary is not { } task ? null
             : CameraKeyPose?.Invoke(task) is { } key ? key.PositionMetres
-            : MissionGraphs.IsGraph(task) && TaskPresentation.PositionMetres(task) is not null ? MissionGraphs.OriginMetres(task)
+            : MissionGraphs.IsGraph(task) && TaskPresentation.PositionMetres(task) is not null ? _workspace.Graphs.Coordinates.OriginMetres(task)
             : TaskPresentation.PositionMetres(task);
 
     /// <inheritdoc/>
@@ -180,7 +181,7 @@ internal sealed partial class ViewportPanel : EditorElement
 
         // A graph is framed by its nodes, which can stand far from its own position.
         if (_workspace.Mission is { } mission && _workspace.Graphs.Get(mission, task) is { } graph
-            && MissionGraphs.BoundsMetres(task, graph) is { } bounds)
+            && _workspace.Graphs.Coordinates.BoundsMetres(task, graph) is { } bounds)
         {
             (target, radius) = (bounds.Centre, bounds.Radius);
         }
@@ -487,7 +488,7 @@ internal sealed partial class ViewportPanel : EditorElement
             // Ctrl+click on another node, with one picked, links the two (or unlinks them) and moves on to it, so a path
             // is laid node by node.
             if (e.Control && _graph.PickedNode is { } from
-                && GraphOverlay.NodeAt(Projector, shown.Task, shown.Graph, e.Position, Theme.Px(10f)) is { } to && to != from)
+                && _graph.NodeAt(Projector, shown.Task, shown.Graph, e.Position, Theme.Px(10f)) is { } to && to != from)
             {
                 if (_workspace.Graphs.ToggleLink(shown.Task, from, to) is { } link)
                 {
@@ -553,7 +554,7 @@ internal sealed partial class ViewportPanel : EditorElement
         if (_gizmo.IsDragging && _graph.PickedNode is { } nodeId && ShownGraph is { } shown)
         {
             Vector3d to = _gizmo.Drag(Projector, e.Position, e.Control);
-            if (_workspace.Graphs.MoveNode(shown.Task, nodeId, MissionGraphs.ToLocalUnits(shown.Task, to)) is { } move)
+            if (_workspace.Graphs.MoveNode(shown.Task, nodeId, _workspace.Graphs.Coordinates.ToLocalUnits(shown.Task, to)) is { } move)
             {
                 _workspace.Execute(move);
             }
@@ -616,7 +617,7 @@ internal sealed partial class ViewportPanel : EditorElement
                 if (MissionGraphs.IsGraph(task))
                 {
                     // Through the graph's parent frame, back to the value its parameter holds (in metres, as below).
-                    to = MissionGraphs.OffsetForOrigin(task, to) / WorldUnits.PerMetre;
+                    to = _workspace.Graphs.Coordinates.OffsetForOrigin(task, to) / WorldUnits.PerMetre;
                 }
 
                 moves.Add(SetParameterCommand.Numbers(document, task, position.Name, [WorldUnits.FromMetres(to.X), WorldUnits.FromMetres(to.Y), WorldUnits.FromMetres(to.Z)]));

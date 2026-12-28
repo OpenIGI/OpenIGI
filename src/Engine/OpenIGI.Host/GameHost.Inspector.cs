@@ -38,6 +38,7 @@ public sealed partial class GameHost
         public IGroundHeightField? Ground => host._mission.Ground;
 
         public ISoldierBodies? Soldiers => host._soldiers;
+        public ISoldierRoster? Roster => host.ActorRoster;
 
         public IInspectableMission? Mission => host._mission as IInspectableMission;
 

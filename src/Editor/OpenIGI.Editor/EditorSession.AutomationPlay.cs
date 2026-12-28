@@ -26,20 +26,23 @@ internal sealed partial class EditorSession
             Object(null),
             PlayStartAsync);
 
-        yield return new FunctionTool(
-            "mission_solve",
-            PlayGroup,
-            ToolEffect.Acts,
-            "Proves the mission can be completed: plays it (starting a play-test if none is running) with a solver that works back from the "
-            + "level's own Complete logic -- stands in areas, picks up, uses switches and terminals, takes out named targets, escorts -- "
-            + "with god mode on and the play-test sped up. Returns whether it completed, failed or ran out of time, what it was working on, "
-            + "and the tail of its log. A mission that cannot be completed shows where its logic is stuck. IGI1.",
-            Object(
-                null,
-                ("seconds", Number("The most real seconds to let it play (default 300, at most 600)."), false),
-                ("speed", Number("Play-test speed while it plays (default 4)."), false),
-                ("god", Boolean("God mode while it plays (default true)."), false)),
-            SolveAsync);
+        if (_host.Authoring.CanSolveMission)
+        {
+            yield return new FunctionTool(
+                "mission_solve",
+                PlayGroup,
+                ToolEffect.Acts,
+                "Proves the mission can be completed: plays it (starting a play-test if none is running) with a solver that works back from the "
+                + "level's own Complete logic -- stands in areas, picks up, uses switches and terminals, takes out named targets, escorts -- "
+                + "with god mode on and the play-test sped up. Returns whether it completed, failed or ran out of time, what it was working on, "
+                + "and the tail of its log. A mission that cannot be completed shows where its logic is stuck. IGI1.",
+                Object(
+                    null,
+                    ("seconds", Number("The most real seconds to let it play (default 300, at most 600)."), false),
+                    ("speed", Number("Play-test speed while it plays (default 4)."), false),
+                    ("god", Boolean("God mode while it plays (default true)."), false)),
+                SolveAsync);
+        }
 
         yield return new FunctionTool(
             "play_stop",

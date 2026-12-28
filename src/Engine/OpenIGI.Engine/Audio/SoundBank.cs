@@ -42,6 +42,7 @@ public sealed class SoundBank
     private readonly IOpenIgiLogger _logger;
     private readonly Dictionary<string, SoundEntry> _sounds = new(StringComparer.Ordinal);
     private readonly List<string> _mounted = [];
+    private bool MetadataOnly { get; init; }
 
     /// <summary>Initializes a new instance of the <see cref="SoundBank"/> class.</summary>
     /// <param name="fileSystem">The file system paths are resolved through.</param>
@@ -54,6 +55,16 @@ public sealed class SoundBank
         _logger = logger ?? NullLogger.Instance;
     }
 
+    /// <summary>
+    /// Creates a bank for a silent simulation. Mounts use the same search order and headers as playback,
+    /// and discard the packed audio when each file or archive has been indexed.
+    /// </summary>
+    /// <param name="fileSystem">Where the samples are mounted.</param>
+    /// <param name="logger">Where the load reports.</param>
+    /// <returns>A metadata bank for timing queries only.</returns>
+    public static SoundBank ForSimulation(VirtualFileSystem fileSystem, IOpenIgiLogger? logger = null) =>
+        new(fileSystem, logger) { MetadataOnly = true };
+
     /// <summary>Gets the number of sounds in the bank.</summary>
     public int Count => _sounds.Count;
 
@@ -62,6 +73,22 @@ public sealed class SoundBank
 
     /// <summary>Gets the paths that have been mounted, in order.</summary>
     public IReadOnlyList<string> Mounted => _mounted;
+
+    /// <summary>
+    /// Copies the sample lengths used by simulation. The result remains valid after unmounting and keeps
+    /// no references to entries, their audio bytes or the archives backing those bytes.
+    /// </summary>
+    /// <returns>Seconds by bank key, case insensitive as in <see cref="TryGet"/>.</returns>
+    public IReadOnlyDictionary<string, double> SampleLengths()
+    {
+        Dictionary<string, double> lengths = new(_sounds.Count, StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, SoundEntry entry) in _sounds)
+        {
+            lengths.Add(name, entry.SampleSeconds);
+        }
+
+        return lengths;
+    }
 
     /// <summary>Finds a sound by the name a script uses.</summary>
     /// <param name="name">The sound name, matched without regard to case.</param>
@@ -230,12 +257,13 @@ public sealed class SoundBank
             if (!isIlsf)
             {
                 MpegAudioHeader mpeg = MpegAudioHeader.Read(bytes.Span);
-                _sounds[key] = SoundEntry.Mpeg(
+                _sounds[key] = SoundEntry.LoadMpeg(
                     key,
                     path,
                     mpeg,
                     keepStreamedBytes ? bytes : ReadOnlyMemory<byte>.Empty,
-                    bytes.Length);
+                    bytes.Length,
+                    keepAudio: !MetadataOnly);
                 return true;
             }
 
@@ -246,7 +274,7 @@ public sealed class SoundBank
             // original never holds either. Retail files no streamed ILSF sound inside an archive, so the
             // keep-bytes case does not arise for one -- but honouring it costs nothing and stops a
             // replacement pack that does it from producing an entry that can never be opened.
-            _sounds[key] = header.IsStreamed && !keepStreamedBytes
+            _sounds[key] = MetadataOnly || (header.IsStreamed && !keepStreamedBytes)
                 ? new SoundEntry(key, path, header, ReadOnlyMemory<byte>.Empty)
                 : new SoundEntry(key, path, header, bytes);
 

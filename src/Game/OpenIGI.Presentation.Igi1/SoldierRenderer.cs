@@ -3,7 +3,6 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
-using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.Textures;
 using OpenIGI.Formats.World;
@@ -37,7 +36,7 @@ namespace OpenIGI.Presentation.Igi1;
 /// <see cref="IViewModelPresenter"/>).
 /// </para>
 /// </remarks>
-public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
+public sealed partial class SoldierRenderer : ISoldierBodies, ISoldierEffects
 {
     internal const string LogCategory = "Soldier";
 
@@ -57,8 +56,8 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     // Where each body is drawn between ticks, and its corpse.
     private readonly SoldierFrameInterpolator _frames;
 
-    // What the rounds and the pick meet.
-    private readonly SoldierHitTesting _hits;
+    // An upload can be retried on a later frame without delaying the soldier's life in the mission.
+    private readonly List<(SoldierGroup Group, SoldierAgent Agent)> _pendingBodies = [];
 
     // What draws the bodies, the guns and the flames.
     private readonly SoldierWeaponDrawer _drawer;
@@ -70,17 +69,13 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     // The soldiers' simulation: their brains, their bodies' state, their weapons and what they hear and see.
     private readonly SoldierSimulation _sim;
 
-    // Whether the renderer made the simulation, and so retires it and forgets its level with its own drawing.
-    private readonly bool _ownsSimulation;
-
     // What is drawn of the player's own body.
     private readonly PlayerBodyRenderer _playerBody;
 
     // What builds the groups', soldiers' and weapons' meshes.
     private readonly SoldierMeshBuilder _meshes;
 
-    /// <inheritdoc/>
-    public SoldierSimulation Simulation => _sim;
+    internal SoldierSimulation Simulation => _sim;
 
     /// <summary>Gets or sets the derived surface-detail maps, or <see langword="null"/> for none.</summary>
     /// <remarks>Owned by the shell: one pack serves every renderer that loads a texture.</remarks>
@@ -122,13 +117,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     }
 
     /// <inheritdoc/>
-    public Action<object, Vector3d, Vector3f>? BloodSpray
-    {
-        get => _sim.BloodSpray;
-        set => _sim.BloodSpray = value;
-    }
-
-    /// <inheritdoc/>
     public bool IsPlayerBodyActive => _playerBody.IsActive;
 
     /// <summary>Gets how far this frame sits between the last two ticks, as <see cref="BeginFrame"/> resolved it.</summary>
@@ -146,6 +134,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     /// <summary>Initializes a new instance of the <see cref="SoldierRenderer"/> class.</summary>
     /// <param name="device">The device to upload to and draw with.</param>
     /// <param name="resources">Where texture bytes are read from.</param>
+    /// <param name="simulation">The caller owns this roster and its lifetime.</param>
     /// <param name="logger">Where to report problems.</param>
     /// <param name="magic">The retail multipart-object table, used to attach gun-flame tasks.</param>
     /// <param name="heldWeapons">
@@ -153,129 +142,126 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     /// factory rather than a type because the renderer behind it is title content and lives in the
     /// title's own project.
     /// </param>
-    /// <param name="simulation">
-    /// The simulation whose soldiers are drawn, when another owns it -- a guest level of the game's soldiers in another game's
-    /// level, which stands and runs them itself (<see cref="Present"/>); or <see langword="null"/> for the renderer to make
-    /// and own its own, as the game's own missions have it (<see cref="Load"/>).
-    /// </param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     public SoldierRenderer(
         IGraphicsDevice device,
         ResourceRegistry resources,
+        SoldierSimulation simulation,
         IOpenIgiLogger? logger = null,
         MagicObjectRegistry? magic = null,
-        Func<IHeldWeaponPresenter>? heldWeapons = null,
-        SoldierSimulation? simulation = null)
+        Func<IHeldWeaponPresenter>? heldWeapons = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(simulation);
 
         _device = device;
         _resources = resources;
         _logger = logger ?? NullLogger.Instance;
-        _ownsSimulation = simulation is null;
-        _sim = simulation ?? new SoldierSimulation(_logger);
+        _sim = simulation;
 
-        // A GunPickup simulates independently after a dead human drops it, including when the optional visual corpse ragdoll
-        // is off. Stepping the corpses between, as the simulation closes its tick, keeps its walls and floor identical to the
-        // ones that stop the body.
-        _sim.CorpsesMove += StepCorpses;
-        _sim.CorpseBlast += BlastCorpses;
+        _sim.Effects = this;
+        _sim.BodyWentLimp += OnBodyWentLimp;
+        _sim.SpawnedBody += OnSpawnedBody;
+        _sim.BodyRemoved += OnBodyRemoved;
+        _sim.BodyFell += OnBodyFell;
         _sim.TickClosed += FollowTick;
+        _sim.PartnersPosed += PresentPartners;
         _meshes = new SoldierMeshBuilder(_device, _logger, magic, heldWeapons);
         _frames = new SoldierFrameInterpolator(_groups, _sim, _logger);
-        _hits = new SoldierHitTesting(_groups, _sim, _logger);
         _armoury = new SoldierArmoury(_groups, _sim, _meshes, _logger);
         _drawer = new SoldierWeaponDrawer(_groups, _device, _armoury, _frames, () => Textures, _logger);
         _playerBody = new PlayerBodyRenderer(this, _device, _sim, _logger);
-        _sim.SpawnedBody = (asker, roster, fresh, dead) =>
+    }
+
+    private void OnSpawnedBody(SoldierModelGroup roster, SoldierAgent fresh)
+    {
+        if (_groups.Find(candidate => ReferenceEquals(candidate.Roster, roster)) is { } group
+            && !TryAddBody(group, fresh))
         {
-            SoldierGroup group = _groups.First(candidate => ReferenceEquals(candidate.Roster, roster));
-            SoldierMember member;
-            try
-            {
-                member = _meshes.NewMember(group, fresh);
-            }
-            catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException or InvalidOperationException)
-            {
-                _logger.Warning(LogCategory, $"{asker} could not upload its cloned Human: {ex.Message}");
-                return false;
-            }
+            _pendingBodies.Add((group, fresh));
+        }
+    }
 
-            // The template's gun, which the dead guard let fall: the replacement carries a fresh one.
-            SoldierHeldWeapon? weapon = null;
-            if (fresh.CarriedWeaponType is { } weaponType)
-            {
-                _armoury.TryGetHeldWeapon(weaponType.GunModel, out weapon);
-            }
-
-            member.Weapon = weapon;
-            member.CarriedWeapon = weapon;
-            group.AddDrawn(member);
-            Count++;
-            return true;
-        };
-
-        // A generated guard's body leaves the world before its replacement comes (0x44F410's unregister): it is drawn no more.
-        _sim.BodyRemoved = agent =>
+    private bool TryAddBody(SoldierGroup group, SoldierAgent fresh)
+    {
+        SoldierMember member;
+        try
         {
-            foreach (SoldierGroup group in _groups)
+            member = _meshes.NewMember(group, fresh);
+        }
+        catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException or InvalidOperationException)
+        {
+            _logger.Warning(LogCategory, $"Could not upload {fresh.View.Soldier.Name}: {ex.Message}");
+            return false;
+        }
+
+        // The template's gun, which the dead guard let fall: the replacement carries a fresh one.
+        SoldierHeldWeapon? weapon = null;
+        if (fresh.CarriedWeaponType is { } weaponType)
+        {
+            _armoury.TryGetHeldWeapon(weaponType.GunModel, out weapon);
+        }
+
+        member.Weapon = weapon;
+        member.CarriedWeapon = weapon;
+        group.AddDrawn(member);
+        Count++;
+        return true;
+    }
+
+    private void OnBodyRemoved(SoldierAgent agent)
+    {
+        _pendingBodies.RemoveAll(body => ReferenceEquals(body.Agent, agent));
+        foreach (SoldierGroup group in _groups)
+        {
+            if (group.Soldiers.Find(candidate => ReferenceEquals(candidate.Agent, agent)) is { } corpse)
             {
-                if (group.Soldiers.Find(candidate => ReferenceEquals(candidate.Agent, agent)) is { } corpse)
+                group.Soldiers.Remove(corpse);
+                DropStyledBody(corpse);
+                if (corpse.Mesh.IsValid)
                 {
-                    group.Soldiers.Remove(corpse);
-                    DropStyledBody(corpse);
-                    if (corpse.Mesh.IsValid)
-                    {
-                        _device.DestroyMesh(corpse.Mesh);
-                    }
-
-                    SoldierLevelOfDetail.Drop(_device, corpse);
-
-                    Count--;
-                    return;
+                    _device.DestroyMesh(corpse.Mesh);
                 }
-            }
-        };
-        _sim.BodyFell = fall =>
-        {
-            if (FindMember(fall.View) is not { } member)
-            {
+
+                SoldierLevelOfDetail.Drop(_device, corpse);
+
+                Count--;
                 return;
             }
+        }
+    }
 
-            // A body killed or put out in someone's hands is a body whatever the setting, let down rather than thrown: it goes on
-            // from the hands' hold, its muscles holding that pose as their tone goes, and the drag that may follow pulls it.
-            bool held = fall.Held != HeldFall.None;
-            member.Ragdoll = SeedRagdoll(
-                fall.View,
-                fall.Origin,
-                fall.Heading ?? fall.View.Orientation,
-                fall.Bone,
-                held ? Vector3d.Zero : fall.Travel,
-                fall.Category,
-                fall.Velocity,
-                _sim.FindModel(fall.View),
-                weapon: null,
-                fall.Struck,
-                always: held,
-                livingPose: fall.LivingPose);
-            member.Ragdoll?.RememberStandingFloor(_sim.RagdollWorldForCorpses(), fall.View.Position);
-            if (held)
-            {
-                member.Ragdoll?.HoldOwnPose(fall.Held == HeldFall.KnockedOut ? RagdollBody.KnockedOutMuscle : 1.0);
-            }
+    private void OnBodyFell(SoldierFall fall)
+    {
+        if (FindMember(fall.View) is not { } member)
+        {
+            return;
+        }
 
-            if (fall.DroppedWeapon)
-            {
-                member.Weapon = null;
-            }
+        if (fall.DroppedWeapon)
+        {
+            member.Weapon = null;
+        }
 
-            if (member.Styled is { } styled)
-            {
-                RunStyled(_logger, member, "A mod's soldier body's Fell", (styled, fall), static fell => fell.styled.Fell(fell.fall));
-            }
-        };
+        if (member.Styled is { } styled)
+        {
+            RunStyled(_logger, member, "A mod's soldier body's Fell", (styled, fall), static fell => fell.styled.Fell(fell.fall));
+        }
+    }
+
+    private void OnBodyWentLimp(SoldierAgent agent)
+    {
+        if (FindMember(agent.View) is not { Ragdoll: { } body } member || _sim.FindModel(agent.View) is not { } model)
+        {
+            return;
+        }
+
+        // The ragdoll bakes its heading into the pose, so both vertex streams start in that space.
+        member.HasTickState = false;
+        BonePose seed = body.Pose();
+        member.DrawnPose = member.SkinnedPose = seed;
+        SoldierSkinning.Defer(member, model, seed);
     }
 
     /// <inheritdoc/>
@@ -439,15 +425,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     private Camera3D? _lastObservedCamera;
 
     /// <inheritdoc/>
-    public int Load(LoadedMission mission, GameTask levelRoot, IGroundHeightField? terrain = null, WorldRayCast? cast = null)
-    {
-        ArgumentNullException.ThrowIfNull(mission);
-        ArgumentNullException.ThrowIfNull(levelRoot);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        Release();
-        return Present(mission, _sim.Load(mission, levelRoot, terrain, cast));
-    }
+    public int Present(LoadedMission mission) => Present(mission, _sim.LoadedGroups);
 
     /// <summary>Draws soldiers the simulation has stood (<see cref="SoldierSimulation.Load"/>): a mesh for each group and each soldier.</summary>
     /// <param name="mission">The packs the soldiers' models came from.</param>
@@ -470,18 +448,10 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             _groups.Add(group);
             foreach (SoldierAgent agent in stood.Roster.Agents)
             {
-                SoldierMember member;
-                try
+                if (!TryAddBody(group, agent))
                 {
-                    member = _meshes.NewMember(group, agent);
+                    _pendingBodies.Add((group, agent));
                 }
-                catch (InvalidOperationException)
-                {
-                    continue;
-                }
-
-                group.AddDrawn(member);
-                Count++;
             }
 
             // Upload the roster's body maps during hand-over. A previously unseen uniform
@@ -492,11 +462,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
             }
         }
 
-        // The first player round must not pay for parsing every candidate's collision mesh, and the
-        // first lethal round must not pay for measuring the animation corpus and preparing a ragdoll
-        // rig. Both operations are immutable mission data; doing them here moves their cost to the
-        // already-visible mission hand-over instead of turning a Dragunov hit into a 2–5 FPS hitch.
-        _hits.WarmHitTestCaches();
         return Count;
     }
 
@@ -505,27 +470,10 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         _drawer.DrawSubsets(group, member, modelView, player: true);
 
     /// <inheritdoc/>
-    public bool TryPick(
-        Vector3d originUnits,
-        Vector3d direction,
-        double reachUnits,
-        out string name,
-        out double distanceUnits,
-        out Vector3d feetUnits,
-        out int zone) =>
-        _hits.TryPick(originUnits, direction, reachUnits, out name, out distanceUnits, out feetUnits, out zone);
-
-    /// <inheritdoc/>
-    public int Arm(LoadedMission mission, WeaponTypeRegistry roster)
+    public int PresentWeapons(LoadedMission mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        ArgumentNullException.ThrowIfNull(roster);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_ownsSimulation)
-        {
-            _sim.Arm(mission, roster);
-        }
-
         return _armoury.Dress(mission, Count);
     }
 
@@ -558,29 +506,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         return null;
     }
 
-    /// <summary>
-    /// Starts a simulated corpse from the pose a body was last drawn in, and pushes it with the round.
-    /// </summary>
-    /// <returns>The body, or <see langword="null"/> when ragdolls are off or the rig cannot drive one.</returns>
-    /// <remarks>See <see cref="SoldierFrameInterpolator.SeedRagdoll"/>.</remarks>
-    internal RagdollBody? SeedRagdoll(
-        SoldierView view,
-        Vector3d originInUnits,
-        Matrix3f orientation,
-        int bone,
-        Vector3d travel,
-        WeaponCategory category,
-        Vector3d carriedVelocity,
-        MefModel? model,
-        SoldierHeldWeapon? weapon,
-        Vector3d? struck = null,
-        bool always = false,
-        BonePose? livingPose = null) =>
-        _frames.SeedRagdoll(view, originInUnits, orientation, bone, travel, category, carriedVelocity, model, weapon, struck, always, livingPose);
-
-    internal RagdollBody? CreateLimp(SoldierView view, Vector3d origin, Matrix3f orientation, MefModel model) =>
-        _frames.CreateLimp(view, origin, orientation, model);
-
     /// <inheritdoc/>
     /// <remarks>
     /// Only remembers the camera, for what the picture itself needs of it. Which soldiers the original's render drew and
@@ -590,15 +515,18 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     public void ObserveView(in Camera3D camera, in Matrix4f projection) => _lastObservedCamera = camera;
 
     /// <inheritdoc/>
-    public float? ShotViewBlend
-    {
-        set => _hits.ShotBlend = value;
-    }
-
-    /// <inheritdoc/>
     public void BeginFrame(float tickFraction, bool smooth)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        for (int i = _pendingBodies.Count - 1; i >= 0; i--)
+        {
+            (SoldierGroup group, SoldierAgent agent) = _pendingBodies[i];
+            if (TryAddBody(group, agent))
+            {
+                _pendingBodies.RemoveAt(i);
+            }
+        }
 
         _frames.BeginFrame(tickFraction, smooth);
         FrameStyledBodies(tickFraction, smooth);
@@ -620,58 +548,19 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         _drawer.Draw(camera, projection);
     }
 
-    /// <inheritdoc/>
-    public bool LoadPlayerBody(LoadedMission mission, string model, BoneAnimationSet animations, Vector3d position, float gamma, string? look = null)
-    {
-        RememberPartnerLoad(mission, model, animations);
-        if (look is null)
-        {
-            return _playerBody.Load(mission, model, animations, position, gamma);
-        }
-
-        // The look a co-op player is seen in, the same way its partners' are found: this level's, or another's.
-        (LoadedMission lookMission, string resolved) = ResolveLook(mission, look, model);
-        return _playerBody.Load(lookMission, resolved, AnimationsFor(resolved, lookMission, animations), position, gamma);
-    }
-
-    /// <inheritdoc/>
-    public void RevivePlayerBody() => _playerBody.Revive();
-
-    /// <inheritdoc/>
-    public void KillPlayerBody(int deathAnimation, Vector3d feet, float gamma, int bone = -1, Vector3d travel = default, WeaponCategory category = WeaponCategory.Gun, Vector3d velocity = default) =>
-        _playerBody.Kill(deathAnimation, feet, gamma, bone, travel, category, velocity);
-
-    /// <inheritdoc/>
-    public void TickPlayerBody() =>
-        _playerBody.Tick();
+    /// <summary>Attaches the mesh to the player's already loaded, game-owned rig.</summary>
+    public bool PresentPlayerBody() => _playerBody.Present();
 
     /// <inheritdoc/>
     public void StandPlayerBodyAt(Vector3d feetUnits, float facing) =>
-        _playerBody.StandAt(feetUnits, facing);
+        _playerBody.ShowEntry(feetUnits, facing);
 
     /// <inheritdoc/>
-    public void FollowPlayerBody(Vector3d feetUnits, float facing, int animation, bool loops, in PlayerBodyPose pose) =>
-        _playerBody.Follow(feetUnits, facing, animation, loops, in pose);
+    public void HidePlayerBody() => _playerBody.HideEntry();
 
     /// <inheritdoc/>
     public BoneAttachment? PlayerBodyHandAttachment() =>
         _playerBody.HandAttachment();
-
-    /// <inheritdoc/>
-    public void StartPlayerLadderAnimation(int animation, bool loops, bool backwards = false, bool paused = false) =>
-        _playerBody.StartLadderAnimation(animation, loops, backwards, paused);
-
-    /// <inheritdoc/>
-    public void StartPlayerInteractionAnimation(int animation, bool loops, float blendSeconds = 0f) =>
-        _playerBody.StartInteractionAnimation(animation, loops, blendSeconds);
-
-    /// <inheritdoc/>
-    public void AdvancePlayerLadderAnimation(float facing, out Vector3d rootDelta, out float? rungEventTime, out bool ended) =>
-        _playerBody.AdvanceLadderAnimation(facing, out rootDelta, out rungEventTime, out ended);
-
-    /// <inheritdoc/>
-    public void PlacePlayerBodyClimbing(Vector3d taskPosition, float facing) =>
-        _playerBody.PlaceClimbing(taskPosition, facing);
 
     /// <inheritdoc/>
     public void DrawPlayerBody(in Camera3D camera, in Matrix4f projection)
@@ -713,75 +602,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// The player's round, as the shot's trace offers it to the humans it meets: each living soldier weighs it
-    /// (<c>Human</c>'s <c>WeaponCollisionEvaluate</c>, <c>0x45E3E0</c>), the nearest that agrees takes its
-    /// <c>WeaponHit</c>, and the rest hear it pass. The round is cast at the body the crosshair was drawn over.
-    /// </remarks>
-    public bool TryShoot(
-        Vector3d origin,
-        Vector3d rayEnd,
-        float damageFactor,
-        WeaponCategory category,
-        out HumanHit hit) =>
-        TryShoot(origin, rayEnd, damageFactor, category, double.PositiveInfinity, alreadyHeard: false, out hit);
-
-    /// <summary>Offers the player's round to the soldiers short of the surface that stops it.</summary>
-    /// <param name="origin">Where the round starts, in world units.</param>
-    /// <param name="rayEnd">Where it stops.</param>
-    /// <param name="damageFactor">The weapon's <c>Damage Factor</c>.</param>
-    /// <param name="category">The firing weapon's category.</param>
-    /// <param name="stopDistance">The distance to the surface the round's trace met first; see <see cref="HumanShot"/>.</param>
-    /// <param name="alreadyHeard">Whether this round's near miss was already offered; see <see cref="HumanShot"/>.</param>
-    /// <param name="hit">The nearest crossing of a soldier's skin; an exit is reported without damage.</param>
-    /// <returns><see langword="false"/> when the round meets nobody short of the stop.</returns>
-    public bool TryShoot(
-        Vector3d origin,
-        Vector3d rayEnd,
-        float damageFactor,
-        WeaponCategory category,
-        double stopDistance,
-        bool alreadyHeard,
-        out HumanHit hit)
-    {
-        bool met = LevelBodies.Shoot(
-            [this],
-            origin,
-            rayEnd,
-            _sim.PlayerTask,
-            stopDistance,
-            alreadyHeard,
-            struck => new Igi1WeaponHit(struck, origin, rayEnd, damageFactor, category, Shooter: null, FromPlayer: true).ToShared(),
-            out hit, category);
-
-        // The direct inspection shot suppresses the normal first-segment notifications.
-        if (alreadyHeard && damageFactor == 0f)
-        {
-            RoundTravelled(origin, rayEnd, met ? hit.Distance : stopDistance, _sim.PlayerTask, category, 1);
-        }
-
-        return met;
-    }
-
-    /// <inheritdoc/>
-    public HumanShot Shooter() => TryShoot;
-
-    /// <inheritdoc/>
-    public IEnumerable<IShootableBody> Bodies() => _hits.Bodies();
-
-    /// <inheritdoc/>
-    public void RoundCast(Vector3d origin, Vector3d target, GameTask? shooter) => _sim.RefreshEyesAlongPlayerRound(origin, target);
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <c>Human_EvaluateGunShotHandler</c> evaluates each live projectile segment independently of ordinary shot
-    /// audibility, after the nearest collision is chosen, so the struck guard gets the TAKINGDAMAGE path while nearby
-    /// guards get GUNSHOTMISS.
-    /// </remarks>
-    public void RoundPassed(Vector3d origin, Vector3d target, GameTask? struck) =>
-        _sim.NotifyGunshotMiss(origin, target, struck is HumanTask human ? _sim.ViewOf(human) : null, origin);
-
-    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)
@@ -790,15 +610,19 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         }
 
         _disposed = true;
-        _sim.CorpsesMove -= StepCorpses;
-        _sim.CorpseBlast -= BlastCorpses;
+        _sim.BodyWentLimp -= OnBodyWentLimp;
+        _sim.SpawnedBody -= OnSpawnedBody;
+        _sim.BodyRemoved -= OnBodyRemoved;
+        _sim.BodyFell -= OnBodyFell;
         _sim.TickClosed -= FollowTick;
-        if (_ownsSimulation)
+        _sim.PartnersPosed -= PresentPartners;
+        if (ReferenceEquals(_sim.Effects, this))
         {
-            _sim.Retire();
+            _sim.Effects = null;
         }
 
-        Release();
+        ReleaseDrawing();
+
         _gunShotTracers?.Dispose();
         _gunShotTracers = null;
         if (_scopeGlints.Mesh.IsValid)
@@ -813,16 +637,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
 
         _textureCache?.Clear();
         ReleaseShadows();
-    }
-
-    // What the renderer drew of the last level, and the simulation's hold on it when the simulation is the renderer's own.
-    private void Release()
-    {
-        ReleaseDrawing();
-        if (_ownsSimulation)
-        {
-            _sim.Clear();
-        }
     }
 
     private void ReleaseDrawing()
@@ -855,6 +669,7 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         _meshes.ReleaseWeapons();
         _armoury.Release();
         _groups.Clear();
+        _pendingBodies.Clear();
         _playerBody.Release();
         ReleasePartners();
         Count = 0;
@@ -904,32 +719,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
 
     // The rounds' tracers, made on the first frame that draws any.
     private GunShotTracerRenderer? _gunShotTracers;
-
-    /// <inheritdoc/>
-    public void Tick(
-        Vector3d enemy = default,
-        bool enemyAlive = true,
-        Vector3d? enemyFeet = null,
-        bool enemyCrouching = false)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        // Standalone (a renderer outside a level walk: the menu backdrop, tests): the same per-task updates, run
-        // in one pass. Inside a mission the level walk runs each where the tree places it (AttachTo).
-        _sim.TickStandalone(new SoldierEnemy(enemy, enemyAlive, enemyFeet, enemyCrouching));
-        EndTick();
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// The simulation closes the tick (<see cref="SoldierSimulation.EndTick"/>); the renderer steps the corpses and skins the
-    /// bodies as it does, whoever ends the tick -- a guest level runs a simulation the renderer does not own.
-    /// </remarks>
-    public void EndTick()
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _sim.EndTick();
-    }
 
     // The tick's bodies, once the simulation has closed it: each skinned in the pose it is drawn in, then recorded where it stands.
     private void FollowTick()
@@ -1013,14 +802,6 @@ public sealed partial class SoldierRenderer : ISoldierPresenter, IDisposable
         // draws between the last two of these records, so they are the whole interface between the
         // 30 Hz simulation and however fast the display runs.
         _frames.CaptureTickStates();
-    }
-
-    private void StepCorpses()
-    {
-        if (!_disposed)
-        {
-            _frames.StepRagdolls();
-        }
     }
 
     // Poses a soldier's lower level for the eye it was last drawn from, or frees it once the body is drawn whole again.

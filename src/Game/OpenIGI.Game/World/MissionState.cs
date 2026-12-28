@@ -128,6 +128,9 @@ public class MissionState
     /// <summary>Gets or sets the level's task tree, in the order its tasks were made.</summary>
     public LevelTask? LevelRoot { get; set; }
 
+    // Part of the level, so rewinding also restores daylight and the guard visibility derived from it.
+    internal MissionDayClock? DayClock { get; set; }
+
     /// <summary>Gets or sets the mission's terrain when it is live data to stand on and trace, or <see langword="null"/>.</summary>
     /// <remarks>Mission 14 has none: it is entirely inside placed building and tunnel models, whose floors are walked on.</remarks>
     public TerrainData? Terrain { get; set; }
@@ -177,6 +180,9 @@ public class MissionState
     /// contacts to it, so a camera, a pane or a barrel they hit breaks as one the mission's own player shot would.
     /// </summary>
     public Action<Vector3d, GameTask?, WorldPlacement?, float>? RoundContact { get; set; }
+
+    /// <summary>Gets or sets the title's prepared geometry and material bindings for this level.</summary>
+    public IWorldGeometry? Geometry { get; set; }
 
     /// <summary>Gets or sets what finds a model by the name level data gives it, as the level's walk did; null when the title offers none.</summary>
     public Func<string, WorldModelBinding?>? Models { get; set; }
@@ -274,12 +280,6 @@ public class MissionState
     {
     }
 
-    /// <summary>Takes the level's soldiers as the frame draws them; a title with a simulation of its own reads it from them.</summary>
-    /// <param name="bodies">The soldiers, or <see langword="null"/> to drop them.</param>
-    public virtual void AdoptSoldiers(ISoldierBodies? bodies)
-    {
-    }
-
     /// <summary>
     /// Drops what the level put in the world as the mission is left: the collision and the registries, and the rockets the
     /// vehicles fired, which must not keep flying into the next run.
@@ -289,9 +289,19 @@ public class MissionState
         Bodies.Clear();
         Joined.Clear();
         MenusEnabled = true;
+        Terrain = null;
+        Ground = null;
+        Geometry = null;
+        Models = null;
+        Animators = null;
+        AnimationFiles = null;
+        Spins = null;
+        SectorCull = null;
+        _collision = LevelCollision.Empty;
         TerrainMaterialRow = null;
         Solids = null;
         LevelRoot = null;
+        DayClock = null;
         Materials = null;
         VehicleMissiles.Clear();
     }

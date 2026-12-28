@@ -1,6 +1,5 @@
 ﻿using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
-using OpenIGI.Core.Configuration.Presets;
 using OpenIGI.Engine.Audio;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Vfs;
@@ -18,32 +17,15 @@ public sealed partial class GameHost
 {
     /// <summary>The host's side of <see cref="IHostedMission"/>: the picture, the sound, the files, the menus and the log of a title's mission.</summary>
     /// <param name="host">The host.</param>
-    private sealed class MissionHostServices(GameHost host) : IMissionHostServices
+    private sealed class MissionHostServices(GameHost host) : IMissionHostServices, IPlayerCommandSource
     {
-        private readonly IgiRandom _lampDamage = new((uint)Random.Shared.Next());
-
-        public bool IsLampFrameRemoved(WorldPlacement placement) =>
-            host._gi.LampSwitchboard?.IsFrameRemoved(placement) == true && !GraphicsPresetRegistry.Default.IsVanillaLook;
-
-        public void ShootLamp(WorldPlacement placement, WorldRayHit contact, Vector3f travel)
+        public void PresentLampHit(LampHit hit, Vector3f travel)
         {
-            if (host._gi.LampSwitchboard is not { } board
-                || !board.TryShoot(GraphicsPresetRegistry.Default.Look, placement, contact, _lampDamage, out LampHit hit)
-                || hit.FlickerOnly)
+            if (!hit.FlickerOnly && CombatEffectCVars.ImpactParticles.Value > 0f)
             {
-                return;
-            }
-
-            // The material already plays the bullet impact. Only the final shatter adds a sound.
-            if (hit.Destroyed)
-            {
-                PlayDefinition($"glass_crush_{1 + _lampDamage.NextBounded(3)}", contact.Position, 100);
-            }
-
-            if (CombatEffectCVars.ImpactParticles.Value > 0f)
-            {
-                host._effects.Particles?.SpawnLampGlass(hit, host._gi.LightFixtures[hit.Index].Position,
-                    travel.ToVector3d(), host._mission.EffectWalls);
+                var fixtures = host._gi.LightFixtures;
+                Vector3d centre = (uint)hit.Index < (uint)fixtures.Count ? fixtures[hit.Index].Position : hit.FixturePosition;
+                host._effects.Particles?.SpawnLampGlass(hit, centre, travel.ToVector3d(), host._mission.EffectWalls);
             }
         }
 
@@ -73,7 +55,6 @@ public sealed partial class GameHost
 
         public WorldScene? Scene => host._scene;
 
-
         // Its spawn column follows the eye, so it is handed the position the last frame drew from -- one frame stale
         // is nothing to a column forty metres across, and the tick has no camera of its own.
         public void StepWeather()
@@ -81,7 +62,6 @@ public sealed partial class GameHost
             host._storm?.Tick(host._stormEyeMetres);
             host._blizzard?.Tick(host._stormEyeMetres);
         }
-
 
         public void SoundVehicles(IEnumerable<VehicleSoundSource> engines, IEnumerable<VehicleGunSound> guns)
         {
@@ -100,15 +80,11 @@ public sealed partial class GameHost
 
         public IOpenIgiLogger Logger => host._logger;
 
-        public OpenIGI.Input.InputState ViewInput => host.ViewInput;
-
         public bool FailedMenu => host._session.FailedMenu;
 
         public bool ComputerOpen => host._tickInput.Computer.Open;
 
         public OpenIGI.Game.Player.TitlePlayerInput TickInput => host._tickInput;
-
-        public bool MissionComputer => host.UsesMissionComputer;
 
         public bool MapComputerEnabled => host.MapComputerAvailable();
 
@@ -120,20 +96,17 @@ public sealed partial class GameHost
 
         public OpenIGI.Game.Computer.IComputerSaves? ComputerSaves => host.ComputerSaves;
 
-        public bool TickTitlePlayer() => host.TickTitlePlayer();
+        public bool TickTitlePlayer() => host._lifecycle.TickPlayer(this);
+
+        public Game.Player.TitlePlayerInput ReadCommand(Game.Player.ITitlePlayer player) => host.ReadTitleCommand(player);
+
+        public void PlayerAdvanced() => host.CaptureTitleTick();
 
         public void CheatWeaponsGranted() => host.ShowCheatWeapons();
 
+        public void PresentMissileTrails() => host.PresentMissileTrails();
 
-
-
-
-        public void PresentPlayerImpacts() => host.PresentPlayerImpacts();
-
-
-
-
-        public void StepWorldEffects() => host.StepWorldEffects();
+        public void StepWorldEffects() => host._effects.Tick();
 
         public void StepScreen() => host._hud?.Tick();
 
@@ -152,8 +125,6 @@ public sealed partial class GameHost
         public void FollowCorpse(Vector3d centre) => host.Viewpoint?.FollowDeathView(host.Spectated()?.Position ?? centre);
 
         public void FollowTeammate(Vector3d eye, float yaw, float pitch) => host.Viewpoint?.FollowTeammateView(eye, yaw, pitch);
-
-        public OpenIGI.Input.InputState Input => host._window.Input;
 
         public OpenIGI.Game.Config.PlayerProfile? InputProfile => host._configuration.Active;
 
@@ -189,8 +160,6 @@ public sealed partial class GameHost
 
         public void EndStage(string what) => host.EndStage(what);
 
-
-
         public void WeaponDropped(LoadedMission loaded, GunPickup pickup) => host.WorldView?.WeaponDropped(loaded, pickup);
 
         public void WeaponRemoved(GunPickup pickup) => host.WorldView?.WeaponRemoved(pickup);
@@ -205,11 +174,10 @@ public sealed partial class GameHost
 
         public SoundSystem? SoundOutput => host._audioOut.Sounds;
 
+        public MissionSoundCatalog? SoundCatalog => host._audioOut.Catalog;
 
         public void PlayDefinition(string name, Vector3d? positionInUnits = null, int priority = 0) =>
             host._audioOut.Sounds?.PlayDefinition(name, positionInUnits, priority: priority);
-
-
 
         public void BeginDeathCamera(Vector3d position, float facing, WorldRayCast walls) =>
             host.Viewpoint?.BeginDeathView(position, facing, walls);
@@ -239,26 +207,8 @@ public sealed partial class GameHost
 
         public void SaveReadOntoLevel() => host.SaveReadOntoLevel();
 
-        public QvmValue? HostNative(string name, OpenIGI.Scripting.Expressions.ScriptArguments arguments)
-        {
-        if (name == GameMusicNatives.EnableNative)
-        {
-            if (host._audioOut.Music is not null)
-            {
-                host._audioOut.Music.Enabled = true;
-            }
-            return QvmValue.FromInt32(1);
-        }
-        if (name == GameMusicNatives.DisableNative)
-        {
-            if (host._audioOut.Music is not null)
-            {
-                host._audioOut.Music.Enabled = false;
-            }
-            return QvmValue.FromInt32(1);
-        }
-            return null;
-        }
+        public QvmValue? HostNative(string name, OpenIGI.Scripting.Expressions.ScriptArguments arguments) =>
+            GameMusicNatives.TryInvoke(name, arguments, host._audioOut.Music);
 
         public void CutsceneSound(CutsceneSoundEvent sound) => host._cutsceneSounds.Set(sound);
 
@@ -271,8 +221,6 @@ public sealed partial class GameHost
         public bool ImpactEffectsWanted => CombatEffectCVars.ImpactEffects.Value;
 
         public bool BloodWanted => host._configuration.Active?.BloodEnabled ?? true;
-
-        public bool IsKeyDown(OpenIGI.Input.KeyCode key) => host._window.Input.Keyboard.IsDown(key);
 
         public void PlayDefinition(string name, Vector3d positionInUnits, int priority) =>
             host._audioOut.Sounds?.PlayDefinition(name, positionInUnits, priority: priority);

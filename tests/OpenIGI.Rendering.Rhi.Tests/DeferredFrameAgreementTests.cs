@@ -22,6 +22,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// a player would see is the same frame.
 /// </para>
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class DeferredFrameAgreementTests(ITestOutputHelper output)
 {
     private const int Size = 64;

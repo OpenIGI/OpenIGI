@@ -45,7 +45,7 @@ public sealed partial class GameHost
 
     // The session's players' avatars, where this run reaches the servers at all: a server, a benchmark or a capture never asks.
     private Menu.PlayerAvatars? PlayerAvatarStore =>
-        _options.SimulationOnly || !_options.SavesUserFiles ? null : _playerAvatars ??= new Menu.PlayerAvatars(MenuPictures, AccountHttp);
+        _options.UsesPlayerServices ? _playerAvatars ??= new Menu.PlayerAvatars(MenuPictures, AccountHttp) : null;
 
     // A player's avatar as the scoreboard draws it, by its line's reference: this player's own the one its account already has.
     private UI.Kit.UiPicture? BoardAvatar(string reference)
@@ -74,7 +74,7 @@ public sealed partial class GameHost
     // The menu's account panel, where this run can reach the servers at all. A server, a benchmark or a capture never asks.
     private AccountPanel? AccountPanelFor()
     {
-        if (_options.SimulationOnly || !_options.SavesUserFiles)
+        if (!_options.UsesPlayerServices)
         {
             return null;
         }

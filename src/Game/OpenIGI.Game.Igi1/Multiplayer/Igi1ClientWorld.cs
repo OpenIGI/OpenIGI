@@ -376,6 +376,7 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
         }
 
         ReadPickups(ref reader);
+        _game.World.LampDamage?.ReadLevel(ref reader);
     }
 
     // How far a thrown gun flown here may lie from where the server's stopped before it is put there while still moving: two metres.
@@ -427,12 +428,6 @@ public sealed class Igi1ClientWorld : IReplicatedClientWorld
                     gun = launch is { } thrown && lies is null
                         ? drops.Throw(thrown.At, thrown.Turn, weapon, thrown.Speed, left)
                         : lies is { } rest ? drops.SpawnResting(rest.At, rest.Turn, weapon, left) : null;
-
-                    // The bomb flies with the shape the server's does; a gun's is given by the drawing that loads its model.
-                    if (gun is { IsMoving: true } && weaponId == Igi1BombWeapon.Id && Igi1BombWeapon.Collider is { } shape)
-                    {
-                        gun.UseCollider(shape);
-                    }
                 }
                 else if (gun is { IsCollected: false } && lies is { } rest
                     && (!gun.IsMoving || Vector3d.Distance(gun.Position, rest.At) > StrayThrowUnits) && Vector3d.Distance(gun.Position, rest.At) > 1)

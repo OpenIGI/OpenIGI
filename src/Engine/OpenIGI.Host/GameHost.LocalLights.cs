@@ -42,7 +42,7 @@ public sealed partial class GameHost
             people.Add(WorldScene.ToMetres(title.Position));
         }
 
-        if (_soldiers is { } soldiers)
+        if (ActorRoster is { } soldiers)
         {
             foreach (HumanOccupant occupant in soldiers.LiveOccupants())
             {
@@ -109,7 +109,7 @@ public sealed partial class GameHost
 
         // The torches people carry, written past where any lamp and blast could be: a level with no fixture of its own is
         // still lit by them.
-        int torchCount = lamps ? _carriedTorches.Write(_soldiers, eye, _carriedTorchScratch) : 0;
+        int torchCount = lamps ? _carriedTorches.Write(ActorRoster, eye, _carriedTorchScratch) : 0;
         if (lamps && (_gi.LightFixtures.Count > 0 || torchCount > 0))
         {
             Matrix3f worldToView = eye.Orientation.Transposed();

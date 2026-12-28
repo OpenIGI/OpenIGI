@@ -2,6 +2,7 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Config;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation;
@@ -46,27 +47,11 @@ public sealed partial class GameHost
     private bool ComputerMapClear =>
         _computerOpen && !_computerFlight.IsFlying && TacticalComputer is { MapAvailable: true };
 
-    // The map gate of the level last asked about; rebuilt when another level comes up.
-    private MapComputerGate? _mapGate;
-
     /// <summary>Whether the level lets the player read the map computer's map right now (<see cref="MapComputerGate"/>).</summary>
-    private bool MapComputerAvailable()
-    {
-        if (_session.LevelRoot is not { } root)
-        {
-            return true;
-        }
-
-        if (_mapGate is null || !ReferenceEquals(_mapGate.LevelRoot, root))
-        {
-            _mapGate = new MapComputerGate(root, _loop.Variables, _mission.Expressions);
-        }
-
-        return _mapGate.MapAvailable;
-    }
+    private bool MapComputerAvailable() => _lifecycle.MapComputerAvailable;
 
     /// <summary>The map computer, its highlights, the tactical computer and the comms cards.</summary>
-    private void MissionComputer(MissionBuild b)
+    private void MissionComputer(MissionLevelBuild b)
     {
         LoadedMission loaded = b.Loaded;
         LevelTask levelRoot = b.LevelRoot;
@@ -155,7 +140,7 @@ public sealed partial class GameHost
 
     /// <summary>The guards the computer's map plots: the mission's own soldiers where it has them, else the title's player's computer's.</summary>
     private IReadOnlyList<Vector3d> ComputerContacts() =>
-        TitleComputer?.ComputerMapContacts ?? _soldiers?.MapContacts() ?? [];
+        TitleComputer?.ComputerMapContacts ?? ActorRoster?.MapContacts() ?? [];
 
     /// <summary>The places the computer's map marks: the mission's own highlights where it has them, else the title's player's computer's.</summary>
     private IEnumerable<ComputerMapHighlight> ComputerHighlights() =>
@@ -204,7 +189,7 @@ public sealed partial class GameHost
         // IGI1's handheld is a game mode, entered by the retail C binding. It owns the pointer and
         // freezes player/camera input while the world continues its fixed-tick simulation.
         if (!_menuFlow.MenuMode && !state.Console.IsOpen && ComputerSubject() is { } subject
-            && (TacticalComputer is not null || _mapComputer is { IsReady: true }))
+            && (TacticalComputer is not null || _mission.HasOwnPlayer))
         {
             // -computercam presses C on a named frame, so the transition can be captured from a
             // moment somebody can ask for again. Latched, not held: it must open the computer once
@@ -326,11 +311,14 @@ public sealed partial class GameHost
                     _window.Input.Captured = true;
                 }
             }
-            else if (_mapComputer is { IsReady: true } retailComputer && _mission.HasOwnPlayer)
+            else if (_mission.HasOwnPlayer)
             {
                 // The original's own computer is the mission's: its tick opens it from the weapon's idle state and closes it
                 // on the key, and it reads the mouse the frames gather here. Escape does not close it.
-                retailComputer.MapAvailable = mapAvailable;
+                if (_mapComputer is not null)
+                {
+                    _mapComputer.MapAvailable = mapAvailable;
+                }
                 GatherComputerInput();
 
                 // -computercam holds the map key down for a few frames, so the capture opens it as the player would.
@@ -421,7 +409,7 @@ public sealed partial class GameHost
     /// <param name="held">The actions held this tick, before the open computer keeps them from the player.</param>
     private Game.Player.TitleComputerInput ComputerTickInput(Game.Player.PlayerAction held)
     {
-        (int width, int height) = ComputerDisplaySize;
+        (int width, int height) = UsesMissionComputer ? ComputerDisplaySize : (_window.Width, _window.Height);
         if (!_computerOpen)
         {
             // Nothing the mouse did with the computer down is the computer's: it opens on a clean slate.
@@ -493,7 +481,7 @@ public sealed partial class GameHost
     }
 
     /// <summary>Gets a value indicating whether the title's own computer is in use rather than the tactical one.</summary>
-    private bool UsesMissionComputer => TacticalComputer is null && _mapComputer is { IsReady: true } && _mission.HasOwnPlayer;
+    private bool UsesMissionComputer => TacticalComputer is null && _mission.HasOwnPlayer;
 
     /// <summary>Gets the display the computer lays its screens across: the back buffer at the interface's magnification.</summary>
     private (int Width, int Height) ComputerDisplaySize

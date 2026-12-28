@@ -10,8 +10,13 @@ public sealed partial class RecordingGraphicsDevice
         ReadOnlySpan<Vertex2D> vertices,
         ReadOnlySpan<ushort> indices,
         TextureHandle texture,
-        BlendMode blend) =>
-        Record(Draws, new DrawCall(vertices.ToArray(), indices.ToArray(), texture, blend));
+        BlendMode blend)
+    {
+        if (IsRecording)
+        {
+            Draws.Add(new DrawCall(vertices.ToArray(), indices.ToArray(), texture, blend));
+        }
+    }
 
     /// <inheritdoc/>
     public void Set2DProjection(int width, int height)

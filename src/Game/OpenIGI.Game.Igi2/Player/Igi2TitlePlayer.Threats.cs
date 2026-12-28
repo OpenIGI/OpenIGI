@@ -131,6 +131,7 @@ public sealed partial class Igi2TitlePlayer
 
             WorldLineOfSight sight = new(detection.ClearOf(from, target), target, Materials ?? (IWorldMaterialTransparency)detection.World.Materials)
             {
+                ObserveOnly = true,
                 Includes = owner => !ReferenceEquals(owner, Human) && !ReferenceEquals(owner, soldier),
             };
             world.LineOfSight(sight, uint.MaxValue);

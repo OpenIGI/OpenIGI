@@ -182,10 +182,8 @@ public static class DayNightBinding
             return authored with { Ambient = lit.Ambient };
         }
 
-        return authored with
+        return MissionSun.AtNight(authored, night.ReferenceHour) with
         {
-            Direction = -authored.Direction,
-            TimeOfDay = night.ReferenceHour,
             Colour = night.DaylightColour,
             Ambient = night.DaylightAmbient,
         };

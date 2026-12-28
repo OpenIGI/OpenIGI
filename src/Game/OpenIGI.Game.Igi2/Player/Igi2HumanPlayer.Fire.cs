@@ -106,6 +106,10 @@ public sealed partial class Igi2HumanPlayer
         return new Igi2FireFrame(View.Position, turned);
     }
 
+    // Human_GetWeaponObjectHandler (igi2 0x500A10) also puts the weapon on the body while the
+    // view is overridden. Flash and casing selection must agree because a casing draws from the shot RNG.
+    internal bool UsesBodyWeapon => IsThirdPerson || View.IsOverride || CameraMode != 1 || IsOverShoulder;
+
     /// <summary>
     /// The weapon objects the player holds its weapon by: in first person, the clip's <c>weapon</c> attach objects on the
     /// view (<c>Human_GetWeaponObjectHandler</c>, <c>igi2 0x500A10</c>, the view's controller's <c>WeaponMagicObj</c>
@@ -118,7 +122,7 @@ public sealed partial class Igi2HumanPlayer
     /// </remarks>
     public override int WeaponObjectCount()
     {
-        if (IsThirdPerson || IsOverShoulder || CameraMode != 1)
+        if (UsesBodyWeapon)
         {
             return BodyWeaponObjectCount();
         }

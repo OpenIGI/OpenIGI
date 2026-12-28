@@ -212,9 +212,13 @@ public sealed partial class Igi2CollisionWorld : IIgi2CollisionQuery, IIgi2Sight
     /// <param name="includes">Whether an owner's colliders are met, or <see langword="null"/> to meet every one.</param>
     /// <param name="hit">Receives the nearest surface; its material is the level material row the line went into.</param>
     /// <returns><see langword="true"/> when the line met something before its end.</returns>
-    public bool Cast(Vector3d origin, Vector3d target, Func<object, bool>? includes, out WorldRayHit hit)
+    public bool Cast(Vector3d origin, Vector3d target, Func<object, bool>? includes, out WorldRayHit hit) =>
+        Cast(origin, target, includes, out hit, observeOnly: false);
+
+    /// <summary>Casts a filtered line, optionally sampling geometry without advancing the simulation.</summary>
+    public bool Cast(Vector3d origin, Vector3d target, Func<object, bool>? includes, out WorldRayHit hit, bool observeOnly)
     {
-        WorldLineTrace trace = new(1) { Includes = includes };
+        WorldLineTrace trace = new(1) { Includes = includes, ObserveOnly = observeOnly };
         trace.Starts[0] = origin;
         trace.Ends[0] = target;
         TraceLines(trace, EveryTypeGroup | TerrainGroup);

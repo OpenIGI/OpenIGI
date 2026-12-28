@@ -59,8 +59,12 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
     public bool IsLightGone(WorldPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
-        return _mission.AlarmSpeakers?.IsLightGone(placement.Owner) == true;
+        return _mission.LampDamage?.IsFrameRemoved(placement) == true
+            || _mission.AlarmSpeakers?.IsLightGone(placement.Owner) == true;
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<LampCondition> DamagedLamps => _mission.LampDamage?.Conditions ?? [];
 
     /// <inheritdoc/>
     public bool WearsDestroyedModel(WorldPlacement placement)
@@ -97,7 +101,7 @@ public sealed class Igi1PlacementObjects(MissionWorld mission) : IPlacementObjec
 
         // The type test first: TryGet walks the level's interactions, and this runs per placement.
         if (placement.Owner is { } owner
-            && string.Equals(owner.Type.Name, "StationaryGun", StringComparison.Ordinal)
+            && PlacementTaskTypes.KindOf(owner) == PlacementKind.StationaryGun
             && _mission.Interactions?.TryGet(owner, out WorldInteraction? interaction) == true
             && interaction?.StationaryGun is { } gun)
         {

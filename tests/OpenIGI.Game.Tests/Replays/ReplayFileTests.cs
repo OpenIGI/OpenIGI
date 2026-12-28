@@ -15,6 +15,46 @@ namespace OpenIGI.Game.Tests.Replays;
 public sealed class ReplayFileTests
 {
     [Fact]
+    public void Commands_keep_their_order_when_a_tape_is_revisited_or_extended()
+    {
+        ReplayFile replay = Sample(seed: 9, ticks: 200);
+        replay.Tape.Command(90, "first");
+        replay.Tape.Command(12, "earlier");
+        Assert.Equal(["first"], replay.Tape.CommandsAt(90));
+        Assert.Empty(replay.Tape.CommandsAt(91));
+        replay.Tape.Command(90, "second");
+        Assert.Equal(["first", "second"], replay.Tape.CommandsAt(90));
+
+        InputTape read = ReplayFile.Read(replay.ToBytes()).Tape;
+        Assert.Equal(replay.Tape.Commands, read.Commands);
+        Assert.Equal(["first", "second"], read.CommandsAt(90));
+        Assert.Equal(["earlier"], read.CommandsAt(12));
+        Assert.Equal(["first", "second"], read.CommandsAt(90));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Recorded_computer_layout_pointer_and_mouse_filter_survive_every_tape_version(ushort version)
+    {
+        ReplayFile original = Sample(seed: 9, ticks: 1100);
+        TitlePlayerInput click = new(2f, -3f, default, default, 0.4f, false,
+            Raw: TitleRawKeys.MouseLeft | TitleRawKeys.Digit9 | TitleRawKeys.Digit0, UnfilteredMouse: true,
+            Computer: new TitleComputerInput(true, new ComputerPointerInput(2f, -3f, 1, false), default, 1920, 1080));
+        original.Tape.SetInput(407, click);
+        original.Tape.SetInput(408, click with { Raw = TitleRawKeys.None });
+        byte[] bytes = version < 3 ? GhostTrackTests.LegacyFormat(original, version) : original.ToBytes();
+        ReplayFile read = ReplayFile.Read(bytes);
+        ReplayFile roundTrip = ReplayFile.Read(read.ToBytes());
+        Assert.Equal(original.Tape.Length, roundTrip.Tape.Length);
+        for (int tick = 0; tick < original.Tape.Length; tick++)
+        {
+            Assert.Equal(original.Tape.InputAt(tick), roundTrip.Tape.InputAt(tick));
+        }
+    }
+
+    [Fact]
     public void A_replay_reads_back_as_it_was_written()
     {
         ReplayFile written = Sample(seed: 1, ticks: 3000);

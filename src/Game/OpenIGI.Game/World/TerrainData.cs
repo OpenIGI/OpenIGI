@@ -105,6 +105,14 @@ public sealed class TerrainData : IGroundHeightField
     /// <remarks>Every retail level ships eighteen 128×128 tiles, which is exactly the range its tile maps use.</remarks>
     public TexAtlasFile? Tiles { get; }
 
+    // Loaded levels can reopen the atlas after the first consumer has taken the initial decode.
+    internal Func<TexAtlasFile?>? ReloadTiles { get; init; }
+
+    /// <summary>Gets the level's ground textures for one consumer, decoding them again only on reattachment.</summary>
+    /// <remarks>An in-memory terrain with no backing file keeps its only copy of the images.</remarks>
+    /// <returns>The decoded atlas, or <see langword="null"/> for ground without textures.</returns>
+    public TexAtlasFile? OpenTileAtlas() => ReloadTiles is { } reload ? Tiles?.TakePixels() ?? reload() : Tiles;
+
     /// <summary>Gets the materials the terrain script declared, keyed by id.</summary>
     /// <remarks>Every retail level declares <c>0</c> to <c>6</c>.</remarks>
     public IReadOnlyDictionary<int, TerrainMaterial> Materials { get; }

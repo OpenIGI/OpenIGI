@@ -18,18 +18,21 @@ public interface IBlastEffectsHost
     /// <param name="name">The definition.</param>
     /// <param name="positionInUnits">Where.</param>
     /// <param name="priority">Its priority.</param>
-    void PlayDefinition(string name, Vector3d positionInUnits, int priority);
+    void PlayDefinition(string name, Vector3d positionInUnits, int priority)
+    {
+    }
 
     /// <summary>Shatters a pane into its shards.</summary>
     /// <param name="placement">The pane.</param>
     /// <param name="atUnits">Where it was struck.</param>
-    void GlassShatter(WorldPlacement placement, Vector3d atUnits);
+    void GlassShatter(WorldPlacement placement, Vector3d atUnits)
+    {
+    }
 
-    /// <summary>Damages a lamp when a round struck its glass.</summary>
-    /// <param name="placement">The exact mesh struck by the round.</param>
-    /// <param name="contact">The entry contact in engine units.</param>
+    /// <summary>Shows the light and glass response to a hit resolved by the mission.</summary>
+    /// <param name="hit">The outcome of the impact.</param>
     /// <param name="travel">The round's direction at the contact.</param>
-    void ShootLamp(WorldPlacement placement, WorldRayHit contact, Vector3f travel) { }
+    void PresentLampHit(LampHit hit, Vector3f travel) { }
 
     /// <summary>
     /// Shows search and destroy's bomb going off, over and above the rocket's fire it is drawn with: the remastered blast's

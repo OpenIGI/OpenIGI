@@ -179,7 +179,7 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
                 {
                     BonePose pose = wanted.PreviousPose is { } prior ? BonePose.Blend(prior, wanted.Pose, view.PoseInterpolation) : wanted.Pose;
                     pose = InspectionArms.Solve(pose, camera, rigEye, origin, view.Orientation, 5, 6, hands: inspection.Hands, anchorTorso: true);
-                    if (!Reskin(part, pose, wanted.Model, () => _parts[wanted.Model] = null))
+                    if (!Reskin(part, pose, wanted.Model))
                     {
                         continue;
                     }
@@ -187,12 +187,12 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
                 else if (part.Tick != view.Tick)
                 {
                     if (wanted.PreviousPose is { } previous && !SamePose(part.SkinnedPose, previous)
-                        && !Reskin(part, previous, wanted.Model, () => _parts[wanted.Model] = null))
+                        && !Reskin(part, previous, wanted.Model))
                     {
                         continue;
                     }
 
-                    if (!Reskin(part, wanted.Pose, wanted.Model, () => _parts[wanted.Model] = null))
+                    if (!Reskin(part, wanted.Pose, wanted.Model))
                     {
                         continue;
                     }
@@ -352,8 +352,9 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
             _bodies[key] = part;
         }
 
-        if (part is null || (part.Tick != wanted.Tick && !(SamePose(part.SkinnedPose, pose) && SameMorph(part.SkinnedMorph, wanted.MorphWeights))
-            && !Reskin(part, pose, wanted.Model, () => _bodies[key] = null, morph: wanted.MorphWeights)))
+        if (part is null || part.RejectedFrame == _worldFrame
+            || (part.Tick != wanted.Tick && !(SamePose(part.SkinnedPose, pose) && SameMorph(part.SkinnedMorph, wanted.MorphWeights))
+                && !Reskin(part, pose, wanted.Model, key, wanted.MorphWeights)))
         {
             return null;
         }
@@ -628,8 +629,7 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
 
             part.PendingPose = pose;
             part.PendingMorph = wanted.MorphWeights;
-            part.PendingInstance = key;
-            part.PendingModel = wanted.Model;
+            part.PendingBody = key;
             part.PendingTick = wanted.Tick;
             part.SkinError = null;
             _skinBatch.Add(part);
@@ -656,14 +656,14 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
             }
             catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
             {
-                _logger.Warning(LogCategory, $"'{part.PendingModel}' could not be posed: {ex.Message}");
-                _bodies[(BodyKey)part.PendingInstance!] = null;
+                BodyKey body = part.PendingBody!.Value;
+                RejectSkin(part, body.Model, body, ex);
             }
             finally
             {
                 part.PendingPose = null;
                 part.PendingMorph = null;
-                part.PendingInstance = null;
+                part.PendingBody = null;
                 part.SkinError = null;
             }
         }
@@ -768,9 +768,9 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
 
     private void UploadSkin(Part part, BonePose pose, long tick, float[]? morph = null)
     {
-        part.SkinnedMorph = morph;
         if (part.Mesh.IsValid) { _device.UpdateAnimatedMesh(part.Mesh, part.Vertices); }
         else { part.Mesh = _device.CreateAnimatedMesh(part.Vertices, part.Geometry.Indices); }
+        part.SkinnedMorph = morph;
         part.ArcTicks = PoseArc.Next(part.ArcTicks, part.SkinnedPose, pose, moved: tick == part.SkinTick + 1);
         part.PreviousSkinnedPose = part.SkinnedPose;
         part.SkinnedPose = pose;
@@ -778,20 +778,41 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
         part.SkinTick = tick;
     }
 
-    private bool Reskin(Part part, BonePose pose, string model, Action drop, long tick = long.MinValue, float[]? morph = null)
+    private bool Reskin(Part part, BonePose pose, string model, BodyKey? body = null, float[]? morph = null)
     {
         try
         {
             part.Skin!.Skin(pose, (float)(1.0 / WorldScene.UnitsPerMetre), part.Vertices, morph);
-            UploadSkin(part, pose, tick, morph);
+            UploadSkin(part, pose, long.MinValue, morph);
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or GraphicsDeviceException)
         {
-            _logger.Warning(LogCategory, $"'{model}' could not be posed: {ex.Message}");
-            drop();
+            RejectSkin(part, model, body, ex);
             return false;
         }
+    }
+
+    private void RejectSkin(Part part, string model, BodyKey? body, Exception error)
+    {
+        _logger.Warning(LogCategory, $"'{model}' could not be posed: {error.Message}");
+        if (error is GraphicsDeviceException)
+        {
+            // The previous mesh and pose are still paired. Retry on a subsequent draw,
+            // skipping the inline fallback when the batch already failed this frame.
+            part.RejectedFrame = _worldFrame;
+            return;
+        }
+
+        // An incompatible pose invalidates this binding. Release its previous upload
+        // before forgetting the part, so a failed update cannot leak a mesh.
+        if (part.Mesh.IsValid)
+        {
+            _device.DestroyMesh(part.Mesh);
+        }
+
+        if (body is { } key) { _bodies[key] = null; }
+        else { _parts[model] = null; }
     }
 
     private void Release()
@@ -851,9 +872,9 @@ public sealed partial class Igi2ViewModelRenderer : ITitleViewModelPresenter, IT
 
         public float[]? PendingMorph { get; set; }
 
-        public object? PendingInstance { get; set; }
+        public BodyKey? PendingBody { get; set; }
 
-        public string PendingModel { get; set; } = string.Empty;
+        public long RejectedFrame { get; set; } = long.MinValue;
 
         public long PendingTick { get; set; }
 

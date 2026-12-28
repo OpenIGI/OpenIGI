@@ -64,6 +64,9 @@ public sealed class BoneSkeleton
     /// <summary>Gets each bone's parent, or <see cref="NoParent"/> for a root.</summary>
     public ReadOnlySpan<int> Parents => _parents;
 
+    // Every evaluated pose can share the skeleton's immutable hierarchy.
+    internal ReadOnlyMemory<int> ParentIndices => _parents;
+
     /// <summary>Gets each bone's rest translation relative to its parent, in engine units.</summary>
     public ReadOnlySpan<Vector3f> RestTranslations => _restTranslations;
 

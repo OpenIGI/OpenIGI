@@ -1,3 +1,4 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
@@ -27,11 +28,13 @@ public sealed class SoldierRendererTests
     [InlineData("015_01_1", "000_11_1_argb8888", false)]
     public void SunglassesDrawOpaqueWhileAnyasHeadsetKeepsItsCutouts(string model, string texture, bool lenses)
     {
-        (_, ResourceRegistry resources, LoadedMission mission, LevelTask root) = LoadRetailMission(6);
+        (_, ResourceRegistry resources, LoadedMission mission, _) = LoadRetailMission(6);
         using RecordingGraphicsDevice device = new();
-        using SoldierRenderer renderer = new(device, resources);
-        renderer.Load(mission, root);
+        using SoldierSimulation actors = new(NullLogger.Instance);
+        using SoldierRenderer renderer = new(device, resources, actors);
         renderer.ShowPreviewBody(mission, model, default, 0f);
+        renderer.TickPreviewBody();
+        Assert.Equal(0, actors.TickCount);
         renderer.BeginFrame(1f, smooth: false);
         TextureHandle diffuse = renderer.Textures.Get(texture);
         Assert.True(diffuse.IsValid);
@@ -52,10 +55,9 @@ public sealed class SoldierRendererTests
     [RequiresGameDataFact]
     public void TowerGlintRespondsToCoverBetweenTwoAiTicks()
     {
-        (_, ResourceRegistry resources, LoadedMission mission, LevelTask root) = LoadRetailMission();
-        using RecordingGraphicsDevice device = new();
-        using SoldierRenderer renderer = new(device, resources);
-        Assert.True(renderer.Load(mission, root) > 0);
+        (_, _, LoadedMission mission, LevelTask root) = LoadRetailMission();
+        using SoldierSimulation sim = new(NullLogger.Instance);
+        Assert.NotEmpty(sim.Load(mission, root));
         bool covered = false;
         WorldTraceRequest last = default;
         bool Trace(in WorldTraceRequest request, out WorldTraceHit hit)
@@ -65,7 +67,6 @@ public sealed class SoldierRendererTests
             return covered;
         }
 
-        SoldierSimulation sim = renderer.Simulation;
         Assert.True(sim.Animate(new Dictionary<int, GraphFile>(), Trace, levelRoot: root) > 0);
         var sniper = sim.SoldierViews.Single(view => view.Soldier.Id == 2000);
         Igi1HumanAi brain = sim.BrainOf(sniper)!;
@@ -90,19 +91,17 @@ public sealed class SoldierRendererTests
     [RequiresGameDataFact]
     public void LivingSoldiersRemainQueryTargetsBeforeHealthIsCreated()
     {
-        (_, ResourceRegistry resources, LoadedMission mission, LevelTask levelRoot) =
+        (_, _, LoadedMission mission, LevelTask levelRoot) =
             LoadRetailMission();
-        RecordingGraphicsDevice device = new();
-        using SoldierRenderer renderer = new(device, resources);
+        using SoldierSimulation sim = new(NullLogger.Instance);
+        Assert.NotEmpty(sim.Load(mission, levelRoot));
+        Assert.True(sim.Animate(new Dictionary<int, GraphFile>()) > 0);
 
-        Assert.True(renderer.Load(mission, levelRoot) > 0);
-        Assert.True(renderer.Simulation.Animate(new Dictionary<int, GraphFile>()) > 0);
-
-        IReadOnlyList<Vector3d> contacts = renderer.Simulation.MapContacts();
+        IReadOnlyList<Vector3d> contacts = sim.MapContacts();
         Assert.NotEmpty(contacts);
 
         Vector3d center = contacts[0];
-        Assert.True(renderer.Simulation.TryProximity(
+        Assert.True(sim.TryProximity(
             center,
             (float)(HumanHitTest.BodyRadiusInUnits * 2d),
             out HumanProximityTarget proximity));
@@ -116,7 +115,7 @@ public sealed class SoldierRendererTests
             center.X + (HumanHitTest.BodyRadiusInUnits * 2d),
             center.Y,
             center.Z + (HumanHitTest.BodyHeightInUnits * 0.5d));
-        Assert.True(renderer.Simulation.TryIntersect(origin, end, out _));
+        Assert.True(sim.TryIntersect(origin, end, out _));
     }
 
     private static (VirtualFileSystem FileSystem, ResourceRegistry Resources, LoadedMission Mission, LevelTask LevelRoot)

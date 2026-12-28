@@ -52,7 +52,7 @@ public readonly record struct GlobalLightSettings(
     float Time)
 {
     /// <summary>The task type that carries the bands.</summary>
-    public const string KeyframeType = "GlobalLightKeyframe";
+    public const string KeyframeType = LightKeyframes.Global;
 
     /// <summary>Gets the terrain band's ambient: the floor of the ground's light ramp, each channel 0 to 1.</summary>
     /// <remarks>
@@ -80,28 +80,8 @@ public readonly record struct GlobalLightSettings(
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
 
-        GameTask? lowest = null;
-        float lowestTime = float.MaxValue;
-        Find(levelRoot);
-
-        return lowest is null ? None : From(lowest, lowestTime);
-
-        void Find(GameTask task)
-        {
-            if (task is { } candidate
-                && string.Equals(candidate.Type.Name, KeyframeType, StringComparison.Ordinal)
-                && Number(candidate, "Time") is { } time
-                && time < lowestTime)
-            {
-                lowest = candidate;
-                lowestTime = time;
-            }
-
-            foreach (GameTask child in task.Children)
-            {
-                Find(child);
-            }
-        }
+        (GameTask? lowest, float time) = LightKeyframes.OpeningGlobal(levelRoot, includeSelf: true);
+        return lowest is null ? None : From(lowest, time);
     }
 
     /// <summary>Builds the settings from one keyframe.</summary>

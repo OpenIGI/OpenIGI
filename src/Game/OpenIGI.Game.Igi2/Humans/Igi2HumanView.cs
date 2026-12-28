@@ -295,7 +295,7 @@ public sealed class Igi2HumanView
     /// Aims the view up or down from the look input: <c>HumanView_UpdateView</c> (<c>igi2 0x4D62F0</c>).
     /// </summary>
     /// <param name="channels">The human's channels: the vertical look, and the field-of-view buttons.</param>
-    /// <param name="unfilteredMouse">Whether Smooth Motion bypasses tick averaging and the fine-aim curve.</param>
+    /// <param name="unfilteredMouse">Whether this tick's command bypasses averaging and the fine-aim curve.</param>
     /// <remarks>
     /// <para>
     /// At the default field of view the vertical look is the average of this tick's and last tick's input; zoomed

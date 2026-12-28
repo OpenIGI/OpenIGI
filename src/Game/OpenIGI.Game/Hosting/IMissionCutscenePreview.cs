@@ -43,8 +43,9 @@ public interface IMissionCutscenePreview
     /// level loaded (a scene's shots, an animation's keys, a sound's condition) is made again from what it now says.
     /// </summary>
     /// <param name="task">The task.</param>
-    /// <returns>Whether the game reads such a task this way; false for one whose parameters it reads afresh as it runs.</returns>
-    bool Reread(OpenIGI.Engine.Tasks.GameTask task) => false;
+    /// <returns>The earliest scene time affected by game-specific dependencies. Positive infinity leaves the editor's
+    /// own replay range unchanged.</returns>
+    double Reread(OpenIGI.Engine.Tasks.GameTask task) => double.PositiveInfinity;
 
     /// <summary>
     /// The key a scene's shown frame is on, and the space it was carried to the world through (<see cref="World.CutsceneShotSpace"/>):

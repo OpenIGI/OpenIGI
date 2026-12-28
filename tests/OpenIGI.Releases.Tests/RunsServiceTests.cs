@@ -22,8 +22,10 @@ public sealed class RunsServiceTests
     [InlineData(null, false)]
     public void A_run_id_is_told_from_a_file_path(string? text, bool expected) => Assert.Equal(expected, RunsService.IsRunId(text));
 
-    [Fact]
-    public async Task A_run_is_submitted_signed_with_its_claims_and_replay()
+    [Theory]
+    [InlineData("igi1", 3)]
+    [InlineData("igi2", 12)]
+    public async Task A_run_is_submitted_signed_with_its_claims_and_replay(string title, int mission)
     {
         HttpRequestMessage? sent = null;
         byte[]? body = null;
@@ -35,12 +37,12 @@ public sealed class RunsServiceTests
         }));
         using PointSigner player = new();
 
-        string id = await new RunsService(http, Master).SubmitAsync(player, new RunClaims("igi1", 3, 2, "classic", 3711, 2), [1, 2, 3]);
+        string id = await new RunsService(http, Master).SubmitAsync(player, new RunClaims(title, mission, 2, "classic", 3711, 2), [1, 2, 3]);
 
         Assert.Equal("abc123", id);
         Assert.Equal(HttpMethod.Post, sent!.Method);
         Assert.Equal("/v1/runs", sent.RequestUri!.AbsolutePath);
-        Assert.Equal("?title=igi1&mission=3&difficulty=2&ruleset=classic&ticks=3711&rank=2", sent.RequestUri.Query);
+        Assert.Equal($"?title={title}&mission={mission}&difficulty=2&ruleset=classic&ticks=3711&rank=2", sent.RequestUri.Query);
         Assert.Equal([1, 2, 3], body);
         Assert.True(sent.Headers.Contains(SignedRequest.SignatureHeader));
         Assert.Equal(player.PublicKey, sent.Headers.GetValues(SignedRequest.KeyHeader).Single());

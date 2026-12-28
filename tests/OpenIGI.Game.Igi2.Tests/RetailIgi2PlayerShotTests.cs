@@ -3,6 +3,7 @@ using OpenIGI.Game.Igi2.Collision;
 using OpenIGI.Game.Igi2.Humans;
 using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Weapons;
+using OpenIGI.Game.Igi2.World;
 using OpenIGI.Game.Physics;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
@@ -98,6 +99,42 @@ public sealed class RetailIgi2PlayerShotTests
         human.PresentedPose();
         human.PresentedPose();
         Assert.Equal(kept, human.View.ShouldersPitch);
+    }
+
+    [RequiresTitleDataFact("igi2")]
+    public void Repeated_visual_queries_hit_a_stale_pose_without_taking_the_next_simulation_step()
+    {
+        (RetailIgi2Mission1 mission, Igi2TitlePlayer player) = Player();
+        Igi2HumanPlayer human = player.Human;
+        human.View.IdealPitch = 0.4f;
+        player.Tick(RetailIgi2Mission1.Idle);
+        human.ReleasePoseOverride(0f);
+        float shoulders = human.View.ShouldersPitch;
+        Vector3f root = human.RootTranslation;
+        Vector3d p = human.Position;
+        Vector3d start = new(p.X + 20480, p.Y, p.Z + 5120);
+        Vector3d end = new(p.X - 20480, p.Y, p.Z + 5120);
+        Igi2GameMaterials materials = mission.Services!.Require<Igi2GameMaterials>();
+        Igi2CollisionWorld world = mission.Collision!;
+
+        for (int i = 0; i < 3; i++)
+        {
+            WorldLineTrace trace = new(1) { ObserveOnly = true };
+            trace.Starts[0] = start;
+            trace.Ends[0] = end;
+            world.TraceLines(trace, Igi2CollisionWorld.HumanGroup);
+            Assert.Same(human.Collider, trace.Intersections[0].HitObject);
+            world.LineOfSight(new WorldLineOfSight(start, end, materials) { ObserveOnly = true }, Igi2CollisionWorld.HumanGroup);
+            Assert.Equal(shoulders, human.View.ShouldersPitch);
+            Assert.Equal(root, human.RootTranslation);
+        }
+
+        WorldLineTrace shot = new(1);
+        shot.Starts[0] = start;
+        shot.Ends[0] = end;
+        world.TraceLines(shot, Igi2CollisionWorld.HumanGroup);
+        Assert.NotEqual(shoulders, human.View.ShouldersPitch);
+        Assert.Equal(((((Fpu)human.View.Pitch - shoulders) * 0.2f) + shoulders).F, human.View.ShouldersPitch);
     }
 
     private static (RetailIgi2Mission1 Mission, Igi2TitlePlayer Player) Player()

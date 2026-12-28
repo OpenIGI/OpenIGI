@@ -27,10 +27,7 @@ internal sealed class ScriptPanel : EditorElement
     private readonly List<string> _paths = [];
     private string? _listedFor;
     private string? _openPath;
-    private int _openVersion = QvmProgram.IgiVersion;
-
-    // Whether the open file is plain text (a config, a list, a source script) saved as written, rather than compiled.
-    private bool _openAsText;
+    private QscScript? _openScript;
 
     /// <summary>Gets whether a file is text the panel edits as written: configs, lists and script sources.</summary>
     /// <param name="path">The file's path.</param>
@@ -86,6 +83,7 @@ internal sealed class ScriptPanel : EditorElement
         _listedFor = directory;
         _paths.Clear();
         _openPath = null;
+        _openScript = null;
         _code.Text = string.Empty;
         _message = string.Empty;
         if (directory is not null)
@@ -153,6 +151,7 @@ internal sealed class ScriptPanel : EditorElement
     private void Open(string path)
     {
         _openPath = null;
+        _openScript = null;
         _compile.IsEnabled = false;
         if (!_host.TryReadFile(path, out ReadOnlyMemory<byte> image))
         {
@@ -160,9 +159,9 @@ internal sealed class ScriptPanel : EditorElement
             return;
         }
 
-        _openAsText = IsTextFile(path) && !QvmProgram.IsQvm(image.Span);
-        _compile.Text = _openAsText ? "Save" : "Compile and Save";
-        if (_openAsText)
+        bool text = IsTextFile(path) && !QvmProgram.IsQvm(image.Span);
+        _compile.Text = text ? "Save" : "Compile and Save";
+        if (text)
         {
             // The games' text files are single-byte; Latin-1 keeps every byte as it was through an edit.
             _code.Text = System.Text.Encoding.Latin1.GetString(image.Span);
@@ -174,7 +173,7 @@ internal sealed class ScriptPanel : EditorElement
         try
         {
             QscScript script = QscDecompiler.Decompile(image);
-            _openVersion = script.Version;
+            _openScript = script;
             _code.Text = QscPrinter.Print(script);
             _openPath = path;
             Say(IsObjects(path)
@@ -204,9 +203,9 @@ internal sealed class ScriptPanel : EditorElement
         byte[] image;
         try
         {
-            image = _openAsText
-                ? System.Text.Encoding.Latin1.GetBytes(_code.Text)
-                : QscCompiler.Compile(QscParser.ParseScript(_code.Text, _openVersion));
+            image = _openScript is { } original
+                ? QscCompiler.Compile(original.WithStatements(QscParser.ParseScript(_code.Text, original.Version).Statements))
+                : System.Text.Encoding.Latin1.GetBytes(_code.Text);
         }
         catch (QscParseException error)
         {
@@ -232,7 +231,7 @@ internal sealed class ScriptPanel : EditorElement
             _workspace.Reload();
         }
 
-        Say(_openAsText
+        Say(_openScript is null
             ? $"Saved into {_workspace.Project.Name}. The game reads it the next time it loads it."
             : $"Compiled and saved into {_workspace.Project.Name}. Save and Reload (Ctrl+R) runs it.", error: false);
     }

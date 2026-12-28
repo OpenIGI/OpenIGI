@@ -4,7 +4,6 @@ using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Player;
 using static OpenIGI.Game.World.CutsceneCameraMath;
 using static OpenIGI.Game.World.CutscenePoses;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -169,27 +168,31 @@ internal sealed class CutsceneCameraFrames(LevelMotionContext context, CutsceneA
         // Small coordinates can belong to a separate cinematic set (Mission 4's Anya HQ);
         // they are not evidence of a vehicle-local offset. Only explicit Link IDs transform
         // the evaluated camera through 0x508940. See the MVP retail audit for both listings.
-        foreach (GameTask task in scene.Descendants())
+        foreach (GameTask camera in scene.DescendantsOfType("EditCamera"))
         {
-            if (task is not DeclaredTask camera || !string.Equals(task.Type.Name, "EditCamera", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            int link = IntStrict(camera, "Link task ID", -1);
-            int target = IntStrict(camera, "Target task ID", -1);
+            int link = camera.GetScriptValueOrDefault("Link task ID", -1);
+            int target = camera.GetScriptValueOrDefault("Target task ID", -1);
             (Vector3d linkOrigin, Matrix3f linkOrientation) = InitialPose(scene.Tree.FromId(link));
-            Vector3d position = Vector(camera, "Position");
+            // The spelling of each field is part of the EditCamera declaration in the level scripts.
             shots.Add(new EditCameraShot(
-                position,
-                RealStrict(camera, "Alpha"), RealStrict(camera, "Beta"), RealStrict(camera, "Gamma"),
-                Math.Clamp(RealStrict(camera, "FOV", 1f), 0.001f, 3f), RealStrict(camera, "Duration"),
-                link, BoolStrict(camera, "Update link continously"), target, BoolStrict(camera, "Update target continously"),
-                // The names the levels declare (Task_DeclareParameters("EditCamera", ...)): the original reads both by their
-                // place in its table (editcamera.c), so a name that matches nothing here read the shot's hour and colour as
-                // nought -- every band and line filter of every level came out black instead of the colour it was given.
-                BoolStrict(camera, "Smooth to next"), RealStrict(camera, "Time of day (-1 means use default)", -1f),
-                TextOrEmpty(camera, "FILTER"), RealStrict(camera, "Noise"), Vector32(camera, "Filter color"),
-                RealStrict(camera, "Camera shake"), linkOrigin, linkOrientation));
+                camera.GetScriptValueOrDefault("Position", Vector3d.Zero),
+                camera.GetScriptValueOrDefault("Alpha", 0f),
+                camera.GetScriptValueOrDefault("Beta", 0f),
+                camera.GetScriptValueOrDefault("Gamma", 0f),
+                Math.Clamp(camera.GetScriptValueOrDefault("FOV", 1f), 0.001f, 3f),
+                camera.GetScriptValueOrDefault("Duration", 0f),
+                link,
+                camera.GetScriptValueOrDefault("Update link continously", false),
+                target,
+                camera.GetScriptValueOrDefault("Update target continously", false),
+                camera.GetScriptValueOrDefault("Smooth to next", false),
+                camera.GetScriptValueOrDefault("Time of day (-1 means use default)", -1f),
+                camera.GetScriptValueOrDefault("FILTER", string.Empty),
+                camera.GetScriptValueOrDefault("Noise", 0f),
+                camera.GetScriptValueOrDefault("Filter color", Vector3f.Zero),
+                camera.GetScriptValueOrDefault("Camera shake", 0f),
+                linkOrigin,
+                linkOrientation));
         }
         return shots;
     }
@@ -223,10 +226,10 @@ internal sealed class CutsceneCameraFrames(LevelMotionContext context, CutsceneA
         {
             return (soldier.Position, Matrix3f.FromEngineEulerAngles(0f, 0f, soldier.Gamma));
         }
-        if (task is DeclaredTask declared)
+        if (task is not null)
         {
-            Vector3f angles = Vector32(declared, "Orientation");
-            return (Vector(declared, "Position"), Matrix3f.FromEngineEulerAngles(angles.X, angles.Y, angles.Z));
+            Vector3f angles = task.GetScriptValueOrDefault("Orientation", Vector3f.Zero);
+            return (task.GetScriptValueOrDefault("Position", Vector3d.Zero), Matrix3f.FromEngineEulerAngles(angles.X, angles.Y, angles.Z));
         }
         return (default, Matrix3f.Identity);
     }

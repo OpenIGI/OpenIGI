@@ -71,7 +71,8 @@ public static class Igi2DrawableScene
         // The walk is given the models because one type cannot be placed without them: a train's
         // carriages are spaced by the distance between their model's two couplings, which nothing
         // authors. See Igi2Train.
-        Igi2WorldScene placed = Igi2WorldScene.Build(levelRoot, Models(table, packs));
+        Func<string, MefModel?> models = Models(table, packs);
+        Igi2WorldScene placed = Igi2WorldScene.Build(levelRoot, models);
 
         List<WorldPlacement> drawable = [];
         int unresolved = 0;
@@ -94,8 +95,7 @@ public static class Igi2DrawableScene
         // RotateAttachment consumes this, and only this moment has both in hand.
         List<Igi2AttachedPlacement> parts = [];
 
-        // The models, as the sector graph resolves them, and how many rooms the building being emitted has made so far.
-        Func<string, MefModel?> models = Models(table, packs);
+        // How many rooms the building being emitted has made so far.
         int rooms = 0;
 
         // One node of an object's tree: its own model, then everything hanging off it. Returns false

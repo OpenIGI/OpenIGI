@@ -13,11 +13,23 @@ public sealed class LevelSystems<TBuild> : IReadOnlyList<ILevelSystem<TBuild>>
 {
     private readonly List<ILevelSystem<TBuild>> _systems = [];
 
+    internal string? AiSetup { get; private set; }
+
     /// <inheritdoc/>
     public int Count => _systems.Count;
 
     /// <inheritdoc/>
     public ILevelSystem<TBuild> this[int index] => _systems[index];
+
+    /// <summary>Identifies the system where this title starts its AI. Other lists have no AI setup step.</summary>
+    /// <param name="name">The name of a system already in the list.</param>
+    /// <returns>This list.</returns>
+    /// <exception cref="KeyNotFoundException">No system of that name is listed.</exception>
+    public LevelSystems<TBuild> MarkAiSetup(string name)
+    {
+        AiSetup = _systems[IndexOf(name)].Name;
+        return this;
+    }
 
     /// <summary>Adds a system at the end.</summary>
     /// <param name="system">The system.</param>
@@ -66,6 +78,11 @@ public sealed class LevelSystems<TBuild> : IReadOnlyList<ILevelSystem<TBuild>>
         _systems.RemoveAt(index);
         Check(system);
         _systems.Insert(index, system);
+        if (AiSetup == name)
+        {
+            AiSetup = system.Name;
+        }
+
         return this;
     }
 
@@ -81,6 +98,11 @@ public sealed class LevelSystems<TBuild> : IReadOnlyList<ILevelSystem<TBuild>>
         }
 
         _systems.RemoveAt(index);
+        if (AiSetup == name)
+        {
+            AiSetup = null;
+        }
+
         return true;
     }
 

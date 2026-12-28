@@ -197,6 +197,7 @@ public static class Igi2LevelSystems
         .Add(System(Motions, Igi2InteractionSystems.Motions))
         .Add(System(Difficulty, Igi2WorldSystems.Difficulty))
         .Add(System(Ai, Igi2ScriptSystems.Ai))
+        .MarkAiSetup(Ai)
         .Add(System(Igi1Feet, Igi2WorldSystems.Igi1Feet));
 
     private static LevelSystem<Igi2LevelBuild> System(string name, Action<Igi2LevelBuild> build) => new(name, build);

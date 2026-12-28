@@ -30,9 +30,7 @@ internal sealed class MissionLogic(IEditorHost host)
     public GraphLayout Layout { get; private set; } = new();
 
     /// <summary>Gets which game's expression rules the mission's text follows.</summary>
-    public LevelExpressionDialect Dialect => Equals(host.Title, global::OpenIGI.Core.Titles.GameTitle.Igi2)
-        ? LevelExpressionDialect.Igi2
-        : LevelExpressionDialect.Igi1;
+    public LevelExpressionDialect Dialect => host.Authoring.Dialect;
 
     /// <summary>Gets the graph split into small graphs, one for each container of logic, in mission order.</summary>
     public IReadOnlyList<GraphScope> Scopes => Graph is null ? [] : _scopes;

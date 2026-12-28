@@ -249,4 +249,15 @@ public sealed class QscScript(IList<QscStatement> statements, int version) : Qsc
 
     /// <summary>Gets the version 7 file-info block carried after the code, or empty for none.</summary>
     public ReadOnlyMemory<byte> FileInfo { get; init; }
+
+    /// <summary>Replaces the source while retaining the original image version, VM limits and file information.</summary>
+    /// <param name="replacement">The edited top-level statements.</param>
+    /// <returns>A new script with the same image settings.</returns>
+    public QscScript WithStatements(IList<QscStatement> replacement) =>
+        new(replacement, Version)
+        {
+            RequestedStackSizeBytes = RequestedStackSizeBytes,
+            RequestedMaxLocals = RequestedMaxLocals,
+            FileInfo = FileInfo,
+        };
 }

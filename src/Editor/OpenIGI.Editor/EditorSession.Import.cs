@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Core.Threading;
 using OpenIGI.Editor.Core.Projects;
 using OpenIGI.Editor.Panels;
 using OpenIGI.Game.World;
@@ -31,16 +32,27 @@ internal sealed partial class EditorSession
 {
     private static readonly IReadOnlyList<IMapReader> MapReaders = [Import.Source.SourceReader.Instance, GoldSrcReader.Instance];
 
-    private Task<MapImportResult>? _importing;
+    private Task<(MapImportResult Map, Igi1TextureCatalogue? Catalogue)>? _importing;
     private CancellationTokenSource? _importCancel;
     private Igi1TextureCatalogue? _catalogue;
+
+    private void StopImportWork()
+    {
+        _importCancel?.Cancel();
+        _importCancel?.Dispose();
+        _importCancel = null;
+        _importing = null;
+        ReleaseBoard();
+        _importSteps.Clear();
+        _pendingSteps.Clear();
+    }
 
     private void RegisterImportActions(ActionTable actions)
     {
         actions.Add(new EditorAction("file.importmap", "Import Counter-Strike Map…", () => OpenImportMap())
         {
             Category = "File",
-            CanExecute = () => _host.Title.Id == "igi1" && _host.Missions.Count > 0 && _importing is null,
+            CanExecute = () => _host.Authoring.CanImportGeometry && _host.Missions.Count > 0 && _importing is null,
         });
         actions.Add(new EditorAction("file.importmap.cancel", "Stop Importing", () => _importCancel?.Cancel())
         {
@@ -59,6 +71,11 @@ internal sealed partial class EditorSession
         if (arguments is not [string verb, string what, ..] || !verb.Equals("import", StringComparison.OrdinalIgnoreCase))
         {
             return null;
+        }
+
+        if (!_host.Authoring.CanImportGeometry)
+        {
+            return "Map import is unavailable for this game.";
         }
 
         AssetLook look = AssetLook.Original;
@@ -121,6 +138,12 @@ internal sealed partial class EditorSession
     // The job started: the game's files read here, the rest on the worker; whether it started.
     private bool StartImport(ImportMapRequest request)
     {
+        if (!_host.Authoring.CanImportGeometry)
+        {
+            Notify("Map import is unavailable for this game.", isError: true);
+            return false;
+        }
+
         if (_importing is not null)
         {
             Notify("An import is already running.", isError: true);
@@ -154,18 +177,7 @@ internal sealed partial class EditorSession
         Progress progress = new();
         _importCancel = new CancellationTokenSource();
         CancellationToken cancel = _importCancel.Token;
-        _importing = _host.Work.Run(() =>
-        {
-            SurfacePlanner? planner = null;
-            if (packs.Count > 0 || _catalogue is not null)
-            {
-                progress.Report(("Measuring I.G.I.'s surfaces", 0.02));
-                Igi1TextureCatalogue catalogue = _catalogue ??= Catalogue(packs, cancel);
-                planner = new SurfacePlanner(catalogue, Reader(packs));
-            }
-
-            return MapImport.Run(job, planner, progress, cancel);
-        }, cancel);
+        _importing = BuildImport(_host.Work, job, packs, _catalogue, progress, cancel);
 
         Notify($"Importing {request.Map.Name}…");
         _host.Logger.Information("Editor", $"Importing {request.Map.Path} as mission {request.Id} on mission {request.Base.Id}, look {request.Look}.");
@@ -186,19 +198,38 @@ internal sealed partial class EditorSession
             _importing = null;
             _importCancel?.Dispose();
             _importCancel = null;
-            if (!done.IsCompletedSuccessfully)
+            if (cancel.IsCancellationRequested || !done.IsCompletedSuccessfully)
             {
                 Exception? error = done.Exception?.GetBaseException();
-                Notify(done.IsCanceled || error is OperationCanceledException ? $"Stopped importing {request.Map.Name}." : $"Could not import {request.Map.Name}: {error?.Message}", isError: !done.IsCanceled);
+                bool stopped = cancel.IsCancellationRequested || done.IsCanceled || error is OperationCanceledException;
+                Notify(stopped ? $"Stopped importing {request.Map.Name}." : $"Could not import {request.Map.Name}: {error?.Message}", isError: !stopped);
                 _host.Logger.Warning("Editor", $"Import of {request.Map.Path} ended: {error}");
                 return true;
             }
 
-            FinishImport(request, done.Result);
+            _catalogue ??= done.Result.Catalogue;
+            FinishImport(request, done.Result.Map);
             return true;
         });
         return true;
     }
+
+    // The worker never captures the editor or changes the live catalogue. The owner takes its result on a frame.
+    private static Task<(MapImportResult Map, Igi1TextureCatalogue? Catalogue)> BuildImport(
+        IWorkScheduler work, MapImportRequest job, List<Igi1PackFiles> packs, Igi1TextureCatalogue? catalogue,
+        Progress progress, CancellationToken cancel) =>
+        work.Run(() =>
+        {
+            SurfacePlanner? planner = null;
+            if (packs.Count > 0 || catalogue is not null)
+            {
+                progress.Report(("Measuring I.G.I.'s surfaces", 0.02));
+                catalogue ??= Catalogue(packs, cancel);
+                planner = new SurfacePlanner(catalogue, Reader(packs));
+            }
+
+            return (MapImport.Run(job, planner, progress, cancel), catalogue);
+        }, cancel);
 
     // Whether a mission is one an earlier import made, which a new import may write over.
     // Every file in the written mission's folder that the import does not write again.
@@ -298,6 +329,7 @@ internal sealed partial class EditorSession
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (Igi1PackFiles pack in packs)
         {
+            cancel.ThrowIfCancellationRequested();
             hash.AppendData(SHA256.HashData(pack.Pack.Span));
             hash.AppendData(SHA256.HashData(pack.Textures.Span));
         }
@@ -309,6 +341,7 @@ internal sealed partial class EditorSession
         }
 
         Igi1TextureCatalogue built = Igi1TextureCatalogue.Build(packs, Igi1SurfaceMaterials.Retail, cancel);
+        cancel.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, built.ToJson(key));
         return built;

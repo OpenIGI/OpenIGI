@@ -135,4 +135,13 @@ public static class TexFile
         PackPicture.Is(data)
             ? PackPicture.ReadFirstFrame(data, buildMips: false).Image
             : Load(data, palette);
+
+    /// <summary>Reads level zero from a registered texture without copying a compressed pack's mip chain.</summary>
+    /// <param name="data">The file or archive slice already held by the caller.</param>
+    /// <param name="palette">The palette for an indexed retail texture.</param>
+    /// <returns>The same measurement image as the span reader, including a pack's low-resolution proxy.</returns>
+    public static TextureImage LoadLevelZero(ReadOnlyMemory<byte> data, ReadOnlySpan<Bgra32> palette = default) =>
+        PackPicture.Is(data.Span)
+            ? PackPicture.ReadFirstFrame(data, buildMips: false).Image
+            : Load(data.Span, palette);
 }

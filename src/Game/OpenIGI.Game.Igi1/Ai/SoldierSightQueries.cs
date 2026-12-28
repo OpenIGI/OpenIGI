@@ -285,7 +285,7 @@ internal sealed class SoldierSightQueries(SoldierContext context, Action<string,
         brain.SetEyeTransform(
             () =>
             {
-                if (view.Pose().BoneCount <= HumanAttachPoints.AiEye)
+                if (view.BoneCount <= HumanAttachPoints.AiEye)
                 {
                     return new Vector3d(
                         view.Position.X,

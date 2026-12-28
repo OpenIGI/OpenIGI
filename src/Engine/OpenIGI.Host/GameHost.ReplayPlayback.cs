@@ -1,4 +1,3 @@
-using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Game.Replays;
 
@@ -17,7 +16,11 @@ public sealed partial class GameHost
     private int _playbackLoad = -1;
 
     // The player's own values of the settings a replay or a race set, put back when it is done.
-    private readonly List<(ICVar Variable, string Value)> _borrowedSettings = [];
+    private ReplaySettingLease? _borrowedSettings;
+
+    // A replay can change a setting that its header did not contain. Rewinding drops
+    // those later values before it applies the commands up to the new playhead.
+    private ReplaySettingLease? _playbackChanges;
 
     // The first tick whose fingerprint did not match the recording's, how many matched, and the last tick compared: a seek back
     // runs ticks again that were compared already, and they are not counted twice.
@@ -31,23 +34,20 @@ public sealed partial class GameHost
 
     // The tick a replay's level decided its mission on, and the mission's score as it stood then; and the runner as it moved
     // here, the ghost a race against the run shows as the checker saw it.
-    private int? _playbackDecidedAt;
-    private Game.Scoring.MissionScore? _playbackScore;
-    private int _playbackRank = -1;
-    private string _playbackEndKit = string.Empty;
+    private ReplayCompletion? _playbackCompletion;
     private GhostTrack? _playbackGhost;
 
     /// <summary>Gets the tick the level of the replay being played completed its mission on here, or null while it has not.</summary>
-    public int? ReplayCompletedAt => _replayDecided == true ? _playbackDecidedAt : null;
+    public int? ReplayCompletedAt => _playbackCompletion?.Tick;
 
     /// <summary>Gets the mission's score as it stood when the level of the replay being played completed it here, or null.</summary>
-    public Game.Scoring.MissionScore? ReplayScore => _replayDecided == true ? _playbackScore : null;
+    public Game.Scoring.MissionScore? ReplayScore => _playbackCompletion?.Score;
 
     /// <summary>Gets the rank the score of the replay being played earns, as its level weighs it; -1 for none.</summary>
-    public int ReplayRank => _replayDecided == true ? _playbackRank : -1;
+    public int ReplayRank => _playbackCompletion?.Rank ?? -1;
 
     /// <summary>Gets the code of the kit a hardcore mission played back ended carrying, once it completed; empty otherwise.</summary>
-    public string ReplayEndKit => _replayDecided == true ? _playbackEndKit : string.Empty;
+    public string ReplayEndKit => _playbackCompletion?.EndKit ?? string.Empty;
 
     /// <summary>Gets the runner of the replay being played as it moved here, tick by tick, with what happened along the way.</summary>
     public GhostTrack? ReplayGhost => _playbackGhost;
@@ -60,20 +60,12 @@ public sealed partial class GameHost
     /// <summary>Gets the game's own missions, by id, in the order the campaign plays them: the ones a board ranks.</summary>
     public IReadOnlyList<int> CampaignMissionIds => [.. _missions.InProgressionOrder().Select(static m => m.Id)];
 
-    // The level of the replay being played has decided its mission: noted for the viewer, and, where it is completed, the tick and
-    // the score as they stand now, which a checker compares with what the file claims.
     private void PlaybackDecided(bool completed)
     {
         _replayDecided = completed;
-        _playbackDecidedAt = TickOfLevel;
-        Game.Scoring.MissionScoreSheet? sheet = _playback is { } replay ? TitlePlayer?.ScoreSheet(replay.Header.Mission) : null;
-        _playbackScore = sheet?.Score;
-        _playbackRank = sheet is { Score: { } scored } ? sheet.Requirements.GetRank(scored) : -1;
-
-        // What a hardcore run's mission ended carrying, for the boards to chain to what its next mission starts with.
-        _playbackEndKit = completed && Game.Hardcore.HardcoreCVars.IsOn && _hosted.CaptureKit() is { } kit ? kit.ToCode() : string.Empty;
-        if (completed)
+        if (completed && _playback is { } replay)
         {
+            _playbackCompletion = ReplayCompletion.Capture(TickOfLevel, replay.Header.Mission, _hosted, TitlePlayer);
             _playbackGhost?.Event(TickOfLevel, GhostEventKind.End, 1);
         }
     }
@@ -104,14 +96,17 @@ public sealed partial class GameHost
             return problem;
         }
 
+        StartMissionWhenReadable(replay.Header.Mission, replay);
+        return null;
+    }
+
+    // The previous run ends under its own settings, before this recording can change them.
+    private void StartRecordedMission(ReplayFile replay, bool race)
+    {
         StopPlayback();
         StopRace();
-        BorrowSettings(replay.Header.Settings);
-        _playback = replay;
-        _playbackLoad = -1;
-        _playbackDivergedAt = null;
-        _playbackMatched = 0;
-        _playbackComparedThrough = -1;
+        FinishRun(ReplayOutcome.Abandoned, "a replay was started");
+        _runArmed = null;
         if (!string.Equals(replay.Header.GameVersion, BuildVersion, StringComparison.Ordinal))
         {
             _logger.Warning(
@@ -119,9 +114,34 @@ public sealed partial class GameHost
                 $"The replay was recorded by {replay.Header.GameVersion} and this is {BuildVersion}: another build may play it differently.");
         }
 
-        _logger.Information("Replays", $"Playing back mission {replay.Header.Mission}, {replay.Tape.Length / 30.0:0.#} s.");
-        StartMissionWhenReadable(replay.Header.Mission);
-        return null;
+        if (race)
+        {
+            _race = replay;
+            _raceLoad = -1;
+            ResetGhost();
+        }
+        else
+        {
+            _playback = replay;
+            _playbackLoad = -1;
+            _playbackDivergedAt = null;
+            _playbackMatched = 0;
+            _playbackComparedThrough = -1;
+        }
+
+        try
+        {
+            _logger.Information("Replays", $"{(race ? "Racing" : "Playing back")} mission {replay.Header.Mission}, {replay.Tape.Length / 30.0:0.#} s.");
+            _borrowedSettings = new ReplaySettingLease(_logger);
+            _borrowedSettings.Apply(replay.Header);
+            StartMission(replay.Header.Mission);
+        }
+        catch
+        {
+            StopPlayback();
+            StopRace();
+            throw;
+        }
     }
 
     /// <summary>Why a replay cannot be played in the game running, or <see langword="null"/> where it can.</summary>
@@ -195,6 +215,11 @@ public sealed partial class GameHost
     /// <summary>Stops the replay being played, if one is, and puts the player's own settings back.</summary>
     public void StopPlayback()
     {
+        if (_startAwaitingFiles is { Replay: not null, Race: false })
+        {
+            _startAwaitingFiles = null;
+        }
+
         _playbackOpening = false;
         if (_playback is null)
         {
@@ -205,24 +230,31 @@ public sealed partial class GameHost
         _playbackLoad = -1;
         _playbackReloading = false;
         ResetReplayViewer();
-        if (ReferenceEquals(_replay, _replayTapeOfPlayback))
+        if (_replayTapeOfPlayback is not null && ReferenceEquals(_replay, _replayTapeOfPlayback))
         {
             _replay = null;
+            _replayTarget = null;
+            _replayLoad = -1;
+            _tapeCheckpoints.Clear();
         }
 
         _replayTapeOfPlayback = null;
+        _playbackGhost = null;
         ReturnSettings();
     }
 
     // The player's own settings back, where a replay or a race set them.
     private void ReturnSettings()
     {
-        foreach ((ICVar variable, string value) in _borrowedSettings)
-        {
-            variable.TrySetText(value, out _);
-        }
+        ResetPlaybackChanges();
+        _borrowedSettings?.Dispose();
+        _borrowedSettings = null;
+    }
 
-        _borrowedSettings.Clear();
+    private void ResetPlaybackChanges()
+    {
+        _playbackChanges?.Dispose();
+        _playbackChanges = null;
     }
 
     /// <summary>
@@ -279,8 +311,7 @@ public sealed partial class GameHost
         _replayCommandsGiven = (-1, -1);
         _tapeCheckpoints.Clear();
 
-        // Shown from where the mission's opening cutscene ends: the scene is played through first, unseen and unheard, as fast as
-        // a seek runs, for the run to go on from where it did (see PlaybackOpeningTicked). Not by a checker, which shows nothing.
+        // The viewer seeks silently through the opening cutscene. An undrawn comparison runs every tick directly.
         _playbackStart = 0;
         _playbackOpening = !_options.SimulationOnly;
         _replayTarget = _playbackOpening ? _playback.Tape.Length : null;
@@ -290,29 +321,25 @@ public sealed partial class GameHost
     /// <summary>Gets a value indicating whether a replay's level is held where its recording ends: past it is no input to give.</summary>
     private bool PlaybackHoldsLevel => _playback is not null && _playbackLoad == _levelLoads && ReplayAtEnd;
 
-    /// <summary>A command a replay recorded, given again on its tick: a setting changed during the run, changed there too.</summary>
-    /// <param name="words">The command's words.</param>
-    /// <returns>Whether it was a replay's command.</returns>
-    private bool ApplyPlaybackCommand(string[] words)
+    // A file records simulation setting changes. Only the test solver can supply
+    // additional moves. Commands from an in-memory editor tape stay in the editor.
+    private void ApplyPlaybackCommand(string command)
     {
-        if (_playback is null)
+        if (command.StartsWith("solver-", StringComparison.Ordinal))
         {
-            return false;
+            ReplayCommandHandler?.Invoke(command.Split(' '));
+            return;
         }
 
-        if (words is ["set", string name, string value])
-        {
-            BorrowSetting(name, value);
-            return true;
-        }
+        ApplyRecordedSetting(command);
+    }
 
-        if (words is not ["god", _] and not ["unseen", _] and not ["place", _, _, _, _] && ReplayCommandHandler is { } handler)
+    private void ApplyRecordedSetting(string command)
+    {
+        if (command.Split(' ', 3) is ["set", string name, string value])
         {
-            handler(words);
-            return true;
+            (_playbackChanges ??= new ReplaySettingLease(_logger)).Apply(name, value);
         }
-
-        return false;
     }
 
     /// <summary>Gets the tick a replay being watched is shown from: the first after its mission's opening cutscene.</summary>
@@ -392,53 +419,25 @@ public sealed partial class GameHost
             return;
         }
 
-        BorrowSettings(replay.Header.Settings);
+        ResetPlaybackChanges();
+        _borrowedSettings?.Apply(replay.Header);
         foreach (string command in replay.Tape.CommandsBefore(tick))
         {
-            if (command.Split(' ') is ["set", string name, string value])
-            {
-                BorrowSetting(name, value);
-            }
+            ApplyRecordedSetting(command);
         }
     }
 
     /// <summary>The level of a replay being watched has gone -- the player left it, or another came up -- and the replay with it.</summary>
     private void PlaybackLevelReleased()
     {
+        if (_startAwaitingFiles is { Replay: not null })
+        {
+            _startAwaitingFiles = null;
+        }
+
         if (_playback is not null && _playbackLoad >= 0 && !_playbackReloading)
         {
             StopPlayback();
-        }
-    }
-
-    // A run's recorded settings set for a replay or a race of it -- only those that change how the level plays, which is all a
-    // header may name -- the player's own kept to put back.
-    private void BorrowSettings(IReadOnlyList<(string Name, string Value)> settings)
-    {
-        foreach ((string name, string value) in settings)
-        {
-            BorrowSetting(name, value);
-        }
-    }
-
-    // One setting set for a replay or a race, the player's own value kept the first time; a name that is no simulation setting is
-    // not set.
-    private void BorrowSetting(string name, string value)
-    {
-        if (!CVarRegistry.Default.TryGet(name, out ICVar? variable) || (variable.Flags & CVarOptions.Simulation) == 0)
-        {
-            _logger.Warning("Replays", $"The replay names a setting {name} that does not change how the level plays here; left alone.");
-            return;
-        }
-
-        if (!_borrowedSettings.Exists(kept => ReferenceEquals(kept.Variable, variable)))
-        {
-            _borrowedSettings.Add((variable, variable.ValueText));
-        }
-
-        if (!variable.TrySetText(value, out string? reason))
-        {
-            _logger.Warning("Replays", $"The replay's {name} {value} was not taken: {reason}.");
         }
     }
 }

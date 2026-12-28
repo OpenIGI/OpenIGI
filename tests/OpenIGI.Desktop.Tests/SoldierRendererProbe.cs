@@ -44,6 +44,7 @@ internal static class SoldierRendererProbe
             {
                 if (!ReferenceEquals(members[i], target))
                 {
+                    group.Roster.Remove(members[i].Agent);
                     members.RemoveAt(i);
                 }
             }
@@ -68,6 +69,7 @@ internal static class SoldierRendererProbe
 
     internal static void MovePresentationAwayFromSimulation(SoldierRenderer renderer, SoldierMember member, bool smooth)
     {
+        renderer.BeginFrame(tickFraction: 1f, smooth: false);
         Vector3d simulatedRoot = member.TickWhere;
         member.PrevTickWhere = new Vector3d(
             simulatedRoot.X + PresentationOffsetMetres,
@@ -79,11 +81,19 @@ internal static class SoldierRendererProbe
             // displayed mesh, not merely the displayed translation.
             member.PrevTickFacing = member.TickFacing + (MathF.PI * 0.5f);
         }
-        member.HasTickState = true;
+        // Feed the same pair of source ticks to both the simulation's ray and the drawing.
+        CaptureShotHistory(member);
         renderer.BeginFrame(tickFraction: 0.5f, smooth);
 
         // What the host hands the next tick's rounds from that frame: the blend the player saw it at.
-        renderer.ShotViewBlend = smooth ? 0.5f : null;
+        renderer.Simulation.ShotViewBlend = smooth ? 0.5f : null;
+    }
+
+    internal static void CaptureShotHistory(SoldierMember member)
+    {
+        SoldierPoseHistory history = member.Agent.History;
+        history.Capture(member.PrevTickWhere, Matrix3f.FromEngineEulerAngles(0, 0, member.PrevTickFacing), member.PreviousSkinnedPose);
+        history.Capture(member.TickWhere, member.TickOrientation, member.SkinnedPose);
     }
 
     internal static IEnumerable<(SoldierView View, MefCollisionMesh Mesh)> MeshBackedSoldiers(SoldierRenderer renderer)

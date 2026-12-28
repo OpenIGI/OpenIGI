@@ -51,7 +51,7 @@ public sealed partial class SoldierRenderer
         /// <param name="weapons">The weapon types its gun is named by.</param>
         public void Follow(ReplicatedHuman? frame, WeaponTypeRegistry? weapons)
         {
-            if (frame is not { } human || owner._partnerLoad is not { } load)
+            if (frame is not { } human || owner._sim.PartnerLoad is not { } load)
             {
                 Shown = false;
                 return;
@@ -73,7 +73,7 @@ public sealed partial class SoldierRenderer
             PartnerBody pose = PartnerBody.FromReplicated(_key, human, weapon, fired);
             if (_body is null)
             {
-                PlayerBodyRenderer body = new(owner, owner._device, owner._sim, owner._logger, new SoldierPlayerBody());
+                PlayerBodyRenderer body = new(owner, owner._device, owner._sim, owner._logger, new SoldierPlayerBody(owner._sim));
                 if (!body.Load(load.Mission, load.Model, load.Animations, pose.Feet, pose.Facing))
                 {
                     Shown = false;
@@ -84,35 +84,8 @@ public sealed partial class SoldierRenderer
             }
 
             Shown = true;
-            if (pose.Dead)
-            {
-                // Fallen once, it lies there.
-                if (!_fallen)
-                {
-                    _fallen = true;
-                    _body.Kill(Game.Igi1.Player.HumanPlayerDeath.Choose(0, Game.Player.HumanHitZoneTable.Player, 0), pose.Feet, pose.Facing);
-                }
-
-                _body.Tick();
-                return;
-            }
-
-            if (_fallen)
-            {
-                _fallen = false;
-                _body.Revive();
-            }
-
-            if (pose.ClipTime is { } time)
-            {
-                _body.PoseClip(pose.Animation, time, pose.Feet, pose.Facing);
-                return;
-            }
-
-            _body.StopClimbing();
-            PlayerBodyPose upper = pose.Pose;
-            _body.Follow(pose.Feet, pose.Facing, pose.Animation, pose.Loops, in upper);
-            _body.Tick();
+            _body.State.FollowPartner(pose);
+            _fallen = _body.IsActive;
         }
 
         /// <summary>Settles where the body is drawn this frame.</summary>

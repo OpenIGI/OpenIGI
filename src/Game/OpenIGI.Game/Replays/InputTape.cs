@@ -22,6 +22,7 @@ public sealed class InputTape
     private readonly List<TitlePlayerInput?> _inputs = [];
     private readonly List<bool> _breaks = [];
     private readonly List<(int Tick, string Command)> _commands = [];
+    private ILookup<int, string>? _commandsByTick;
     private readonly List<(int Tick, string Text)> _marks = [];
     private readonly List<(int Tick, ulong Digest)> _digests = [];
 
@@ -81,6 +82,7 @@ public sealed class InputTape
         if (_commands.Count < MaxEntries)
         {
             _commands.Add((tick, command));
+            _commandsByTick = null;
         }
     }
 
@@ -120,7 +122,18 @@ public sealed class InputTape
     /// <summary>The commands given before a tick.</summary>
     /// <param name="tick">The tick.</param>
     /// <returns>Them, in the order given.</returns>
-    public IEnumerable<string> CommandsAt(int tick) => _commands.Where(c => c.Tick == tick).Select(static c => c.Command);
+    public IEnumerable<string> CommandsAt(int tick)
+    {
+        if (_commands.Count == 0)
+        {
+            return [];
+        }
+
+        // Most tapes never issue commands. Index a scripted run once when playback
+        // starts, keeping the recorded order within each tick, including after seeks.
+        _commandsByTick ??= _commands.ToLookup(static entry => entry.Tick, static entry => entry.Command);
+        return _commandsByTick[tick];
+    }
 
     /// <summary>The commands given before any tick before this one.</summary>
     /// <param name="tick">The tick.</param>

@@ -7,6 +7,7 @@ using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Configuration;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Multiplayer;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Multiplayer;
@@ -19,6 +20,7 @@ using OpenIGI.Input;
 using OpenIGI.Net;
 using OpenIGI.Platform.Headless;
 using OpenIGI.Rendering.Headless;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.TestSupport;
 
 namespace OpenIGI.Parity.Tests;
@@ -31,10 +33,9 @@ namespace OpenIGI.Parity.Tests;
 internal sealed class Igi1DedicatedTrio : IDisposable
 {
     private readonly LoopbackNetwork _network = new();
-    private readonly RecordingGraphicsDevice _serverDevice = new() { IsRecording = false };
+    private readonly SimulationSession _simulation;
     private readonly HostedSession _session;
     private readonly DedicatedServer _dedicated;
-    private readonly Igi1CoopPair.Watch _serverWatch;
     private readonly Player[] _players;
     private long _steps;
 
@@ -52,28 +53,30 @@ internal sealed class Igi1DedicatedTrio : IDisposable
             new HostedSessionOptions("trio", 8, string.Empty, mode, map, "test", IncludesHost: false),
             "igi1",
             30,
-            Log);
-        ServerGame = Make(args, new HeadlessGameWindow(), _serverDevice, simulationOnly: true);
-        _serverWatch = new Igi1CoopPair.Watch(_session);
-        ServerGame.TickObserver = _serverWatch;
+            Log) { TimeSource = () => _steps / 30.0 };
+        _simulation = SimulationInstallation.Open(SimulationCatalog.Igi1, GameDataSource.Igi1.RequireRoot(), Log, online: true);
+        ServerGame = new DedicatedSimulation(_simulation, _session, Log);
         _dedicated = new DedicatedServer(_session, new ServerConfig(), new BanList(null), ServerGame.GoToMission, Log, missions: () => ServerGame.MissionList)
         {
             Arenas = ServerGame.HasArena,
         };
-        ServerGame.Start();
+        if (!ServerGame.GoToMission(mission))
+        {
+            throw new InvalidOperationException($"Unknown dedicated map {map}.");
+        }
 
         string[] names = ["Anya", "Boris"];
         _players = [.. names.Select((name, i) => new Player(this, name, args, pings.Length > i ? pings[i] : 0))];
     }
 
     /// <summary>Gets the server's game.</summary>
-    public GameHost ServerGame { get; }
+    public DedicatedSimulation ServerGame { get; }
 
     /// <summary>Gets the server's session.</summary>
     public HostedSession Session => _session;
 
     /// <summary>Gets the server's level, once it is up.</summary>
-    public Igi1Gameplay? Server => _serverWatch.Game;
+    public Igi1Gameplay? Server => _simulation.ReplicatedTitle as Igi1Gameplay;
 
     /// <summary>Gets the players.</summary>
     public IReadOnlyList<Player> Players => _players;
@@ -96,7 +99,8 @@ internal sealed class Igi1DedicatedTrio : IDisposable
     public bool Step()
     {
         _steps++;
-        bool running = ServerGame.Step();
+        ServerGame.Pump(_steps / 30.0);
+        bool running = !_dedicated.QuitAsked;
         _dedicated.Tick(_steps / 30.0);
         foreach (Player player in _players)
         {
@@ -141,18 +145,18 @@ internal sealed class Igi1DedicatedTrio : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        ServerGame.Stop();
         foreach (Player player in _players)
         {
             player.Dispose();
         }
 
         _dedicated.Dispose();
+        ServerGame.Dispose();
         _session.Dispose();
-        _serverDevice.Dispose();
+        _simulation.Dispose();
     }
 
-    private static GameHost Make(string[] args, HeadlessGameWindow window, RecordingGraphicsDevice device, bool simulationOnly = false)
+    private static GameHost Make(string[] args, HeadlessGameWindow window, RecordingGraphicsDevice device)
     {
         string root = GameDataSource.Igi1.RequireRoot();
         IGameTitleRuntime runtime = TitleCatalog.For(GameTitle.Igi1);
@@ -160,11 +164,6 @@ internal sealed class Igi1DedicatedTrio : IDisposable
         files.RegisterDevice(new LocalFileDevice(root));
         FileSystemConfig.LoadOrDefault(Path.Combine(root, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(files);
         HostOptions options = HostOptions.Parse([.. args, "-nosave"]);
-        if (simulationOnly)
-        {
-            options = options with { PlayCutscenes = false, SimulationOnly = true };
-        }
-
         return new GameHost(new HeadlessPlatformHost(), window, device, NullAudioDeviceFactory.Instance,
             InlineWorkScheduler.Instance, AlwaysReadyLoadGate.Instance, TitleCatalog.Catalog, runtime.Title, files, options, root, NullLogger.Instance);
     }
@@ -185,6 +184,7 @@ internal sealed class Igi1DedicatedTrio : IDisposable
             Client = new SessionClient(Link, trio._session.LocalAddress, new JoinRequest(name, "test", string.Empty), "igi1", NullLogger.Instance, _identity)
             {
                 Mode = trio._session.Mode,
+                TimeSource = () => trio._steps / 30.0,
             };
             Game = Make(args, Window, _device);
             _watch = new Igi1CoopPair.FollowingWatch(Client);
@@ -214,6 +214,7 @@ internal sealed class Igi1DedicatedTrio : IDisposable
         public void Dispose()
         {
             Game.Stop();
+            Game.Dispose();
             Client.Dispose();
             _device.Dispose();
             _identity.Dispose();

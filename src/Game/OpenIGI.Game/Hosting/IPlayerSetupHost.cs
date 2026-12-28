@@ -30,12 +30,16 @@ public interface IPlayerSetupHost
 
     /// <summary>Records that a stage of the load has finished, for the load's timings.</summary>
     /// <param name="what">What finished.</param>
-    void EndStage(string what);
+    void EndStage(string what)
+    {
+    }
 
     /// <summary>Shows a gun a soldier dropped.</summary>
     /// <param name="loaded">The mission, whose packs hold the gun's model.</param>
     /// <param name="pickup">The dropped gun.</param>
-    void WeaponDropped(LoadedMission loaded, GunPickup pickup);
+    void WeaponDropped(LoadedMission loaded, GunPickup pickup)
+    {
+    }
 
     /// <summary>Takes a dropped gun out of what is drawn: a round put the level back without it.</summary>
     /// <param name="pickup">The gun.</param>

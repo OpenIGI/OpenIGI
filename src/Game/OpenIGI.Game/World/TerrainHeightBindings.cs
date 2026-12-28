@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.World;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -102,15 +101,9 @@ public sealed class TerrainHeightBindings
 
         if (terrain.Heightmap is not null)
         {
-            foreach (GameTask task in levelRoot.Descendants())
+            foreach (GameTask task in levelRoot.DescendantsOfType(HeightMapType))
             {
-                if (task is not DeclaredTask declared
-                    || !string.Equals(declared.Type.Name, HeightMapType, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (!WorldScene.TryGetPosition(declared, out Vector3d metres))
+                if (!WorldScene.TryGetPosition(task, out Vector3d metres))
                 {
                     skipped++;
                     continue;
@@ -124,9 +117,9 @@ public sealed class TerrainHeightBindings
                 if (TryBind(
                         terrain,
                         position,
-                        IntStrict(declared, "Level", -1),
-                        IntStrict(declared, "Size", -1),
-                        IntStrict(declared, "Bitmap ID", -1),
+                        task.GetScriptValueOrDefault("Level", -1),
+                        task.GetScriptValueOrDefault("Size", -1),
+                        task.GetScriptValueOrDefault("Bitmap ID", -1),
                         out Entry? entry))
                 {
                     entries.Add(entry);

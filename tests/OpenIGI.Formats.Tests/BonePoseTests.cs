@@ -13,6 +13,35 @@ public sealed class BonePoseTests
     private static readonly Quaternion32 Identity = new(0f, 0f, 0f, 1f);
 
     [Fact]
+    public void Dependent_edits_keep_source_and_published_history_immutable()
+    {
+        Vector3f x = Vector3f.UnitX;
+        Vector3f shift = new(0, 0, -0.5f);
+        BonePose source = BonePose.FromBones(
+            [Matrix3f.Identity, Matrix3f.Identity, Matrix3f.Identity], [default, x, x + x], [-1, 0, 1]);
+        BonePose.Builder builder = source.Edit();
+        builder.TurnSubtree(-1, x, 1f);
+        builder.Shift(default);
+        Assert.Same(source, builder.Build());
+
+        builder.Shift(shift);
+        builder.TurnSubtree(0, Vector3f.UnitZ, 0.6f);
+        BonePose first = builder.Build();
+        BonePose reference = BonePose.FromBones(source.Rotations, [shift, x + shift, x + x + shift], source.Parents)
+            .TurnSubtree(0, Vector3f.UnitZ, 0.6f);
+        builder.TurnSubtree(1, x, 0.2f);
+        Assert.True(reference.Positions.SequenceEqual(first.Positions));
+        Assert.True(reference.Rotations.SequenceEqual(first.Rotations));
+        BonePose second = builder.Build();
+        BonePose expected = reference.TurnSubtree(1, x, 0.2f);
+        Assert.True(expected.Positions.SequenceEqual(second.Positions));
+        Assert.True(expected.Rotations.SequenceEqual(second.Rotations));
+        Assert.Same(second, builder.Build());
+        Assert.Equal(x + x, source.Positions[2]);
+        Assert.Equal(Matrix3f.Identity, source.Rotations[0]);
+    }
+
+    [Fact]
     public void BatchedTurnsUseTheParentThenTheChildWithoutChangingTheSource()
     {
         Vector3f x = new(1, 0, 0);

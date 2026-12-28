@@ -51,20 +51,7 @@ public readonly record struct LevelWeather(bool Authored, bool Rain)
         ArgumentNullException.ThrowIfNull(task);
 
         // Declared from level data, or typed by a title that runs it: either answers its parameters by name.
-        if (string.Equals(task.Type.Name, "RainEffect", StringComparison.Ordinal))
-        {
-            return task;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (FindRainEffect(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
+        return task.DescendantsOfType("RainEffect", includeSelf: true).FirstOrDefault();
     }
 
     /// <summary>Reads one RainEffect flag, tolerating boolean, integer and quoted-string spellings.</summary>

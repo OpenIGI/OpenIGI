@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Saves;
 using OpenIGI.Game.World;
 using OpenIGI.Scripting.Qvm;
 using OpenIGI.Scripting.Runtime;
@@ -25,7 +26,7 @@ public sealed class RadioRuntimeTests
         Assert.Equal([first], sounds.Played);
         Assert.Equal(gap, radio.Countdown);
 
-        // While that sound plays the countdown stands still.
+        // Its sample is 1.65 seconds long, so it holds the countdown for 50 ticks.
         sounds.Playing = true;
         for (int tick = 0; tick < 50; tick++)
         {
@@ -45,6 +46,79 @@ public sealed class RadioRuntimeTests
         Assert.Single(sounds.Played);
         radio.Tick(sounds);
         Assert.Equal(2, sounds.Played.Count);
+    }
+
+    [Fact]
+    public void Missing_failed_and_stalled_playback_keep_the_same_gap_and_mission_random_stream()
+    {
+        IgiRandom silent = new(7u);
+        IgiRandom failed = new(7u);
+        IgiRandom stalled = new(7u);
+        RadioRuntime a = CreateRadio("1", silent).Radio;
+        RadioRuntime b = CreateRadio("1", failed).Radio;
+        RadioRuntime c = CreateRadio("1", stalled).Radio;
+        FakeSounds missing = new() { Failed = true };
+        FakeSounds held = new() { Playing = true };
+        for (int tick = 0; tick < 900; tick++)
+        {
+            a.Tick(null);
+            b.Tick(missing);
+            c.Tick(held);
+            Assert.Equal((a.Countdown, silent.State), (b.Countdown, failed.State));
+            Assert.Equal((a.Countdown, silent.State), (c.Countdown, stalled.State));
+        }
+
+        Assert.True(held.Played.Count >= 3);
+        Assert.Equal(missing.Played, held.Played);
+    }
+
+    [Fact]
+    public void A_save_or_level_reset_restores_the_sample_clock_without_reusing_an_output_voice()
+    {
+        RadioRuntime radio = CreateRadio("1").Radio;
+        FakeSounds output = new() { Playing = true };
+        SaveContext save = new() { Version = 1, States = new RadioStates(radio) };
+        string Script() => Assert.IsType<string>(SaveScript.Create(radio.Task, save.Info(1, 0), save));
+        string idle = Script();
+        Assert.DoesNotContain("RadioTiming", idle, StringComparison.Ordinal);
+        radio.Tick(output);
+        for (int tick = 0; tick < 20; tick++)
+        {
+            radio.Tick(output);
+        }
+
+        int gap = radio.Countdown;
+        radio.MarkLevelStart();
+        string talking = Script();
+        Assert.Contains("RadioTiming", talking, StringComparison.Ordinal);
+        radio.ResetToLevelStart();
+        Assert.Equal(1, output.Silenced);
+        CheckRemaining();
+
+        List<string> misread = [];
+        Assert.True(SaveScript.Load(talking, radio.Task, save, misread).IsValid);
+        Assert.Empty(misread);
+        Assert.Equal(talking, Script());
+        CheckRemaining();
+
+        radio.ResetToLevelStart();
+        Assert.True(SaveScript.Load(idle, radio.Task, save, misread).IsValid);
+        Assert.Empty(misread);
+        Assert.Equal(idle, Script());
+        radio.Tick(null);
+        Assert.InRange(radio.Countdown, 150, 299);
+
+        void CheckRemaining()
+        {
+            for (int tick = 0; tick < 30; tick++)
+            {
+                radio.Tick(null);
+                Assert.Equal(gap, radio.Countdown);
+            }
+
+            radio.Tick(null);
+            Assert.Equal(gap - 1, radio.Countdown);
+        }
     }
 
     [Fact]
@@ -77,7 +151,7 @@ public sealed class RadioRuntimeTests
         Assert.Empty(sounds.Played);
     }
 
-    private static (RadioRuntime Radio, Action Explode, IgiRandom Expected) CreateRadio(string onExpression)
+    private static (RadioRuntime Radio, Action Explode, IgiRandom Expected) CreateRadio(string onExpression, IgiRandom? random = null)
     {
         GameLoop loop = new();
         OpenIGI.Game.Flow.Igi1LevelTaskTypes.Register(loop.Types);
@@ -110,8 +184,16 @@ public sealed class RadioRuntimeTests
         bool exploded = false;
         loop.Variables.BindBool(task, "isExploded", () => exploded, _ => { });
         RadioRuntime radio = RadioRuntime.Create(
-            task, new LevelExpressionRuntime(loop.Variables), loop.Variables, new IgiRandom(7u));
+            task, new LevelExpressionRuntime(loop.Variables), loop.Variables, random ?? new IgiRandom(7u));
+        radio.SoundSeconds = static _ => 1.65;
         return (radio, () => exploded = true, new IgiRandom(7u));
+    }
+
+    private sealed class RadioStates(RadioRuntime radio) : ISaveStates
+    {
+        private readonly SavedStateGroup _group = new([radio]);
+
+        public ISavedState? StateOf(GameTask task) => ReferenceEquals(task, radio.Task) ? _group : null;
     }
 
     private sealed class FakeSounds : IRadioSoundPlayer
@@ -120,12 +202,14 @@ public sealed class RadioRuntimeTests
 
         public bool Playing { get; set; }
 
+        public bool Failed { get; init; }
+
         public int Silenced { get; private set; }
 
         public object? Play(string sound, Vector3d positionUnits)
         {
             Played.Add(sound);
-            return sound;
+            return Failed ? null : sound;
         }
 
         public bool IsPlaying(object voice) => Playing;

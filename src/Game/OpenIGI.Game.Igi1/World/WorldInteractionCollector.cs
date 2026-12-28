@@ -33,7 +33,7 @@ internal static class WorldInteractionCollector
             Vector3d start = taskPosition;
             Vector3d end = (declared as WireTask)?.StopPosition ?? start;
             float facing = FacingOf(declared);
-            Matrix3f orientation = OrientationOf(declared);
+            Matrix3f orientation = WorldPlacementOrientation.PlacementOrientation(declared, modelSlot: 0);
             int magicIndex = type is InteractionActivateType.Terminal
                 or InteractionActivateType.Generic or InteractionActivateType.PlaceExplosive ? 1 : 0;
             string modelName = ModelNameOf(declared, type);
@@ -242,7 +242,7 @@ internal static class WorldInteractionCollector
             return;
         }
 
-        if (task is DeclaredTask declared && string.Equals(task.Type.Name, "Radio", StringComparison.Ordinal))
+        if (task is DeclaredTask declared && PlacementTaskTypes.KindOf(task) == PlacementKind.Radio)
         {
             RadioRuntime radio = RadioRuntime.Create(declared, expressions, variables, random);
             registry.AddRadio(radio);
@@ -412,38 +412,6 @@ internal static class WorldInteractionCollector
             return orientation switch { float angle => angle, Vector3f angles => angles.Z, _ => 0f };
         }
         return task.TryGetValue("Gamma", out object? gamma) && gamma is float value ? value : 0f;
-    }
-
-    private static Matrix3f OrientationOf(DeclaredTask task)
-    {
-        // A door's and a fence's frame are built by 0x4B38E0 exactly, the same matrix the world scene draws them with.
-        if (string.Equals(task.Type.Name, "Door", StringComparison.Ordinal)
-            && task.TryGetValue("Orientation", out object? doorAngles)
-            && doorAngles is Vector3f door)
-        {
-            return RetailOrientation.EulerMatrix(door.X, door.Y, door.Z);
-        }
-
-        if (string.Equals(task.Type.Name, "Fence", StringComparison.Ordinal)
-            && task.TryGetValue("Gamma", out object? fenceGamma)
-            && fenceGamma is float fence)
-        {
-            return RetailOrientation.EulerMatrix(0f, 0f, fence);
-        }
-
-        if (task.TryGetValue("Orientation", out object? orientation))
-        {
-            return orientation switch
-            {
-                Vector3f angles => WorldScene.ToOrientation(angles),
-                float gamma => Matrix3f.RotationZ(gamma),
-                _ => Matrix3f.Identity,
-            };
-        }
-
-        return task.TryGetValue("Gamma", out object? rawGamma) && rawGamma is float value
-            ? Matrix3f.RotationZ(value)
-            : Matrix3f.Identity;
     }
 
     /// <summary>Every model the level's two packs place, by instance name.</summary>

@@ -389,6 +389,13 @@ public static class GameplayMenu
         // A movement to compare with the chosen one, for the session: a debug key steps it, and it is never saved.
         "g_igi2_movement_compare",
 
+        // The experience selector already sets both effects. Separate overrides are useful when comparing a replay.
+        "g_corpse_impacts",
+        "g_lamp_damage",
+
+        // Only playback of an earlier Project I.G.I. recording needs the old alarm clock.
+        "g_legacy_alarm_control",
+
         // What the game was last asked to be. The Experience band across the top of the Gameplay and Interface pages is its
         // menu form, and reads the settings themselves rather than this.
         "g_preset",

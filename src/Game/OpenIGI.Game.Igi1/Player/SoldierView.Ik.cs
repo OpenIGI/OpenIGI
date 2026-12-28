@@ -109,14 +109,18 @@ public sealed partial class SoldierView
     /// <param name="left">The ground under the left foot.</param>
     /// <param name="right">The ground under the right foot.</param>
     /// <param name="seconds">How long the tick is.</param>
-    public void StepIk(bool on, bool grounded, in BodyPlacement placement, in FootGround left, in FootGround right, float seconds)
+    public void StepIk(bool on, bool grounded, in BodyPlacement placement, in FootGround left, in FootGround right, float seconds) =>
+        StepIk(on, grounded, placement, left, right, seconds, clip: null);
+
+    // Reuse the exact sample just used for the two ground queries.
+    internal void StepIk(bool on, bool grounded, in BodyPlacement placement, in FootGround left, in FootGround right, float seconds, BonePose? clip)
     {
         float weight = _ik.Weight;
         bool spread = _spreadLook;
         _spreadLook = on;
         if (Rig() is { } rig && (on || weight > 0f))
         {
-            _ik.Step(_bones.Pose(), rig, placement, left, right, on && grounded, seconds);
+            _ik.Step(clip ?? _bones.Pose(), rig, placement, left, right, on && grounded, seconds);
         }
 
         if (_ik.Weight > 0f || weight > 0f || (spread != on && !Look.IsNone))

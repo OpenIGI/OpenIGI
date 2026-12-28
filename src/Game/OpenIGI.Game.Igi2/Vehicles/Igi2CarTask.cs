@@ -42,7 +42,7 @@ public sealed partial class Igi2CarTask : Igi2Task, IIgi2PlacedTask, IIgi2Mover,
     World.IIgi2WorldMember
 {
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "Car";
+    public const string TypeName = PlacementTaskTypes.Car;
 
     /// <summary>The magic task type a car's wheels are.</summary>
     public const string WheelType = "Wheel";

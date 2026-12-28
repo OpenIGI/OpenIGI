@@ -1,1 +1,3 @@
 #nullable enable
+OpenIGI.Modding.ModMissionHooks
+static OpenIGI.Modding.ModMissionHooks.BeforeAI(this OpenIGI.Modding.IModBuilder! builder, string! name, System.Action<OpenIGI.Game.Level.LevelBuild!>! build) -> OpenIGI.Modding.IModBuilder!

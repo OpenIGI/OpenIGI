@@ -222,14 +222,7 @@ public sealed record LoadedMission(
     {
         ArgumentNullException.ThrowIfNull(resources);
 
-        archive = null;
-        if (!resources.TryLoad(LevelPack.Directory + LightmapArchive, out ReadOnlyMemory<byte> bytes))
-        {
-            return false;
-        }
-
-        archive = Formats.Ilff.IresArchive.Read(bytes);
-        return true;
+        return resources.TryLoadArchive(LevelPack.Directory + LightmapArchive, out archive);
     }
 
     /// <inheritdoc/>

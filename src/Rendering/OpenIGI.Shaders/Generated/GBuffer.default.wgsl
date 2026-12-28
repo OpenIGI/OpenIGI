@@ -515,17 +515,39 @@ fn SampledLinear_0( sampled_0 : vec3<f32>) -> vec3<f32>
     return _S38;
 }
 
-fn CotangentFrame_0( normal_1 : vec3<f32>,  position_2 : vec3<f32>,  uv_2 : vec2<f32>,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
+struct SurfaceDerivatives_0
 {
-    var dUvX_0 : vec2<f32> = dpdx(uv_2);
-    var dUvY_0 : vec2<f32> = dpdy(uv_2);
-    var crossY_0 : vec3<f32> = cross(dpdy(position_2), normal_1);
-    var crossX_0 : vec3<f32> = cross(normal_1, dpdx(position_2));
-    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.x) + crossX_0 * vec3<f32>(dUvY_0.x);
-    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.y) + crossX_0 * vec3<f32>(dUvY_0.y);
+     dPositionX_0 : vec3<f32>,
+     dPositionY_0 : vec3<f32>,
+     dUvX_0 : vec2<f32>,
+     dUvY_0 : vec2<f32>,
+};
+
+fn SurfaceGradients_0( position_2 : vec3<f32>,  uv_2 : vec2<f32>) -> SurfaceDerivatives_0
+{
+    var gradients_0 : SurfaceDerivatives_0;
+    gradients_0.dPositionX_0 = dpdx(position_2);
+    gradients_0.dPositionY_0 = dpdy(position_2);
+    gradients_0.dUvX_0 = dpdx(uv_2);
+    gradients_0.dUvY_0 = dpdy(uv_2);
+    return gradients_0;
+}
+
+fn CotangentFrame_0( normal_1 : vec3<f32>,  gradients_1 : SurfaceDerivatives_0,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
+{
+    var crossY_0 : vec3<f32> = cross(gradients_1.dPositionY_0, normal_1);
+    var crossX_0 : vec3<f32> = cross(normal_1, gradients_1.dPositionX_0);
+    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.x) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.x);
+    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.y) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.y);
     var _S39 : vec3<f32> = vec3<f32>(rsqrt_0(max(max(dot(tangent_0, tangent_0), dot(bitangent_0, bitangent_0)), 9.99999993922529029e-09f)));
     (*tangentAxis_0) = tangent_0 * _S39;
     (*bitangentAxis_0) = bitangent_0 * _S39;
+    return;
+}
+
+fn CotangentFrame_1( normal_2 : vec3<f32>,  position_3 : vec3<f32>,  uv_3 : vec2<f32>,  tangentAxis_1 : ptr<function, vec3<f32>>,  bitangentAxis_1 : ptr<function, vec3<f32>>)
+{
+    CotangentFrame_0(normal_2, SurfaceGradients_0(position_3, uv_3), &((*tangentAxis_1)), &((*bitangentAxis_1)));
     return;
 }
 
@@ -557,8 +579,8 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
     {
         _S43 = diffuseUv_2.xyy;
     }
-    var uv_3 : vec3<f32> = fract(_S43) * vec3<f32>(255.0f);
-    var _S44 : f32 = uv_3.x;
+    var uv_4 : vec3<f32> = fract(_S43) * vec3<f32>(255.0f);
+    var _S44 : f32 = uv_4.x;
     var _S45 : bool;
     if(_S44 >= (lower_0.x))
     {
@@ -570,7 +592,7 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
     }
     if(_S45)
     {
-        var _S46 : f32 = uv_3.y;
+        var _S46 : f32 = uv_4.y;
         if(_S46 >= (lower_0.y))
         {
             _S45 = _S46 <= (upper_1.y);
@@ -585,7 +607,7 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
         }
         else
         {
-            var _S47 : f32 = uv_3.z;
+            var _S47 : f32 = uv_4.z;
             if(_S47 >= (lower_0.z))
             {
                 _S45 = _S47 <= (upper_1.z);
@@ -616,7 +638,7 @@ fn EncodeGBufferMaterial_0( metallic_0 : f32,  specular_0 : f32,  roughness_0 : 
 struct GBufferTargets_0
 {
     @location(0) baseColour_0 : vec4<f32>,
-    @location(1) normal_2 : vec4<f32>,
+    @location(1) normal_3 : vec4<f32>,
     @location(2) material_2 : vec4<f32>,
     @location(3) baked_0 : vec4<f32>,
 };
@@ -632,9 +654,9 @@ struct pixelInput_0
 };
 
 @fragment
-fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> GBufferTargets_0
+fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_4 : vec4<f32>) -> GBufferTargets_0
 {
-    var _S49 : Varyings_0 = Varyings_0( position_3, _S48.diffuseUv_3, _S48.lightmapUv_2, _S48.color_1, _S48.worldNormal_2, _S48.fade_1, _S48.surfacePosition_1 );
+    var _S49 : Varyings_0 = Varyings_0( position_4, _S48.diffuseUv_3, _S48.lightmapUv_2, _S48.color_1, _S48.worldNormal_2, _S48.fade_1, _S48.surfacePosition_1 );
     var output_1 : GBufferTargets_0;
     var groundTile_0 : bool;
     if((push_0.normal0_0.w) > 0.5f)
@@ -855,7 +877,7 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     }
     if(authoredTerrain_0)
     {
-        if((fract(sin(dot(position_3.xy, vec2<f32>(12.98980045318603516f, 78.233001708984375f)) + push_0.normal2_0.w) * 43758.546875f)) > (clamp((alpha_0 - cAlphaReference_0) / alphaGradient_0 + 0.5f, 0.0f, 1.0f)))
+        if((fract(sin(dot(position_4.xy, vec2<f32>(12.98980045318603516f, 78.233001708984375f)) + push_0.normal2_0.w) * 43758.546875f)) > (clamp((alpha_0 - cAlphaReference_0) / alphaGradient_0 + 0.5f, 0.0f, 1.0f)))
         {
             discard;
         }
@@ -883,7 +905,7 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     {
         const _S73 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
         output_1.baseColour_0 = _S73;
-        output_1.normal_2 = _S73;
+        output_1.normal_3 = _S73;
         output_1.material_2 = _S73;
         output_1.baked_0 = vec4<f32>(SampledLinear_0(diffuse_0.xyz) * _S70, 1.0f);
         return output_1;
@@ -900,7 +922,7 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         baked_1 = _S72;
         albedo_1 = albedo_0;
     }
-    var normal_3 : vec3<f32> = normalize(_S48.worldNormal_2);
+    var normal_4 : vec3<f32> = normalize(_S48.worldNormal_2);
     var porous_0 : bool = (push_0.normal0_0.w) <= -3.0f;
     if(porous_0)
     {
@@ -1025,7 +1047,7 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         detailStrength_0 = frame_0.surface_0.x;
     }
     var occlusion_0 : f32;
-    var normal_4 : vec3<f32>;
+    var normal_5 : vec3<f32>;
     if(detailStrength_0 > 0.0f)
     {
         var detail_1 : vec4<f32>;
@@ -1071,8 +1093,8 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         var tangentNormal_0 : vec3<f32> = _S82;
         var _S83 : vec2<f32> = _S82.xy;
         tangentNormal_0[i32(2)] = sqrt(max(1.0f - dot(_S83, _S83), 0.0f));
-        var tangentAxis_1 : vec3<f32>;
-        var bitangentAxis_1 : vec3<f32>;
+        var tangentAxis_2 : vec3<f32>;
+        var bitangentAxis_2 : vec3<f32>;
         if(worldScan_0)
         {
             primary_0 = _S48.surfacePosition_1.xy;
@@ -1081,27 +1103,27 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         {
             primary_0 = _S48.diffuseUv_3;
         }
-        CotangentFrame_0(normal_3, _S48.surfacePosition_1, primary_0, &(tangentAxis_1), &(bitangentAxis_1));
+        CotangentFrame_1(normal_4, _S48.surfacePosition_1, primary_0, &(tangentAxis_2), &(bitangentAxis_2));
         if(authored_0)
         {
-            var _S84 : f32 = dot(tangentAxis_1, tangentAxis_1);
-            var _S85 : f32 = dot(bitangentAxis_1, bitangentAxis_1);
+            var _S84 : f32 = dot(tangentAxis_2, tangentAxis_2);
+            var _S85 : f32 = dot(bitangentAxis_2, bitangentAxis_2);
             var _S86 : f32 = max(1.00000001686238353e-16f, max(_S84, _S85) * 9.99999997475242708e-07f);
             var scale_0 : vec2<f32> = rsqrt_1(max(vec2<f32>(_S84, _S85), vec2<f32>(_S86, _S86)));
-            tangentAxis_1 = tangentAxis_1 * vec3<f32>(scale_0.x);
-            bitangentAxis_1 = bitangentAxis_1 * vec3<f32>(scale_0.y);
+            tangentAxis_2 = tangentAxis_2 * vec3<f32>(scale_0.x);
+            bitangentAxis_2 = bitangentAxis_2 * vec3<f32>(scale_0.y);
         }
-        var lateral_0 : vec3<f32> = tangentAxis_1 * vec3<f32>(tangentNormal_0.x) + bitangentAxis_1 * vec3<f32>(tangentNormal_0.y);
-        var _S87 : vec3<f32> = lateral_0 + normal_3 * vec3<f32>(tangentNormal_0.z);
+        var lateral_0 : vec3<f32> = tangentAxis_2 * vec3<f32>(tangentNormal_0.x) + bitangentAxis_2 * vec3<f32>(tangentNormal_0.y);
+        var _S87 : vec3<f32> = lateral_0 + normal_4 * vec3<f32>(tangentNormal_0.z);
         if(groundTile_0)
         {
-            normal_4 = normal_3 + lateral_0 * vec3<f32>((rsqrt_0(max(tangentNormal_0.z * tangentNormal_0.z + 9.0f * dot(lateral_0, lateral_0), 9.99999997475242708e-07f)) * push_0.material_0.y));
+            normal_5 = normal_4 + lateral_0 * vec3<f32>((rsqrt_0(max(tangentNormal_0.z * tangentNormal_0.z + 9.0f * dot(lateral_0, lateral_0), 9.99999997475242708e-07f)) * push_0.material_0.y));
         }
         else
         {
-            normal_4 = _S87;
+            normal_5 = _S87;
         }
-        var _S88 : vec3<f32> = normalize(mix(normal_3, normal_4, vec3<f32>(detailStrength_0)));
+        var _S88 : vec3<f32> = normalize(mix(normal_4, normal_5, vec3<f32>(detailStrength_0)));
         var roughnessScale_0 : f32 = mix(1.0f, detail_1.z * 2.0f, saturate(frame_0.surface_0.x));
         if(authored_0)
         {
@@ -1138,11 +1160,11 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
             }
         }
         roughness_1 = phase_1;
-        normal_4 = _S88;
+        normal_5 = _S88;
     }
     else
     {
-        normal_4 = normal_3;
+        normal_5 = normal_4;
         occlusion_0 = 1.0f;
     }
     if(porous_0)
@@ -1169,11 +1191,11 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         }
         if(groundTile_0)
         {
-            roughness_1 = min(roughness_1 * mix(1.0f, frame_0.surface_0.y, smoothstep(0.55000001192092896f, 0.85000002384185791f, clamp(normal_4.z, 0.0f, 1.0f))), 1.0f);
+            roughness_1 = min(roughness_1 * mix(1.0f, frame_0.surface_0.y, smoothstep(0.55000001192092896f, 0.85000002384185791f, clamp(normal_5.z, 0.0f, 1.0f))), 1.0f);
         }
     }
-    var dNormalX_0 : vec3<f32> = dpdx(normal_4);
-    var dNormalY_0 : vec3<f32> = dpdy(normal_4);
+    var dNormalX_0 : vec3<f32> = dpdx(normal_5);
+    var dNormalY_0 : vec3<f32> = dpdy(normal_5);
     var roughness_2 : f32 = sqrt(min(1.0f, roughness_1 * roughness_1 + min(2.0f * (0.25f * (dot(dNormalX_0, dNormalX_0) + dot(dNormalY_0, dNormalY_0))), 0.18000000715255737f)));
     output_1.baseColour_0 = vec4<f32>(albedo_1, occlusion_0);
     var transmission_0 : f32;
@@ -1185,7 +1207,7 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     {
         transmission_0 = 0.0f;
     }
-    output_1.normal_2 = EncodeGBufferNormal_0(normal_4, transmission_0);
+    output_1.normal_3 = EncodeGBufferNormal_0(normal_5, transmission_0);
     var _S90 : bool = (push_0.material_0.z) > 0.0f;
     if(maskedFixture_0)
     {
@@ -1276,10 +1298,10 @@ fn fragmentMain( _S48 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     if(worldScan_0)
     {
         output_1.baseColour_0[i32(3)] = output_1.baseColour_0[i32(3)] * _S48.fade_1;
-        var _S91 : vec3<f32> = output_1.normal_2.xyz * _S71;
-        output_1.normal_2.x = _S91.x;
-        output_1.normal_2.y = _S91.y;
-        output_1.normal_2.z = _S91.z;
+        var _S91 : vec3<f32> = output_1.normal_3.xyz * _S71;
+        output_1.normal_3.x = _S91.x;
+        output_1.normal_3.y = _S91.y;
+        output_1.normal_3.z = _S91.z;
         var _S92 : vec3<f32> = output_1.material_2.xyz * _S71;
         output_1.material_2.x = _S92.x;
         output_1.material_2.y = _S92.y;

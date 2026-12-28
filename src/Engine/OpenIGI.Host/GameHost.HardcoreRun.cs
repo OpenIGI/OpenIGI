@@ -22,10 +22,9 @@ public sealed partial class GameHost
     // What the run's mission just cleared ended carrying, and its played ticks, taken as it was decided.
     private (CarriedKit Kit, int Ticks)? _hardcoreCleared;
 
-    // Where a hardcore run is kept: the user directory, where this build keeps the player's files. I.G.I. only for now: its
-    // kit is what the run carries (Igi1PlayerArms).
+    // A title must support carrying its kit across missions before this host may open the player's run file.
     private HardcoreRunStore? HardcoreRuns =>
-        !_options.SavesUserFiles || _options.SimulationOnly || _titleRuntime.Title.Id != Core.Titles.GameTitle.Igi1.Id
+        !_options.UsesPlayerServices || !HardcoreCVars.IsOfferedIn(_titleRuntime.Title.Id)
             ? null
             : _hardcoreRuns ??= new HardcoreRunStore(Path.Combine(SettingsPaths.GetUserDirectory(), HardcoreRun.FileName));
 

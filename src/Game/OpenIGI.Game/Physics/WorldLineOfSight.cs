@@ -37,6 +37,9 @@ public sealed class WorldLineOfSight
     /// <summary>Gets or sets which objects it may meet: its evaluate event, as each object type answers it; <see langword="null"/> meets all.</summary>
     public Func<object, bool>? Includes { get; set; }
 
+    /// <summary>Gets whether this query samples current geometry without advancing a body's simulation.</summary>
+    public bool ObserveOnly { get; init; }
+
     /// <summary>Gets or sets a value indicating whether it crossed any face, <c>isHit</c>.</summary>
     public bool IsHit { get; set; }
 

@@ -17,6 +17,36 @@ namespace OpenIGI.Desktop.Tests;
 /// </summary>
 public sealed class DayNightCycleTests
 {
+    [Fact]
+    public void Rendering_a_tick_repeatedly_or_scrubbing_the_sky_does_not_change_guard_visibility()
+    {
+        MissionSun sun = MissionSun.Bind(null, night: false);
+        MissionDayClock clock = new(sun, 18f, 30);
+        DayNightCycle sky = new();
+        sky.ResetForLevel(sun.Reference, 18f);
+        KeyboardState keyboard = new();
+        for (int tick = 0; tick < 90; tick++)
+        {
+            clock.Advance(30f);
+            for (int frame = 0; frame < tick % 5; frame++)
+            {
+                sky.Observe(clock.Current);
+                sky.Update(keyboard, 0.1f);
+                sky.Apply(sun.Reference);
+                Assert.Equal(clock.Current.TimeHours, sky.TimeHours);
+                Assert.Equal(clock.Current.Nightfall, sky.Nightfall);
+            }
+        }
+
+        MissionDaylight sample = clock.Current;
+        Assert.True(sample.Nightfall > 0.5f);
+        sky.SetHour(12f);
+        sky.Observe(clock.Current);
+        sky.Apply(sun.Reference);
+        Assert.Equal(0f, sky.Nightfall);
+        Assert.Equal(sample, clock.Current);
+    }
+
     [Theory]
     [InlineData(0.15f)]
     [InlineData(0.31f)]

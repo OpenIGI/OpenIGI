@@ -1,56 +1,24 @@
-﻿using OpenIGI.Game.Hosting;
+﻿using System.Diagnostics.CodeAnalysis;
 using OpenIGI.Core.Configuration;
-using System.Diagnostics.CodeAnalysis;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Titles;
-using OpenIGI.Game.Igi1;
-using OpenIGI.Game.Igi1.World;
-using OpenIGI.Presentation.Igi1;
-using OpenIGI.Game.Igi2;
-using OpenIGI.Game.Igi2.Player;
-using OpenIGI.Game.Igi2.World;
-using OpenIGI.Presentation.Igi2;
-using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Titles;
 using OpenIGI.Presentation;
+using OpenIGI.Presentation.Igi1;
+using OpenIGI.Presentation.Igi2;
+using OpenIGI.Simulation.Composition;
 
 namespace OpenIGI.Composition;
 
-/// <summary>The titles a build can run, shared by every host that runs them.</summary>
-/// <remarks>
-/// <para>
-/// <b>The only place that names more than one game.</b> Every layering rule about titles exists to keep
-/// that true: a host, a renderer or a shared registry that reaches for one by name is a component only
-/// that game can use, however well factored everything underneath it is.
-/// </para>
-/// <para>
-/// Written by hand rather than discovered: a container that found these by reflection would cost the AOT
-/// targets their static call graph. A mod edits <see cref="Titles"/>.
-/// </para>
-/// </remarks>
+/// <summary>Adds client views to statically registered gameplay. Mods can replace a client package in place.</summary>
 public static class TitleCatalog
 {
     /// <summary>Gets the titles this build plays, each with everything it brings to the host.</summary>
-    /// <remarks>
-    /// The one list naming both games. A mod adds a title here, or replaces one's package -- its renderers, its scene walk,
-    /// its player -- keeping its place.
-    /// </remarks>
     public static TitleRegistry Titles { get; } = new TitleRegistry()
-        .Register(new TitlePackage(
-            new Igi1Runtime(),
-            new Igi1PresentationProvider(),
-            new Igi1WorldBuilder(),
-            static log => new MissionRegistry(log),
-            GameplayFiles: OpenIGI.Game.Igi1.Multiplayer.Igi1GameplayFiles.Layout))
-        .Register(new TitlePackage(
-            new Igi2Runtime(),
-            new Igi2PresentationProvider(),
-            new Igi2WorldBuilder(),
-            static log => new Igi2MissionCatalogue(log),
-            new Igi2Gameplay(),
-            OpenIGI.Game.Igi2.Multiplayer.Igi2GameplayFiles.Layout));
+        .Register(new TitlePackage(SimulationCatalog.Igi1, new Igi1PresentationProvider()))
+        .Register(new TitlePackage(SimulationCatalog.Igi2, new Igi2PresentationProvider()));
 
     /// <summary>Gets the catalogue the host resolves titles through.</summary>
     /// <remarks>
@@ -71,15 +39,21 @@ public static class TitleCatalog
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
-        return new HostCatalog([Titles.Get(runtime.Title)], _ => dataRoot);
+        TitlePackage package = Titles.Get(runtime.Title);
+        if (!ReferenceEquals(package.Simulation.Runtime, runtime))
+        {
+            package = package.WithRuntime(runtime);
+        }
+
+        return new HostCatalog([package], _ => dataRoot);
     }
 
     /// <summary>Gets every title this build knows how to run.</summary>
-    public static IReadOnlyList<IGameTitleRuntime> All => [.. Titles.Packages.Select(static p => p.Runtime)];
+    public static IReadOnlyList<IGameTitleRuntime> All => [.. Titles.Packages.Select(static p => p.Simulation.Runtime)];
 
     /// <summary>Gets the title used when nothing selects one.</summary>
     /// <remarks>Project I.G.I., the first title the port played.</remarks>
-    public static IGameTitleRuntime Default => Titles.Get(GameTitle.Igi1).Runtime;
+    public static IGameTitleRuntime Default => Titles.Packages[0].Simulation.Runtime;
 
     /// <summary>Names the environment variable that says where one title is installed.</summary>
     /// <param name="title">The title.</param>
@@ -106,7 +80,7 @@ public static class TitleCatalog
     /// </remarks>
     public static bool TryResolve(string? id, [NotNullWhen(true)] out IGameTitleRuntime? runtime)
     {
-        runtime = Titles.TryGet(id, out TitlePackage? package) ? package.Runtime : null;
+        runtime = Titles.TryGet(id, out TitlePackage? package) ? package.Simulation.Runtime : null;
         return runtime is not null;
     }
 
@@ -142,7 +116,7 @@ public static class TitleCatalog
             if (GameProfileResolver.DiscoverDataRoot(withOwn, package.Title) is { } found)
             {
                 dataRoot = found;
-                return package.Runtime;
+                return package.Simulation.Runtime;
             }
         }
 
@@ -154,7 +128,7 @@ public static class TitleCatalog
     /// <param name="title">The title to run.</param>
     /// <returns>Its runtime.</returns>
     /// <exception cref="ArgumentException">This build has no runtime for that title.</exception>
-    public static IGameTitleRuntime For(GameTitle title) => Titles.Get(title).Runtime;
+    public static IGameTitleRuntime For(GameTitle title) => Titles.Get(title).Simulation.Runtime;
 
     /// <summary>Gets whether a title is installed where a desktop finds it, its own variable or a probe saying where.</summary>
     /// <param name="id">The title's id.</param>
@@ -177,25 +151,19 @@ public static class TitleCatalog
     /// <returns>Its catalogue.</returns>
     /// <exception cref="ArgumentException">This build has no such title.</exception>
     public static IMissionCatalogue<MissionDescriptor> MissionCatalogueFor(GameTitle title, IOpenIgiLogger? logger = null) =>
-        Titles.Get(title).Missions(logger);
+        Titles.Get(title).Simulation.Missions(logger);
 
     /// <summary>Finds the scene walk for a title.</summary>
     /// <param name="title">The title to run.</param>
     /// <returns>Its world builder.</returns>
     /// <exception cref="ArgumentException">This build has no such title.</exception>
-    public static ITitleWorldBuilder WorldBuilderFor(GameTitle title) => Titles.Get(title).WorldBuilder;
+    public static ITitleWorldBuilder WorldBuilderFor(GameTitle title) => Titles.Get(title).Simulation.WorldBuilder;
 
     /// <summary>Finds the renderers for a title.</summary>
     /// <param name="title">The title to run.</param>
     /// <returns>Its presentation provider.</returns>
     /// <exception cref="ArgumentException">This build has no such title.</exception>
     public static ITitlePresentationProvider PresentationFor(GameTitle title) => Titles.Get(title).Presentation;
-
-    /// <summary>Finds a title's own player, for a title that brings one.</summary>
-    /// <param name="title">The title to run.</param>
-    /// <returns>Its gameplay, or <see langword="null"/> for a title that walks the host's own rig.</returns>
-    /// <exception cref="ArgumentException">This build has no such title.</exception>
-    public static ITitleGameplay? GameplayFor(GameTitle title) => Titles.Get(title).Gameplay;
 
     /// <summary>The catalogue as the host sees it: packages bound to where their titles are installed.</summary>
     private sealed class HostCatalog(
@@ -211,8 +179,6 @@ public static class TitleCatalog
             binding = package?.Bind(dataRoot(title));
             return binding is not null;
         }
-
-        public IHostedMission CreateHostedMission(IMissionHostServices services) => new Igi1Gameplay(services);
     }
 
     /// <summary>Where a title is installed, as a desktop finds it.</summary>

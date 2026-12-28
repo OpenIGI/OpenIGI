@@ -25,12 +25,26 @@ public sealed class LevelCheckpointTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => _support.Dispose();
 
     [RequiresGameDataFact]
-    public void A_level_put_back_plays_on_exactly_as_it_did()
+    public void A_level_put_back_plays_on_exactly_as_it_did() => CheckRestore(GameDataSource.Igi1, 1);
+
+    /// <summary>A sequel mission rewinds its own player, animation and AI state across repeated restores.</summary>
+    [RequiresTitleDataFact("igi2")]
+    public void A_sequel_level_put_back_plays_on_exactly_as_it_did() => CheckRestore(GameDataSource.Igi2, 1);
+
+    /// <summary>The first campaign mission also restores its scripted intro and active guards.</summary>
+    [RequiresTitleDataFact("igi2")]
+    public void The_sequel_campaign_restores_its_opening_mission() => CheckRestore(GameDataSource.Igi2, 11);
+
+    private void CheckRestore(GameDataSource data, int mission)
     {
-        using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", "1", "-lockstep", "-frames", "1000000");
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = _support.Host(
+            data, device, "-mission", mission.ToString(CultureInfo.InvariantCulture), "-lockstep", "-frames", "1000000");
         host.Start();
         RunUntil(host, () => host.TitlePlayerForTesting is not null && host.TickOfLevel > 90);
+
+        Assert.Equal(data.Title, host.ActiveTitle);
+        Assert.NotNull(host.ObjectsPathForTesting);
 
         Stopwatch watch = Stopwatch.StartNew();
         LevelCheckpoint start = host.CaptureLevel(0)!;
@@ -89,7 +103,7 @@ public sealed class LevelCheckpointTests(ITestOutputHelper output) : IDisposable
             {
                 noted = tick;
                 soldiers.Clear();
-                host.SoldiersForTesting?.Snapshot(soldiers);
+                (host.MissionForTesting as IMissionSoldiers)?.Roster?.Snapshot(soldiers);
                 positions.Add([host.TitlePlayerForTesting!.Position, .. soldiers.Select(static s => s.Position)]);
             }
 

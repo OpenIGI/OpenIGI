@@ -148,16 +148,7 @@ internal sealed class TimeOfDayLighting(IGraphicsDevice device, HostOptions opti
 
     // Used only for a level that declares no Dirlight at all. The angles are mission 1's, which the probe
     // showed put the sun 60 degrees up at noon, with the warm sun and cool ambient every retail level pairs.
-    public static readonly DirectionalLightSettings FallbackSun = new(
-        DirectionalLightSettings.DirectionFrom(0.5236f, -4.92183f),
-        new Vector3f(1.0f, 0.96f, 0.88f),
-        new Vector3f(0.27f, 0.29f, 0.33f),
-        Beta: 0.5236f,
-        Gamma: -4.92183f,
-        TimeOfDay: 12f,
-        Intensity: 18f,
-        AffectsTerrain: true,
-        AffectsObjects: true);
+    public static readonly DirectionalLightSettings FallbackSun = MissionSun.Fallback;
 
     private int? _lastCloudTime;
     private Vector3f _cloudDrift;

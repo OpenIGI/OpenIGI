@@ -1,8 +1,8 @@
 ﻿using OpenIGI.Formats.Ilff;
 using OpenIGI.Formats;
-using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi2.Animation;
 using OpenIGI.Game.World;
+using OpenIGI.Engine.Tasks;
 
 namespace OpenIGI.Game.Igi2.World;
 
@@ -38,20 +38,22 @@ namespace OpenIGI.Game.Igi2.World;
 public sealed class Igi2WorldBuilder : ITitleWorldBuilder
 {
     /// <inheritdoc/>
+    public MissionSun ReadMissionSun(GameTask levelRoot, int missionId)
+    {
+        DirectionalLightSettings? sun = DirectionalLightSettings.TryRead(levelRoot, out var light) ? light : null;
+        return MissionSun.Bind(sun, Igi2SceneAtmosphere.Nightfall(sun) > Igi2SceneAtmosphere.NightBoundNightfall);
+    }
+
+    /// <inheritdoc/>
     public WorldBuildResult Build(in WorldBuildRequest request)
     {
         ArgumentNullException.ThrowIfNull(request.Mission);
         ArgumentNullException.ThrowIfNull(request.LevelRoot);
         ArgumentNullException.ThrowIfNull(request.Resources);
 
+        PrepareLights(request.LevelRoot);
         IReadOnlyList<LoadedPack> packs = request.Mission.PacksInLoadOrder;
-        List<MtpPack> mtp = new(packs.Count);
-        foreach (LoadedPack pack in packs)
-        {
-            mtp.Add(pack.Pack);
-        }
-
-        Igi2ModelTable table = Igi2ModelTable.Create(mtp);
+        Igi2ModelTable table = Igi2WorldGeometry.TableFor(request.Mission);
 
         // A level with no bake is not an error: the original rebuilds them when the archive is absent,
         // which is a tool path rather than a game one. The placements simply carry no lightmap name.
@@ -69,17 +71,8 @@ public sealed class Igi2WorldBuilder : ITitleWorldBuilder
             request.Logger,
             request.Services is { } services && services.TryGet(out Igi2MagicObjTypes? magic) ? magic : null);
 
-        // The ground the player stands on, from the same level the placements came from: the one surface the level has,
-        // which the presenter draws too (Igi2TerrainSurface.Build hands each level the same one). No logger, because the
-        // presenter reports the tiles; one line about them is enough.
-        Igi2TerrainSurface surface = Igi2TerrainSurface.Build(request.LevelRoot, request.Resources);
-        Igi2Ground ground = new(surface);
-
-        LoadedMission mission = request.Mission;
-
-        // The clips only a viewer asks for, loaded the first time one does (the player loads its own).
-        OpenIGI.Engine.Resources.ResourceRegistry resources = request.Resources;
-        Lazy<Igi2AnimationLibrary> clips = new(() => Igi2AnimationLibrary.Load(mission.PacksInLoadOrder, resources));
+        Igi2WorldGeometry geometry = new(request, table, result.Placed);
+        Igi2Ground ground = new(geometry.Terrain);
         return new WorldBuildResult(
             result.Scene,
             result.UnresolvedCount,
@@ -89,10 +82,34 @@ public sealed class Igi2WorldBuilder : ITitleWorldBuilder
             ObjectCollisionIndex.Build(
                 result.Scene.Placements,
                 AssetFormatProfile.Igi2.Collision,
-                name => mission.TryGetModel(name, out MefModel? model) ? model : null),
+                geometry.Models),
             Models: name => Igi2DrawableScene.Bind(table, packs, name),
-            Animators: (model, _) => Igi2ModelAnimator.For(model, clips.Value),
-            AnimationFiles: file => Igi2ModelAnimator.PreviewFile(file, mission.PacksInLoadOrder, clips.Value));
+            Animators: (model, _) => Igi2ModelAnimator.For(model, geometry.Clips),
+            AnimationFiles: file => Igi2ModelAnimator.PreviewFile(file, packs, geometry.Clips))
+        {
+            Geometry = geometry,
+        };
+    }
+
+    // The level owns prepared task state. A viewport may later sample another hour without
+    // applying editor buttons, changing linked bands or setting a task's clock.
+    private static void PrepareLights(GameTask root)
+    {
+        float hour = Flow.Igi2LevelFlowTask.StartingCameraTime(root);
+        foreach (GameTask task in root.DescendantsAndSelf())
+        {
+            switch (task)
+            {
+                case Igi2DirlightTask sun:
+                    sun.Prepare();
+                    sun.SetTime(hour);
+                    break;
+                case Igi2GlobalLightTask light:
+                    light.Prepare();
+                    light.SetTime(hour);
+                    break;
+            }
+        }
     }
 
     /// <inheritdoc/>

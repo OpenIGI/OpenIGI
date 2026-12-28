@@ -403,39 +403,31 @@ public sealed partial class RetailIgi2LevelAiTests
     }
 
     /// <summary>
-    /// A save the retail game made of mission 11 (<c>savegames/0-0-11-0.igi2save</c>, compiled in place) is read: its header says
-    /// version 63 and mission 11, and run into the mission built afresh it puts the level's clock and its tasks back where it was.
-    /// Every retail save of the mission is read to exactly the end of each task's arguments, the player's and soldiers' included.
+    /// Load each installed mission 11 save into a fresh level with a player and soldiers. Compiled saves
+    /// and the text files left by the retail game use the same fields.
     /// </summary>
-    [RequiresTitleDataFact("igi2")]
+    [RequiresIgi2SaveFact(RetailSaveFiles.Mission11)]
     public void A_retail_save_loads_into_its_mission()
     {
-        string file = Path.Combine(GameDataSource.Igi2.RequireRoot(), "savegames", "0-0-11-0.igi2save");
-        if (!File.Exists(file))
+        string[] files = RetailSaveFiles.Find(RetailSaveFiles.Mission11);
+        Assert.NotEmpty(files);
+        foreach (string file in files)
         {
-            return;
+            byte[] bytes = File.ReadAllBytes(file);
+            SaveInfo header = SaveScript.Check(bytes, Saves.Igi2SaveFormat.Context());
+            Assert.True(header.IsValid);
+            Assert.Equal(63, header.Version);
+            Assert.Equal(11, header.MissionId);
+
+            (RetailIgi2Mission1 m, _, _, Igi2TitlePlayer player) = Build();
+            m.Tree.OfType<Igi2HumanPlayerTask>().Single().Human = player.Human;
+            m.Run.LevelFlow!.Tick = -1;
+            List<string> misread = [];
+            SaveInfo loaded = SaveScript.Load(bytes, m.Tree[0], Saves.Igi2SaveFormat.Context(), misread);
+            Assert.Equal(header, loaded);
+            Assert.NotEqual(-1, m.Run.LevelFlow.Tick);
+            Assert.Empty(misread);
         }
-
-        byte[] bytes = File.ReadAllBytes(file);
-        SaveInfo header = SaveScript.Check(bytes, Saves.Igi2SaveFormat.Context());
-        Assert.Equal(63, header.Version);
-        Assert.Equal(11, header.MissionId);
-
-        (RetailIgi2Mission1 m, _, _, Igi2TitlePlayer player) = Build();
-        m.Tree.OfType<Igi2HumanPlayerTask>().Single().Human = player.Human;
-        int before = m.Run.LevelFlow!.Tick;
-        List<string> misread = [];
-        SaveInfo loaded = SaveScript.Load(bytes, m.Tree[0], Saves.Igi2SaveFormat.Context(), misread);
-        Assert.Equal(header, loaded);
-        Assert.NotEqual(before, m.Run.LevelFlow.Tick);
-        foreach (string other in Directory.GetFiles(Path.GetDirectoryName(file)!, "0-0-11-*.igi2save"))
-        {
-            (RetailIgi2Mission1 n, _, _, Igi2TitlePlayer np) = Build();
-            n.Tree.OfType<Igi2HumanPlayerTask>().Single().Human = np.Human;
-            SaveScript.Load(File.ReadAllBytes(other), n.Tree[0], Saves.Igi2SaveFormat.Context(), misread);
-        }
-
-        Assert.Empty(misread);
     }
 
     /// <summary>
@@ -445,15 +437,11 @@ public sealed partial class RetailIgi2LevelAiTests
     /// nothing of a soldier's but the soldier and its mind. The weapons dropped since, which retail keeps beneath the level's
     /// <c>Dynamic</c> task, are the one kind a level just started has none of.
     /// </summary>
-    [RequiresTitleDataFact("igi2")]
+    [RequiresIgi2SaveFact(RetailSaveFiles.Mission11)]
     public void A_save_keeps_the_tasks_a_retail_save_keeps()
     {
-        string folder = Path.Combine(GameDataSource.Igi2.RequireRoot(), "savegames");
-        string first = Path.Combine(folder, "0-0-11-0.igi2save"), later = Path.Combine(folder, "0-0-11-3.igi2save");
-        if (!File.Exists(first) || !File.Exists(later))
-        {
-            return;
-        }
+        string[] files = RetailSaveFiles.Find(RetailSaveFiles.Mission11);
+        Assert.NotEmpty(files);
 
         (RetailIgi2Mission1 m, _, _, _) = Build();
         Igi2PlayerWeapons weapons = Igi2Gameplay.Arm(m.Services!, m.Tree[0], m.Services!.Require<Igi2PlayerTuning>())!;
@@ -464,7 +452,7 @@ public sealed partial class RetailIgi2LevelAiTests
         SaveContext context = Saves.Igi2SaveFormat.Context(null, pickups, m.Tree[0]);
 
         string script = SaveScript.Create(m.Tree[0], Saves.Igi2SaveFormat.Info(11, 0), context)!;
-        Assert.Equal(Kinds(File.ReadAllBytes(first)), Kinds(System.Text.Encoding.Latin1.GetBytes(script)));
+        string[] initial = Kinds(System.Text.Encoding.Latin1.GetBytes(script));
 
         // Game_LoadFromSlot deletes every pickup, and the load makes each the save holds again: saved once more, each weapon is
         // written as it was, under the id it had.
@@ -484,13 +472,19 @@ public sealed partial class RetailIgi2LevelAiTests
             File.WriteAllText(dump + ".b", SaveScript.Create(m.Tree[0], Saves.Igi2SaveFormat.Info(11, 0), context)!);
         }
 
-        // A retail save made later in the mission holds the weapons its dead dropped, beneath Dynamic: they are made too.
-        byte[] retail = File.ReadAllBytes(later);
-        pickups.DeleteAll();
-        SaveScript.Load(retail, m.Tree[0], context, misread);
-        Assert.Empty(misread);
-        Assert.Equal(SaveScript.TaskPaths(retail).Count(static p => p.EndsWith("/GunPickup", StringComparison.Ordinal)), pickups.Items.Count);
-        Assert.Contains(pickups.Items, static p => p.Holder is null);
+        // Placed weapons are held by buildings. Those dropped while playing are children of Dynamic,
+        // and must be reconstructed with no holder even when their count varies between saves.
+        foreach (string file in files)
+        {
+            byte[] retail = File.ReadAllBytes(file);
+            Assert.Equal(Kinds(retail), initial);
+            IReadOnlyList<string> paths = SaveScript.TaskPaths(retail);
+            pickups.DeleteAll();
+            Assert.True(SaveScript.Load(retail, m.Tree[0], context, misread).IsValid);
+            Assert.Empty(misread);
+            Assert.Equal(paths.Count(static p => p.EndsWith("/GunPickup", StringComparison.Ordinal)), pickups.Items.Count);
+            Assert.Equal(paths.Count(static p => p == "Dynamic/GunPickup"), pickups.Items.Count(static p => p.Holder is null));
+        }
 
         static string[] Kinds(byte[] file) =>
         [
@@ -562,23 +556,45 @@ public sealed partial class RetailIgi2LevelAiTests
     }
 
     /// <summary>
-    /// Retail's own slots for mission 11 list four saves and the restart line; the carry-over retail left for mission 12 loads onto the
-    /// player's weapon with every value read and arms it, and one written here reads back the same way.
+    /// List an isolated profile populated from an installed save. The number of slots a player has
+    /// used in their own profile and the date of their last save are independent of this check.
     /// </summary>
-    [RequiresTitleDataFact("igi2")]
-    public void Retail_slots_and_carry_over_read()
+    [RequiresIgi2SaveFact(RetailSaveFiles.Mission11)]
+    public void Retail_slot_list_orders_saves_and_finds_the_newest()
+    {
+        string source = RetailSaveFiles.Find(RetailSaveFiles.Mission11).First();
+        DirectoryInfo profile = Directory.CreateTempSubdirectory("openigi-igi2-slots-");
+        try
+        {
+            Saves.Igi2SaveSlots slots = new(profile.FullName);
+            SaveOwner owner = new(0, 0, 11);
+            profile.CreateSubdirectory(Saves.Igi2SaveSlots.Folder);
+            int[] occupied = [0, 1, 3, SaveRules.QuickSave];
+            foreach (int slot in occupied)
+            {
+                string path = slots.PathOf(Saves.Igi2SaveSlots.SlotFileName(owner, slot));
+                File.Copy(source, path);
+                File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddDays(slot == 1 ? 10 : slot));
+                Assert.Equal(11, slots.Check(owner, slot).MissionId);
+            }
+
+            Assert.Equal(3, slots.CountValid(owner));
+            Assert.Equal([.. occupied, Saves.Igi2SaveSlots.RestartMission],
+                slots.Listings(owner, static key => key).Select(static listing => listing.Slot));
+            Assert.True(slots.TryFindNewest(owner, out int newest));
+            Assert.Equal(1, newest);
+        }
+        finally
+        {
+            profile.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>The installed carry-over arms the player and survives a round trip through a fresh profile.</summary>
+    [RequiresIgi2SaveFact("missions/co000012.qsc")]
+    public void Retail_carry_over_reads_and_round_trips()
     {
         string root = GameDataSource.Igi2.RequireRoot();
-        if (!File.Exists(Path.Combine(root, "savegames", "missions", "co000012.qsc")))
-        {
-            return;
-        }
-
-        Saves.Igi2SaveSlots retail = new(root);
-        SaveOwner owner = new(0, 0, 11);
-        Assert.Equal(5, retail.Listings(owner, static key => key).Count);
-        Assert.True(retail.TryFindNewest(owner, out _));
-
         RetailIgi2Mission1 m = RetailIgi2Mission1.Load();
         Igi2PlayerWeapons weapons = Igi2Gameplay.Arm(m.Services!, m.Tree[0], m.Services!.Require<Igi2PlayerTuning>())!;
         (Igi2HumanPlayer armed, _, _) = Igi2PlayerFakes.OnFloor(weapons);
@@ -659,35 +675,37 @@ public sealed partial class RetailIgi2LevelAiTests
     /// The panes of glass mission 11's buildings hang are keyed as retail keys them (<c>GlassContainer_MakeHashKey</c>): exactly the
     /// keys a retail save of the mission lists.
     /// </summary>
-    [RequiresTitleDataFact("igi2")]
+    [RequiresIgi2SaveFact(RetailSaveFiles.Mission11)]
     public void Glass_panes_are_keyed_as_retail_keys_them()
     {
-        string file = Path.Combine(GameDataSource.Igi2.RequireRoot(), "savegames", "0-0-11-0.igi2save");
-        if (!File.Exists(file))
-        {
-            return;
-        }
-
-        List<string> retail = [];
-        OpenIGI.Scripting.Runtime.NativeRegistry calls = new();
-        calls.RegisterConstant("TRUE", 1);
-        calls.RegisterConstant("FALSE", 0);
-        calls.RegisterFunction("SaveGameInfo", static _ => OpenIGI.Scripting.Runtime.QvmValue.Zero, 3);
-        calls.RegisterFunction("BreakScript", static _ => OpenIGI.Scripting.Runtime.QvmValue.Zero);
-        calls.RegisterFunction("DefineTaskState", static _ => OpenIGI.Scripting.Runtime.QvmValue.Zero);
-        calls.RegisterFunction("GlassContainer", c =>
-        {
-            retail.Add(c.GetString(0));
-            return OpenIGI.Scripting.Runtime.QvmValue.Zero;
-        }, 2);
-        new OpenIGI.Scripting.Runtime.QvmInterpreter(OpenIGI.Scripting.Qvm.QvmProgram.Read(File.ReadAllBytes(file)), calls).Run();
-
+        string file = RetailSaveFiles.Find(RetailSaveFiles.Mission11).First();
         RetailIgi2Mission1 m = RetailIgi2Mission1.Load();
+        GlassKeys retail = new();
+        SaveContext context = Saves.Igi2SaveFormat.Context(guests: [retail]);
+        Assert.True(SaveScript.Load(File.ReadAllBytes(file), m.Tree[0], context).IsValid);
+
         Collision.Igi2CollisionWorld world = Collision.Igi2CollisionWorld.Build(
             m.Level.Scene, m.Level.ModelFor, null, Igi2Gameplay.TerrainOwner, magic: m.Services!.Require<Igi2MagicObjTypes>());
         string[] ours = [.. world.Objects.Select(static o => (o.Owner as Collision.Igi2CollisionOwner)?.GlassKey).OfType<string>()];
-        Assert.NotEmpty(retail);
-        Assert.Equal(retail.Order(StringComparer.Ordinal), ours.Order(StringComparer.Ordinal));
+        Assert.NotEmpty(retail.Keys);
+        Assert.Equal(retail.Keys.Order(StringComparer.Ordinal), ours.Order(StringComparer.Ordinal));
+    }
+
+    private sealed class GlassKeys : ISaveSection
+    {
+        public List<string> Keys { get; } = [];
+
+        public string CallName => "GlassContainer";
+
+        public string Write() => string.Empty;
+
+        public void Read(ISaveArguments arguments)
+        {
+            Assert.Equal(2, arguments.Count);
+            Keys.Add(arguments.GetText(0));
+        }
+
+        public void LoadDone() { }
     }
 
     /// <summary>
@@ -732,26 +750,71 @@ public sealed partial class RetailIgi2LevelAiTests
         Assert.NotNull(pane.Solid.Mesh(0));
     }
 
-    /// <summary>The pane retail's save of mission 12 says is broken (<c>0-603_08_1-450</c>) is broken once loaded, and gone after its tick.</summary>
+    private const string Mission12Pane = "0-603_08_1-450";
+
     [RequiresTitleDataFact("igi2")]
+    public void Mission_12_preserves_a_shattered_pane_through_a_save_and_fresh_load()
+    {
+        (RetailIgi2Mission1 mission, Interaction.Igi2GlassContainer glass) = Mission12Glass();
+        Interaction.Igi2Glass pane = Assert.IsType<Interaction.Igi2Glass>(glass.Find(Mission12Pane));
+        OpenIGI.Game.Physics.WorldIntersection at = new() { Position = pane.Solid.Position };
+        pane.WeaponHit(new Weapons.Igi2WeaponHit(at, 2f, new Vector3f(1000f, 0f, 0f), null, new Igi2WeaponTypeTask(), null));
+        glass.Run();
+        Assert.True(pane.IsRemoved);
+
+        SaveInfo info = Saves.Igi2SaveFormat.Info(12, 300);
+        string script = Assert.IsType<string>(SaveScript.Create(mission.Tree[0], info, Saves.Igi2SaveFormat.Context(glass)));
+        Assert.Contains($"GlassContainer(\"{Mission12Pane}\", 1);", script, StringComparison.Ordinal);
+        (RetailIgi2Mission1 fresh, Interaction.Igi2GlassContainer restored) = Mission12Glass();
+        Assert.DoesNotContain(restored.Panes, static p => p.IsBroken);
+        Assert.Equal(info, SaveScript.Load(script, fresh.Tree[0], Saves.Igi2SaveFormat.Context(restored)));
+        AssertBrokenPane(restored);
+    }
+
+    // A minimal reconstruction using the retail format and the key recorded in the original regression.
+    // Keep this independent of SaveScript.Create so a writer and reader bug cannot cancel each other out.
+    [RequiresTitleDataFact("igi2")]
+    public void Mission_12_reads_a_broken_pane_from_a_retail_format_fragment()
+    {
+        ReadOnlySpan<byte> fragment = """
+            SaveGameInfo(63, 12, 300);
+            BreakScript();
+            GlassContainer("0-603_08_1-450", 1);
+            """u8;
+
+        (RetailIgi2Mission1 mission, Interaction.Igi2GlassContainer glass) = Mission12Glass();
+        SaveInfo header = SaveScript.Load(fragment.ToArray(), mission.Tree[0], Saves.Igi2SaveFormat.Context(glass));
+        Assert.Equal(Saves.Igi2SaveFormat.Info(12, 300), header);
+        AssertBrokenPane(glass);
+    }
+
+    /// <summary>The pane retail's save of mission 12 says is broken is broken once loaded, and gone after its tick.</summary>
+    [RequiresIgi2SaveFact("0-0-12-2.igi2save")]
     public void A_retail_save_breaks_its_broken_glass()
     {
         string file = Path.Combine(GameDataSource.Igi2.RequireRoot(), "savegames", "0-0-12-2.igi2save");
-        if (!File.Exists(file))
-        {
-            return;
-        }
+        (RetailIgi2Mission1 mission, Interaction.Igi2GlassContainer glass) = Mission12Glass();
+        SaveInfo header = SaveScript.Load(File.ReadAllBytes(file), mission.Tree[0], Saves.Igi2SaveFormat.Context(glass));
+        Assert.True(header.IsValid);
+        Assert.Equal(12, header.MissionId);
+        AssertBrokenPane(glass);
+    }
 
+    private static (RetailIgi2Mission1, Interaction.Igi2GlassContainer) Mission12Glass()
+    {
         RetailIgi2Mission1 m = RetailIgi2Mission1.Load(levelName: "level2");
         Collision.Igi2CollisionWorld world = Collision.Igi2CollisionWorld.Build(
             m.Level.Scene, m.Level.ModelFor, null, Igi2Gameplay.TerrainOwner, magic: m.Services!.Require<Igi2MagicObjTypes>());
-        Interaction.Igi2GlassContainer glass = Interaction.Igi2GlassContainer.Build(world, m.Level.ModelFor, new IgiRandom(), explosions: null);
-        SaveScript.Load(File.ReadAllBytes(file), m.Tree[0], Saves.Igi2SaveFormat.Context(glass));
-        Interaction.Igi2Glass broken = glass.Find("0-603_08_1-450")!;
-        Assert.True(broken.IsBroken);
-        Assert.Single(glass.Panes, static p => p.IsBroken);
+        return (m, Interaction.Igi2GlassContainer.Build(world, m.Level.ModelFor, new IgiRandom(), explosions: null));
+    }
+
+    private static void AssertBrokenPane(Interaction.Igi2GlassContainer glass)
+    {
+        Interaction.Igi2Glass broken = Assert.Single(glass.Panes, static p => p.IsBroken);
+        Assert.Equal(Mission12Pane, broken.Key);
         glass.Run();
         Assert.True(broken.IsRemoved);
+        Assert.Null(broken.Solid.Mesh(0));
     }
 
     private static (RetailIgi2Mission1 Mission, Igi2Soldiers Soldiers, Igi2AiWorld Ai, Igi2TitlePlayer Player) Build(int? facing = null, int? behind = null)

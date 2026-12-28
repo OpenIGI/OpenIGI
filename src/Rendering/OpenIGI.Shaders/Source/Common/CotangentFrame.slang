@@ -5,17 +5,34 @@
 /// one is the only way a tangent-space map can be applied to them at all. The frame is returned as
 /// its three axes rather than as a matrix, because a matrix constructor fills columns in GLSL and
 /// rows in Slang and the GLSL this replaces multiplied by columns.
+struct SurfaceDerivatives
+{
+    float3 dPositionX;
+    float3 dPositionY;
+    float2 dUvX;
+    float2 dUvY;
+};
+
+SurfaceDerivatives SurfaceGradients(float3 position, float2 uv)
+{
+    SurfaceDerivatives gradients;
+    gradients.dPositionX = ddx(position);
+    gradients.dPositionY = ddy(position);
+    gradients.dUvX = ddx(uv);
+    gradients.dUvY = ddy(uv);
+    return gradients;
+}
+
 void CotangentFrame(
     float3 normal,
-    float3 position,
-    float2 uv,
+    SurfaceDerivatives gradients,
     out float3 tangentAxis,
     out float3 bitangentAxis)
 {
-    float3 dPositionX = ddx(position);
-    float3 dPositionY = ddy(position);
-    float2 dUvX = ddx(uv);
-    float2 dUvY = ddy(uv);
+    float3 dPositionX = gradients.dPositionX;
+    float3 dPositionY = gradients.dPositionY;
+    float2 dUvX = gradients.dUvX;
+    float2 dUvY = gradients.dUvY;
 
     float3 crossY = cross(dPositionY, normal);
     float3 crossX = cross(normal, dPositionX);
@@ -29,4 +46,14 @@ void CotangentFrame(
     float scale = rsqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1e-8));
     tangentAxis = tangent * scale;
     bitangentAxis = bitangent * scale;
+}
+
+void CotangentFrame(
+    float3 normal,
+    float3 position,
+    float2 uv,
+    out float3 tangentAxis,
+    out float3 bitangentAxis)
+{
+    CotangentFrame(normal, SurfaceGradients(position, uv), tangentAxis, bitangentAxis);
 }

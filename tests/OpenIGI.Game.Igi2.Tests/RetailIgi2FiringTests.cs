@@ -65,6 +65,55 @@ public sealed class RetailIgi2FiringTests
         Assert.Equal(Igi2PlayerActionState.InitFire, player.ActionState);
     }
 
+    /// <summary>Showing a different body between ticks cannot change a shot's attachments or its random stream.</summary>
+    [RequiresTitleDataFact("igi2")]
+    public void The_same_shot_draws_the_same_casing_and_random_numbers_without_a_presenter()
+    {
+        var headless = Shoot(showBody: false);
+        var drawn = Shoot(showBody: true);
+        Assert.Equal(headless, drawn);
+
+        static (Igi2CasingEjection Casing, Vector3d Origin, Vector3f Flash, uint Next) Shoot(bool showBody)
+        {
+            Mission1Setup mission = Mission1.Value;
+            Igi2PlayerTuning tuning = mission.Session.Require<Igi2PlayerTuning>();
+            Igi2PlayerWeapons weapons = Igi2Gameplay.Arm(mission.Session.Session.Services, mission.Level.Root, tuning, mission.Library)!;
+            RecordingEffects effects = new();
+            weapons.Effects = effects;
+            string arms = Igi2Gameplay.FirstPersonModel(mission.Level.ModelFor, mission.Task)!;
+            var rig = mission.Level.ModelFor(arms)!.BoneHierarchy!;
+            Igi2TitlePlayer player = Igi2TitlePlayer.Spawn(new Igi2CollisionWorld([], null), tuning.General,
+                default, 0f, Game.Ai.AiDifficulty.Normal, weapons: weapons, firstPersonRig: rig);
+            Igi2GunCasings casings = new(mission.Level.ModelFor);
+            player.Casings = casings;
+            player.Tick(RetailIgi2Mission1.Idle);
+
+            // Only the arms have a weapon attachment. A body with no animation would suppress
+            // the flash and skip all four casing draws if presentation selected the weapon.
+            Igi2HumanPlayer human = player.Human;
+            human.Model = Igi2BodyModel.From("unanimated", null);
+            human.View.ObjectModel = arms;
+            human.View.ObjectAnimation.SetAnimationAndTime(mission.Library.Find(rig, "walk_mp5_1st"), 0);
+            Assert.True(human.WeaponObjectCount() > 0);
+            human.View.OverrideView(default, Matrix3f.Identity);
+            Assert.Equal(0, human.WeaponObjectCount());
+            human.View.ClearOverrideView();
+            if (showBody)
+            {
+                player.PresentOverShoulder(true);
+                _ = player.WorldModels;
+            }
+
+            weapons.Firing.Fire(0);
+            Assert.Single(weapons.Firing.GunShot.Instants);
+            Assert.Single(effects.Flashes);
+            Igi2CasingEjection casing = Assert.Single(effects.Casings);
+            player.EjectCasing(casing);
+            Vector3d origin = Assert.Single(casings.Flying).Position;
+            return (casing, origin, human.FlashEffect, human.Random.NextRaw());
+        }
+    }
+
     /// <summary>
     /// Held, the gun fires on by itself: the second round the next tick, as the first came from the update before the
     /// weapon's own countdown, and then every second tick as its delay of two runs down.

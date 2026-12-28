@@ -24,7 +24,7 @@ public sealed class Igi2SaveStates(Igi2PickupList? pickups, GameTask? dynamic, P
             top = up;
         }
 
-        return top.Descendants().LastOrDefault(static t => t.Type.Name == EngineTaskTypes.Dynamic);
+        return top.Descendants().OfType<DynamicTask>().LastOrDefault();
     }
 
     /// <inheritdoc/>

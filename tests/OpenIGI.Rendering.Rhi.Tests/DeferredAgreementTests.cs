@@ -27,6 +27,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// its own, and then the eight-bit frame the resolve tone-maps it into.
 /// </para>
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class DeferredAgreementTests(ITestOutputHelper output)
 {
     private const int Size = 32;

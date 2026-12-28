@@ -18,9 +18,6 @@ namespace OpenIGI.Game.Igi2;
 /// which is invisible on Windows and will need case-insensitive resolution on Linux; that belongs to the
 /// virtual file system rather than here.
 /// </para>
-/// <para>
-/// TODO(phase-1): moves to <c>OpenIGI.Game.Igi2</c>.
-/// </para>
 /// </remarks>
 public sealed class Igi2DataLayout : ITitleDataLayout
 {
@@ -42,7 +39,8 @@ public sealed class Igi2DataLayout : ITitleDataLayout
     public string LevelScriptName => "objects.qvm";
 
     /// <inheritdoc/>
-    public int FirstMissionId => 1;
+    /// <remarks>The first entry of the shipped progression list. Map 1 is a multiplayer map.</remarks>
+    public int FirstMissionId => 11;
 
     /// <inheritdoc/>
     public string CommonSearchDirectory => "LOCAL:common/";

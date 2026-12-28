@@ -75,20 +75,18 @@ public sealed partial class GameHost
             return "the replay carries no ghost to race";
         }
 
-        StopPlayback();
-        StopRace();
-        BorrowSettings(run.Header.Settings);
-        _race = run;
-        _raceLoad = -1;
-        ResetGhost();
-        _logger.Information("Replays", $"Racing the ghost of a run of mission {run.Header.Mission}, {run.Tape.Length / 30.0:0.#} s.");
-        StartMissionWhenReadable(run.Header.Mission);
+        StartMissionWhenReadable(run.Header.Mission, run, race: true);
         return null;
     }
 
     /// <summary>Ends the race, if one is on: the ghost taken away and the player's own settings put back.</summary>
     public void StopRace()
     {
+        if (_startAwaitingFiles is { Race: true })
+        {
+            _startAwaitingFiles = null;
+        }
+
         if (_race is null)
         {
             return;
@@ -99,6 +97,8 @@ public sealed partial class GameHost
         FinishRun(ReplayOutcome.Abandoned, "the race was left");
         _race = null;
         _raceLoad = -1;
+        _raceClock = null;
+        _raceRun = null;
         _soldiers?.FollowGhost(null);
         _titleFeatures?.Ghost?.FollowGhost(null);
         ResetGhost();

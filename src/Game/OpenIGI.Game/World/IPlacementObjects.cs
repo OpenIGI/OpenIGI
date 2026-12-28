@@ -41,6 +41,9 @@ public interface IPlacementObjects
     /// <returns>Whether its light is gone.</returns>
     bool IsLightGone(WorldPlacement placement);
 
+    /// <summary>Gets the current lamp faults and breakage, replaced whenever visible damage changes.</summary>
+    IReadOnlyList<LampCondition> DamagedLamps => [];
+
     /// <summary>Gets whether a placement is drawn as its destroyed model, where the level gave it one.</summary>
     /// <param name="placement">The placement.</param>
     /// <returns>Whether it wears the destroyed model.</returns>

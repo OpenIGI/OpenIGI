@@ -80,12 +80,7 @@ public static class AiGuardScriptEdit
             return image.ToArray();
         }
 
-        byte[] written = QscCompiler.Compile(new QscScript(statements, script.Version)
-        {
-            RequestedStackSizeBytes = script.RequestedStackSizeBytes,
-            RequestedMaxLocals = script.RequestedMaxLocals,
-            FileInfo = script.FileInfo,
-        });
+        byte[] written = QscCompiler.Compile(script.WithStatements(statements));
 
         // Read back as the game will read it: only exactly the orders asked for is a change made.
         AiGuardOrders read = AiGuardScript.Read(QvmProgram.Read(written));

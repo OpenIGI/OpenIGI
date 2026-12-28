@@ -20,6 +20,7 @@ internal sealed class Igi1SimulationDigest
     {
         ArgumentNullException.ThrowIfNull(world);
         hash.Add(world.SoundRandom);
+        world.LampDamage?.Fold(ref hash);
         hash.Add(world.IsPlayerDead);
 
         if (world.Player is { } player)

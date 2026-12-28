@@ -72,6 +72,12 @@ internal sealed partial class EditorSession
     // it was made.
     private bool CreateMission(NewMissionRequest request)
     {
+        if (request.Blank && !_host.Authoring.CanCreateBlankMission)
+        {
+            Notify("Starting a blank mission is unavailable for this game.", isError: true);
+            return false;
+        }
+
         (MissionDescriptor from, string name, int id, bool joinCampaign, MissionTarget target) = (request.From, request.Name, request.Id, request.JoinCampaign, request.Target);
         if (_host.Missions.Any(m => m.Id == id))
         {

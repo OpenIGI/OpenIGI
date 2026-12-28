@@ -706,7 +706,7 @@ internal sealed class VehicleBodies(
 
         if (_vehicleObstacleReleased is not null
             && obstacle is not null
-            && string.Equals(obstacle.Type.Name, "Door", StringComparison.Ordinal))
+            && PlacementTaskTypes.KindOf(obstacle) == PlacementKind.Door)
         {
             transform.VehicleLatchedObstacle = obstacle;
         }

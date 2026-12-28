@@ -4,12 +4,11 @@ using OpenIGI.Engine.Tasks;
 namespace OpenIGI.Game.World;
 
 /// <summary>
-/// Reads placement geometry out of a loaded task tree, for the callers that need where a task sits rather
-/// than what it does.
+/// Reads placement geometry in script units from registered and data-only task types.
 /// </summary>
 public static class TaskGeometry
 {
-    /// <summary>Finds a declared task by id and reads one of its named parameters.</summary>
+    /// <summary>Finds a task by id and reads one of its named parameters.</summary>
     /// <param name="root">The tree to search.</param>
     /// <param name="taskId">The task's id.</param>
     /// <param name="name">The parameter's declared name.</param>
@@ -17,21 +16,9 @@ public static class TaskGeometry
     /// <returns><see langword="true"/> when the task exists and declares the parameter.</returns>
     public static bool TryFindValue(GameTask root, int taskId, string name, out object? value)
     {
-        if (root.Id == taskId && root is DeclaredTask declared && declared.TryGetValue(name, out value))
-        {
-            return true;
-        }
-
-        foreach (GameTask child in root.Children)
-        {
-            if (TryFindValue(child, taskId, name, out value))
-            {
-                return true;
-            }
-        }
-
+        ArgumentNullException.ThrowIfNull(root);
         value = null;
-        return false;
+        return root.FindInSubtree(taskId)?.TryGetScriptValue(name, out value) == true;
     }
 
     /// <summary>Finds a task by id and returns its graph or world position, or the origin when not found.</summary>
@@ -50,41 +37,9 @@ public static class TaskGeometry
     /// <returns><see langword="true"/> when the task exists and declares either.</returns>
     public static bool TryFindPosition(GameTask root, int taskId, out Vector3d position)
     {
-        return Find(root, taskId, out position);
-
-        static bool Find(GameTask task, int id, out Vector3d found)
-        {
-            if (task.Id == id)
-            {
-                if (task is DeclaredTask declared)
-                {
-                    if (declared.TryGetValue("Graph position", out object? graphPos) && graphPos is Vector3d gp)
-                    {
-                        found = gp;
-                        return true;
-                    }
-
-                    if (declared.TryGetValue("Position", out object? pos) && pos is Vector3d p)
-                    {
-                        found = p;
-                        return true;
-                    }
-                }
-
-                found = default;
-                return false;
-            }
-
-            foreach (GameTask child in task.Children)
-            {
-                if (Find(child, id, out found))
-                {
-                    return true;
-                }
-            }
-
-            found = default;
-            return false;
-        }
+        ArgumentNullException.ThrowIfNull(root);
+        position = default;
+        return root.FindInSubtree(taskId) is { } task &&
+            (task.TryGetScriptValue("Graph position", out position) || task.TryGetScriptValue("Position", out position));
     }
 }

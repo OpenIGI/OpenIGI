@@ -25,22 +25,15 @@ public sealed partial class MultiplayerScreen
     private static readonly int[] ReviveChoices = [3, 5, 10];
     private static readonly int[] ToughnessChoices = [0, 50, 100, 150];
 
-    // The modes a game is hosted in, co-op first.
-    private static readonly string[] AllHostModes = [MatchModes.Coop, MatchModes.TeamDeathmatch, MatchModes.FreeForAll, MatchModes.Elimination, MatchModes.SearchAndDestroy];
-
-    // I.G.I. 2 is hosted in co-op alone for now: its versus modes are not ready to be played.
-    private static readonly string[] CoopOnly = [MatchModes.Coop];
-
-    // The modes the game being played may be hosted in.
-    private string[] HostModes => Context.ActiveTitleId == GameTitle.Igi2.Id ? CoopOnly : AllHostModes;
-
     private int _hostMode;
     private int _mission;
     private int _difficulty = -1;
     private int _listing;
     private int _runsOn;
 
-    private string HostMode => HostModes[Math.Clamp(_hostMode, 0, HostModes.Length - 1)];
+    private string HostMode => Coop?.Profile is { } profile
+        ? profile.HostModes[Math.Clamp(_hostMode, 0, profile.HostModes.Count - 1)]
+        : MatchModes.Coop;
 
     // HOST's choices, kept so a page opened from it -- the modifiers' setup -- comes back to the game as it was being set up.
     private sealed record HostChoices(int Mode, int Mission, int Difficulty, int Listing, int RunsOn);
@@ -76,11 +69,12 @@ public sealed partial class MultiplayerScreen
     private GlassPanel BuildGameSettings(UiTheme theme, ICoopRooms coop)
     {
         StackPanel column = FormColumn(theme, "Game");
-        string modeHint = HostModes.Length == 1
+        IReadOnlyList<string> modes = coop.Profile.HostModes;
+        string modeHint = modes.Count == 1
             ? "Co-op plays the mission against its guards, together. This game's other modes are not ready yet."
             : "Co-op plays the mission against its guards, together. The others play its map as an arena, the guards gone, one side against the other or everyone for themselves.";
-        _hostMode = Math.Clamp(_hostMode, 0, HostModes.Length - 1);
-        OptionCycler mode = Row(theme, "Mode", [.. HostModes.Select(MatchModes.Title)], _hostMode, modeHint);
+        _hostMode = Math.Clamp(_hostMode, 0, modes.Count - 1);
+        OptionCycler mode = Row(theme, "Mode", [.. modes.Select(MatchModes.Title)], _hostMode, modeHint);
         mode.SelectionChanged += index =>
         {
             _hostMode = index;
@@ -103,7 +97,7 @@ public sealed partial class MultiplayerScreen
 
         if (HostingCoop)
         {
-            PlayerLooks catalogue = PlayerSkins.For(Context.ActiveTitleId);
+            PlayerLooks catalogue = coop.Profile.Looks;
             List<PlayerSkin> looks = [.. catalogue.All];
             int chosen = Math.Max(0, looks.FindIndex(s => s.Id == catalogue.Own.Id));
             OptionCycler operative = Row(theme, "Operative", [.. looks.Select(static s => s.Name)], chosen, "How you appear to the others.");

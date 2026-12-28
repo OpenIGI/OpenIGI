@@ -128,73 +128,30 @@ public sealed class AiPatrolPathRegistry
         ArgumentNullException.ThrowIfNull(root);
 
         AiPatrolPathRegistry registry = new();
-        Collect(root, registry);
+        foreach (GameTask path in root.DescendantsOfType(AiTaskTypes.PatrolPath, includeSelf: true))
+        {
+            if (path.Id != GameTask.NoId)
+            {
+                registry.Add(new AiPatrolPath(path.Id, ReadCommands(path)));
+            }
+        }
+
         return registry;
     }
 
-    private static void Collect(GameTask task, AiPatrolPathRegistry registry)
-    {
-        if (IsPatrolPath(task) && task.Id != GameTask.NoId)
-        {
-            registry.Add(new AiPatrolPath(task.Id, ReadCommands(task)));
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            Collect(child, registry);
-        }
-    }
-
-    private static bool IsPatrolPath(GameTask task) =>
-        task is PatrolPathTask ||
-        string.Equals(TypeNameOf(task), AiTaskTypes.PatrolPath, StringComparison.Ordinal);
-
     private static IEnumerable<AiPatrolCommand> ReadCommands(GameTask path)
     {
-        foreach (GameTask child in path.Children)
+        foreach (GameTask child in path.ChildrenOfType(AiTaskTypes.PatrolPathCommand))
         {
-            if (TryReadCommand(child, out AiPatrolCommand command))
+            if (child is PatrolPathCommandTask typed)
             {
-                yield return command;
+                yield return typed.Step;
             }
-        }
-    }
-
-    private static bool TryReadCommand(GameTask task, out AiPatrolCommand command)
-    {
-        if (task is PatrolPathCommandTask typed)
-        {
-            command = typed.Step;
-            return true;
-        }
-
-        // A level loaded before the AI types were registered holds these as DeclaredTask, which parses the
-        // same two parameters by name. Reading both shapes keeps the registry usable either way.
-        if (task is DeclaredTask declared &&
-            string.Equals(TypeNameOf(task), AiTaskTypes.PatrolPathCommand, StringComparison.Ordinal) &&
-            declared.TryGetValue(AiPatrolCommand.KindParameter, out object? kind) &&
-            declared.TryGetValue(AiPatrolCommand.OperandParameter, out object? operand) &&
-            kind is int kindValue &&
-            operand is int operandValue)
-        {
-            command = new AiPatrolCommand((AiPatrolCommandKind)kindValue, operandValue);
-            return true;
-        }
-
-        command = default;
-        return false;
-    }
-
-    private static string TypeNameOf(GameTask task)
-    {
-        try
-        {
-            return task.Type.Name;
-        }
-        catch (InvalidOperationException)
-        {
-            // A task built outside a tree has no type; it is simply not a patrol path.
-            return string.Empty;
+            else if (child.TryGetScriptValue(AiPatrolCommand.KindParameter, out int kind) &&
+                     child.TryGetScriptValue(AiPatrolCommand.OperandParameter, out int operand))
+            {
+                yield return new AiPatrolCommand((AiPatrolCommandKind)kind, operand);
+            }
         }
     }
 }

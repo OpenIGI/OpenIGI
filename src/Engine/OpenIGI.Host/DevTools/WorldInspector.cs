@@ -282,7 +282,7 @@ internal sealed class WorldInspector(IInspectedWorld game) : IWorldInspector
     private void AddSoldiers(List<InspectableEntity> into, string needle, Vector3d eye)
     {
         _inspectorSoldiers.Clear();
-        game.Soldiers?.Snapshot(_inspectorSoldiers);
+        game.Roster?.Snapshot(_inspectorSoldiers);
 
         for (int i = 0; i < _inspectorSoldiers.Count; i++)
         {
@@ -849,6 +849,9 @@ internal interface IInspectedWorld
 
     /// <summary>Gets the soldiers.</summary>
     ISoldierBodies? Soldiers { get; }
+
+    /// <summary>Gets the level's actor queries, including actors with no uploaded mesh.</summary>
+    ISoldierRoster? Roster { get; }
 
     /// <summary>Gets the mission's registries.</summary>
     IInspectableMission? Mission { get; }

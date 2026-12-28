@@ -222,7 +222,7 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
     /// <summary>Gets or sets the active authored cutscene transform source.</summary>
     public CutsceneRuntime? Cutscenes { get; set; }
 
-    /// <summary>Forgets the ground heights the bodies were set down on, for a new level.</summary>
+    /// <summary>Forgets the ground heights the bodies were set down on, for a new level or simulation tick.</summary>
     public void ForgetGroundSnaps() => _groundSnaps.Clear();
 
     /// <summary>Puts a soldier's feet on whatever is under its declared position.</summary>
@@ -310,10 +310,7 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
     /// </remarks>
     public double SnapToGround(double x, double y, double declaredZ)
     {
-        // One collision cast and one terrain descent per distinct position per FRAME: the shadow
-        // cascades and the geometry pass each resolve every soldier's feet from the same positions,
-        // and this query was being paid once per pass. Cleared in BeginFrame, so a moved soldier is
-        // re-queried the moment the simulation actually moved it.
+        // Ground support can move underneath stationary feet. The cache lasts at most one simulation tick.
         Vector3d key = new(x, y, declaredZ);
         if (_groundSnaps.TryGetValue(key, out double cached))
         {
@@ -323,7 +320,7 @@ internal sealed class SoldierContext(IOpenIgiLogger logger)
         double snapped = Probe(Cast, Terrain, x, y, declaredZ + ProbeAboveInUnits, declaredZ - ProbeBelowInUnits) is { } found ? found.Height : declaredZ;
 
         // Cached whether or not anything was found, because "nothing is under these feet" costs the
-        // same two queries to establish as a floor does and is just as true for the rest of the frame.
+        // same two queries to establish as a floor does and is just as true for the rest of the tick.
         _groundSnaps[key] = snapped;
         return snapped;
     }

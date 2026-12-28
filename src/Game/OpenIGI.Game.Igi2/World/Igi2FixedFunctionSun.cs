@@ -72,16 +72,14 @@ public readonly record struct Igi2FixedFunctionSun(Vector3f Ambient, Vector3f Co
             : Vector3f.Zero;
 
         // A typed light is keyed as the original keys it, at the hour the first frame's camera sees.
-        if (FindTyped(levelRoot) is { } typed)
+        if (levelRoot.DescendantsAndSelf().OfType<Igi2DirlightTask>().FirstOrDefault() is { } typed)
         {
-            typed.Prepare();
-            typed.SetTime(Flow.Igi2LevelFlowTask.StartingCameraTime(levelRoot));
-            if (!typed.Children.OfType<Igi2DirlightKeyframeTask>().Any())
+            if (typed.Sample(Flow.Igi2LevelFlowTask.StartingCameraTime(levelRoot)) is not { } sample)
             {
                 return false;
             }
 
-            sun = new Igi2FixedFunctionSun(fill, typed.FrontColour, typed.Direction);
+            sun = new Igi2FixedFunctionSun(fill, sample.Front, sample.Direction);
             return true;
         }
 
@@ -94,24 +92,6 @@ public readonly record struct Igi2FixedFunctionSun(Vector3f Ambient, Vector3f Co
         return true;
     }
 
-    private static Igi2DirlightTask? FindTyped(GameTask task)
-    {
-        if (task is Igi2DirlightTask light)
-        {
-            return light;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (FindTyped(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>Turns a <c>DirlightKeyframe</c>'s two angles into the vector towards the sun.</summary>
     /// <param name="beta">The keyframe's <c>Beta</c> in radians: the elevation above the horizon.</param>
     /// <param name="gamma">The keyframe's <c>Gamma</c> in radians: the azimuth, clockwise from +X.</param>
@@ -122,9 +102,6 @@ public readonly record struct Igi2FixedFunctionSun(Vector3f Ambient, Vector3f Co
     /// <c>(cos β cos γ, −cos β sin γ, sin β)</c>. location1/level1 authors <c>Beta = 1 − 2π</c>, which
     /// is a sun 57° up, and <c>Gamma = 0.409</c>.
     /// </remarks>
-    public static Vector3f DirectionFrom(float beta, float gamma)
-    {
-        float cosBeta = SimMathF.Cos(beta);
-        return new Vector3f(cosBeta * SimMathF.Cos(gamma), -cosBeta * SimMathF.Sin(gamma), SimMathF.Sin(beta));
-    }
+    public static Vector3f DirectionFrom(float beta, float gamma) =>
+        DirectionalLightSettings.DirectionFrom(beta, gamma);
 }

@@ -5,6 +5,18 @@ using OpenIGI.Scripting.Runtime;
 
 namespace OpenIGI.Engine.Titles;
 
+/// <summary>Resolves a mission from a catalogue or from a selection captured before loading.</summary>
+/// <typeparam name="TDescriptor">The title's mission descriptor.</typeparam>
+public interface IMissionLookup<TDescriptor>
+    where TDescriptor : class
+{
+    /// <summary>Looks up a mission by id.</summary>
+    /// <param name="id">The mission id.</param>
+    /// <param name="descriptor">Receives the descriptor when one is registered.</param>
+    /// <returns><see langword="false"/> when no mission has that id.</returns>
+    bool TryGet(int id, [NotNullWhen(true)] out TDescriptor? descriptor);
+}
+
 /// <summary>A title's missions, as its own data publishes them.</summary>
 /// <typeparam name="TDescriptor">What one mission's descriptor looks like for this title.</typeparam>
 /// <remarks>
@@ -20,7 +32,7 @@ namespace OpenIGI.Engine.Titles;
 /// descriptor with a different name.
 /// </para>
 /// </remarks>
-public interface IMissionCatalogue<TDescriptor>
+public interface IMissionCatalogue<TDescriptor> : IMissionLookup<TDescriptor>
     where TDescriptor : class
 {
     /// <summary>Gets every mission, in the order the scan found them.</summary>
@@ -74,10 +86,4 @@ public interface IMissionCatalogue<TDescriptor>
     /// </para>
     /// </remarks>
     IEnumerable<TDescriptor> InProgressionOrder();
-
-    /// <summary>Looks up a mission by id.</summary>
-    /// <param name="id">The mission id.</param>
-    /// <param name="descriptor">Receives the descriptor when one is registered.</param>
-    /// <returns><see langword="false"/> when no mission has that id.</returns>
-    bool TryGet(int id, [NotNullWhen(true)] out TDescriptor? descriptor);
 }

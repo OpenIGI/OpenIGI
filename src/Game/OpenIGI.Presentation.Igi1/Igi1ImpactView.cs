@@ -27,7 +27,9 @@ internal sealed class Igi1ImpactView(RetailImpactRenderer renderer, RetailExplos
     public int Load(LoadedMission mission)
     {
         _ = explosions.Load(mission);
-        return renderer.Load(mission);
+        int models = renderer.Load(mission);
+        gameplay.Impacts.Runtime.SetMistFrameCount(renderer.MistFrameCount);
+        return models;
     }
 
     /// <inheritdoc/>
@@ -36,7 +38,7 @@ internal sealed class Igi1ImpactView(RetailImpactRenderer renderer, RetailExplos
         // The geometry pass alpha-tests decals and writes new normals. Blend over the
         // shaded body here so the weave, folds and lighting survive the stain.
         if (CombatEffectCVars.BulletMarks.Value && gameplay.Impacts.Runtime.BloodEnabled
-            && gameplay.World.SoldierPresenter is SoldierRenderer soldiers)
+            && gameplay.World.Soldiers?.Effects is SoldierRenderer soldiers)
         {
             soldiers.DrawBloodMarks(camera, projection);
         }

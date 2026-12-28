@@ -37,10 +37,9 @@ internal static class Igi1ModelLodTable
             return distances;
         }
 
-        foreach (GameTask task in tree.Root.Descendants())
+        foreach (GameTask setting in tree.Root.DescendantsOfType("ModelLODSettings"))
         {
-            if (task is not DeclaredTask { Type.Name: "ModelLODSettings" } setting
-                || !setting.TryGetValue("Model", out object? model) || model is not string name)
+            if (!setting.TryGetScriptValue<string>("Model", out var name))
             {
                 continue;
             }
@@ -49,7 +48,7 @@ internal static class Igi1ModelLodTable
             string[] names = ["Distance to LOD 1", "Distance to LOD 2", "Distance to LOD 3", "Distance to LOD 4", "Distance to cutoff"];
             for (int i = 0; i < own.Length; i++)
             {
-                float metres = setting.TryGetValue(names[i], out object? value) && value is float real ? real : 0f;
+                float metres = setting.GetScriptValueOrDefault(names[i], 0f);
                 if (i > 0 && metres < own[i - 1] / 4096f)
                 {
                     metres = own[i - 1] / 4096f;

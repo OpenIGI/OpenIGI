@@ -156,7 +156,7 @@ public static partial class SaveScript
     // The children of a task that are of a type and still stand, in order: what the original's QTask_GetFirstChildOfType and
     // QTask_GetNextSiblingOfType walk.
     private static IEnumerable<GameTask> ChildrenOfType(GameTask parent, string type, ISaveStates states) =>
-        parent.Children.Where(c => !c.IsDeleted && c.Type.Name == type && states.IsPresent(c));
+        parent.ChildrenOfType(type).Where(c => !c.IsDeleted && states.IsPresent(c));
 
     /// <summary>The write side: Serialize_SerializeHandler and what it calls.</summary>
     private sealed class Writer(ISaveStates states, IReadOnlyDictionary<GameTask, int> ids, StringBuilder text)

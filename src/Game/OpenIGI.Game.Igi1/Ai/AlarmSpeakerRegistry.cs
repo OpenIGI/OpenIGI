@@ -158,7 +158,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
     {
         ArgumentNullException.ThrowIfNull(speaker);
         return speaker.IsDestroyed
-            || (string.Equals(speaker.Task.Type.Name, WorldScene.SirenType, StringComparison.Ordinal) && Exploded?.Invoke(speaker.Task) == true);
+            || (PlacementTaskTypes.KindOf(speaker.Task) == PlacementKind.Siren && Exploded?.Invoke(speaker.Task) == true);
     }
 
     private readonly List<AlarmLightReflector> _reflectors = [];
@@ -182,7 +182,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
         {
             if (light.IsDestroyed
                 || _walkedLights.Contains(light)
-                || !string.Equals(light.Task.Type.Name, WorldScene.AlarmLightType, StringComparison.Ordinal))
+                || PlacementTaskTypes.KindOf(light.Task) != PlacementKind.AlarmLight)
             {
                 continue;
             }
@@ -202,7 +202,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
         _walkedLights.Clear();
         foreach (AlarmSpeaker light in _speakers)
         {
-            if (string.Equals(light.Task.Type.Name, WorldScene.AlarmLightType, StringComparison.Ordinal)
+            if (PlacementTaskTypes.KindOf(light.Task) == PlacementKind.AlarmLight
                 && Level.LevelTaskClass.TryAs(light.Task, walker, out AlarmLightTask? task))
             {
                 task.Light = light;
@@ -305,7 +305,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
         ArgumentNullException.ThrowIfNull(placement);
         return placement.Variants is not null
             && _byTask.TryGetValue(placement.Owner, out AlarmSpeaker? light)
-            && string.Equals(light.Task.Type.Name, WorldScene.AlarmLightType, StringComparison.Ordinal)
+            && PlacementTaskTypes.KindOf(light.Task) == PlacementKind.AlarmLight
                 ? (light.ShowsOff ? 1 : 0)
                 : -1;
     }
@@ -315,7 +315,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
     public bool IsLightGone(GameTask task) =>
         _byTask.TryGetValue(task, out AlarmSpeaker? light)
         && light.IsDestroyed
-        && string.Equals(light.Task.Type.Name, WorldScene.AlarmLightType, StringComparison.Ordinal);
+        && PlacementTaskTypes.KindOf(light.Task) == PlacementKind.AlarmLight;
 
     /// <summary>Gets whether a task is one of the level's speakers, whose sound the mission's audio keeps.</summary>
     /// <param name="task">The task.</param>
@@ -347,7 +347,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
                 continue;
             }
 
-            if (string.Equals(speaker.Task.Type.Name, "AlarmLight", StringComparison.Ordinal))
+            if (PlacementTaskTypes.KindOf(speaker.Task) == PlacementKind.AlarmLight)
             {
                 if (string.Equals(placement.MagicTaskTypeName, ReflectorTaskType, StringComparison.Ordinal))
                 {
@@ -369,7 +369,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
                 continue;
             }
 
-            if (!string.Equals(speaker.Task.Type.Name, WorldScene.SecurityCameraType, StringComparison.Ordinal)
+            if (PlacementTaskTypes.KindOf(speaker.Task) != PlacementKind.SecurityCamera
                 || !string.Equals(placement.Instance.Name, CameraModelName(speaker.Task), StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -535,7 +535,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
     private void Collect(GameTask task)
     {
         if (task is DeclaredTask sirenTask
-            && string.Equals(task.Type.Name, WorldScene.SirenType, StringComparison.Ordinal))
+            && PlacementTaskTypes.KindOf(task) == PlacementKind.Siren)
         {
             // Retail Siren's QVM declaration supplies these explicitly. The visual comes from Model;
             // its destruction path clears that model when Destroyed model is empty, plays Explosion
@@ -553,7 +553,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
                 CanBeDestroyed: false));
         }
         else if (task is DeclaredTask declared
-            && string.Equals(task.Type.Name, "AlarmLight", StringComparison.Ordinal))
+            && PlacementTaskTypes.KindOf(task) == PlacementKind.AlarmLight)
         {
             // The parameter names are the level data's own declarations, so they are matched by
             // what they say rather than by a hardcoded position: the expression parameter names
@@ -565,7 +565,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
             Add(new AlarmSpeaker(declared, FirstPosition(declared), expression, siren, destruction));
         }
         else if (task is DeclaredTask camera
-            && string.Equals(task.Type.Name, "SCamera", StringComparison.Ordinal))
+            && PlacementTaskTypes.KindOf(task) == PlacementKind.SecurityCamera)
         {
             // Detection and movement loops belong to SecurityCameraRegistry's lens state machine.
             // This entry remains as the exact-task damage/destruction proxy used by weapon traces.
@@ -578,7 +578,7 @@ public sealed class AlarmSpeakerRegistry : World.ILevelReset, Saves.ISavedStateS
                 FollowsAnyAlarm: false));
         }
         else if (task is DeclaredTask conditionalSound
-            && string.Equals(task.Type.Name, "ConditionalSound", StringComparison.Ordinal))
+            && PlacementTaskTypes.KindOf(task) == PlacementKind.ConditionalSound)
         {
             // ConditionalSound is an audio-only positional emitter. The live retail Mission 1 object
             // commit log contains no loudspeaker or AlarmLight object for these tasks, so there is no

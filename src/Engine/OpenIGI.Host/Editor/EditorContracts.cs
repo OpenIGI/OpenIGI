@@ -170,6 +170,9 @@ public interface IEditorHost
     /// <summary>Gets the running game.</summary>
     GameTitle Title { get; }
 
+    /// <summary>Gets the active game's level conventions and supported editing operations.</summary>
+    Game.Hosting.MissionAuthoring Authoring { get; }
+
     /// <summary>Gets the games this build runs that are installed, the running one among them.</summary>
     IReadOnlyList<GameTitle> InstalledTitles { get; }
 
@@ -348,8 +351,8 @@ public interface IEditorHost
     /// </summary>
     /// <param name="path">Where the task is: each step an index under the level (then under that child) and the type there.</param>
     /// <param name="values">The task's own <c>Task_New</c> call, compiled, without its children.</param>
-    /// <param name="fromSceneSeconds">When in the previewed scene the change can first act: positive infinity for one only
-    /// the camera shows, null for one that can act from the level's start.</param>
+    /// <param name="fromSceneSeconds">The earliest scene time known to the editor. Positive infinity lets the game decide
+    /// whether a camera change needs replay. Null means the change can act from the level's start.</param>
     /// <returns>Null when the level took it; otherwise why not, and the level has to be loaded again to take it.</returns>
     string? ApplyLiveEdit(IReadOnlyList<(int Index, string Type)> path, ReadOnlyMemory<byte> values, double? fromSceneSeconds) =>
         "This game cannot take changes in a running level.";

@@ -213,6 +213,16 @@ public sealed class Igi1Computer
         IsDragging = false;
     }
 
+    internal void ReleaseLevel()
+    {
+        Close();
+        MapStartTask = null;
+        MapPosition = default;
+        Limit = null;
+        Objectives = null;
+        Saves = null;
+    }
+
     /// <summary>Asks for another screen, which comes up at the start of the next tick (<c>0x46B4E0</c>).</summary>
     /// <param name="screen">The screen.</param>
     public void SetScreen(ComputerScreenKind screen) => _nextScreen = screen;

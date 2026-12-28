@@ -108,15 +108,12 @@ public sealed partial class GameHost
             GBuffer: (_gi.EffectiveLighting != LightingModel.Dynamic
                     ? GBufferLayout.BakedLighting
                     : GBufferLayout.Compact)
-                | (wantsTemporal || PostCVars.MotionBlur.Value > 0f
+                | (wantsTemporal || CameraMotionBlur > 0f
                     ? GBufferLayout.MotionVectors
                     : GBufferLayout.Compact));
 
         return sceneTarget;
     }
-
-    /// <summary>How far into night the sweep has to be for the soldiers to count it night: half way.</summary>
-    private const float SoldiersNightfall = 0.5f;
 
     private void ResetMissionLighting(int missionId, float requestedHour)
     {
@@ -169,13 +166,6 @@ public sealed partial class GameHost
         // of the outdoor clock without changing the hour used by AI and mission logic.
         float exposureNight = _timeOfDay.Sunless ? 0f : _timeOfDay.DayNight.Nightfall;
         ExposureCVars.Nightfall.Value = exposureNight;
-
-        // And for the soldiers, who light torches by it: night once the sweep is more night than day. A pinned sun stops the
-        // clock, and leaves them the night or day their level was made as.
-        if (_options.SunDirection is null)
-        {
-            _soldiers?.Night = _timeOfDay.DayNight.Nightfall >= SoldiersNightfall;
-        }
 
         // And what the LEVEL says about its own darkness, which the adaptation cannot work out
         // for itself: a scene lit dimly all over reads to it as a correctly-exposed dark subject.

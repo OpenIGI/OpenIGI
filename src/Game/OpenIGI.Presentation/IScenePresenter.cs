@@ -46,7 +46,11 @@ public readonly record struct ScenePresentationRequest(
     Func<string, MefModel?> Models,
     Func<string, int, string?> MaterialTextures,
     IOpenIgiLogger Logger,
-    Engine.Titles.IServiceCatalog? Services = null);
+    Engine.Titles.IServiceCatalog? Services = null)
+{
+    /// <summary>Gets the level's CPU geometry for presenters sharing authored scene data with simulation.</summary>
+    public Game.World.IWorldGeometry? Geometry { get; init; }
+}
 
 /// <summary>What one frame needs in order to draw a title's foliage.</summary>
 /// <param name="Camera">Where the trees are seen from.</param>

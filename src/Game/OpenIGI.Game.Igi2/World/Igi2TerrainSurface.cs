@@ -804,9 +804,7 @@ public sealed class Igi2TerrainSurface
         ArgumentNullException.ThrowIfNull(resources);
         return PerLevel.GetValue(levelRoot, root =>
         {
-            IresArchive? heightmaps = resources.TryLoad(ArchiveResourceName, out ReadOnlyMemory<byte> bytes)
-                ? IresArchive.Read(bytes)
-                : null;
+            resources.TryLoadArchive(ArchiveResourceName, out IresArchive? heightmaps);
             return Build(root, heightmaps, logger);
         });
     }

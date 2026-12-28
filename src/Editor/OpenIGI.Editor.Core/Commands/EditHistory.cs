@@ -16,6 +16,12 @@ public sealed class EditHistory
     /// <summary>Raised after anything that changes the history or the document through it.</summary>
     public event Action? Changed;
 
+    /// <summary>
+    /// Gets the revision of the document and its save point. Even a change merged into the previous
+    /// command invalidates work prepared in the background from the previous revision.
+    /// </summary>
+    public long Revision { get; private set; }
+
     /// <summary>Gets the applied commands, oldest first: what the history panel lists.</summary>
     public IReadOnlyList<IEditorCommand> Done => _done;
 
@@ -67,7 +73,7 @@ public sealed class EditHistory
 
         DropRedo();
         _mergeOpen = true;
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     /// <summary>
@@ -99,7 +105,7 @@ public sealed class EditHistory
         command.Undo();
         _undone.Add(command);
         _mergeOpen = false;
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -117,7 +123,7 @@ public sealed class EditHistory
         command.Apply();
         _done.Add(command);
         _mergeOpen = false;
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -127,7 +133,7 @@ public sealed class EditHistory
         _savePoint = _done.Count > 0 ? _done[^1] : null;
         _savePointLost = false;
         _mergeOpen = false;
-        Changed?.Invoke();
+        NotifyChanged();
     }
 
     /// <summary>Forgets the whole history, as when a different document is opened.</summary>
@@ -139,6 +145,12 @@ public sealed class EditHistory
         _savePoint = null;
         _savePointLost = false;
         _mergeOpen = false;
+        NotifyChanged();
+    }
+
+    private void NotifyChanged()
+    {
+        Revision++;
         Changed?.Invoke();
     }
 
@@ -178,7 +190,7 @@ public sealed class EditHistory
 
         if (commands.Count > 0)
         {
-            Changed?.Invoke();
+            NotifyChanged();
         }
     }
 }

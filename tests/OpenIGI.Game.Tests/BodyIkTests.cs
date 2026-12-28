@@ -23,6 +23,18 @@ public sealed class BodyIkTests(ITestOutputHelper output)
 
     private static readonly FootGround Flat = new(true, 0f, Vector3f.UnitZ);
 
+    [Theory]
+    [InlineData(0.125)]
+    [InlineData(-0.125)]
+    public void Foot_hits_use_the_turned_world_frame_and_keep_small_height_differences(double step)
+    {
+        BodyFrame frame = BodyFrame.FromWorld(new Matrix3f(0, -1, 0, 1, 0, 0, 0, 0, 1));
+        Assert.Equal(4096f, frame.Metre);
+        const double ground = 12345678.0;
+        FootGround foot = FootGround.FromWorld(frame, ground, ground + step, new Vector3f(-0.6f, 0f, 0.8f));
+        Assert.Equal(new FootGround(true, (float)step, new Vector3f(0f, 0.6f, 0.8f)), foot);
+    }
+
     /// <summary>On flat ground, all the way in, the feet and hips are where the clip has them.</summary>
     [Fact]
     public void On_flat_ground_the_pose_is_the_clips()

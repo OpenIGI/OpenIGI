@@ -22,7 +22,8 @@ internal sealed class Igi1WorldView(Igi1Gameplay gameplay) : IMissionWorldView, 
     /// <inheritdoc/>
     public bool TryHeldWeapon(out int shotSequence)
     {
-        if (gameplay.World.Player is { } player && player.Weapons?.HideFirstPersonWeapon != true)
+        if (gameplay.World.Player is { HeldWeaponType.GunModel.Length: > 0, HandsOnBomb: false } player
+            && player.Weapons?.HideFirstPersonWeapon != true)
         {
             shotSequence = player.ShotSequence;
             return true;

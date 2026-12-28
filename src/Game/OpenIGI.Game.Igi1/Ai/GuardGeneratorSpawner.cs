@@ -45,9 +45,8 @@ internal sealed class GuardGeneratorSpawner(
     /// <summary>Gets or sets the expressions a generator's <c>Generate guards</c> condition is evaluated with.</summary>
     public LevelExpressionRuntime? GuardExpressions { get; set; }
 
-    /// <summary>Gets or sets what prepares a generator's replacement guard to be drawn, and says whether it could.</summary>
-    /// <remarks>It is given who asks, for what it reports; the group the body is drawn in; the new body; and the one it replaces.</remarks>
-    public Func<string, SoldierModelGroup, SoldierAgent, SoldierAgent, bool>? SpawnedBody { get; set; }
+    /// <summary>Notifies observers after a replacement has joined the simulation.</summary>
+    public Action<SoldierModelGroup, SoldierAgent>? SpawnedBody { get; set; }
 
     /// <summary>Connects each retail GuardGenerator to the one authored soldier subtree it owns.</summary>
     public void PrepareGuardGenerators(GameTask? levelRoot)
@@ -119,9 +118,6 @@ internal sealed class GuardGeneratorSpawner(
             return;
         }
 
-        // Publish the first authored life immediately, but do not consume a bounded replacement
-        // until its mesh and runtime subtree have actually been created. A transient upload failure
-        // must leave the generator eligible to retry on the next tick.
         GuardSpawnDecision decision = generator.Advance(isOn, childIsDead: false);
         if (decision == GuardSpawnDecision.FirstSpawn)
         {
@@ -220,10 +216,6 @@ internal sealed class GuardGeneratorSpawner(
     }
 
     /// <summary>Clones a fresh Human/HumanAI subtree while leaving the killed body in the world.</summary>
-    /// <remarks>
-    /// The replacement is made only once its renderer, when there is one, has its drawing ready (<see cref="SpawnedBody"/>):
-    /// a transient upload failure leaves the generator free to try again next tick.
-    /// </remarks>
     private SoldierView? SpawnGeneratedGuard(GuardGeneratorTask generator, SoldierView deadView, SoldierAgent deadAgent, SoldierModelGroup group, int? runtimeId = null)
     {
         if (!_context.Brains.TryGetValue(deadView, out Igi1HumanAi? deadBrain))
@@ -234,10 +226,7 @@ internal sealed class GuardGeneratorSpawner(
 
         float markerScale = deadView.DetectorMarkerScaleMetres;
         AiCombatParameters? combat = deadView.Combat;
-        if (Clone(generator.Name, deadView, deadBrain, deadAgent, group, runtimeId ?? _context.NewRuntimeId(), cutsceneActor: false, markerScale, combat) is not { } freshView)
-        {
-            return null;
-        }
+        SoldierView freshView = Clone(deadView, deadBrain, deadAgent, group, runtimeId ?? _context.NewRuntimeId(), cutsceneActor: false, markerScale, combat);
 
         // 0x487EE0 deletes the dead child (0x4015F0) as it clones the next; its body has already left the world. The task it
         // stood for is the replacement's, so the human list keeps it.
@@ -291,26 +280,16 @@ internal sealed class GuardGeneratorSpawner(
         _context.ViewsByTask.Clear();
         foreach ((SoldierView view, Igi1HumanAi brain, SoldierAgent agent, SoldierModelGroup group, float markerScale, AiCombatParameters? combat, GuardGeneratorTask? generator) in old)
         {
-            SoldierView? fresh = Clone(view.Soldier.Name, view, brain, agent, group, brain.RuntimeId, agent.IsCutsceneActor, markerScale, combat);
-            if (fresh is null)
-            {
-                _context.Logger.Warning(SoldierContext.LogCategory, $"{view.Soldier.Name} could not be made afresh, and is gone from the level.");
-            }
-
-            if (generator is not null && fresh is not null)
+            SoldierView fresh = Clone(view, brain, agent, group, brain.RuntimeId, agent.IsCutsceneActor, markerScale, combat);
+            if (generator is not null)
             {
                 GuardGenerators[generator] = fresh;
-            }
-            else if (generator is not null)
-            {
-                GuardGenerators.Remove(generator);
             }
         }
     }
 
     // The clone itself (0x488000): a new body, health, gun and mind for a soldier's task, wired as the one it replaces was.
-    private SoldierView? Clone(
-        string asker,
+    private SoldierView Clone(
         SoldierView deadView,
         Igi1HumanAi deadBrain,
         SoldierAgent deadAgent,
@@ -338,11 +317,6 @@ internal sealed class GuardGeneratorSpawner(
             CarriedWeaponType = carried,
             AmmoInClip = carried?.RoundsPerClip ?? 0,
         };
-        if (SpawnedBody is { } drawing && !drawing(asker, group, freshAgent, deadAgent))
-        {
-            return null;
-        }
-
         group.Add(freshAgent);
 
         // The clone's task is the one the body left; putting it in the world sets +3318 again (0x460950), and a new Human
@@ -376,6 +350,7 @@ internal sealed class GuardGeneratorSpawner(
         freshBrain.SetDefaultTarget(_context.PlayerTarget);
         _context.Register(freshView, freshBrain);
         _enlist(freshView);
+        SpawnedBody?.Invoke(group, freshAgent);
         return freshView;
     }
 }

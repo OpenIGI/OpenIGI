@@ -100,7 +100,7 @@ internal sealed class PatrolPaths(MissionWorkspace workspace)
             return null;
         }
 
-        Dictionary<int, Vector3d> nodes = graph.Nodes.Where(static n => n.PositionRecord >= 0).ToDictionary(static n => n.Id, n => MissionGraphs.ToWorldMetres(graphTask, n.Position));
+        Dictionary<int, Vector3d> nodes = graph.Nodes.Where(static n => n.PositionRecord >= 0).ToDictionary(static n => n.Id, n => workspace.Graphs.Coordinates.ToWorldMetres(graphTask, n.Position));
         List<PatrolLeg> legs = [];
         List<PatrolStop> stops = [];
         List<(Vector3d, Vector3d)> looks = [];

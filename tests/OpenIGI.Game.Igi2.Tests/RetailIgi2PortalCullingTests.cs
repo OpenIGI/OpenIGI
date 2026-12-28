@@ -300,7 +300,7 @@ public sealed class RetailIgi2PortalCullingTests
             }
         }
 
-        Assert.Equal(866, starts);
+        Assert.Equal(RetailIgi2SectorTests.ShippedSectors, starts);
     }
 
     private static bool Outside(int vertex, MefPortal portal) =>

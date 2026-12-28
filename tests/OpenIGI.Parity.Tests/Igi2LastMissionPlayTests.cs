@@ -31,6 +31,7 @@ namespace OpenIGI.Parity.Tests;
 /// front of it and worked with the activate key, in the order the level's script chains them, until the host reports the mission
 /// completed.
 /// </summary>
+[Collection(ParityGroup.Name)]
 public sealed class Igi2LastMissionPlayTests
 {
     private const int LastMission = 36;

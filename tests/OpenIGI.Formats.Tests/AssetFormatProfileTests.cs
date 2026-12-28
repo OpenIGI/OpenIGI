@@ -8,6 +8,13 @@ namespace OpenIGI.Formats.Tests;
 /// </summary>
 public sealed class AssetFormatProfileTests
 {
+    [Fact]
+    public void Animation_entries_are_whole_sets_or_individual_clips()
+    {
+        Assert.False(AssetFormatProfile.Igi1.UsesIndividualAnimationClips);
+        Assert.True(AssetFormatProfile.Igi2.UsesIndividualAnimationClips);
+    }
+
     /// <summary>
     /// The mesh version is the one format where the two games genuinely disagree: I.G.I. 1 ships 0.10
     /// and I.G.I. 2 ships 0.16, so each refuses the other's models.

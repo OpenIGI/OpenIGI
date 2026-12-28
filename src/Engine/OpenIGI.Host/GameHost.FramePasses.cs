@@ -31,8 +31,9 @@ public sealed partial class GameHost
         // Closed rather than dropped: it owns a worker that may be part way through building the
         // outgoing game's backdrop, and the replacement below would otherwise race it.
         state.PreviewLoader?.Dispose();
-        state.PreviewLoader = new MissionPreviewLoader(
-            _gamePath, _missions, _mission.MagicObjects, _baked.ProbeCache, _menuCameras, _previewContext, _logger, _work);
+        _backdropAwaitingFiles = null;
+        _menuFlow.PendingPreviewMissionId = null;
+        state.PreviewLoader = CreatePreviewLoader(_menuCameras);
 
         if (state.ShellHost is not null && state.ShellTypography is not null && state.Saves is not null)
         {
@@ -292,8 +293,13 @@ public sealed partial class GameHost
             // several hundred milliseconds -- has moved onto the preview worker; see AdoptPreview.
             if (_entry.WantsPromotion)
             {
-                if (_menuBackdrop.Preview is { } entering && PromoteBackdrop(entering))
+                if (_menuBackdrop.Preview is { } entering)
                 {
+                    if (!PromoteBackdrop(entering))
+                    {
+                        StartMission(entering.MissionId);
+                    }
+
                     _entry.NotifyPromoted();
                 }
                 else
@@ -342,14 +348,10 @@ public sealed partial class GameHost
                 }
             }
 
-            // The shot's own smear, from its own movement; handed back to the player's setting after.
-            ApplyEntryMotionBlur();
-
             if (_entry.Phase == MissionEntryPhase.Done)
             {
                 _entry.Reset();
                 _soldiers?.HidePlayerBody();
-                ApplyGameplayMotionBlur();
                 ReportWatchedFramePassesIn(1);
 
                 // The eye is drawn between its last two ticks, and it has just been somewhere else
@@ -404,7 +406,6 @@ public sealed partial class GameHost
                     state.Shell.ClosePauseMenu();
                     _menuFlow.MenuMode = false;
                     _menuFlow.PauseMenu = false;
-                    ApplyGameplayMotionBlur();
                     StartMission(_missionCycleMission);
                 }
             }
@@ -484,26 +485,16 @@ public sealed partial class GameHost
         }
     }
 
-    /// <summary>Advances the day and the lamps on real elapsed time.</summary>
+    /// <summary>Advances the manual lighting controls and lamp fades on real elapsed time.</summary>
     private void AdvanceWorldClocks()
     {
-        // The day/night cycle is advanced on every pass, on real elapsed time, so holding [ or ] sweeps
-        // the sun smoothly whatever the frame rate -- the same reasoning the camera below is advanced by.
-        // The keyboard's own capture flag keeps the console's typing out of it.
-        //
-        // The automatic cycle, on top of the scrub, runs only while a mission is actually being played:
-        // Menu mode covers the front end and the pause menu alike, and neither is time the player is
-        // spending in the level. The cycle banks the paused seconds nowhere, so coming back does not
-        // release a jump in the sun.
+        // The active mission supplies the automatic cycle on simulation ticks. Debug scrubbing and
+        // rotation adjust only the sky, including while a menu is open.
         {
             int dayNightNow = _loop.TimeSource.Milliseconds;
             float dayNightElapsed = Math.Clamp((dayNightNow - _dayNightMilliseconds) / 1000f, 0f, 0.1f);
             _dayNightMilliseconds = dayNightNow;
-            bool clockRuns = ExposureCVars.DayNightCycle.Value && !_menuFlow.MenuMode && _session.Mission is not null;
-            _timeOfDay.DayNight.Update(
-                _window.Input.Keyboard,
-                dayNightElapsed,
-                clockRuns ? ExposureCVars.DayLength.Value * 60f : 0f);
+            _timeOfDay.DayNight.Update(_window.Input.Keyboard, dayNightElapsed);
         }
 
         // The level's lamps, on every pass and on real elapsed time, for exactly the reasons the sweep
@@ -755,7 +746,7 @@ public sealed partial class GameHost
                 WriteLightingDump(lightingDumpPath);
             }
 
-            _soldiers?.LogAiSummary();
+            ActorRoster?.LogAiSummary();
             state.Running = false;
         }
     }

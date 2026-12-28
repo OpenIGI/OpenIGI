@@ -34,8 +34,6 @@ public static partial class ArenaGates
     /// <summary>A stand nearer its switch than this, across the ground, is the switch's own post, mirrored with it.</summary>
     public const double StandReach = 1.5 * WorldUnits.PerMetre;
 
-    private const string DoorType = "Door";
-    private const string SwitchType = "Switch";
     private const string OpenExpression = "Open door expression";
     private const string CloseExpression = "Close door expression";
 
@@ -53,7 +51,7 @@ public static partial class ArenaGates
     {
         ArgumentNullException.ThrowIfNull(root);
         TaskTree tree = root.Tree;
-        List<DeclaredTask> doors = [.. root.Descendants().OfType<DeclaredTask>().Where(static t => t.Type.Name == DoorType)];
+        List<DeclaredTask> doors = [.. root.Descendants().OfType<DeclaredTask>().Where(static t => PlacementTaskTypes.KindOf(t) == PlacementKind.Door)];
 
         // Each door the switches open, and the switches; doors sharing a switch are one gate.
         Dictionary<DeclaredTask, List<DeclaredTask>> switchesOf = new(ReferenceEqualityComparer.Instance);
@@ -62,7 +60,7 @@ public static partial class ArenaGates
             List<DeclaredTask> switches = [.. SwitchIds(Text(door, OpenExpression))
                 .Select(tree.FromId)
                 .OfType<DeclaredTask>()
-                .Where(static s => s.Type.Name == SwitchType)
+                .Where(static s => PlacementTaskTypes.KindOf(s) == PlacementKind.Switch)
                 .Distinct()];
             if (switches.Count > 0)
             {
@@ -199,7 +197,7 @@ public static partial class ArenaGates
         // A post the switch is mounted on (an EditRigidObj it is the child of, standing just by it): mirrored too, its own
         // parent's child, and the switch made on it.
         GameTask under = parent;
-        if (parent is DeclaredTask { Type.Name: "EditRigidObj" } stand
+        if (parent is DeclaredTask stand && PlacementTaskTypes.KindOf(stand) == PlacementKind.RigidObject
             && stand.Parent is { } standParent
             && Position(stand, "Position") is { } standAt
             && Position(original, "Position") is { } switchAt
@@ -219,7 +217,7 @@ public static partial class ArenaGates
     // A copy put where the original stands mirrored across the gate's line, turned as the mirror turns its facing.
     private static bool Place(DeclaredTask copy, DeclaredTask original, Vector3d origin, Vector3d normal)
     {
-        string positionName = original.Type.Name == DoorType ? "Position start" : "Position";
+        string positionName = PlacementTaskTypes.KindOf(original) == PlacementKind.Door ? "Position start" : "Position";
         if (Position(original, positionName) is not { } at
             || !original.TryGetValue("Orientation", out object? angles) || angles is not Vector3f euler
             || Math.Abs(euler.X) > 1e-4f || Math.Abs(euler.Y) > 1e-4f)

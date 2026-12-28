@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Numerics;
 using OpenIGI.Game.World;
+using OpenIGI.Game.Igi1.Player;
 using Xunit;
 using OpenIGI.Game.Igi1.World;
 
@@ -8,6 +9,43 @@ namespace OpenIGI.Game.Tests;
 /// <summary>The ballistic option's impact sounds: the material's own six, retail's pick and limit.</summary>
 public sealed class BulletImpactSoundTests
 {
+    private sealed class Stage(bool heard, GameMaterialRegistry materials) : IIgi1SoundStage
+    {
+        public bool IsHeard => heard;
+        public int Tick { get; set; }
+        public IgiRandom SoundRandom { get; } = new();
+        public GameMaterialRegistry Materials => materials;
+        public PlayerCamera? Player => null;
+        public int Played { get; private set; }
+
+        public void Play(string definition, Vector3d? positionInUnits, float pitch, int priority, float gain = 1f) => Played++;
+    }
+
+    [Fact]
+    public void A_silent_installation_keeps_the_same_impact_choices_and_quiet_windows()
+    {
+        GameMaterialRegistry materials = new();
+        materials.Add(new GameMaterial { Index = 6, Name = "Metal", BulletSounds = ["bul_metal_nrm_1"] });
+        Stage output = new(true, materials);
+        Stage silent = new(false, materials);
+        Igi1HumanSounds heard = new(output);
+        Igi1HumanSounds muted = new(silent);
+        var initial = output.SoundRandom.State;
+        for (int tick = 1; tick <= 60; tick++)
+        {
+            output.Tick = silent.Tick = tick;
+            heard.PlayBulletImpact(default, struckHuman: false, surfaceMaterial: 6);
+            muted.PlayBulletImpact(default, struckHuman: false, surfaceMaterial: 6);
+            Assert.Equal(output.SoundRandom.State, silent.SoundRandom.State);
+        }
+        Assert.NotEqual(initial, silent.SoundRandom.State);
+        Assert.Equal(0, silent.Played);
+        if (Igi1GameplayCVars.ImpactSounds.Value)
+        {
+            Assert.True(output.Played > 0);
+        }
+    }
+
     private static readonly string[] RetailRicochetSounds =
         ["riccochet_1", "riccochet_2", "riccochet_3", "riccochet_4"];
 

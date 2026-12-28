@@ -72,23 +72,17 @@ public sealed class RetailIgi2SaveGameTests
     /// <summary>
     /// Every save the retail game made of a mission is read onto that mission's level, and each task whose state this game keeps is
     /// read to exactly the end of its arguments: a list here that is a field short or long of retail's shows as a misread. The
-    /// mission is the twelfth, or the one <c>IGI2_SAVE_MISSION</c> names (location times ten plus level), so each can be put through
-    /// it, one a process.
+    /// default mission is 12, falling back to 11 on a new profile. Set <c>IGI2_SAVE_MISSION</c> to name a specific mission.
     /// </summary>
     /// <remarks>
     /// The level is built without its humans' bodies, so the humans and their minds, which read nothing without one, are left out.
     /// </remarks>
-    [RequiresTitleDataFact("igi2")]
+    [RequiresIgi2SaveFact]
     public void Retail_saves_of_a_mission_read_to_the_end()
     {
-        int mission = int.TryParse(Environment.GetEnvironmentVariable("IGI2_SAVE_MISSION"), out int named) ? named : 12;
-        string folder = Path.Combine(GameDataSource.Igi2.RequireRoot(), "savegames");
-        string[] files = Directory.Exists(folder) ? Directory.GetFiles(folder, $"0-0-{mission}-*.igi2save") : [];
-        if (files.Length == 0)
-        {
-            return;
-        }
-
+        int mission = RetailSaveFiles.SelectedMission;
+        string[] files = RetailSaveFiles.Find(RetailSaveFiles.Slots(mission));
+        Assert.NotEmpty(files);
         List<string> misread = [];
         foreach (string file in files)
         {

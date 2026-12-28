@@ -3,7 +3,6 @@ using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.Physics;
-using OpenIGI.Game.Weapons;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
@@ -32,9 +31,6 @@ namespace OpenIGI.Presentation.Igi1;
 internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
 {
     internal PlayerSkin? Detail { get; init; }
-
-    /// <summary>The soldier as the shots find it, made the first time one looks.</summary>
-    public IShootableBody? Body { get; set; }
 
     /// <summary>The soldier this draws: who it is, where it spawned, what it is armed with.</summary>
     public SoldierAgent Agent { get; } = agent;
@@ -110,12 +106,7 @@ internal sealed class SoldierMember(SoldierAgent agent, MeshHandle mesh)
     /// <summary>
     /// The simulated corpse, or <see langword="null"/> while alive or still drawn by a death clip.
     /// </summary>
-    /// <remarks>
-    /// Presentation only. The soldier's brain still runs its retail death — same tick, same
-    /// authoritative position, same consequences for the guards around it — and this replaces
-    /// nothing but the pose that reaches the skinner.
-    /// </remarks>
-    public RagdollBody? Ragdoll { get; set; }
+    public RagdollBody? Ragdoll => Agent.Ragdoll;
 
     /// <summary>Whether the animated mesh took a new pose since the last frame's bookkeeping.</summary>
     /// <remarks>

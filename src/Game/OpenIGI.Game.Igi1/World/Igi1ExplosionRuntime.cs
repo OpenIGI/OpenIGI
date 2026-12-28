@@ -141,15 +141,7 @@ public sealed class Igi1ExplosionRuntime : IExplosionScene
     }
 
     /// <summary>Gets the stream explosions draw from.</summary>
-    public IgiRandom Random { get; private set; }
-
-    /// <summary>Draws from the level's one stream from now on, as every retail effect does.</summary>
-    /// <param name="random">The level stream.</param>
-    public void UseRandom(IgiRandom random)
-    {
-        ArgumentNullException.ThrowIfNull(random);
-        Random = random;
-    }
+    public IgiRandom Random { get; }
 
     /// <summary>Gets the particle module the smoke is made in.</summary>
     public Particle2DModule? Particles { get; }

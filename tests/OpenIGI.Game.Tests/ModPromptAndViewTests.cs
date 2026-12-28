@@ -95,9 +95,25 @@ public sealed class ModPromptAndViewTests
             return eye;
         });
 
-        Assert.Equal(eye, Igi1Viewpoint.TakenEye(mission, 0.25f, NullLogger.Instance));
+        Assert.Equal(eye, Igi1Viewpoint.TakenEye(mission.ModCamera, 0.25f, NullLogger.Instance));
         Assert.Equal(0.25f, asked);
-        Assert.Null(Igi1Viewpoint.TakenEye(new MissionWorld(), 0.25f, NullLogger.Instance));
+        Assert.Null(Igi1Viewpoint.TakenEye(new ModCamera(), 0.25f, NullLogger.Instance));
+    }
+
+    [Fact]
+    public void A_failed_visual_callback_does_not_remove_its_replacement_or_enter_a_checkpoint()
+    {
+        MissionWorld mission = new();
+        ViewTakeover replacement = new(_ => default);
+        mission.ViewTakeover = new ViewTakeover(_ =>
+        {
+            mission.ViewTakeover = replacement;
+            throw new InvalidOperationException("old camera");
+        });
+
+        Assert.Null(Igi1Viewpoint.TakenEye(mission.ModCamera, 1f, NullLogger.Instance));
+        Assert.Same(replacement, mission.ViewTakeover);
+        Assert.False(Hosting.SimulationBoundary.Level.IsState(typeof(ModCamera)));
     }
 
     [Fact]
@@ -106,7 +122,7 @@ public sealed class ModPromptAndViewTests
         MissionWorld mission = new() { ViewTakeover = new ViewTakeover(_ => throw new InvalidOperationException("broken")) };
         MemorySink log = new();
 
-        Assert.Null(Igi1Viewpoint.TakenEye(mission, 1f, log));
+        Assert.Null(Igi1Viewpoint.TakenEye(mission.ModCamera, 1f, log));
         Assert.Null(mission.ViewTakeover);
         Assert.Equal("A view takeover's eye failed: broken", Assert.Single(log.Snapshot()).Message);
     }

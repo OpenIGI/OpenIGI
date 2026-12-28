@@ -175,6 +175,15 @@ public sealed class BombKitTests(ITestOutputHelper output)
         output.WriteLine($"charge {metres * 1000:0.0} mm from where the sequel holds it mid-plant");
         Assert.True(metres < 0.01, $"the charge is {metres * 1000:0} mm from where the sequel holds it");
 
+        // Check the handoff on the authored re-link, even when the frame lands exactly on it.
+        int release = clip.Links.First(link => link.AttachObject == 0 && link.Bone < 0).Time;
+        Assert.Equal(17_120, release);
+        const int animation = OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.FirstPersonPlant;
+        Assert.Contains(OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.InHand(PoseAt(release - 1), animation, release - 1),
+            part => part.Model == BombKit.HeldModel);
+        Assert.DoesNotContain(OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.InHand(PoseAt(release), animation, release),
+            part => part.Model == BombKit.HeldModel);
+
         // At the plant's end it has been set down.
         float end = OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.FirstPersonTime(float.MaxValue);
         Assert.DoesNotContain(OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.InHand(PoseAt(end), OpenIGI.Game.Igi1.Multiplayer.Igi1BombAnimations.FirstPersonPlant, end), p => p.Model == BombKit.HeldModel);

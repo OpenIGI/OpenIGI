@@ -113,7 +113,7 @@ public static class Igi1LevelModifiers
 
         foreach (GenericPickup pickup in pickups)
         {
-            if (!string.Equals(pickup.Task.Type.Name, "AmmoPickup", StringComparison.Ordinal)
+            if (!PickupTask.IsAmmunition(pickup.Task)
                 || !pickup.Task.TryGetValue("ID", out object? raw) || raw is not string id)
             {
                 continue;
@@ -219,11 +219,10 @@ public static class Igi1LevelModifiers
 
         // Guns and medipacks among themselves, boxes of rounds among themselves: each lies where one of its own kind lay, so
         // nothing is put where the level had no room for it.
-        foreach (string kind in (string[])["GunPickup", "AmmoPickup"])
+        foreach (PlacementKind kind in (PlacementKind[])[PlacementKind.GunPickup, PlacementKind.AmmoPickup])
         {
-            // The pickups have no class of their own: their parameters are read and written by name, as the level declares them.
             List<GameTask> pickups = [.. root.Descendants().Where(t =>
-                string.Equals(t.Type.Name, kind, StringComparison.Ordinal) && !named.IsNamed(t) && t.TryGetScriptValue("Position", out _))];
+                PlacementTaskTypes.KindOf(t) == kind && !named.IsNamed(t) && t.TryGetScriptValue("Position", out _))];
             if (pickups.Count < 2)
             {
                 continue;

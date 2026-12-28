@@ -9,8 +9,9 @@ public static class SessionTools
     private const string Group = "session";
 
     /// <summary>Gets the tools.</summary>
+    /// <param name="canCreateBlank">Whether a new mission can start from bare ground.</param>
     /// <returns>The tools.</returns>
-    public static IEnumerable<AutomationTool> All()
+    public static IEnumerable<AutomationTool> All(bool canCreateBlank)
     {
         yield return new FunctionTool(
             "editor_status",
@@ -46,21 +47,27 @@ public static class SessionTools
             Object(null, ("missionId", Integer("The mission's id from mission_list."), true)),
             OpenAsync);
 
+        List<(string, JsonObject, bool)> creation =
+        [
+            ("fromMissionId", Integer("The mission to start from."), true),
+            ("name", String("The new mission's name, 31 characters at most."), true),
+            ("openIgiOnly", Boolean("Allow OpenIGI features (default false)."), false),
+            ("joinCampaign", Boolean("Continue the campaign with this mission (default false)."), false),
+        ];
+        if (canCreateBlank)
+        {
+            creation.Add(("blank", Boolean("Keep only the ground and the player (default false)."), false));
+            creation.Add(("ground", String("Ground for a blank mission (default keep).", "keep", "flat", "seeded"), false));
+            creation.Add(("seed", Integer("Seed for generated ground (default 1)."), false));
+        }
+
         yield return new FunctionTool(
             "mission_create",
             Group,
             ToolEffect.Acts,
-            "Makes a new mission under a new id, copied from an existing one (its ground, sky, light and everything placed), and opens it. With blank=true it keeps only the ground and the player, ready to build on: "
-            + "ground 'keep' (the level's own), 'flat', or 'seeded' (rolling hills from 'seed'). openIgiOnly=true lets it use what OpenIGI adds (it will not load in the original game). The original mission is never changed.",
-            Object(
-                null,
-                ("fromMissionId", Integer("The mission to start from."), true),
-                ("name", String("The new mission's name, 31 characters at most."), true),
-                ("blank", Boolean("Start from bare ground with only the player (default false: keep everything)."), false),
-                ("ground", String("For a blank mission: the ground (default keep).", "keep", "flat", "seeded"), false),
-                ("seed", Integer("For seeded ground: the seed (default 1)."), false),
-                ("openIgiOnly", Boolean("Target OpenIGI rather than the original game (default false)."), false),
-                ("joinCampaign", Boolean("Make the campaign go on to it after its last mission (default false)."), false)),
+            "Copies a mission under a new id and opens the copy. The original mission stays unchanged."
+            + (canCreateBlank ? " Set blank=true to keep only the ground and the player." : string.Empty),
+            Object(null, [.. creation]),
             CreateAsync);
 
         yield return new FunctionTool(

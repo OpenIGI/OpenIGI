@@ -52,8 +52,8 @@ public interface IAutomationSession
     /// <summary>Gets the open mission's edit history; every automation change goes through it.</summary>
     EditHistory History { get; }
 
-    /// <summary>Gets what the running level can say for the checks, or <see langword="null"/> without a level.</summary>
-    IMissionFacts? Facts { get; }
+    /// <summary>Gets the game's authoring rules and the data available for mission checks.</summary>
+    IMissionFacts Facts { get; }
 
     /// <summary>Gets the project edits are saved into, as a folder on disk, or <see langword="null"/>.</summary>
     string? ProjectDirectory { get; }
@@ -65,7 +65,7 @@ public interface IAutomationSession
     Core.Graphs.MissionGraph? Graph => null;
 
     /// <summary>Gets what the game's script language offers: the natives, their arguments and what each does; null when unknown.</summary>
-    Scripting.Vocabulary.ScriptVocabulary? Vocabulary => null;
+    Scripting.Vocabulary.ScriptVocabulary? Vocabulary => Facts.Vocabulary;
 
     /// <summary>Gets a mission text (an objective's or message's words) by its key; null when unknown.</summary>
     /// <param name="key">The key.</param>

@@ -79,7 +79,7 @@ public sealed class SimulationTraceTests : IDisposable
     private void Trace(GameDataSource data, GameTitle title, int mission, params string[] script)
     {
         using RecordingGraphicsDevice device = new();
-        GameHost host = ParityHost.Create(
+        using GameHost host = ParityHost.Create(
             data, title, mission, device, Frames, simulationOnly: false, [.. script, "-benchmark", Path.Combine(_scratch, "benchmark.json")]);
 
         List<string> hashes = [];
@@ -111,7 +111,7 @@ public sealed class SimulationTraceTests : IDisposable
     }
 
     // One frame: every 3D draw's transform and blend, every water sheet's, and every 2D draw's vertices, as an unordered set.
-    private static string FrameHash(RecordingGraphicsDevice device)
+    internal static string FrameHash(RecordingGraphicsDevice device)
     {
         List<ulong> entries = [];
         foreach (RecordingGraphicsDevice.MeshDrawCall draw in device.MeshDraws)

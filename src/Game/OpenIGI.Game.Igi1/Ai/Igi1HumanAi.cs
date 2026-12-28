@@ -613,7 +613,7 @@ public sealed partial class Igi1HumanAi
     // GetAnimationToPlay} (0x44EAF0 / 0x44EBB0 / 0x44ECB0). ai+15112 (ids, stride 16), +15120
     // (weights, double), +15204 (count, cap 5), +15192/+15196 interval min/random in ticks, +15200
     // the countdown to the next play (-1 before the script arms it).
-    private readonly List<(int Id, double Weight)> _animationEntries = [];
+    private readonly List<(int Animation, double Weight)> _animationEntries = [];
     private int _animationMinTicks;
     private int _animationRandomTicks;
     private int _animationCountdown = -1;
@@ -709,7 +709,7 @@ public sealed partial class Igi1HumanAi
     /// <param name="weight">Its share of the weighted pick.</param>
     public void AddAnimationEntry(int animationId, double weight)
     {
-        if (_animationEntries.Count < 5)
+        if (_animationEntries.Count < AiIdleAnimations.Capacity)
         {
             _animationEntries.Add((animationId, weight));
         }
@@ -717,41 +717,7 @@ public sealed partial class Igi1HumanAi
 
     /// <summary>Picks an idle animation — <c>AIFunction_GetAnimationToPlay</c> (<c>0x44ECB0</c>).</summary>
     /// <returns>An entry's id, or −1 with no entries.</returns>
-    /// <remarks>
-    /// Weights summing under 0.01 take a uniformly random entry; otherwise the walk subtracts weights
-    /// from <c>rand01 × total</c> until the remainder crosses zero, and walking off the end takes the
-    /// last entry — exactly the original's arithmetic, edge for edge.
-    /// </remarks>
-    public int PickAnimationToPlay()
-    {
-        if (_animationEntries.Count == 0)
-        {
-            return -1;
-        }
-
-        double total = 0.0;
-        foreach ((_, double weight) in _animationEntries)
-        {
-            total += weight;
-        }
-
-        if (total < 0.01)
-        {
-            return _animationEntries[NextBounded(_animationEntries.Count)].Id;
-        }
-
-        double remaining = _random.NextDouble() * total;
-        foreach ((int id, double weight) in _animationEntries)
-        {
-            remaining -= weight;
-            if (remaining <= 0.0)
-            {
-                return id;
-            }
-        }
-
-        return _animationEntries[^1].Id;
-    }
+    public int PickAnimationToPlay() => AiIdleAnimations.Pick(_animationEntries, _random);
 
     /// <inheritdoc cref="Igi1AiGeometry.IsInsideNodeBox"/>
     public static bool IsInsideNodeBox(Vector3d position, GraphNode node, double devianceMetres) =>

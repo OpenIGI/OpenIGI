@@ -9,6 +9,9 @@
     <ProjectReference Include="..\..\sdk\OpenIGI.Modding.Testing\OpenIGI.Modding.Testing.csproj" />
     <!-- Built, not referenced: the tests load it as a mod is loaded, from a directory of its own. -->
     <ProjectReference Include="..\OpenIGI.Modding.SampleMod\OpenIGI.Modding.SampleMod.csproj" ReferenceOutputAssembly="false" />
+    <!-- Compile the same working examples that 'dotnet new openigi-mod' ships. -->
+    <Compile Include="..\..\sdk\OpenIGI.Modding.Templates\openigi-mod\GuardCensus.cs" Link="Examples\GuardCensus.cs" />
+    <Compile Include="..\..\sdk\OpenIGI.Modding.Templates\openigi-mod\MissionLog.cs" Link="Examples\MissionLog.cs" />
   </ItemGroup>
 
   <ItemGroup>

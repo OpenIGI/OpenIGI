@@ -1,7 +1,6 @@
 using System.Globalization;
 using OpenIGI.Editor.Core.Graphs;
 using OpenIGI.Editor.Core.Projects;
-using OpenIGI.Scripting.Expressions;
 using OpenIGI.Scripting.Vocabulary;
 
 namespace OpenIGI.Editor.Core.Missions;
@@ -14,12 +13,12 @@ public static partial class MissionValidator
     // References and expressions, read through the same graph the graph editor draws, so the Problems panel and the
     // graph's badges never disagree. Without a vocabulary only what the mission's own structure shows is checked:
     // dangling ids and unreadable text.
-    private static void CheckGraph(MissionDocument document, IMissionFacts? facts, List<MissionIssue> issues)
+    private static void CheckGraph(MissionDocument document, IMissionFacts facts, List<MissionIssue> issues)
     {
-        ScriptVocabulary vocabulary = facts?.Vocabulary ?? new ScriptVocabulary();
+        ScriptVocabulary vocabulary = facts.Vocabulary ?? new ScriptVocabulary();
         bool knowsNames = vocabulary.Natives.Count > 0;
         TaskCatalogue catalogue = TaskCatalogue.Build(document.Declarations.Values, vocabulary);
-        MissionGraph graph = MissionGraph.Build(document, catalogue, vocabulary, facts?.Dialect ?? LevelExpressionDialect.Igi1);
+        MissionGraph graph = MissionGraph.Build(document, catalogue, vocabulary, facts.Authoring.Dialect);
 
         foreach (ExpressionGraphNode node in graph.Nodes.Values.OfType<ExpressionGraphNode>())
         {

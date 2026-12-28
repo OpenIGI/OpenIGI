@@ -42,7 +42,7 @@ internal sealed class CutsceneTransformCapture(
             return;
         }
 
-        if (string.Equals(task.Type.Name, "Train", StringComparison.Ordinal))
+        if (PlacementTaskTypes.KindOf(task) == PlacementKind.Train)
         {
             float length = Math.Max(0f, _modelLength?.Invoke(TextOrEmpty(declared, "Model")) ?? 0f);
             float pivot = Math.Max(0f, _modelPivot?.Invoke(TextOrEmpty(declared, "Model")) ?? 0f);
@@ -52,7 +52,7 @@ internal sealed class CutsceneTransformCapture(
             // chord between its pair at its own pivot fraction. A child Train couples behind the cars its
             // lead already has, and carries no rail position of its own.
             if (task.Parent is DeclaredTask parent
-                && string.Equals(parent.Type.Name, "Train", StringComparison.Ordinal)
+                && PlacementTaskTypes.KindOf(parent) == PlacementKind.Train
                 && _context.TaskTransforms.TryGetValue(parent, out TaskTransformState? parentTrain)
                 && parentTrain.TrainRoot is { Consist: { } consist } root)
             {
@@ -101,7 +101,7 @@ internal sealed class CutsceneTransformCapture(
             Euler = angles,
             Heading = angles.Z,
         };
-        if (string.Equals(task.Type.Name, "Car", StringComparison.Ordinal)
+        if (PlacementTaskTypes.KindOf(task) == PlacementKind.Car
             && _context.VehiclePhysics?.TryGetCar(TextOrEmpty(declared, WorldScene.ModelParameter), out CarPhysicsDefinition car) == true)
         {
             state.CarPhysics = car;
@@ -115,12 +115,12 @@ internal sealed class CutsceneTransformCapture(
             state.Thrust = state.OriginalThrust;
             state.TargetThrust = state.OriginalThrust;
         }
-        if (string.Equals(task.Type.Name, "Plane", StringComparison.Ordinal)
+        if (PlacementTaskTypes.KindOf(task) == PlacementKind.Plane
             && _context.VehiclePhysics?.TryGetPlane(TextOrEmpty(declared, WorldScene.ModelParameter), out PlanePhysicsDefinition plane) == true)
         {
             state.PlanePhysics = plane;
         }
-        if (string.Equals(task.Type.Name, "Heli", StringComparison.Ordinal))
+        if (PlacementTaskTypes.KindOf(task) == PlacementKind.Helicopter)
         {
             // Heli::ReadChannels restores both live and target collective from this authored value on
             // animation tick zero. It then writes -1 into channel three so the value remains latched.

@@ -405,7 +405,9 @@ export function install(target) {
   touch.install(canvas, line => queue.push(line), pointerPosition);
   gyro.install(canvas);
 
-  resizes = new ResizeObserver(() => {
+  resizes = new ResizeObserver(([entry]) => {
+    // Keep the last drawable surface while the canvas is hidden.
+    if (!entry || entry.contentRect.width <= 0 || entry.contentRect.height <= 0) return;
     const [width, height] = drawable();
     queue.push(`resize ${width} ${height}`);
   });

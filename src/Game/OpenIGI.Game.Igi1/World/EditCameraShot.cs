@@ -25,4 +25,10 @@ internal sealed record EditCameraShot(
 {
     /// <summary>Gets the knot as the shared camera path reads it.</summary>
     public CutsceneKey Key => new(Position, Alpha, Beta, Gamma, FieldOfView, Duration, SmoothToNext, TimeOfDay, Noise, Shake);
+
+    // Channels that can change the camera's world position, including the offset applied by camera shake.
+    internal bool HasSamePathAs(EditCameraShot other) =>
+        Position == other.Position && Duration == other.Duration && SmoothToNext == other.SmoothToNext &&
+        Shake == other.Shake && LinkTaskId == other.LinkTaskId && UpdateLink == other.UpdateLink &&
+        LinkOrigin == other.LinkOrigin && LinkOriginOrientation == other.LinkOriginOrientation;
 }

@@ -85,7 +85,7 @@ public sealed class Igi2GuestContent
             soundDirectories.Add($"{directory}sounds");
         }
 
-        Igi2AnimationLibrary clips = Igi2AnimationLibrary.Load(packs, guest.Resources);
+        Igi2AnimationLibrary clips = Igi2AnimationLibrary.Load(packs, guest.Resources, log);
         Func<string, MefModel?> byName = Igi2DrawableScene.Models(Igi2ModelTable.Create([.. packs.Select(static p => p.Pack)]), packs);
         Igi2SoundDefinitions sounds = guest.Session.Services.TryGet(out Igi2SoundDefinitions? defined) ? defined : new Igi2SoundDefinitions(log);
         sounds.Load(guest.Resources, soundDirectories);

@@ -599,7 +599,11 @@ public interface IRemasteredHudPresenter : IDisposable
 /// <summary>What a title needs in order to build its heads-up display.</summary>
 /// <param name="Device">The graphics device to upload through.</param>
 /// <param name="Logger">Where load diagnostics go.</param>
-public readonly record struct HudPresentationRequest(IGraphicsDevice Device, IOpenIgiLogger Logger);
+public readonly record struct HudPresentationRequest(IGraphicsDevice Device, IOpenIgiLogger Logger)
+{
+    /// <summary>Gets the HUD sound output for this client, if available.</summary>
+    public UI.IUiSoundSink? Sounds { get; init; }
+}
 
 /// <summary>Everything the remaster HUD needs for one draw, collected without mutable renderer state.</summary>
 /// <remarks>

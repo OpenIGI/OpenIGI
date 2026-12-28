@@ -21,6 +21,77 @@ public sealed class AutomationTests
         	Task_New(7, "EditRigidObj", "Crate", 1.0, 2.0, 0, 0.0, 0.0, 0.5, "4_crate"));
         """;
 
+    /// <summary>Closing an editor cancels both queued tools and tools waiting for their next frame.</summary>
+    [Fact]
+    public async Task Editor_shutdown_releases_automation_callers_without_another_frame()
+    {
+        int changes = 0;
+        EditorThread editor = new();
+        Task<int> waiting = editor.RunAsync(async () =>
+        {
+            changes++;
+            await Task.Yield();
+            return ++changes;
+        }, CancellationToken.None);
+        editor.Pump(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, changes);
+        Task<int> queued = editor.RunAsync(() => Task.FromResult(++changes), CancellationToken.None);
+
+        editor.Dispose();
+        Task<int> late = editor.RunAsync(() => Task.FromResult(++changes), CancellationToken.None);
+        foreach (Task<int> call in new[] { waiting, queued, late })
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+
+        editor.Pump(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, changes);
+    }
+
+    /// <summary>Stopping one automation connection leaves other calls and future frames available.</summary>
+    [Fact]
+    public async Task Cancelled_automation_calls_never_apply_their_edits()
+    {
+        using EditorThread editor = new();
+        using CancellationTokenSource cancelled = new();
+        int changes = 0;
+        Task<int> abandoned = editor.RunAsync(() => Task.FromResult(++changes), cancelled.Token);
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        Task<int> active = editor.RunAsync(async () =>
+        {
+            await Task.Yield();
+            return ++changes;
+        }, CancellationToken.None);
+        editor.Pump(TimeSpan.FromSeconds(1));
+        Assert.Equal(0, changes);
+        editor.Pump(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, await active.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    /// <summary>The automation catalogue reports the same module help and exported fields as the visual editor.</summary>
+    [Fact]
+    public async Task Task_details_include_active_module_help_and_fields()
+    {
+        FakeSession session = new(MissionDocument.Read(QscParser.ParseScript(Sample, QvmProgram.IgiVersion)))
+        {
+            Facts = new ScriptMissionFacts(
+                new Game.Igi1.Igi1Runtime().CreatePackage().Authoring,
+                new Scripting.Vocabulary.ScriptVocabulary()
+                    .AddHelp([("Fence", "", "Barrier"), ("Fence", "Height", "Height of the barrier")])
+                    .AddFields("Fence", [new("isOpen", Scripting.Vocabulary.ScriptType.Bool, "Gate state")])),
+        };
+        AutomationToolbox toolbox = new(AutomationServer.StandardTools(session.Facts.Authoring), new AutomationContext(session, new FakeWorld()), new InlineThread());
+        McpServer server = AutomationServer.Create(toolbox, null, null, "test", OpenIGI.Core.Diagnostics.NullLogger.Instance);
+        JsonNode response = Parse(await server.HandleAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_type","arguments":{"type":"Fence"}}}""", CancellationToken.None));
+        JsonNode data = response["result"]!["structuredContent"]!;
+        Assert.Equal("Barrier", data["help"]!.GetValue<string>());
+        Assert.Equal("Height of the barrier", data["parameters"]![2]!["help"]!.GetValue<string>());
+        Assert.Equal("isOpen", data["fields"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("Gate state", data["fields"]![0]!["help"]!.GetValue<string>());
+    }
+
     /// <summary>The server introduces itself, lists the tools and runs one, its answer both text and structured JSON.</summary>
     [Fact]
     public async Task Protocol_lists_and_calls_tools()
@@ -192,12 +263,18 @@ public sealed class AutomationTests
     /// A WAV comes in as the game's own sound beside a definition in the mission's sounds script; a name the game already
     /// defines is refused, and undoing takes both files away.
     /// </summary>
-    [Fact]
-    public async Task A_sound_comes_in_with_its_definition_and_undoes_away()
+    /// <param name="sequel">Whether a location's definitions also apply.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sound_comes_in_with_its_definition_and_undoes_away(bool sequel)
     {
-        (_, FakeSession session) = Make(out AutomationToolbox toolbox);
-        session.Files["common/sounds/sounds.qvm"] = QscCompiler.Compile(QscParser.ParseScript(
-            """DefineGroup("WEAPONS", DefineSound("ak47_1", "AK47_1", 0, 0, 0, 1, 0, 200.0, -1, -1, -1, -1, FALSE));""", QvmProgram.IgiVersion));
+        Game.Hosting.SimulationPackage title = sequel ? new Game.Igi2.Igi2Runtime().CreatePackage() : new Game.Igi1.Igi1Runtime().CreatePackage();
+        (_, FakeSession session) = Make(out AutomationToolbox toolbox, title: title);
+        int version = title.Runtime.Formats.QvmVersions[0];
+        string source = sequel ? "missions/location0/common/sounds/sounds.qvm" : "common/sounds/sounds.qvm";
+        session.Files[source] = QscCompiler.Compile(QscParser.ParseScript(
+            """DefineGroup("WEAPONS", DefineSound("ak47_1", "AK47_1", 0, 0, 0, 1, 0, 200.0, -1, -1, -1, -1, FALSE));""", version));
         byte[] wav = new byte[48];
         "RIFF"u8.CopyTo(wav);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(4), 40);
@@ -215,6 +292,7 @@ public sealed class AutomationTests
         Assert.Contains("already has 'ak47_1'", Text(taken), StringComparison.Ordinal);
         Assert.False(made.IsError, Text(made));
         Assert.Equal("ILSF"u8.ToArray(), session.Files["missions/location0/level1/sounds/radio_tone.wav"][..4]);
+        Assert.Equal(version, QvmProgram.Read(session.Files["missions/location0/level1/sounds/sounds.qvm"]).Version);
         Assert.Contains(
             "DefineGroup(\"EDITOR SOUNDS\", DefineSound(\"radio_tone\", \"RADIO_TONE\"",
             QscPrinter.Print(QscDecompiler.Decompile(session.Files["missions/location0/level1/sounds/sounds.qvm"])).Replace("\n\t", " ", StringComparison.Ordinal),
@@ -306,10 +384,15 @@ public sealed class AutomationTests
 
     private static (McpServer Server, FakeSession Session) Make() => Make(out _);
 
-    private static (McpServer Server, FakeSession Session) Make(out AutomationToolbox toolbox, string mission = Sample)
+    private static (McpServer Server, FakeSession Session) Make(out AutomationToolbox toolbox, string mission = Sample, Game.Hosting.SimulationPackage? title = null)
     {
-        FakeSession session = new(MissionDocument.Read(QscParser.ParseScript(mission, QvmProgram.IgiVersion)));
-        toolbox = new AutomationToolbox(AutomationServer.StandardTools(), new AutomationContext(session, new FakeWorld()), new InlineThread());
+        title ??= new Game.Igi1.Igi1Runtime().CreatePackage();
+        FakeSession session = new(MissionDocument.Read(QscParser.ParseScript(mission, title.Runtime.Formats.QvmVersions[0])))
+        {
+            TitleId = title.Title.Id,
+            Facts = new ScriptMissionFacts(title.Authoring),
+        };
+        toolbox = new AutomationToolbox(AutomationServer.StandardTools(session.Facts.Authoring), new AutomationContext(session, new FakeWorld()), new InlineThread());
         return (AutomationServer.Create(toolbox, null, null, "test", OpenIGI.Core.Diagnostics.NullLogger.Instance), session);
     }
 
@@ -326,7 +409,7 @@ public sealed class AutomationTests
 
     private sealed class FakeSession(MissionDocument document) : IAutomationSession
     {
-        public string TitleId => "igi1";
+        public string TitleId { get; init; } = "igi1";
 
         public IReadOnlyList<AutomationMission> Missions { get; } = [new(1, "Test", "missions/location0/level1", string.Empty)];
 
@@ -340,7 +423,7 @@ public sealed class AutomationTests
 
         public EditHistory History { get; } = new();
 
-        public IMissionFacts? Facts => null;
+        public required IMissionFacts Facts { get; init; }
 
         public string? ProjectDirectory => null;
 

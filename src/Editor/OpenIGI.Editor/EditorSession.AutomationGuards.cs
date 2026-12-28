@@ -33,6 +33,11 @@ internal sealed partial class EditorSession
             Object(null),
             (c, _) => GuardsList(c));
 
+        if (!_host.Authoring.CanBuildGuardPatrols)
+        {
+            yield break;
+        }
+
         yield return new FunctionTool(
             "guard_add",
             GuardGroup,
@@ -100,9 +105,9 @@ internal sealed partial class EditorSession
             (c, a) => NavBuild(c, a));
     }
 
-    private void RequireIgi1()
+    private void RequireGuardEditing()
     {
-        if (_host.Title.Id != "igi1")
+        if (!_host.Authoring.CanBuildGuardPatrols)
         {
             throw new ToolException("Guards, patrols and AI graphs are made in I.G.I. 1 missions here.");
         }
@@ -128,7 +133,7 @@ internal sealed partial class EditorSession
                 json["patrol"] = new JsonObject { ["path"] = context.RefOf(path), ["waypoints"] = route.Waypoints.Count, ["stops"] = route.Stops };
             }
 
-            if (_host.Title.Id == "igi1" && ai is { Id: >= 0 })
+            if (_host.Authoring.CanBuildGuardPatrols && ai is { Id: >= 0 })
             {
                 AiGuardOrders orders = _guards.Of(soldier);
                 json["orders"] = new JsonObject
@@ -152,7 +157,7 @@ internal sealed partial class EditorSession
 
     private ToolOutcome GuardAdd(AutomationContext context, ToolArguments arguments)
     {
-        RequireIgi1();
+        RequireGuardEditing();
         MissionDocument document = context.Document;
         Game.World.IEditableTerrain terrain = _host.Terrain ?? throw new ToolException("No level is up to stand guards on.");
         JsonArray made = [];
@@ -195,7 +200,7 @@ internal sealed partial class EditorSession
 
     private ToolOutcome GuardPatrol(AutomationContext context, ToolArguments arguments)
     {
-        RequireIgi1();
+        RequireGuardEditing();
         MissionTask soldier = Soldier(context, arguments.String("guard"));
         int count = LayPatrol(context, soldier, arguments.Json["waypoints"], arguments.Boolean("stop"));
         return new ToolOutcome($"Laid a patrol of {count} waypoint(s) for {context.RefOf(soldier)}.");
@@ -274,7 +279,7 @@ internal sealed partial class EditorSession
 
     private ToolOutcome GuardOrdersSet(AutomationContext context, ToolArguments arguments, JsonObject json, MissionTask? soldier = null)
     {
-        RequireIgi1();
+        RequireGuardEditing();
         soldier ??= Soldier(context, arguments.String("guard"));
         AiGuardOrders orders = _guards.Of(soldier);
         int? IdOrNone(string name, int? now)
@@ -329,7 +334,7 @@ internal sealed partial class EditorSession
 
     private ToolOutcome NavBuild(AutomationContext context, ToolArguments arguments)
     {
-        RequireIgi1();
+        RequireGuardEditing();
         MissionDocument document = context.Document;
         (double x, double y) = arguments.OptionalPoint("center") ?? throw new ToolException("'center' is required.");
         if (_workspace.Mission is not { } mission || _host.Terrain is not { } terrain)

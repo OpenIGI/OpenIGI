@@ -27,9 +27,7 @@ internal sealed class EditorMissionFacts(IEditorHost host, MissionWorkspace work
     public Scripting.Vocabulary.ScriptVocabulary? Vocabulary => host.Vocabulary;
 
     /// <inheritdoc/>
-    public Scripting.Expressions.LevelExpressionDialect Dialect => Equals(host.Title, global::OpenIGI.Core.Titles.GameTitle.Igi2)
-        ? Scripting.Expressions.LevelExpressionDialect.Igi2
-        : Scripting.Expressions.LevelExpressionDialect.Igi1;
+    public Game.Hosting.MissionAuthoring Authoring => host.Authoring;
 
     /// <inheritdoc/>
     public bool? HasModel(string model) => host.HasModel(model);

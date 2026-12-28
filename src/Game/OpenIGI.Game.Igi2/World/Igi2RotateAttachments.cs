@@ -78,7 +78,14 @@ public sealed class Igi2RotateAttachments : IPlacementSpin
         }
 
         Dictionary<WorldPlacement, Spin> spins = new(ReferenceEqualityComparer.Instance);
-        Collect(levelRoot, parts, spins);
+        foreach (GameTask child in levelRoot.DescendantsOfType(TaskType))
+        {
+            if (TryBind(child, parts, out WorldPlacement? placement, out Spin spin) && placement is not null)
+            {
+                spins[placement] = spin;
+            }
+        }
+
         return spins.Count > 0 ? new Igi2RotateAttachments(spins) : null;
     }
 
@@ -118,24 +125,6 @@ public sealed class Igi2RotateAttachments : IPlacementSpin
     /// <c>Igi2RotateAttachmentTests</c> pins that none does.
     /// </remarks>
     private static float Wrap(float radians) => radians % MathF.Tau;
-
-    private static void Collect(
-        GameTask task,
-        Dictionary<(int Owner, string Model), List<WorldPlacement>> parts,
-        Dictionary<WorldPlacement, Spin> into)
-    {
-        foreach (GameTask child in task.Children)
-        {
-            if (string.Equals(child.Type.Name, TaskType, StringComparison.Ordinal)
-                && TryBind(child, parts, out WorldPlacement? placement, out Spin spin)
-                && placement is not null)
-            {
-                into[placement] = spin;
-            }
-
-            Collect(child, parts, into);
-        }
-    }
 
     private static bool TryBind(
         GameTask task,

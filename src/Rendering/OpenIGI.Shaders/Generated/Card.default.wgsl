@@ -78,17 +78,39 @@ fn vertexMain( _S2 : vertexInput_0) -> Varyings_0
     return output_0;
 }
 
-fn CotangentFrame_0( normal_1 : vec3<f32>,  position_2 : vec3<f32>,  uv_0 : vec2<f32>,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
+struct SurfaceDerivatives_0
 {
-    var dUvX_0 : vec2<f32> = dpdx(uv_0);
-    var dUvY_0 : vec2<f32> = dpdy(uv_0);
-    var crossY_0 : vec3<f32> = cross(dpdy(position_2), normal_1);
-    var crossX_0 : vec3<f32> = cross(normal_1, dpdx(position_2));
-    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.x) + crossX_0 * vec3<f32>(dUvY_0.x);
-    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(dUvX_0.y) + crossX_0 * vec3<f32>(dUvY_0.y);
+     dPositionX_0 : vec3<f32>,
+     dPositionY_0 : vec3<f32>,
+     dUvX_0 : vec2<f32>,
+     dUvY_0 : vec2<f32>,
+};
+
+fn SurfaceGradients_0( position_2 : vec3<f32>,  uv_0 : vec2<f32>) -> SurfaceDerivatives_0
+{
+    var gradients_0 : SurfaceDerivatives_0;
+    gradients_0.dPositionX_0 = dpdx(position_2);
+    gradients_0.dPositionY_0 = dpdy(position_2);
+    gradients_0.dUvX_0 = dpdx(uv_0);
+    gradients_0.dUvY_0 = dpdy(uv_0);
+    return gradients_0;
+}
+
+fn CotangentFrame_0( normal_1 : vec3<f32>,  gradients_1 : SurfaceDerivatives_0,  tangentAxis_0 : ptr<function, vec3<f32>>,  bitangentAxis_0 : ptr<function, vec3<f32>>)
+{
+    var crossY_0 : vec3<f32> = cross(gradients_1.dPositionY_0, normal_1);
+    var crossX_0 : vec3<f32> = cross(normal_1, gradients_1.dPositionX_0);
+    var tangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.x) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.x);
+    var bitangent_0 : vec3<f32> = crossY_0 * vec3<f32>(gradients_1.dUvX_0.y) + crossX_0 * vec3<f32>(gradients_1.dUvY_0.y);
     var _S4 : vec3<f32> = vec3<f32>(rsqrt_0(max(max(dot(tangent_0, tangent_0), dot(bitangent_0, bitangent_0)), 9.99999993922529029e-09f)));
     (*tangentAxis_0) = tangent_0 * _S4;
     (*bitangentAxis_0) = bitangent_0 * _S4;
+    return;
+}
+
+fn CotangentFrame_1( normal_2 : vec3<f32>,  position_3 : vec3<f32>,  uv_1 : vec2<f32>,  tangentAxis_1 : ptr<function, vec3<f32>>,  bitangentAxis_1 : ptr<function, vec3<f32>>)
+{
+    CotangentFrame_0(normal_2, SurfaceGradients_0(position_3, uv_1), &((*tangentAxis_1)), &((*bitangentAxis_1)));
     return;
 }
 
@@ -133,8 +155,8 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
     {
         _S8 = diffuseUv_2.xyy;
     }
-    var uv_1 : vec3<f32> = fract(_S8) * vec3<f32>(255.0f);
-    var _S9 : f32 = uv_1.x;
+    var uv_2 : vec3<f32> = fract(_S8) * vec3<f32>(255.0f);
+    var _S9 : f32 = uv_2.x;
     var _S10 : bool;
     if(_S9 >= (lower_0.x))
     {
@@ -146,7 +168,7 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
     }
     if(_S10)
     {
-        var _S11 : f32 = uv_1.y;
+        var _S11 : f32 = uv_2.y;
         if(_S11 >= (lower_0.y))
         {
             _S10 = _S11 <= (upper_0.y);
@@ -161,7 +183,7 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
         }
         else
         {
-            var _S12 : f32 = uv_1.z;
+            var _S12 : f32 = uv_2.z;
             if(_S12 >= (lower_0.z))
             {
                 _S10 = _S12 <= (upper_0.z);
@@ -182,7 +204,7 @@ fn FixtureEmits_0( diffuseUv_2 : vec2<f32>,  lo_0 : u32,  hi_0 : u32) -> bool
 struct CardTargets_0
 {
     @location(0) albedo_0 : vec4<f32>,
-    @location(1) normal_2 : vec4<f32>,
+    @location(1) normal_3 : vec4<f32>,
     @location(2) material_1 : vec4<f32>,
     @location(3) depth_0 : vec4<f32>,
 };
@@ -196,12 +218,12 @@ struct pixelInput_0
 };
 
 @fragment
-fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_3 : vec4<f32>) -> CardTargets_0
+fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_4 : vec4<f32>) -> CardTargets_0
 {
     var diffuse_0 : vec4<f32> = (textureSample((uDiffuse_0), (uDiffuseSampler_0), (_S13.diffuseUv_3)));
-    var normal_3 : vec3<f32> = normalize(_S13.modelNormal_1);
+    var normal_4 : vec3<f32> = normalize(_S13.modelNormal_1);
     var _S14 : vec2<f32> = push_0.material_0.xy;
-    var normal_4 : vec3<f32>;
+    var normal_5 : vec3<f32>;
     var finish_0 : vec2<f32>;
     if((push_0.normal0_0.w) > 0.5f)
     {
@@ -209,21 +231,21 @@ fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         var xy_0 : vec2<f32> = detail_0.xy * vec2<f32>(2.0f) - vec2<f32>(1.0f);
         var t_0 : vec3<f32>;
         var b_0 : vec3<f32>;
-        CotangentFrame_0(normal_3, _S13.modelPosition_1, _S13.diffuseUv_3, &(t_0), &(b_0));
-        var mapped_0 : vec3<f32> = t_0 * vec3<f32>(xy_0.x) + b_0 * vec3<f32>(xy_0.y) + normal_3 * vec3<f32>(sqrt(saturate(1.0f - dot(xy_0, xy_0))));
+        CotangentFrame_1(normal_4, _S13.modelPosition_1, _S13.diffuseUv_3, &(t_0), &(b_0));
+        var mapped_0 : vec3<f32> = t_0 * vec3<f32>(xy_0.x) + b_0 * vec3<f32>(xy_0.y) + normal_4 * vec3<f32>(sqrt(saturate(1.0f - dot(xy_0, xy_0))));
         if((dot(mapped_0, mapped_0)) > 9.99999993922529029e-09f)
         {
-            normal_4 = normalize(mapped_0);
+            normal_5 = normalize(mapped_0);
         }
         else
         {
-            normal_4 = normal_3;
+            normal_5 = normal_4;
         }
         finish_0 = vec2<f32>(clamp(detail_0.z, 0.01999999955296516f, 1.0f), detail_0.w);
     }
     else
     {
-        normal_4 = normal_3;
+        normal_5 = normal_4;
         finish_0 = _S14;
     }
     if((diffuse_0.w) < 0.5f)
@@ -233,7 +255,7 @@ fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
     var output_1 : CardTargets_0;
     output_1.albedo_0 = vec4<f32>(SampledLinear_0(diffuse_0.xyz) * DecodeSrgb_0(_S13.color_1.xyz) * vec3<f32>((1.0f - push_0.material_0.w)), 1.0f);
     var _S15 : vec3<f32> = vec3<f32>(0.5f);
-    output_1.normal_2 = vec4<f32>(normal_4 * _S15 + _S15, 1.0f);
+    output_1.normal_3 = vec4<f32>(normal_5 * _S15 + _S15, 1.0f);
     var emission_0 : f32 = push_0.material_0.z;
     var _S16 : bool;
     if(emission_0 > 0.0f)
@@ -262,7 +284,7 @@ fn fragmentMain( _S13 : pixelInput_0, @builtin(position) position_3 : vec4<f32>)
         emission_1 = emission_0;
     }
     output_1.material_1 = vec4<f32>(finish_0, emission_1, 1.0f);
-    output_1.depth_0 = vec4<f32>(position_3.z, 0.0f, 0.0f, 1.0f);
+    output_1.depth_0 = vec4<f32>(position_4.z, 0.0f, 0.0f, 1.0f);
     return output_1;
 }
 

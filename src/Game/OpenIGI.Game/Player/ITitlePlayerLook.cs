@@ -5,6 +5,11 @@ namespace OpenIGI.Game.Player;
 /// <summary>A title's mouse aim, separate from tick-driven camera effects, for render-time look.</summary>
 public interface ITitlePlayerLook
 {
+    /// <summary>Resolves the input preference used for both pending mouse counts and the recorded tick.</summary>
+    /// <param name="smoothMotion">The legacy preference for clients without a separate mouse setting.</param>
+    /// <returns>Whether this input should bypass the title's retail filtering.</returns>
+    bool UseUnfilteredMouse(bool smoothMotion) => smoothMotion;
+
     /// <summary>Gets whether the player currently controls its own view.</summary>
     bool CanPreviewLook { get; }
 

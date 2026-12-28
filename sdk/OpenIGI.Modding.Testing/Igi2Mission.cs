@@ -15,18 +15,29 @@ namespace OpenIGI.Modding.Testing;
 /// <param name="Level">The level's task tree.</param>
 /// <param name="Built">What the game's world builder made of the level: its scene, ground and placed collision.</param>
 /// <param name="Request">The request the player is stood by.</param>
-public sealed record Igi2Mission(GuestTitle Guest, LoadedMission Loaded, LevelTask Level, WorldBuildResult Built, TitlePlayerRequest Request)
+public sealed record Igi2Mission(GuestTitle Guest, LoadedMission Loaded, LevelTask Level, WorldBuildResult Built, TitlePlayerRequest Request) : IDisposable
 {
+    /// <summary>Gets the running session when created by <see cref="MissionFixture"/>.</summary>
+    public Game.Hosting.SimulationSession? Simulation { get; internal init; }
+
+    /// <inheritdoc/>
+    public void Dispose() => Simulation?.Dispose();
+
     /// <summary>Gets the level's own player task.</summary>
     public HumanPlayerTask? Player => PlayerSpawn.FindGameplayTask(Level);
 
-    /// <summary>
-    /// Stands the mission's player as the host does: the player a mod's gameplay provides, when one does and does not decline
-    /// the mission, else I.G.I. 2's own -- either brings the level up through its systems.
-    /// </summary>
-    /// <returns>The player; <see langword="null"/> when the level places none.</returns>
-    public ITitlePlayer? Stand() =>
-        Request.Services.TryGet(out ITitleGameplay? provided) && provided.CreatePlayer(Request) is { } stood
+    /// <summary>Returns the active player. Repeated calls on a fixture leave the level and its hooks intact.</summary>
+    /// <returns>The player, or null when the level places none.</returns>
+    public ITitlePlayer? Stand()
+    {
+        if (Simulation is not null)
+        {
+            return Simulation.Player;
+        }
+
+        // SDK v1 also permits constructing this data record around a standalone request.
+        return Request.Services.TryGet(out ITitleGameplay? provided) && provided.CreatePlayer(Request) is { } stood
             ? stood
             : new Igi2Gameplay().CreatePlayer(Request);
+    }
 }

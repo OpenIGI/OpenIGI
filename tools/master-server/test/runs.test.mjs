@@ -83,7 +83,7 @@ const checker = await makeKey();
 const added = await ask(new Request("https://master/v1/admin/run-verifiers", { method: "POST", body: JSON.stringify({ key: checker.wire, name: "sh-de" }) }));
 assert.equal(added.status, 201);
 
-const claims = (mission, ticks, rank, extra = "") => `/v1/runs?title=igi1&mission=${mission}&difficulty=2&ruleset=modern&ticks=${ticks}&rank=${rank}${extra}`;
+const claims = (mission, ticks, rank, extra = "", title = "igi1") => `/v1/runs?title=${title}&mission=${mission}&difficulty=2&ruleset=modern&ticks=${ticks}&rank=${rank}${extra}`;
 const submit = async (player, mission, ticks, rank, size = 1000) => ask(await signed(player.key, "POST", claims(mission, ticks, rank), bytes(size)));
 
 // The checker's verdict on the next run waiting: as given, or by default verified at the claimed numbers.
@@ -384,5 +384,15 @@ assert.equal((await customs.fetch(await signed(players[23].key, "POST", customCl
 assert.equal((await checkOn(customs)).status, "verified");
 const overallModern = await (await customs.fetch(new Request("https://master/v1/runs/board?title=igi1&mission=all&difficulty=1&ruleset=modern&metric=time"))).json();
 assert.equal(overallModern.players, 0);
+
+// The sequel uses its location-based mission IDs, including numbers shared with the first campaign.
+const sequel = await ask(await signed(players[24].key, "POST", claims(11, 900, 2, "", "igi2"), bytes(1000)));
+assert.equal(sequel.status, 202);
+const approved = await check(() => ({ score: { ticks: 885 }, rank: 2 }));
+assert.equal(approved.status, "verified");
+const sequelBoard = await get("/v1/runs/board?title=igi2&mission=11&difficulty=2&ruleset=modern&metric=time");
+assert.deepEqual(sequelBoard.rows.map(r => [r.run, r.ticks, r.replay]), [[approved.id, 885, true]]);
+const originalBoard = await get("/v1/runs/board?title=igi1&mission=11&difficulty=2&ruleset=modern&metric=time");
+assert.ok(!originalBoard.rows.some(r => r.run === approved.id));
 
 console.log("runs: ok");

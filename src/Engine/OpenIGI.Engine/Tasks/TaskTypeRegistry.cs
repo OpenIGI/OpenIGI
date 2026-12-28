@@ -56,26 +56,39 @@ public sealed class TaskTypeRegistry
     /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The name is already registered by another class.</exception>
-    public TaskType Register(string name, Func<GameTask> factory, TaskType? parent = null)
+    public TaskType Register(string name, Func<GameTask> factory, TaskType? parent = null) =>
+        RegisterCore(name, factory, parent, takesDeclaredParameters: false);
+
+    private TaskType RegisterCore(string name, Func<GameTask> factory, TaskType? parent, bool takesDeclaredParameters)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(factory);
-
-        if (_types.TryGetValue(name, out TaskType? existing))
+        if (_types.TryGetValue(name, out TaskType? existing) && !existing.IsDeclarationOnly)
         {
-            if (!existing.IsDeclarationOnly)
-            {
-                throw new InvalidOperationException($"The task type '{name}' is already registered.");
-            }
-
-            // Level data declared this type before its class existed. Replace the placeholder, keeping
-            // the declared parameters so the check below still runs against them.
-            _types.Remove(name);
-            _byId.Remove(existing);
+            throw new InvalidOperationException($"The task type '{name}' is already registered.");
         }
 
-        var type = new TaskType(_byId.Count, name, parent, factory, isDeclarationOnly: false);
-        type.Parameters = ReadCompiledParameters(type);
+        if (existing is not null && parent?.IsSubtypeOf(existing) == true)
+        {
+            throw new InvalidOperationException($"The task type '{name}' cannot inherit from itself.");
+        }
+
+        // Probe and validate the handler before changing a declaration or publishing a new type.
+        TaskType type = new(existing?.Id ?? _byId.Count, name, parent, factory, isDeclarationOnly: false)
+        {
+            TakesDeclaredParameters = takesDeclaredParameters,
+        };
+        type.Parameters = takesDeclaredParameters ? existing?.Parameters ?? [] : ReadCompiledParameters(type);
+        if (existing is not null)
+        {
+            if (!takesDeclaredParameters)
+            {
+                VerifyAgainstDeclaration(type, existing.Parameters);
+            }
+
+            existing.CompleteDeclaration(type);
+            return existing;
+        }
 
         _types.Add(name, type);
         _byId.Add(type);
@@ -93,19 +106,8 @@ public sealed class TaskTypeRegistry
     /// after this, and a task's values are read by the names declared there.
     /// </remarks>
     public TaskType RegisterDeclared<T>(string name, TaskType? parent = null)
-        where T : DeclaredTask, new()
-    {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-        IReadOnlyList<TaskParameter> declared = _types.TryGetValue(name, out TaskType? placeholder) && placeholder.IsDeclared
-            ? placeholder.Parameters
-            : [];
-        bool wasDeclared = placeholder?.IsDeclared == true;
-        TaskType type = Register(name, static () => new T(), parent);
-        type.TakesDeclaredParameters = true;
-        type.Parameters = declared;
-        type.IsDeclared = wasDeclared;
-        return type;
-    }
+        where T : DeclaredTask, new() =>
+        RegisterCore(name, static () => new T(), parent, takesDeclaredParameters: true);
 
     /// <summary>Replaces the class that implements a registered task type.</summary>
     /// <typeparam name="T">The new implementing class.</typeparam>
@@ -138,14 +140,15 @@ public sealed class TaskTypeRegistry
             throw new KeyNotFoundException($"No class implements the task type '{name}'.");
         }
 
-        IReadOnlyList<TaskParameter> previous = existing.Parameters;
-        existing.Reimplement(factory);
-        existing.Parameters = ReadCompiledParameters(existing);
+        TaskType probe = new(existing.Id, name, existing.Parent, factory, isDeclarationOnly: false);
+        probe.Parameters = ReadCompiledParameters(probe);
         if (existing.IsDeclared)
         {
-            VerifyAgainstDeclaration(existing, previous);
+            VerifyAgainstDeclaration(probe, existing.Parameters);
         }
 
+        existing.Reimplement(factory);
+        existing.Parameters = probe.Parameters;
         _logger.Debug(LogCategory, $"Task type '{name}' is now made by another class.");
         return existing;
     }

@@ -1,6 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Recordings\Ambush.tape" />
+    <Compile Include="..\Scenarios\InputRecording.cs" Link="Scenarios\InputRecording.cs" />
+    <Compile Include="..\Scenarios\SequelCampaign.cs" Link="Scenarios\SequelCampaign.cs" />
+    <Compile Include="..\Scenarios\PrisonEscape.cs" Link="Scenarios\PrisonEscape.cs" />
+    <Compile Include="..\Scenarios\ReplayComparison.cs" Link="Scenarios\ReplayComparison.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The parity oracle boots the real host headless, so it needs the app and its shipped assets. -->
     <ProjectReference Include="..\..\apps\OpenIGI.Desktop\OpenIGI.Desktop.csproj" />
     <ProjectReference Include="..\OpenIGI.TestSupport\OpenIGI.TestSupport.csproj" />
@@ -15,12 +23,6 @@
          copy of them that is free to drift. -->
     <None Include="..\..\apps\OpenIGI.Composition\Assets\weather\*.png"
           Link="Assets\weather\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
-
-    <!-- The lamps named by hand, for the same reason: the test has to read the file the game ships, or
-         it pins a copy that is free to drift away from it. -->
-    <None Include="..\..\apps\OpenIGI.Composition\Assets\lamps.json"
-          Link="Assets\lamps.json"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

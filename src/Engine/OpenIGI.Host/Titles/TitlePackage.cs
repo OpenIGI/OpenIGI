@@ -1,36 +1,37 @@
 using System.Diagnostics.CodeAnalysis;
-using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Titles;
-using OpenIGI.Game.Player;
-using OpenIGI.Game.World;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Presentation;
 
 namespace OpenIGI.Host.Titles;
 
-/// <summary>Everything one game brings to the host: its runtime, its renderers, its scene walk, its missions and its player.</summary>
-/// <param name="Runtime">The title's runtime: its identity, its content modules and its asset rules.</param>
-/// <param name="Presentation">The title's renderers.</param>
-/// <param name="WorldBuilder">The title's scene walk.</param>
-/// <param name="Missions">Makes the title's mission catalogue.</param>
-/// <param name="Gameplay">The title's own player, when it brings one; the host's I.G.I. rig otherwise.</param>
-/// <param name="GameplayFiles">Which of its files a session makes the host's on every player's machine; none when omitted.</param>
-public sealed record TitlePackage(
-    IGameTitleRuntime Runtime,
-    ITitlePresentationProvider Presentation,
-    ITitleWorldBuilder WorldBuilder,
-    Func<IOpenIgiLogger?, IMissionCatalogue<MissionDescriptor>> Missions,
-    ITitleGameplay? Gameplay = null,
-    Game.Multiplayer.GameplayFileLayout? GameplayFiles = null)
+/// <summary>A client supplies presentation separately from the game's simulation.</summary>
+/// <param name="Simulation">The package shared with the server and offline tools.</param>
+/// <param name="Presentation">Factories for the client views.</param>
+public sealed record TitlePackage(SimulationPackage Simulation, ITitlePresentationProvider Presentation)
 {
     /// <summary>Gets the title.</summary>
-    public GameTitle Title => Runtime.Title;
+    public GameTitle Title => Simulation.Title;
+
+    /// <summary>Returns a package with the same factories and an extended content runtime.</summary>
+    /// <param name="runtime">The runtime extended by the active mods.</param>
+    /// <returns>The package to register for the client.</returns>
+    public TitlePackage WithRuntime(IGameTitleRuntime runtime)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        if (runtime.Title != Title)
+        {
+            throw new ArgumentException("An extended runtime must belong to the same game.", nameof(runtime));
+        }
+
+        return this with { Simulation = Simulation with { Runtime = runtime } };
+    }
 
     /// <summary>Binds the package to an installation.</summary>
     /// <param name="dataRoot">The installation's data root.</param>
     /// <returns>The binding.</returns>
-    public TitleBinding Bind(string dataRoot) =>
-        new(Runtime, Presentation, WorldBuilder, log => Missions(log), dataRoot, Gameplay, GameplayFiles);
+    public TitleBinding Bind(string dataRoot) => new(Simulation, Presentation, dataRoot);
 }
 
 /// <summary>The titles this build can play, in the order they are offered; a mod adds a title or replaces one here.</summary>

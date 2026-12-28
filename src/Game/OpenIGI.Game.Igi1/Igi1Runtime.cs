@@ -1,8 +1,10 @@
 using OpenIGI.Core.Titles;
+using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Formats;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.World;
+using OpenIGI.Scripting.Expressions;
 using OpenIGI.Scripting.Vocabulary;
 
 namespace OpenIGI.Game.Igi1;
@@ -16,6 +18,30 @@ public sealed class Igi1Runtime : IGameTitleRuntime
         Multiplayer.Igi1BombAnimations.Register();
         Player.Igi1CloseCombatClips.Register();
     }
+
+    /// <summary>Creates this title's gameplay registration without attaching client services.</summary>
+    /// <returns>The gameplay entry points used by applications and the mod SDK.</returns>
+    public Hosting.SimulationPackage CreatePackage() => new(
+        this,
+        new World.Igi1WorldBuilder(),
+        static log => new MissionRegistry(log),
+        static services => new World.Igi1Gameplay(services),
+        Multiplayer.Igi1GameplayFiles.Layout)
+    {
+        DecodeFlowEvent = static raw => (FlowEvent)raw,
+        Multiplayer = new(Game.Multiplayer.PlayerSkins.Igi1,
+            [MatchModes.Coop, MatchModes.TeamDeathmatch, MatchModes.FreeForAll, MatchModes.Elimination, MatchModes.SearchAndDestroy]),
+        Authoring = new(LevelExpressionDialect.Igi1, Ai.Igi1GuardScripts.Format)
+        {
+            CanCreateBlankMission = true,
+            CanBuildGuardPatrols = true,
+            UsesGuardGenerators = true,
+            RequiresGuardScripts = true,
+            CanImportGeometry = true,
+            CanCueConditionalSound = true,
+            CanSolveMission = true,
+        },
+    };
 
     /// <inheritdoc/>
     public GameTitle Title => GameTitle.Igi1;

@@ -50,45 +50,52 @@ public sealed class GameMusicNatives
     /// A menu expression is evaluated by the menu's evaluator rather than by the script VM, so the
     /// registration below does not reach it — the same second door <c>Game_SetMission</c> needs.
     /// </remarks>
-    public QvmValue? TryInvokeFromMenu(string name, ScriptArguments arguments)
+    public QvmValue? TryInvokeFromMenu(string name, ScriptArguments arguments) => TryInvoke(name, arguments, _music);
+
+    /// <summary>Serves a level expression with or without a music player. The script receives the same result either way.</summary>
+    public static QvmValue? TryInvoke(string name, ScriptArguments arguments, MusicPlayer? music)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-
-        switch (name)
+        return name switch
         {
-            case EnableNative:
-                _music.Enabled = true;
-                return QvmValue.FromInt32(1);
-
-            case DisableNative:
-                _music.Enabled = false;
-                return QvmValue.FromInt32(1);
-
-            case SetVolumeNative:
-                _music.Volume = (float)arguments.GetReal(0);
-                return QvmValue.FromInt32(1);
-
-            default:
-                return null;
-        }
+            EnableNative => SetEnabled(music, true),
+            DisableNative => SetEnabled(music, false),
+            SetVolumeNative => SetVolume(music, (float)arguments.GetReal(0)),
+            _ => null,
+        };
     }
 
     /// <summary>Registers all three natives.</summary>
     /// <param name="natives">The script namespace the scripts resolve against.</param>
     /// <exception cref="ArgumentNullException"><paramref name="natives"/> is <see langword="null"/>.</exception>
-    public void Register(NativeRegistry natives)
+    public void Register(NativeRegistry natives) => Register(natives, _music);
+
+    /// <summary>Registers the same script commands in a live, preview or simulation-only namespace.</summary>
+    public static void Register(NativeRegistry natives, MusicPlayer? music)
     {
         ArgumentNullException.ThrowIfNull(natives);
+        natives.RegisterFunction(EnableNative, _ => SetEnabled(music, true), 0);
+        natives.RegisterFunction(DisableNative, _ => SetEnabled(music, false), 0);
+        natives.RegisterFunction(SetVolumeNative, call => SetVolume(music, call.GetSingle(0)), 1);
+    }
 
-        natives.RegisterFunction(EnableNative, _ => { _music.Enabled = true; return QvmValue.FromInt32(1); }, 0);
-        natives.RegisterFunction(DisableNative, _ => { _music.Enabled = false; return QvmValue.FromInt32(1); }, 0);
-        natives.RegisterFunction(
-            SetVolumeNative,
-            call =>
-            {
-                _music.Volume = call.GetSingle(0);
-                return QvmValue.FromInt32(1);
-            },
-            1);
+    private static QvmValue SetEnabled(MusicPlayer? music, bool enabled)
+    {
+        if (music is not null)
+        {
+            music.Enabled = enabled;
+        }
+
+        return QvmValue.FromInt32(1);
+    }
+
+    private static QvmValue SetVolume(MusicPlayer? music, float volume)
+    {
+        if (music is not null)
+        {
+            music.Volume = volume;
+        }
+
+        return QvmValue.FromInt32(1);
     }
 }

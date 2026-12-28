@@ -5,7 +5,7 @@ namespace OpenIGI.Game.World;
 
 /// <summary>One AnimTask: its target, its place in the walk and the AnimData programme it plays.</summary>
 internal sealed record CutsceneAnimationState(
-    DeclaredTask Task,
+    AnimTaskTask Task,
     int TargetId,
     int Order,
     string Run,
@@ -33,7 +33,7 @@ internal sealed record CutsceneAnimationState(
 
 /// <summary>One ConditionalSound task and the edges its condition has produced.</summary>
 internal sealed record CutsceneSoundState(
-    DeclaredTask Task,
+    ConditionalSoundTask Task,
     string Condition,
     string Sound,
     Vector3d Position,

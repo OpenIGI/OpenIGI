@@ -85,12 +85,8 @@ public sealed class HeldWeaponAttachmentTests
         }
     }
 
-    [RequiresGameDataFact]
-    public void PlayerFlameSurvivesAQuietTickAndExpiresOnTheNextPresentation()
+    private static PlayerCamera ArmedPlayer()
     {
-        (LoadedMission mission, MagicObjectRegistry magic) = Load();
-        using RecordingGraphicsDevice device = new();
-        using HeldWeaponRenderer renderer = new(device, Resources(), magic);
         PlayerCamera player = new();
         player.UseViewRig(BoneAnimationSet.Read(File.ReadAllBytes(GameData.Resolve("common/anims/005.iff"))));
         player.UseWeaponCycle([Glock.WeaponId]);
@@ -104,6 +100,71 @@ public sealed class HeldWeaponAttachmentTests
         }
 
         Assert.Same(gun, weapons.InHand!.Value.Gun);
+        return player;
+    }
+
+    [RequiresGameDataFact]
+    public void TheBodyCanLoadItsWeaponBeforeTheFirstPersonViewAndAReplacementCanLoadItAgain()
+    {
+        (LoadedMission mission, MagicObjectRegistry magic) = Load();
+        using RecordingGraphicsDevice device = new();
+        using HeldWeaponRenderer body = new(device, Resources(), magic);
+        using HeldWeaponRenderer replacement = new(device, Resources(), magic);
+        PlayerCamera player = ArmedPlayer();
+        Igi1FirstPersonView view = new(device, () => player, () => null, NullLogger.Instance);
+        long revision = player.PoseRevision;
+        Assert.False(body.IsReady);
+        view.FollowHeldWeapon(body, mission);
+        Assert.True(body.IsReady);
+        view.FollowHeldWeapon(replacement, mission);
+        Assert.True(replacement.IsReady);
+        Assert.Equal(Glock.GunModel, replacement.ModelName);
+
+        Assert.False(body.Load(mission, "test_missing_weapon"));
+        view.FollowHeldWeapon(body, mission);
+        Assert.True(body.IsReady);
+        Assert.Equal(Glock.GunModel, body.ModelName);
+        Assert.Equal(revision, player.PoseRevision);
+    }
+
+    [RequiresGameDataFact]
+    public void EachArmsPresenterSeesThePoseOnceEvenAfterFramesWithoutArms()
+    {
+        (LoadedMission mission, _) = Load();
+        using RecordingGraphicsDevice device = new();
+        using ViewModelRenderer left = new(device, Resources());
+        using ViewModelRenderer right = new(device, Resources());
+        Assert.True(left.Load(mission));
+        Assert.True(right.Load(mission));
+        PlayerCamera player = ArmedPlayer();
+        Assert.True(player.PlayWeaponAction(Glock, WeaponAction.Stand));
+        Igi1FirstPersonView view = new(device, () => player, () => null, NullLogger.Instance);
+        Camera3D eye = new(Vector3d.Zero, Matrix3f.Identity);
+        FirstPersonFrame frame = new(true, 0.58f, false, 1f, 1000f, null, null, null, mission);
+        view.Draw(eye, frame with { Arms = left });
+        view.Draw(eye, frame with { Arms = right });
+        Assert.Equal(2, device.AnimatedMeshUpdates.Count);
+        long before = player.PoseRevision;
+        Assert.True(player.PlayWeaponAction(Glock, WeaponAction.Reload));
+        long revision = player.PoseRevision;
+        Assert.True(revision > before);
+        view.Draw(eye, frame);
+        view.Draw(eye, frame with { Arms = right });
+        view.Draw(eye, frame with { Arms = left });
+        view.Draw(eye, frame with { Arms = right });
+        Assert.All(device.AnimatedMeshUpdates.Values, static updates => Assert.Equal(1, updates));
+        Assert.Equal(revision, player.PoseRevision);
+    }
+
+    [RequiresGameDataFact]
+    public void PlayerFlameSurvivesAQuietTickAndExpiresOnTheNextPresentation()
+    {
+        (LoadedMission mission, MagicObjectRegistry magic) = Load();
+        using RecordingGraphicsDevice device = new();
+        using HeldWeaponRenderer renderer = new(device, Resources(), magic);
+        PlayerCamera player = ArmedPlayer();
+        PlayerWeapons weapons = player.Weapons!;
+        HeldGun gun = weapons.InHand!.Value.Gun;
         Assert.NotNull(player.View!.PlayWeaponAnimation(Glock.FireAnimation1, loops: false));
         Igi1FirstPersonView view = new(device, () => player, () => null, NullLogger.Instance);
         Camera3D eye = new(Vector3d.Zero, Matrix3f.Identity);

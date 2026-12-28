@@ -16,7 +16,7 @@ public sealed partial class Igi2EditRigidObjTask : ISavedState
         {
             for (OpenIGI.Engine.Tasks.GameTask? up = Parent; up is not null; up = up.Parent)
             {
-                if (up.Type.Name == OpenIGI.Engine.Tasks.EngineTaskTypes.Dynamic)
+                if (up is OpenIGI.Engine.Tasks.DynamicTask)
                 {
                     return true;
                 }

@@ -167,6 +167,37 @@ public abstract class GameTask
         }
     }
 
+    /// <summary>Reads direct children of an exact script type in authored order.</summary>
+    /// <param name="scriptType">The case-sensitive name from the level or configuration schema.</param>
+    /// <returns>Matching children, or an empty sequence if this tree does not declare the type.</returns>
+    public IEnumerable<GameTask> ChildrenOfType(string scriptType) => SelectType(Children, scriptType);
+
+    /// <summary>Finds authored records by script type, including those without a compiled handler.</summary>
+    /// <param name="scriptType">The exact type name in this tree's registry.</param>
+    /// <param name="includeSelf">Whether to consider the current task before its descendants.</param>
+    /// <returns>Matching tasks in pre-order, or an empty sequence for an unknown type.</returns>
+    public IEnumerable<GameTask> DescendantsOfType(string scriptType, bool includeSelf = false) =>
+        SelectType(includeSelf ? DescendantsAndSelf() : Descendants(), scriptType);
+
+    // A mod can replace the handler for a record, and different records can share one handler.
+    // Resolve the schema once per traversal and keep the task's registry identity throughout.
+    private IEnumerable<GameTask> SelectType(IEnumerable<GameTask> tasks, string scriptType)
+    {
+        ArgumentNullException.ThrowIfNull(scriptType);
+        if (_tree is null || !_tree.Types.TryGet(scriptType, out TaskType? type))
+        {
+            return [];
+        }
+
+        return tasks.Where(task => ReferenceEquals(task._type, type));
+    }
+
+    /// <summary>Looks up a script id within this task and its descendants.</summary>
+    /// <param name="id">A bound id in the current task tree.</param>
+    /// <returns>The current binding, or <see langword="null"/> for a missing id or a task in another branch.</returns>
+    public GameTask? FindInSubtree(int id) =>
+        _tree?.FromId(id) is { } task && task.IsSelfOrDescendantOf(this) ? task : null;
+
     /// <summary>Gets whether this task is a given task or lies anywhere below it.</summary>
     /// <param name="ancestor">The task to look for on the way up.</param>
     /// <returns><see langword="true"/> when <paramref name="ancestor"/> is this task or one of its ancestors.</returns>
@@ -364,6 +395,14 @@ public abstract class GameTask
         value = default;
         return false;
     }
+
+    /// <summary>Reads a script field with an explicit default for missing or differently typed values.</summary>
+    /// <typeparam name="T">The required field type.</typeparam>
+    /// <param name="name">The name in the level or configuration schema.</param>
+    /// <param name="fallback">The value returned when the field is absent or has another type.</param>
+    /// <returns>The typed field or the fallback. Numeric values are never coerced.</returns>
+    public T GetScriptValueOrDefault<T>(string name, T fallback) =>
+        TryGetScriptValue<T>(name, out var value) ? value : fallback;
 
     /// <summary>Sets a parameter by the name level data declares it under, when the value is of the parameter's type.</summary>
     /// <param name="name">The parameter's declared name.</param>

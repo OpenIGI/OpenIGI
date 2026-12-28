@@ -2,20 +2,12 @@ using OpenIGI.Engine.Level;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
+using OpenIGI.Game.Config;
 using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1;
 
 /// <summary>Where retail Project I.G.I. keeps its data.</summary>
-/// <remarks>
-/// <para>
-/// Every value here was a constant on the class that read it, and each one is still the same string. The
-/// change is only that the engine now asks a title for them instead of knowing them.
-/// </para>
-/// <para>
-/// TODO(phase-1): moves to <c>OpenIGI.Game.Igi1</c>.
-/// </para>
-/// </remarks>
 public sealed class Igi1DataLayout : ITitleDataLayout
 {
     /// <inheritdoc/>
@@ -26,6 +18,9 @@ public sealed class Igi1DataLayout : ITitleDataLayout
         new(VirtualFileSystem.IntroScreenAlias, "LOCAL:screens/intro/"),
         new(VirtualFileSystem.StatusScreenAlias, "LOCAL:screens/game/status/"),
     ];
+
+    /// <inheritdoc/>
+    public string ProfileTemplate => ConfigScript.RetailPath;
 
     /// <inheritdoc/>
     public string MissionRoot => MissionRegistry.MissionRoot;

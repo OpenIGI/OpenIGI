@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="..\Scenarios\InputRecording.cs" Link="Scenarios\InputRecording.cs" />
+    <Compile Include="..\Scenarios\SoldierSteps.cs" Link="Scenarios\SoldierSteps.cs" />
+    <Compile Include="..\Scenarios\SequelCampaign.cs" Link="Scenarios\SequelCampaign.cs" />
+    <Compile Include="..\Scenarios\PrisonEscape.cs" Link="Scenarios\PrisonEscape.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Reuse the installation fixtures without bringing the client test harness into this process. -->
+    <Compile Include="..\OpenIGI.TestSupport\GameData.cs;..\OpenIGI.TestSupport\GameDataSource.cs;..\OpenIGI.TestSupport\RequiresGameDataAttributes.cs" LinkBase="Data" />
+    <ProjectReference Include="..\..\apps\OpenIGI.Simulation.Composition\OpenIGI.Simulation.Composition.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+</Project>

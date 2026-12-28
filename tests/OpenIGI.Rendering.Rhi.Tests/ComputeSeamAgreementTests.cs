@@ -15,6 +15,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// other, so whatever the weights are, what comes out is what went in. That makes the answer known
 /// without re-deriving the filter, and makes a wrong binding, format or unit visible as a wrong colour.
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class ComputeSeamAgreementTests(ITestOutputHelper output)
 {
     private const int Size = 16;

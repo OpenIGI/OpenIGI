@@ -12,7 +12,8 @@ namespace OpenIGI.Presentation.Igi1;
 /// <summary>Project I.G.I.'s mission HUD over the finished frame: the weapon readout or the optics, the status, the washes and the remaster's HUD.</summary>
 /// <param name="device">The device it draws with.</param>
 /// <param name="gameplay">The first game's mission, whose player and objectives it reads.</param>
-internal sealed class Igi1HudOverlay(IGraphicsDevice device, Igi1Gameplay gameplay) : IMissionHudOverlay, ITouchHudSource, IKillFeedArt
+/// <param name="sounds">This client's detection cue output, or <see langword="null"/> for silence.</param>
+internal sealed class Igi1HudOverlay(IGraphicsDevice device, Igi1Gameplay gameplay, UI.IUiSoundSink? sounds) : IMissionHudOverlay, ITouchHudSource, IKillFeedArt
 {
     private readonly IGraphicsDevice _device = device;
     private readonly Igi1Gameplay _gameplay = gameplay;
@@ -228,7 +229,7 @@ internal sealed class Igi1HudOverlay(IGraphicsDevice device, Igi1Gameplay gamepl
 
     private RemasteredHud CreateRemastered()
     {
-        RemasteredHud hud = new(_device, NullLogger.Instance);
+        RemasteredHud hud = new(_device, NullLogger.Instance) { Sounds = sounds };
         hud.Load();
         return hud;
     }

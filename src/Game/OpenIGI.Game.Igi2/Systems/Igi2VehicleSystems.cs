@@ -3,6 +3,7 @@ using OpenIGI.Game.Igi2.Collision;
 using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Igi2.World;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.Systems;
 
@@ -20,7 +21,7 @@ internal static class Igi2VehicleSystems
         {
             GameTask? rails = train.RailroadId < 0
                 ? null
-                : b.Root.Descendants().FirstOrDefault(t => t.Id == train.RailroadId && t.Type.Name == World.Igi2SplineObject.SplineType);
+                : b.Root.Descendants().FirstOrDefault(t => t.Id == train.RailroadId && PlacementTaskTypes.KindOf(t) == PlacementKind.Spline);
             train.Prepare(b.Models, rails is null ? null : World.Igi2SplineObject.Read(rails).Path);
             foreach (Vehicles.Igi2TrainTask car in train.Rake)
             {

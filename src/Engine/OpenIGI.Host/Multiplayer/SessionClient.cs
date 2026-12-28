@@ -12,7 +12,7 @@ namespace OpenIGI.Host.Multiplayer;
 /// The host plays the same map locally. Once its title's player is ticking, the session connects; after each tick it sends
 /// that tick's command and shows every other player where the snapshots put it.
 /// </remarks>
-public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboard, ISessionMissionScore, ISessionFollower, ISessionTalk, ISessionLook, ISessionHold, ISessionMode, IDemoSource, IDisposable
+public sealed partial class SessionClient : IMultiplayerSession, ISessionMissionScore, ISessionFollower, ISessionTalk, ISessionLook, ISessionHold, ISessionMode, IDemoSource
 {
     private const string LogCategory = "Session";
 
@@ -469,8 +469,8 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
     /// <inheritdoc/>
     public string? Ended => _ended;
 
-    // Whether the session was ended.
-    private bool _disposed;
+    /// <inheritdoc/>
+    public bool IsDisposed { get; private set; }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -738,12 +738,16 @@ public sealed partial class SessionClient : IHostTickObserver, ISessionScoreboar
     public void Dispose()
     {
         // Ended once: by leaving the mission, and again by the program that made it as it closes.
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
 
-        _disposed = true;
+        IsDisposed = true;
+        DetachInstallation();
+        _session = null;
+        _level = null;
+        _world = null;
 
         // The player's own modifiers back, the server's let go with it.
         _ownModifiers?.Apply();

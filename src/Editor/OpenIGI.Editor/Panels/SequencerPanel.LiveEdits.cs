@@ -15,8 +15,8 @@ namespace OpenIGI.Editor.Panels;
 /// </summary>
 internal sealed partial class SequencerPanel
 {
-    // The camera's parameters that only change what the camera shows, never what happens in the level.
-    private static readonly HashSet<string> ViewOnly = new(StringComparer.Ordinal)
+    // The game knows which camera parameters can also affect simulation and how far to rewind for them.
+    private static readonly HashSet<string> CameraParameters = new(StringComparer.Ordinal)
     {
         "Position", "Alpha", "Beta", "Gamma", "FOV", "Smooth to next", "Link task ID", "Target task ID",
         "Update link continously", "Update target continously", "Time of day (-1 means use default)", "FILTER", "Noise",
@@ -189,18 +189,18 @@ internal sealed partial class SequencerPanel
         return true;
     }
 
-    // When in the scene a change can first act: never, for what only the camera shows; a shot's length from the shot on; a cue or    // an animation from the earlier of where it was and where it is; the scene's own settings from its start; anything else from
-    // the level's start.
+    // The title can move the replay start earlier when it rebuilds the camera path. The editor knows
+    // when an edited duration, cue or animation first takes effect and when the whole level can change.
     private double? ActsFrom(MissionDocument document, MissionTask scene, MissionTask task, string[] parameters)
     {
         if (task.TypeName == CutsceneModel.CameraType && scene.SelfAndSubtree().Contains(task))
         {
-            if (parameters.All(ViewOnly.Contains))
+            if (parameters.All(CameraParameters.Contains))
             {
                 return double.PositiveInfinity;
             }
 
-            if (parameters.All(static p => ViewOnly.Contains(p) || p == CutsceneModel.DurationParameter)
+            if (parameters.All(static p => CameraParameters.Contains(p) || p == CutsceneModel.DurationParameter)
                 && CutsceneModel.Shots(scene).FirstOrDefault(s => ReferenceEquals(s.Camera, task)) is { } shot)
             {
                 return shot.Start;

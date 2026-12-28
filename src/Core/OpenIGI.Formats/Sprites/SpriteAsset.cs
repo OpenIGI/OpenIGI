@@ -143,6 +143,34 @@ public sealed class SpriteAsset
         return glyph >= 0 && glyph < _frames.Length ? _frames[glyph] : DefaultFrame;
     }
 
+    /// <summary>Gets the font cursor's advance, falling back to the glyph width for fonts without a positive advance.</summary>
+    public int GlyphAdvance(char character)
+    {
+        SpriteFrame glyph = GetGlyph(character);
+        return glyph.Advance > 0 ? glyph.Advance : glyph.Width > 0 ? glyph.Width : DefaultAdvance;
+    }
+
+    /// <summary>Measures the widest line and total height using the same advances as the bitmap text renderer.</summary>
+    public (float Width, float Height) MeasureText(ReadOnlySpan<char> text, float scaleX = 1f, float scaleY = 1f)
+    {
+        float width = 0f, lineWidth = 0f;
+        int lines = 1;
+        foreach (char character in text)
+        {
+            if (character == '\n')
+            {
+                width = Math.Max(width, lineWidth);
+                lineWidth = 0f;
+                lines++;
+                continue;
+            }
+
+            lineWidth += GlyphAdvance(character) * scaleX;
+        }
+
+        return (Math.Max(width, lineWidth), lines * DefaultHeight * scaleY);
+    }
+
     /// <summary>Gets the texture a frame samples.</summary>
     /// <param name="frame">The frame.</param>
     /// <returns>The texture image.</returns>

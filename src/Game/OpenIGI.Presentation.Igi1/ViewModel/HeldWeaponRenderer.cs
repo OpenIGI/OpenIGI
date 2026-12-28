@@ -3,7 +3,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.World;
-using OpenIGI.Game.Physics;
+using OpenIGI.Game.Igi1.Weapons;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Presentation.Rendering;
@@ -83,7 +83,6 @@ public enum WeaponAttachSlot
 internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
 {
     private const string LogCategory = "Weapon";
-    private const string GunFlameTaskType = "TASKTYPE_GUNFLAME";
 
     // The five part classes of 0x477220 / 0x472670 / 0x46DD00, grouped by the attachment their render
     // handler asks the human for. See WeaponAttachSlot.
@@ -121,6 +120,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     private List<Part> _parts = [];
 
     private string _modelName = string.Empty;
+    private LoadedMission? _loadedFrom;
+    private int _modelGeneration;
     private MaterialLibrary _materials = MaterialLibrary.Empty;
 
     /// <summary>Gets or sets how big the gun flame is drawn: one, the original's, unless modern aim's sights shrink it.</summary>
@@ -175,35 +176,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         }
     }
 
-    /// <summary>Builds collision vertices in the same attachment-local frame this renderer draws.</summary>
-    /// <remarks>
-    /// A multipart weapon's raw model vertices are not enough: child nodes apply both a local position
-    /// and rotation before the attachment's transform. This is the exact composition used by
-    /// <see cref="Draw"/>, without the camera transform, and is therefore safe for a world pickup's
-    /// terrain contact solver.
-    /// </remarks>
-    public DroppedGunCollider? CreatePickupCollider()
-    {
-        List<Vector3f> vertices = [];
-        float units = (float)WorldScene.UnitsPerMetre;
-        foreach (Part part in _parts)
-        {
-            if (part.IsGunFlame)
-            {
-                continue;
-            }
-
-            foreach (Vertex3D vertex in part.Geometry.Vertices)
-            {
-                Vector3f rotated = part.Orientation.Transposed().Transform(vertex.Position);
-                vertices.Add((part.PositionMetres + rotated) * units);
-            }
-
-        }
-
-        return vertices.Count == 0 ? null : new DroppedGunCollider(vertices);
-    }
-
     /// <summary>Gets or sets the modern-path surface descriptions used by weapon textures.</summary>
     public MaterialLibrary Materials
     {
@@ -222,12 +194,15 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         ArgumentException.ThrowIfNullOrWhiteSpace(gunModel);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (string.Equals(_modelName, gunModel, StringComparison.OrdinalIgnoreCase))
+        if (ReferenceEquals(_loadedFrom, mission) && _modelGeneration == _resources.OverrideGeneration
+            && string.Equals(_modelName, gunModel, StringComparison.OrdinalIgnoreCase))
         {
             return IsReady;
         }
 
         Release();
+        _loadedFrom = mission;
+        _modelGeneration = _resources.OverrideGeneration;
         _modelName = gunModel;
 
         if (!WorldObject.TryBuild(gunModel, mission.TryGetModel, _magic, out WorldObject? root)
@@ -237,7 +212,7 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             return false;
         }
 
-        AddParts(mission, root, PartFrame.Root, PartFrame.Root, WeaponAttachSlot.Primary);
+        AddParts(mission, root, GunPartFrame.Root, GunPartFrame.Root, WeaponAttachSlot.Primary);
         if (_parts.Count == 0)
         {
             _logger.Warning(LogCategory, $"Gun model '{gunModel}' has nothing to draw.");
@@ -557,21 +532,22 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
     private void AddParts(
         LoadedMission mission,
         WorldObject node,
-        PartFrame model,
-        PartFrame anchored,
+        GunPartFrame model,
+        GunPartFrame anchored,
         WeaponAttachSlot slot)
     {
         // A part class with an attachment of its own is not a static ATTA child: its handler overwrites
         // the whole transform with the bone's, so the offset accumulated down to here is dropped and its
         // own descendants -- the second Uzi's muzzle flame, say -- continue in this reset local frame.
         // Both frames are carried on: the model one is what a caller with no view rig falls back to.
-        if (SlotOf(node.Name) is { } ownSlot)
+        string taskType = Igi1GunModel.TaskTypeOf(_magic, node.Name);
+        if (SlotByTaskType.TryGetValue(taskType, out WeaponAttachSlot ownSlot))
         {
             slot = ownSlot;
-            anchored = PartFrame.Root;
+            anchored = GunPartFrame.Root;
         }
 
-        bool isGunFlame = string.Equals(TaskTypeOf(node.Name), GunFlameTaskType, StringComparison.Ordinal);
+        bool isGunFlame = taskType == Igi1GunModel.GunFlameTaskType;
         if (FindInstance(mission, node.Name) is { } bound
             && MefMeshBuilder.Build(node.Models.Highest, (float)(1.0 / WorldScene.UnitsPerMetre)) is { } geometry)
         {
@@ -580,9 +556,9 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
                 geometry,
                 bound.Pack,
                 bound.Instance,
-                model.PositionMetres,
+                model.Position / (float)WorldScene.UnitsPerMetre,
                 model.Task,
-                anchored.PositionMetres,
+                anchored.Position / (float)WorldScene.UnitsPerMetre,
                 anchored.Task,
                 isGunFlame,
                 slot));
@@ -593,14 +569,6 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
             AddParts(mission, child, model.Descend(child), anchored.Descend(child), slot);
         }
     }
-
-    private string TaskTypeOf(string modelName) =>
-        _magic.TryGet(modelName, out MagicObjectDefinition definition)
-            ? _magic.TaskTypeName(definition.TaskType)
-            : string.Empty;
-
-    private WeaponAttachSlot? SlotOf(string modelName) =>
-        SlotByTaskType.TryGetValue(TaskTypeOf(modelName), out WeaponAttachSlot slot) ? slot : null;
 
     private static (LoadedPack Pack, MtpInstance Instance)? FindInstance(LoadedMission mission, string modelName) =>
         mission.TryFindInstance(modelName, out LoadedPack? pack, out MtpInstance instance, modelled: true) ? (pack, instance) : null;
@@ -652,31 +620,8 @@ internal sealed class HeldWeaponRenderer : IHeldWeaponPresenter
         }
 
         _parts.Clear();
+        _loadedFrom = null;
         _modelName = string.Empty;
-    }
-
-    /// <summary>One node's place in the attachment tree, accumulated on the way down.</summary>
-    /// <remarks>
-    /// ATTA positions are transformed in the raw parent DRAW frame, but the model's right-handed
-    /// attachment basis is the transpose of that row-vector matrix, so both are carried. This is the
-    /// same split <see cref="WorldScene"/>'s attachment walk uses; keeping both frames matters for the
-    /// UZIX2 child that carries the second Uzi, otherwise it comes out mirrored away from the hand.
-    /// </remarks>
-    private readonly record struct PartFrame(Vector3f Position, Matrix3f Draw, Matrix3f Task)
-    {
-        /// <summary>The frame an attachment tree is walked from.</summary>
-        public static PartFrame Root { get; } = new(Vector3f.Zero, Matrix3f.Identity, Matrix3f.Identity);
-
-        /// <summary>Gets the accumulated position in metres, which is what a draw wants.</summary>
-        public Vector3f PositionMetres => Position / (float)WorldScene.UnitsPerMetre;
-
-        /// <summary>Composes this frame with one attachment step.</summary>
-        /// <param name="child">The attached node.</param>
-        /// <returns>The child's frame.</returns>
-        public PartFrame Descend(WorldObject child) => new(
-            Position + Draw.Transposed().Transform(child.Position),
-            Draw * child.Orientation,
-            Task * child.Orientation.Transposed());
     }
 
     private sealed class Part(

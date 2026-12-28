@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Resources;
+using OpenIGI.Game.Animation;
 using OpenIGI.Game.Igi2.Ai;
 using OpenIGI.Game.Igi2.Animation;
 using OpenIGI.Game.Igi2.Collision;
@@ -194,7 +195,11 @@ public sealed class RetailIgi2SoldierHarmTests
         Assert.NotNull(animation.UpperBody);
         Formats.Animation.Igi2BoneHierarchy rig = animation.Rig!;
         bool[] upper = Igi2BoneBranches.Mark(rig, body.Model!.LowerBodyBone, include: true);
-        Formats.Animation.BonePose exact = body.CurrentPose()!;
+        // Check the retail blend before the remaster's optional foot placement modifies the leg chains.
+        Formats.Animation.BonePose current = body.CurrentPose()!;
+        Igi2BoneBuffer bones = new(rig.BoneCount) { Root = body.RootTranslation };
+        animation.Pose(bones, body);
+        Formats.Animation.BonePose exact = bones.ToPose(rig.Parents);
         Quaternion32[] local = new Quaternion32[rig.BoneCount];
         Vector3f root = Formats.Animation.Igi2ClipSampler.Sample(animation.Main.Clip!, animation.Main.Time, squad: false, local);
         Formats.Animation.BonePose reference = Formats.Animation.BonePose.Evaluate(rig.CreateSkeleton(), local, root);
@@ -214,6 +219,9 @@ public sealed class RetailIgi2SoldierHarmTests
 
         Assert.Equal(11, legs);
         Assert.Equal(root, body.RootTranslation);
+        HumanRig skeleton = Assert.IsType<HumanRig>(HumanRigFinder.Find(rig.CreateSkeleton()));
+        Formats.Animation.BonePose grounded = body.Ik.Apply(exact, skeleton, BodyFrame.FromWorld(body.Orientation));
+        Assert.Equal(grounded.Positions.ToArray(), current.Positions.ToArray());
     }
 
     /// <summary>

@@ -2,7 +2,6 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Audio;
 using OpenIGI.Engine.Flow;
-using OpenIGI.Engine.Level;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.Ai;
@@ -33,7 +32,7 @@ public sealed partial class GameHost
     // The hour supplied for a directly launched mission, if any.
     private float? _launchHour;
 
-    private void StartMission(int id)
+    internal void StartMission(int id)
     {
         if (!_missions.TryGet(id, out MissionDescriptor? chosen))
         {
@@ -65,8 +64,14 @@ public sealed partial class GameHost
         // A community map being played stays laid over the game for its own mission started again; and a race goes on over its
         // own mission started again.
         _missionStarting = id;
-        ReleasePlayedMission(keepMap: true);
-        _missionStarting = null;
+        try
+        {
+            ReleasePlayedMission(keepMap: _playedMap?.MissionId == id);
+        }
+        finally
+        {
+            _missionStarting = null;
+        }
 
         _logger.Information("Mission", $"Starting {chosen}.");
         _levelLoads++;
@@ -81,12 +86,7 @@ public sealed partial class GameHost
         // The marker belongs to a task in the level being torn down; carrying its fade into the next
         // one would project a dead anchor for a frame.
         _interactionPrompt.Reset();
-        LevelLoader levelLoader = new(levelRoot, _loop.TaskCommands, _loop.Natives, _resources, _logger);
-        TerrainLoader terrainLoader = new(_resources, _loop.Natives, _logger);
-
-        // The bank is rebuilt per mission, so the mission's own sounds mount into one holding only the
-        // menu's. MISSION: has already been re-pointed by the loader below, in the same step order the
-        // original uses.
+        // Start with just the menu sounds. The loader mounts this level's bank after rebinding its alias.
         ResetSoundsForMission();
 
         // The resource registry may have arrived from a promoted preview, but audio and other session
@@ -96,21 +96,20 @@ public sealed partial class GameHost
         {
             _fileSystem.SetAlias(VirtualFileSystem.MissionAlias, chosen.MissionAliasTarget);
         }
-        // The title's format profile, without which every pack is read as the first game's and a title
-        // shipping a later mesh version has every model in it refused on the way in -- the pack still
-        // opens, still reports a name, and holds nothing.
-        MissionLoader missionLoader = new(
-            _missions, _resourceFileSystem, _resources, levelLoader, _logger, terrainLoader, _audioOut.Bank,
-            _titleRuntime.Formats);
-        LoadedMission loaded = missionLoader.Load(id);
 
-        // Evaluate the level's ConditionalContainer conditions against the initial playable state, so the
-        // scene, spawn and soldier walks below skip the subtrees the original leaves unregistered (the
-        // intro/outro cut-scene props and actors). Runs after the tree is built and its variables exported,
-        // and before anything walks it.
-        new ConditionalContainerGate(_loop.Variables, _logger).Prepare(levelRoot);
+        LoadedMission loaded;
+        try
+        {
+            loaded = MissionPreparation.Load(
+                _missions, _loop, levelRoot, _resources, _titleRuntime.Formats, id, _logger, _audioOut.Bank);
+        }
+        catch
+        {
+            ReleasePlayedMission();
+            throw;
+        }
 
-        BringMissionUp(loaded, levelRoot, id, promoted: false);
+        BringMissionUp(loaded, levelRoot, id);
     }
 
     /// <summary>Applies what a title reads off a level once and the renderer keeps for the whole of it.</summary>
@@ -196,83 +195,118 @@ public sealed partial class GameHost
     /// <param name="loaded">The mission's descriptor, packs and terrain.</param>
     /// <param name="levelRoot">The level's task tree, already loaded and gated.</param>
     /// <param name="id">The mission id, for the colour grade and the log.</param>
-    /// <param name="promoted">
-    /// <see langword="true"/> when the level arrived as the menu's backdrop and is being promoted rather
-    /// than loaded. The backdrop is already drawn — its scene, collision index, terrain, sky, sun, grade
-    /// and camera were all built by <see cref="AdoptPreview"/> off the render thread — so the steps that
-    /// would rebuild them are skipped and the rest runs exactly as it does for a cold start. The order of
-    /// everything else is deliberately untouched between the two paths: the AI's ray cast closes over
-    /// <c>_mission.Terrain</c>, the interactions have to exist before the brains are animated, and the
-    /// weapon rosters have to load before <c>humanplayer.qvm</c> runs.
-    /// </param>
-    private void BringMissionUp(LoadedMission loaded, LevelTask levelRoot, int id, bool promoted)
+    /// <param name="prepared">The menu's existing world when promoting a compatible preview.</param>
+    private void BringMissionUp(LoadedMission loaded, LevelTask levelRoot, int id, PreparedWorld? prepared = null)
     {
+        bool promoted = prepared is not null;
         BeginStage();
 
-        // A versus match's gates, before anything reads the level: each switch works its gate both ways, and a gate switched
-        // from one side only gets a switch on the other -- on the server and every player alike, so the new one is a switch of
-        // the level everywhere. A level already walked for the menu cannot take a new one.
-        if (TickObserver is Multiplayer.ISessionMode { Mode: var mode } && Game.Multiplayer.Modes.ArenaLevel.IsVersus(mode))
+        MissionLevelBuild build = new(new LevelUpdateWalker(levelRoot), _title.Services, loaded, levelRoot, id, promoted, _mission)
         {
-            Game.Multiplayer.Modes.ArenaGates.Report gates = Game.Multiplayer.Modes.ArenaGates.Prepare(levelRoot, mirror: !promoted);
-            _logger.Information(
-                "Session",
-                $"An arena's gates: {gates.Toggles} door(s) now shut to their switches; "
-                    + $"{gates.Mirrored.Count} switch(es) made on a gate's far side"
-                    + string.Concat(gates.Mirrored.Select(m => $" ({m.Of} -> {m.Made})"))
-                    + (promoted ? "; none made, the level was already walked." : "."));
-
-            // And the level's story: the vehicles its script brings in, its timers, one-off sounds and messages.
-            int scripted = Game.Multiplayer.Modes.ArenaLevel.RemoveScriptedActivity(levelRoot);
-            _logger.Information("Session", $"An arena: {scripted} of the level's scripted vehicles, timers, sounds and messages taken out.");
-        }
-
-        // The walk the mission ticks its level with; a game whose level runs itself behind its player leaves it unused.
-        LevelUpdateWalker walker = new(levelRoot);
-        MissionBuild build = new(walker, _title.Services, loaded, levelRoot, id, promoted, _mission) { Logger = _logger };
-        LevelSystems<MissionLevelBuild> systems = MissionSystems();
-        if (_title.Services.TryGet(out LevelSystemEdits? edits))
+            Logger = _logger,
+            PreparedWorld = prepared,
+        };
+        if (TickObserver is Multiplayer.HostedSession hosted)
         {
-            // A mod's systems join the host's by their names (MissionSystemNames), for this session's missions.
-            edits.Apply(systems);
+            hosted.PrepareMap(_simulation.Multiplayer, _missions, loaded.Descriptor);
         }
+        string? mode = (TickObserver as Multiplayer.ISessionMode)?.Mode;
+        _soldiers?.Dispose();
+        ISoldierRoster? promotedRoster;
+        (promotedRoster, _soldiers) = promoted && !Game.Multiplayer.Modes.ArenaLevel.IsVersus(mode)
+            ? _menuBackdrop.TakeSoldiers()
+            : default;
+        MissionLaunch launch = new(_simulation, _loop, _resources)
+        {
+            Difficulty = EffectiveDifficulty(),
+            Audio = _audioOut.Sounds is { } sounds && _audioOut.Bank is { } bank ? new Audio.TitleAudio(sounds, bank) : null,
+            Opening = _options.CameraPosition is { } at ? new Vector3d(at.X, at.Y, at.Z) : null,
+            OpeningYaw = _options.CameraYaw,
+            OpeningHeight = _options.CameraHeight,
+            PlayerLook = TickObserver is Multiplayer.ISessionLook { OwnSkin.Length: > 0 } session
+                ? _simulation.Multiplayer.Looks.Of(session.OwnSkin).Model
+                : null,
+            BorrowLevel = ModelSource(loaded, _resources),
+            Mode = mode,
+            PreparedSoldiers = promotedRoster,
+            ArenaPrepared = posts =>
+            {
+                if (TickObserver is Multiplayer.ISessionMode arena)
+                {
+                    string map = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    arena.Layout = ArenaLayout(ActiveTitle.Id, map)
+                        ?? Game.Multiplayer.Modes.ArenaLevel.Generated(ActiveTitle.Id, map, posts);
+                }
+            },
+        };
 
-        systems.BuildAll(build);
-
-        // The profile's record of the mission, kept from its first play as retail's load keeps it.
-        _outcome.MissionBegun();
-
-        // And its run, recorded from the level's first tick.
-        ArmMissionReplay(id);
+        try
+        {
+            _lifecycle.Activate(_hosted, build, launch, PresentMissionStage, () =>
+            {
+                _outcome.MissionBegun();
+                ArmMissionReplay(id);
+            });
+        }
+        catch
+        {
+            ReleasePlayedMission();
+            throw;
+        }
+        finally
+        {
+            if (promotedRoster is not null && !ReferenceEquals(promotedRoster, ActorRoster))
+            {
+                promotedRoster.Dispose();
+            }
+        }
     }
 
-    /// <summary>Makes the mission systems, in the order a mission is brought up: the host's, and the game's set among them.</summary>
-    /// <returns>A fresh list, which the session's level-system edits may change.</returns>
-    private LevelSystems<MissionLevelBuild> MissionSystems()
+    private void PresentMissionStage(string name, MissionLevelBuild build)
     {
-        LevelSystems<MissionLevelBuild> systems = new LevelSystems<MissionLevelBuild>()
-            .Add(HostSystem(MissionSystemNames.Sounds, MissionSounds))
-            .Add(HostSystem(MissionSystemNames.TestCaptures, MissionTestCaptures))
-            .Add(HostSystem(MissionSystemNames.Computer, MissionComputer))
-            .Add(HostSystem(MissionSystemNames.Scene, MissionScene))
-            .Add(HostSystem(MissionSystemNames.SceneView, MissionSceneView))
-            .Add(HostSystem(MissionSystemNames.Soldiers, MissionSoldiers))
-            .Add(HostSystem(MissionSystemNames.InteractionsView, MissionInteractionsView))
-            .Add(HostSystem(MissionSystemNames.CamerasView, MissionCamerasView))
-            .Add(HostSystem(MissionSystemNames.LightBakes, MissionLightBakes))
-            .Add(HostSystem(MissionSystemNames.AlarmsView, MissionAlarmsView))
-            .Add(HostSystem(MissionSystemNames.Picture, MissionPicture))
-            .Add(HostSystem(MissionSystemNames.Player, MissionPlayer))
-            .Add(HostSystem(MissionSystemNames.Adornments, MissionAdornments));
-
-        // The cutscenes, objectives, vehicles, interactions, cameras, nav graphs, brains and walk are the game's own.
-        _hosted.AddMissionSystems(systems);
-        return systems;
+        switch (name)
+        {
+            case MissionSystemNames.Sounds:
+                MissionSounds(build);
+                break;
+            case MissionSystemNames.TestCaptures:
+                MissionTestCaptures(build);
+                break;
+            case MissionSystemNames.Computer:
+                MissionComputer(build);
+                break;
+            case MissionSystemNames.Scene:
+                MissionScene(build);
+                break;
+            case MissionSystemNames.SceneView:
+                MissionSceneView(build);
+                break;
+            case MissionSystemNames.Soldiers:
+                MissionSoldiers(build);
+                break;
+            case MissionSystemNames.InteractionsView:
+                MissionInteractionsView(build);
+                break;
+            case MissionSystemNames.CamerasView:
+                MissionCamerasView(build);
+                break;
+            case MissionSystemNames.LightBakes:
+                MissionLightBakes(build);
+                break;
+            case MissionSystemNames.AlarmsView:
+                MissionAlarmsView(build);
+                break;
+            case MissionSystemNames.Picture:
+                MissionPicture(build);
+                break;
+            case MissionSystemNames.Player:
+                MissionPlayer(build);
+                break;
+            case MissionSystemNames.Adornments:
+                MissionAdornments(build);
+                break;
+        }
     }
-
-    // One of the host's own systems, which reads the host's build; a mod's reads the public one.
-    private static LevelSystem<MissionLevelBuild> HostSystem(string name, Action<MissionBuild> build) =>
-        new(name, b => build((MissionBuild)b));
 
     // A system ran before the one it depends on.
     private static InvalidOperationException MissingSystem(string name) =>
@@ -297,35 +331,16 @@ public sealed partial class GameHost
         ? $"from profile '{_configuration.Active?.Name ?? "(none)"}'."
         : "from -difficulty override.";
 
-    /// <summary>The player: its rig, its animations, its loadout and HUD, stood up at the spawn; or the title's own player.</summary>
-    private void MissionPlayer(MissionBuild b)
+    private void MissionPlayer(MissionLevelBuild b)
     {
         LoadedMission loaded = b.Loaded;
-        LevelTask levelRoot = b.LevelRoot;
-        MissionStringResolver missionText = b.MissionText!;
-        WorldScene scene = b.Scene!;
-        ObjectCollisionIndex solids = b.Solids!;
-
+        if (b.Rig is { } rig)
         {
-            var playerSetup = _hosted.NewPlayerSetup();
-            playerSetup.Begin(loaded, levelRoot, solids, missionText);
-
-            // The guards' weapons, which have to wait for the roster: a soldier's gun is an authored
-            // Gun child task naming a WEAPON_ID_*, and only the table knows which model that draws.
-            _soldiers?.Arm(loaded, playerSetup.Weapons);
-            playerSetup.ArmVehicles(loaded, levelRoot);
+            _soldiers?.PresentWeapons(loaded);
             EndStage("the guards' weapon models");
 
-            playerSetup.Configure();
-
-            // The first-person rig. Every Human builds one in its constructor and gives it skeleton 5
-            // and the model 005_01_1 (0x45EB30, 0x464660); it is what the held weapon hangs off, so
-            // without it there is nothing to draw a gun on.
-            if (playerSetup.UseViewRig())
+            if (rig.UsesViewRig)
             {
-
-                // The arms are the other half of what 0x4644A0 draws, and the half that needs CPU
-                // skinning: 005_01_1 is mesh format 1.
                 _arms?.Dispose();
                 _arms = _presentation.Presenters.Create<ViewModelPresentationRequest, IViewModelPresenter>(ViewModelRequest());
                 if (_arms is not null && !_arms.Load(loaded))
@@ -337,9 +352,7 @@ public sealed partial class GameHost
 
             EndStage("the first-person rig and the arms");
 
-            // What the mission arms you with is declared, not computed: weapon tasks hang off the
-            // level's own HumanPlayer, and every WEAPON_ID_* resolves to a roster entry naming a
-            // Gun Model. With the rig in place that model can finally be put where the game puts it.
+            // The activated rig supplies the weapon models for this level.
             WorldView?.ReleaseLyingWeaponsAndMarks();
             _heldWeapon?.Dispose();
             _hud?.Dispose();
@@ -350,19 +363,14 @@ public sealed partial class GameHost
             // later is loaded from this mission's packs like any other.
             _loadedMissionForWeapon = loaded;
 
-            if (playerSetup.CarryDeclaredLoadout(levelRoot, out bool carried))
+            if (rig.HasLoadout)
             {
-                _heldWeapon = carried ? CreateHeldWeapon() : null;
-
-                // The player's rounds are offered to the soldiers, which own their own health.
-                playerSetup.ConnectSoldiers(_hosted.Sounds.PlayRicochet);
-
-                // The in-game HUD owns its own archive, exactly as StatusScreen's constructor does.
+                _heldWeapon = rig.Carried ? CreateHeldWeapon() : null;
                 WorldView?.LoadMarks(WorldObjects(loaded));
 
                 // The world's effects: the bursts where rounds land, the original's own dust, chips and blood,
                 // the fireball every blast shares, and the smoke rockets and blasts leave.
-                _effects.Load(loaded, _presentation.Presenters, _resources, _fileSystem);
+                _effects.Load(loaded, _hosted, _presentation.Presenters, _resources, _fileSystem);
 
                 _hud?.Dispose();
                 _hud = _presentation.Presenters.Create<HudPresentationRequest, IHudPresenter>(new HudPresentationRequest(_device, _logger));
@@ -372,72 +380,43 @@ public sealed partial class GameHost
                     _hud = null;
                 }
             }
-
-            // The remastered display and the session's overlays on it, for every title: I.G.I. 2 declares no loadout, and made
-            // only beside one it never drew a scoreboard, a teammate's name or a fallen teammate's mark.
-            _remasteredHud?.Dispose();
-            _remasteredHud = _presentation.Presenters.Create<HudPresentationRequest, IRemasteredHudPresenter>(new HudPresentationRequest(_device, _logger));
-            if (_remasteredHud is not null && !_remasteredHud.Load())
-            {
-                _remasteredHud.Dispose();
-                _remasteredHud = null;
-            }
-
-            // The F12 panel is the host's own tool, not part of a loadout: loaded for every title. I.G.I. 2 arms its player
-            // itself and declares no loadout here, and with the panel loaded only above it F12 toggled nothing in the sequel.
-            _debugOverlay?.Dispose();
-            _debugOverlay = new DebugOverlayRenderer(_device, _logger);
-            if (!_debugOverlay.Load())
-            {
-                _debugOverlay.Dispose();
-                _debugOverlay = null;
-            }
-
-            // The weapons lying in the level and what flies in it are the title's to draw, with its own models.
-            WorldView?.LoadLooseObjects(WorldObjects(loaded), _mission.LyingGuns);
-            LightLooseModels(_world?.Shading.Sun);
-
-            EndStage("the loadout, the bullet marks and the HUD");
-
-            // A level with neither a declared spawn nor an opening camera is simply not placed, which the
-            // warning below already covers.
-            if (playerSetup.Stand(levelRoot, _mission.Ground, solids, _camera?.Position, _options.CameraYaw, out PlayerSpawnPoint spawn))
-            {
-                // The player's own third-person body -- the rig the death camera reveals. Built from the
-                // model the level's HumanPlayer declares, on skeleton 0's set (000.iff), the same one the
-                // player walks on. It stays invisible until the player dies. Without the spawn's model or
-                // the set there is simply no body to show, and death falls back to the frozen view.
-                if (_soldiers is { } bodies
-                    && playerSetup.BodyAnimations is { } bodySet
-                    && !string.IsNullOrEmpty(spawn.Model))
-                {
-                    // A co-op partner's look this level doesn't ship is borrowed from one that does; and so is this
-                    // player's own, which it is seen in climbing or fallen as the others see it.
-                    bodies.BorrowLevel = level => Borrow(loaded, _resources, level);
-                    string? look = TickObserver is Multiplayer.ISessionLook { OwnSkin.Length: > 0 } session
-                        ? Game.Multiplayer.PlayerSkins.Igi1.Of(session.OwnSkin).Model
-                        : null;
-                    bodies.LoadPlayerBody(loaded, spawn.Model, bodySet, spawn.Position, spawn.Gamma, look);
-                }
-
-                EndStage("standing the player up and building its third-person body");
-
-                // Walking is what starting a mission means. The free camera is the debugging tool, so
-                // it is the thing you switch to rather than the thing you start in.
-                _playerMode = !_options.StartFlying;
-            }
-            else
-            {
-                _logger.Warning(
-                    "Player",
-                    "Nothing to stand on at the level's spawn, so this mission opens in the free camera.");
-            }
         }
 
-        // The player on the title path: a title's own, or the mission's own the rig above stood.
-        StandTitlePlayer(loaded, levelRoot, scene);
+        _remasteredHud?.Dispose();
+        _remasteredHud = _presentation.Presenters.Create<HudPresentationRequest, IRemasteredHudPresenter>(new HudPresentationRequest(_device, _logger));
+        if (_remasteredHud is not null && !_remasteredHud.Load())
+        {
+            _remasteredHud.Dispose();
+            _remasteredHud = null;
+        }
 
-        // After a switch of renderer, back where the view was before it.
+        _debugOverlay?.Dispose();
+        _debugOverlay = new DebugOverlayRenderer(_device, _logger);
+        if (!_debugOverlay.Load())
+        {
+            _debugOverlay.Dispose();
+            _debugOverlay = null;
+        }
+
+        // The weapons lying in the level and what flies in it are the title's to draw, with its own models.
+        WorldView?.LoadLooseObjects(WorldObjects(loaded), _mission.LyingGuns);
+        LightLooseModels(_world?.Shading.Sun);
+
+        EndStage("the loadout, the bullet marks and the HUD");
+
+        // A level with neither a declared spawn nor an opening camera is simply not placed, which the
+        // warning below already covers.
+        if (b.Rig is { Stood: true } standing)
+        {
+            if (standing.HasBody)
+            {
+                _soldiers?.PresentPlayerBody();
+            }
+            EndStage("standing the player up and building its third-person body");
+            _playerMode = !_options.StartFlying;
+        }
+
+        AttachPlayerView(b.PreparedWorld ?? throw MissingSystem(MissionSystemNames.Scene), b.Player);
         ResumePose();
     }
 
@@ -471,9 +450,25 @@ public sealed partial class GameHost
     {
         ArgumentNullException.ThrowIfNull(preview);
 
+        // A map, mod or mode can change under the entry shot. Never adopt an older world into the new session.
+        if (!ReferenceEquals(_menuBackdrop.Preview, preview)
+            || !preview.IsCurrent(_previewContext)
+            || !ReferenceEquals(preview.FileSystem.Pins, _fileSystem.Pins)
+            || Game.Modifiers.MissionModifiers.Current.RewritesLevel
+            || Game.Hardcore.HardcoreCVars.IsOn
+            || (TickObserver is Multiplayer.ISessionMode session && Game.Multiplayer.Modes.ArenaLevel.IsVersus(session.Mode)))
+        {
+            return false;
+        }
+
         if (!_missions.TryGet(preview.MissionId, out MissionDescriptor? chosen))
         {
             _logger.Warning("Mission", $"Asked to promote mission {preview.MissionId}, which is not registered.");
+            return false;
+        }
+
+        if (!ReferenceEquals(chosen, preview.Mission.Descriptor))
+        {
             return false;
         }
 
@@ -499,12 +494,14 @@ public sealed partial class GameHost
         preview.Loop.Clock.AdoptScheduleFrom(outgoing.Clock);
 
         _loop = preview.Loop;
+        _title.AdoptLoopServices(preview.Session);
         _resourceFileSystem = preview.FileSystem;
         _resources = preview.Resources;
-        // Built before a change of language, it holds the old one's text.
+        // A preview's discovery scripts, mission choice and audio commands were isolated from this session.
+        SimulationTitle.RegisterNatives(_loop, _missions, _missionState, _audioOut.Music);
         MountLanguage(_resources);
         // The backdrop showed every section the level streams in by area; the mission starts as a cold load does.
-        preview.BeforePlay?.Invoke();
+        preview.BeforePlay();
 
         // A level loaded, as a cold load counts one: its ticks are counted from nought, not on from the menu's that ran over the
         // backdrop, so a run recorded from the menu begins on its first tick, and a replay or race begun from it on its own.
@@ -526,12 +523,12 @@ public sealed partial class GameHost
             {
                 if (child is LevelTask level && !level.IsDeleted)
                 {
-                    outgoing.Tasks.Delete(level);
+                    MissionLifecycle.ReleaseLevel(outgoing, level);
                 }
             }
         }
 
-        BringMissionUp(preview.Mission, preview.LevelRoot, preview.MissionId, promoted: true);
+        BringMissionUp(preview.Mission, preview.LevelRoot, preview.MissionId, preview.PreparedWorld);
 
         _logger.Information(
             "Mission",
@@ -556,6 +553,7 @@ public sealed partial class GameHost
             _launchHour = null;
         }
 
+        _lifecycle.Deactivate();
         PlaybackLevelReleased();
         RaceLevelReleased();
         ReleaseTaskPresenters();
@@ -585,8 +583,6 @@ public sealed partial class GameHost
         _messages?.Dispose();
         _messages = null;
         _computerHighlights = null;
-        _mission.ReleaseRuntimes();
-        _hosted.Audio.ForgetCameras();
         _cutsceneSounds.StopAll();
         _session.Mission = null;
 
@@ -661,34 +657,21 @@ public sealed partial class GameHost
         _debugOverlay = null;
         _modelGlows = null;
         _arms = null;
+        _standingGameplay = null;
         _titleFeatures = null;
+        _titleHud?.Dispose();
+        _titleHud = null;
         _titleArms = null;
         _titleWorldModels = null;
         _playerMode = false;
         _scene = null;
-        _mission.Terrain = null;
-        _mission.Ground = null;
-        _mission.Models = null;
-        _mission.Animators = null;
-        _mission.AnimationFiles = null;
-        _mission.ReleaseWorld();
         _loadedMissionForWeapon = null;
 
         // A vehicle's engines and guns must not keep sounding into the next run.
         _vehicleSounds?.StopAll();
         _vehicleSounds = null;
 
-        if (_session.LevelRoot is not null && !_session.LevelRoot.IsDeleted)
-        {
-            // Deleting a task does not unexport its names (TaskTree.Delete), and a restart reuses this loop's
-            // variables. Left bound, AreaActivate_175.nActive, Car_361.isExploded and the rest answered for the
-            // run being left until the new level's runtimes rebound them -- after the conditional containers had
-            // already been decided. Mission 7's real T80 (ConditionalContainer_700, which latches itself through
-            // this.isRun) came up live at tick 0 whenever the player restarted from inside its trigger area.
-            // Unbound, the new level starts from the same zeros a first load does.
-            _loop.Variables.UnexportTree(_session.LevelRoot);
-            _loop.Tasks.Delete(_session.LevelRoot);
-        }
+        _lifecycle.Release(_hosted, _loop, _session.LevelRoot);
         _session.LevelRoot = null;
 
         // Back to the front end, so back to the menu theme. Every voice the level started goes with it:
@@ -738,52 +721,33 @@ public sealed partial class GameHost
     private ViewModelPresentationRequest ViewModelRequest() =>
         new(_device, _resources, _mission.MagicObjects, _logger, _work, _detailMaps);
 
-    /// <summary>The mission's side of one pass of the loop: the world, the player and the level's state, ticked.</summary>
-    /// <param name="state">The frame loop's state.</param>
-    /// <param name="outcome">What the loop's frame did; only a tick advances anything.</param>
-    private void TickMission(FrameLoopState state, FrameOutcome outcome)
+    private void TickMission(FrameLoopState state)
     {
         _missionHost.State = state;
+        _lifecycle.Advance(TickObserver, _prepareCommand ??= PrepareCommand);
+        ObserveMissionDaylight();
+        FollowInDemo();
+    }
 
-        // A mission that serves a session itself (I.G.I.) is observed around its tick; a title's own player is observed around
-        // its own (GameHost.TitlePlayer), so neither is seen twice.
-        bool observed = outcome == FrameOutcome.Tick && _hosted is Game.Multiplayer.IReplicatedTitle && TickObserver is not null;
-        if (observed)
-        {
-            TickObserver!.BeforeTitleTick(_hosted);
-        }
+    private Action? _prepareCommand;
 
-        if (outcome == FrameOutcome.Tick)
-        {
-            AdvanceSolve();
-        }
+    private void PrepareCommand()
+    {
+        AdvanceSolve();
+        BeginTickInput();
+    }
 
-        _hosted.Tick.Run(outcome == FrameOutcome.Tick);
-        if (observed)
+    private void ObserveMissionDaylight()
+    {
+        if (_lifecycle.Daylight is { } daylight)
         {
-            TickObserver!.AfterTitleTick(_hosted);
-            FollowInDemo();
+            _timeOfDay.DayNight.Observe(daylight);
         }
     }
 
-    /// <summary>What the player's rounds struck, heard and seen: the impact sounds, the sparks and dust, and the rockets' trails.</summary>
-    private void PresentPlayerImpacts()
+    /// <summary>Leaves a smoke trail along each missile's most recent path.</summary>
+    private void PresentMissileTrails()
     {
-        // What this tick's rounds landed on -- dirt, steel or flesh, out of the material table.
-        _hosted.Sounds.PlayPlayerImpacts();
-
-        // The same impacts, seen: sparks and dust composed from the struck material.
-        // Ticked before spawning so a new burst draws its birth frame unmoved.
-        _effects.Tick();
-
-        // The original's own effects, on the same rhythm: the dust and chips step, and the
-        // blood droplets in the air are traced against the world, marking whatever they
-        // land on. Ticked before this tick's impacts spawn, so a new puff is drawn where
-        // it was born.
-        _hosted.Impacts.Tick();
-
-        _hosted.Impacts.SpawnPlayerImpacts();
-
         // The launcher rockets in the air lay their smoke trail, one column of puffs per
         // segment they crossed this tick.
         if (_mission.PlayerMissiles is { } missiles)
@@ -794,21 +758,6 @@ public sealed partial class GameHost
         {
             _effects.SpawnMissileTrails(_mission.VehicleMissiles);
         }
-    }
-
-    /// <summary>
-    /// The world's effects stepping on where the player's own update does not step them: under the death camera, or while
-    /// another game's player stands in for the mission's.
-    /// </summary>
-    /// <remarks>
-    /// A blast that killed the player burns out, and its debris and smoke settle, under the death camera as they do in the
-    /// original; and a camera another game's player shoots out burns as one the mission's own player shoots. Stepping them only
-    /// from the player's update froze them on screen.
-    /// </remarks>
-    private void StepWorldEffects()
-    {
-        _effects.Tick();
-        _hosted.Impacts.Tick();
     }
 
     /// <summary>Lights the pickups, grenades and missiles by the level's light, as the original lights any unbaked model.</summary>

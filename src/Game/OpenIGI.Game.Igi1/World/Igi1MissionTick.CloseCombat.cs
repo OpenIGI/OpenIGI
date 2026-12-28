@@ -26,9 +26,9 @@ public sealed partial class Igi1MissionTick
             return;
         }
 
-        if (mission.SoldierPresenter is { } soldiers)
+        if (mission.Soldiers?.PlayerBodyState is { View: not null } rig)
         {
-            _ownCloseCombat.Tick(player, new PresentedLadderBody(soldiers));
+            _ownCloseCombat.Tick(player, rig);
         }
 
         if (!player.IsInCloseCombat)

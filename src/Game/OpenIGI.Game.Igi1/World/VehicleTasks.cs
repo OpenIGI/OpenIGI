@@ -70,7 +70,7 @@ public sealed class CarTask : MotorVehicleTask
     public override bool IsHelicopter => false;
 
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "Car";
+    public const string TypeName = PlacementTaskTypes.Car;
 
     /// <inheritdoc/>
     private protected override bool Run(LevelVehicles vehicles)
@@ -87,7 +87,7 @@ public sealed class HeliTask : MotorVehicleTask
     public override bool IsHelicopter => true;
 
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "Heli";
+    public const string TypeName = PlacementTaskTypes.Heli;
 
     /// <inheritdoc/>
     private protected override bool Run(LevelVehicles vehicles)
@@ -168,7 +168,7 @@ public sealed class StationaryGunHolderTask : VehicleTask
 public sealed class PlaneTask : VehicleTask
 {
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "Plane";
+    public const string TypeName = PlacementTaskTypes.Plane;
 
     /// <summary>Gets the expression that says whether the engine sounds ("Play sound"); empty is always.</summary>
     public string PlaySound => DeclaredTaskValues.TextOrEmpty(this, "Play sound");
@@ -186,7 +186,7 @@ public sealed class PlaneTask : VehicleTask
 public sealed class TrainTask : VehicleTask
 {
     /// <summary>The script name level data instantiates this type under.</summary>
-    public const string TypeName = "Train";
+    public const string TypeName = PlacementTaskTypes.Train;
 
     /// <summary>Gets the expression that says whether the car sounds ("Play Sound"); empty is always.</summary>
     public string PlaySound => DeclaredTaskValues.TextOrEmpty(this, "Play Sound");

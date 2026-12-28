@@ -1,5 +1,7 @@
 using OpenIGI.Game.Igi2.Ai;
 using OpenIGI.Game.Igi2.Ai.Runtime;
+using OpenIGI.Game.Ai;
+using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Scripting.Qsc;
 using OpenIGI.Scripting.Runtime;
 using OpenIGI.Scripting.Vocabulary;
@@ -11,6 +13,30 @@ namespace OpenIGI.Game.Igi2.Tests;
 /// <summary>I.G.I. 2's AI vocabulary against the natives the port registers and every AI script the game ships.</summary>
 public sealed class Igi2AiScriptApiTests
 {
+    [Fact]
+    public void The_shared_signatures_are_exactly_the_functions_registered_by_both_games()
+    {
+        NativeRegistry first = new();
+        _ = new AiScriptHost(first);
+        NativeRegistry second = new();
+        new Igi2HumanAiNatives(new Igi2AiWorld()).Register(second);
+        HashSet<string> common = new(Functions(first), StringComparer.Ordinal);
+        common.IntersectWith(Functions(second));
+        Assert.Equal(44, common.Count);
+        Assert.Equal(common.Order(StringComparer.Ordinal),
+            AiScriptVocabulary.SharedSignatures.Select(static s => s.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(AiScriptVocabulary.Signatures.Where(signature => common.Contains(signature.Name)),
+            AiScriptVocabulary.SharedSignatures);
+        Assert.Equal(AiScriptVocabulary.SharedSignatures, Igi2AiScriptApi.Signatures.Take(common.Count));
+        Assert.DoesNotContain("AIAction_Combat", common);
+        Assert.DoesNotContain("AIAction_OffensiveCombat", common);
+        Assert.Contains(AiScriptVocabulary.Signatures, static s => s.Name == "AIAction_Combat");
+        Assert.Contains(Igi2AiScriptApi.Signatures, static s => s.Name == "AIAction_OffensiveCombat");
+
+        static IEnumerable<string> Functions(NativeRegistry registry) =>
+            registry.Names.Where(name => registry.TryResolve(name, out QvmSymbol? symbol) && symbol.Kind == QvmSymbolKind.Function);
+    }
+
     /// <summary>
     /// Every soldier and squad native the runtime registers has a signature, and every signature is registered: a native added
     /// without one fails here.

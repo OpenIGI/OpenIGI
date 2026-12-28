@@ -28,6 +28,7 @@ internal sealed class MissionStatusMessages
     /// </remarks>
     private readonly StatusMessage?[] _messageSlots = new StatusMessage?[MissionObjectiveRuntime.MessageSlotCount];
     private readonly List<MissionComputerLogEntry> _log = [];
+    private readonly List<(StatusMessageDisplay Display, int Tick, bool Transient)> _recent = [];
 
     /// <summary>Builds the message set over the mission's expressions.</summary>
     /// <param name="expressions">Evaluates each message's <c>Send</c> expression.</param>
@@ -60,6 +61,7 @@ internal sealed class MissionStatusMessages
     /// <summary>Puts every message, slot and log line back as <see cref="MarkLevelStart"/> found them.</summary>
     public void ResetToLevelStart()
     {
+        _recent.Clear();
         foreach (StatusMessage message in _statusMessages)
         {
             message.ResetToLevelStart();
@@ -110,6 +112,7 @@ internal sealed class MissionStatusMessages
             return;
         }
 
+        _recent.Clear();
         for (int i = 0; i < _messageSlots.Length; i++)
         {
             _messageSlots[i] = i < slots.Length ? AtPlace(slots[i]) : null;
@@ -235,33 +238,47 @@ internal sealed class MissionStatusMessages
         return true;
     }
 
-    /// <summary>Gets the messages on screen now, in slot order; see <see cref="MissionObjectiveRuntime.DisplayedMessages"/>.</summary>
-    public IEnumerable<StatusMessageDisplay> DisplayedMessages => Displayed(eventsOnly: false);
-
-    /// <summary>Gets the messages on screen now that no mission task sent -- a weapon picked up, ammunition taken -- in slot order.</summary>
-    public IEnumerable<StatusMessageDisplay> EventMessages => Displayed(eventsOnly: true);
-
-    private IEnumerable<StatusMessageDisplay> Displayed(bool eventsOnly)
+    /// <summary>Returns the current lines in slot order and fills spare places from newest history first.</summary>
+    public IEnumerable<StatusMessageDisplay> Displayed(bool eventsOnly, int historyTicks)
     {
+        int remaining = _messageSlots.Length;
+        foreach (StatusMessage? slot in _messageSlots)
         {
-            foreach (StatusMessage? slot in _messageSlots)
+            if (slot is { IsDisplaying: true } && (!eventsOnly || _transientMessages.Contains(slot)))
             {
-                if (slot is { IsDisplaying: true } && (!eventsOnly || _transientMessages.Contains(slot)))
-                {
-                    yield return new StatusMessageDisplay(
-                        slot.DisplayText,
-                        slot.RevealedCharacters,
-                        slot.DisplayFrame,
-                        slot.Cutscene,
-                        slot.Portrait);
-                }
+                remaining--;
+                yield return Snapshot(slot);
+            }
+        }
+
+        if (historyTicks <= 0)
+        {
+            yield break;
+        }
+
+        int now = _tick();
+        for (int i = _recent.Count - 1; i >= 0 && remaining > 0; i--)
+        {
+            var entry = _recent[i];
+            if (now - entry.Tick > historyTicks)
+            {
+                yield break;
+            }
+            if (!eventsOnly || entry.Transient)
+            {
+                remaining--;
+                yield return entry.Display;
             }
         }
     }
 
+    private static StatusMessageDisplay Snapshot(StatusMessage message) =>
+        new(message.DisplayText, message.RevealedCharacters, message.DisplayFrame, message.Cutscene, message.Portrait);
+
     /// <summary>Empties every message slot; see <see cref="MissionObjectiveRuntime.ClearMessages"/>.</summary>
     public void ClearMessages()
     {
+        _recent.Clear();
         for (int i = 0; i < _messageSlots.Length; i++)
         {
             if (_messageSlots[i] is not { } message)
@@ -312,8 +329,7 @@ internal sealed class MissionStatusMessages
     }
 
     /// <summary>Updates the messages the walk does not reach, then advances every displayed message one tick.</summary>
-    /// <param name="extraHoldSeconds">The extra hold; see <see cref="MissionObjectiveRuntime.ExtraMessageHoldSeconds"/>.</param>
-    public void Tick(float extraHoldSeconds)
+    public void Tick()
     {
         // A message the level walk reaches sends from its own update (UpdateMessage); without a walk they update
         // here, in list order.
@@ -329,21 +345,21 @@ internal sealed class MissionStatusMessages
                 continue;
             }
 
-            if (message.IsDisplaying && message.AdvanceDisplay(extraHoldSeconds))
+            if (message.IsDisplaying && message.AdvanceDisplay())
             {
                 message.IsFinishedDisplay = true;
                 message.FinishedDisplayTick = _tick();
                 message.TicksSinceFinishedDisplay = 0;
-                ReleaseMessageSlot(message);
+                Expire(message, transient: false);
             }
         }
 
         for (int i = _transientMessages.Count - 1; i >= 0; i--)
         {
             StatusMessage message = _transientMessages[i];
-            if (message.IsDisplaying && message.AdvanceDisplay(extraHoldSeconds))
+            if (message.IsDisplaying && message.AdvanceDisplay())
             {
-                ReleaseMessageSlot(message);
+                Expire(message, transient: true);
                 _transientMessages.RemoveAt(i);
             }
         }
@@ -425,6 +441,23 @@ internal sealed class MissionStatusMessages
         }
 
         return false;
+    }
+
+    private void Expire(StatusMessage message, bool transient)
+    {
+        ReleaseMessageSlot(message);
+        if (message.Cutscene)
+        {
+            return;
+        }
+
+        // A bounded history of natural expirations lets a HUD show a card after LevelFlow has
+        // been notified. A snapshot stays unchanged if the same authored message is sent again.
+        if (_recent.Count == _messageSlots.Length)
+        {
+            _recent.RemoveAt(0);
+        }
+        _recent.Add((Snapshot(message), _tick(), transient));
     }
 
     private void ReleaseMessageSlot(StatusMessage message)

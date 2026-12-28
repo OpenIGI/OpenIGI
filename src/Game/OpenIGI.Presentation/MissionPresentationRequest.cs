@@ -8,4 +8,8 @@ namespace OpenIGI.Presentation;
 /// <param name="Device">The device they draw with.</param>
 /// <param name="Gameplay">The title's mission, whose player and objectives they read.</param>
 /// <param name="Logger">Where they report.</param>
-public readonly record struct MissionPresentationRequest(IGraphicsDevice Device, IMissionGameplay Gameplay, IOpenIgiLogger Logger);
+public readonly record struct MissionPresentationRequest(IGraphicsDevice Device, IMissionGameplay Gameplay, IOpenIgiLogger Logger)
+{
+    /// <summary>Gets the HUD sound output for this client, if available.</summary>
+    public UI.IUiSoundSink? Sounds { get; init; }
+}

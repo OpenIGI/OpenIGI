@@ -25,6 +25,7 @@ public sealed class SoundEntry
     private readonly int _sampleRate;
     private readonly int _channels;
     private readonly TimeSpan _duration;
+    private readonly double _mpegSampleSeconds;
 
     /// <summary>Initializes a new instance of the <see cref="SoundEntry"/> class for an ILSF sound.</summary>
     /// <param name="name">The lookup key, from <see cref="SoundName.ToKey"/>.</param>
@@ -51,12 +52,17 @@ public sealed class SoundEntry
         int sampleRate,
         int channels,
         TimeSpan duration,
-        ReadOnlyMemory<byte> data)
+        ReadOnlyMemory<byte> data,
+        bool keepAudio)
     {
         Name = name;
         Origin = origin;
         Codec = codec;
-        Data = data;
+        // An archived track uses the packed size and first frame even when its bytes are discarded.
+        _mpegSampleSeconds = data.IsEmpty
+            ? double.PositiveInfinity
+            : ((X87Single)(double)(uint)MpegMilliseconds(data.Span) * 0.001).Value;
+        Data = keepAudio ? data : ReadOnlyMemory<byte>.Empty;
         IsStreamed = true;
         _sampleRate = sampleRate;
         _channels = channels;
@@ -77,7 +83,7 @@ public sealed class SoundEntry
 
     /// <summary>
     /// Gets the sound's bytes as stored: the whole ILSF file for a resident sound, the packed stream for
-    /// a sound decoded out of memory, and empty for one reopened from <see cref="Origin"/>.
+    /// a sound decoded out of memory, and empty for one reopened from <see cref="Origin"/> or indexed only for timing.
     /// </summary>
     public ReadOnlyMemory<byte> Data { get; }
 
@@ -102,9 +108,7 @@ public sealed class SoundEntry
     /// <remarks>Retail times a loose ILSF file the same way as a loose track, its size over nought; I.G.I. 2's sounds are all in archives.</remarks>
     public double SampleSeconds => Codec == SoundCodec.Ilsf
         ? ((X87Single)(double)(uint)Header.FrameCount / (double)Header.SampleRate).Value
-        : !Data.IsEmpty
-            ? ((X87Single)(double)(uint)MpegMilliseconds(Data.Span) * 0.001).Value
-            : double.PositiveInfinity;
+        : _mpegSampleSeconds;
 
     /// <summary>Creates an entry for an MPEG audio track.</summary>
     /// <param name="name">The lookup key, from <see cref="SoundName.ToKey"/>.</param>
@@ -125,6 +129,15 @@ public sealed class SoundEntry
         MpegAudioHeader header,
         ReadOnlyMemory<byte> data,
         long encodedByteCount) =>
+        LoadMpeg(name, origin, header, data, encodedByteCount, keepAudio: true);
+
+    internal static SoundEntry LoadMpeg(
+        string name,
+        string origin,
+        MpegAudioHeader header,
+        ReadOnlyMemory<byte> data,
+        long encodedByteCount,
+        bool keepAudio) =>
         new(
             name,
             origin,
@@ -132,7 +145,8 @@ public sealed class SoundEntry
             header.SampleRate,
             header.Channels,
             header.EstimateDuration(encodedByteCount),
-            data);
+            data,
+            keepAudio);
 
     // mpgsize's table of rates, indexed by sixteen times the layer plus three times the version, plus the header's bitrate field;
     // its first row is the rates and constants it sits beside, which a header with no layer reads.

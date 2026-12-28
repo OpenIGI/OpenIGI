@@ -15,7 +15,7 @@ public sealed partial class GameHost
 {
     // The content layer a map is played from, and the map it is.
     private const string MapLayerPrefix = "map-";
-    private string? _mapLayer;
+    private (string Layer, int MissionId)? _playedMap;
 
     // A map asked to be played, started between frames; and the downloads going on.
     private string? _mapPlayWanted;
@@ -251,13 +251,15 @@ public sealed partial class GameHost
     /// <summary>Plays an installed map: its files unpacked (once), laid over the game, the missions read again, its mission started.</summary>
     /// <param name="id">The map.</param>
     /// <param name="start">Starts its mission: from the menu as the menu starts one (the cinematic load, the menu left), else at once.</param>
+    /// <param name="library">An optional map library for a separate installation. Defaults to the user's maps.</param>
     /// <returns>A problem, or <see langword="null"/> once it is starting.</returns>
-    internal string? PlayMap(string id, Action<int> start)
+    internal string? PlayMap(string id, Action<int> start, MapLibrary? library = null)
     {
+        ArgumentNullException.ThrowIfNull(start);
         (string files, MapManifest manifest) unpacked;
         try
         {
-            unpacked = Maps.Unpacked(id, ReadGameFile);
+            unpacked = (library ?? Maps).Unpacked(id, ReadGameFile);
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -270,32 +272,52 @@ public sealed partial class GameHost
         }
 
         LeaveMap(rescan: false);
-        _mapLayer = MapLayerPrefix + id;
-        _overrides.Mount(new Engine.Resources.OverrideLayer(_mapLayer, unpacked.manifest.Title, unpacked.files));
-        ApplyOverrideChange(out _);
-        _missions.Scan(_fileSystem, _resources, _loop.Natives);
-        if (!_missions.Missions.Any(m => m.Id == unpacked.manifest.MissionId))
+        MapManifest map = unpacked.manifest;
+        bool started = false;
+        try
         {
-            LeaveMap(rescan: true);
-            return $"{unpacked.manifest.Title} defines no mission the game can read.";
-        }
+            string layer = MapLayerPrefix + id;
+            _playedMap = (layer, map.MissionId);
+            _overrides.Mount(new Engine.Resources.OverrideLayer(layer, map.Title, unpacked.files));
+            ApplyOverrideChange(out _);
+            _missions.Scan(_fileSystem, _resources, _loop.Natives);
+            if (!_missions.TryGet(map.MissionId, out var selected)
+                || !string.Equals(selected.MissionDirectory.TrimEnd('/'), map.MissionDirectory.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{map.Title} defines no mission the game can read.";
+            }
 
-        _logger.Information("Maps", $"Playing the community map {unpacked.manifest.Title} ({id}), mission {unpacked.manifest.MissionId}.");
-        start(unpacked.manifest.MissionId);
-        return null;
+            _logger.Information("Maps", $"Playing the community map {map.Title} ({id}), mission {map.MissionId}.");
+            start(map.MissionId);
+            started = true;
+            return null;
+        }
+        catch (Exception error) when (error is EngineFatalException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return error.Message;
+        }
+        finally
+        {
+            // A discovery script can fail after clearing part of the catalogue. Rebuild it
+            // without the failed layer even if the request was cancelled before launch.
+            if (!started)
+            {
+                LeaveMap(rescan: true);
+            }
+        }
     }
 
     /// <summary>Takes a played map's layer off the game, so the missions are the game's own again.</summary>
     /// <param name="rescan">Whether to read the missions again now.</param>
     internal void LeaveMap(bool rescan)
     {
-        if (_mapLayer is not { } layer)
+        if (_playedMap is not { } map)
         {
             return;
         }
 
-        _mapLayer = null;
-        if (_overrides.Unmount(layer, out _))
+        _playedMap = null;
+        if (_overrides.Unmount(map.Layer, out _))
         {
             ApplyOverrideChange(out _);
         }

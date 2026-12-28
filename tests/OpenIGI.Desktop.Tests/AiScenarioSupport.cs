@@ -96,6 +96,14 @@ internal sealed class AiScenarioSupport : IDisposable
     public GameHost Host(RecordingGraphicsDevice device, params string[] args) =>
         Host(device, new HeadlessGameWindow(), args);
 
+    /// <summary>Boots the specified title in the same windowless host as the other scenarios.</summary>
+    /// <param name="data">The installation and title to open.</param>
+    /// <param name="device">The recording graphics device.</param>
+    /// <param name="args">Startup arguments for the scenario.</param>
+    /// <returns>The unstarted host.</returns>
+    public GameHost Host(GameDataSource data, RecordingGraphicsDevice device, params string[] args) =>
+        Host(device, new HeadlessGameWindow(), simulationOnly: false, new SilentAudioFactory(), args, data);
+
     /// <summary>A host over the installed game, with no sound and the scenario log.</summary>
     /// <param name="device">The graphics device it records into.</param>
     /// <param name="window">The window it draws into.</param>
@@ -104,10 +112,10 @@ internal sealed class AiScenarioSupport : IDisposable
     public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, params string[] args) =>
         Host(device, window, simulationOnly: false, args);
 
-    /// <summary>A host over the installed game, with no sound and the scenario log; drawn, or only simulated as a server runs.</summary>
+    /// <summary>A client with silent audio, scenario logging and optional drawing.</summary>
     /// <param name="device">The graphics device it records into.</param>
     /// <param name="window">The window it draws into.</param>
-    /// <param name="simulationOnly">Whether it only simulates, drawing nothing, as the dedicated server and the replay checker do.</param>
+    /// <param name="simulationOnly">Skip drawing and visual warm-up during client replay diagnostics.</param>
     /// <param name="args">The command line.</param>
     /// <returns>The host, not yet started.</returns>
     public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, params string[] args) =>
@@ -122,10 +130,11 @@ internal sealed class AiScenarioSupport : IDisposable
     public GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, IAudioDeviceFactory audio, params string[] args) =>
         Host(device, window, simulationOnly: false, audio, args);
 
-    private GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, IAudioDeviceFactory audio, string[] args)
+    private GameHost Host(RecordingGraphicsDevice device, HeadlessGameWindow window, bool simulationOnly, IAudioDeviceFactory audio, string[] args, GameDataSource? data = null)
     {
-        string root = GameData.RequireRoot();
-        IGameTitleRuntime runtime = TitleCatalog.Default;
+        data ??= GameDataSource.Igi1;
+        string root = data.RequireRoot();
+        IGameTitleRuntime runtime = TitleCatalog.For(data.Title);
         IOpenIgiLogger logger = ScenarioLog();
 
         VirtualFileSystem fileSystem = new(logger);

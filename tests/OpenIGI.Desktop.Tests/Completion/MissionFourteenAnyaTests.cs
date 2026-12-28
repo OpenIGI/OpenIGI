@@ -38,7 +38,7 @@ public sealed class MissionFourteenAnyaTests : IDisposable
         try
         {
             using RecordingGraphicsDevice device = new() { IsRecording = false };
-            GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "14", "-skipcutscene", "-lockstep", "-frames", "100000000");
+            using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "14", "-skipcutscene", "-lockstep", "-frames", "100000000");
             host.Start();
             MissionSolver solver = SolverHosting.Over(host);
             Assert.True(solver.RunUntil("HumanSoldierFemale_454.isDead", 30 * 60 * 10), $"Ekk never died:\n{solver.Log}");

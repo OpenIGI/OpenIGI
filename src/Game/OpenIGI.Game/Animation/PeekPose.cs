@@ -9,7 +9,14 @@ namespace OpenIGI.Game.Animation;
 /// <param name="Ahead">Where the body faces.</param>
 /// <param name="Up">The body's up.</param>
 /// <param name="Metre">The pose's units in a metre.</param>
-public readonly record struct BodyFrame(Vector3f Right, Vector3f Ahead, Vector3f Up, float Metre);
+public readonly record struct BodyFrame(Vector3f Right, Vector3f Ahead, Vector3f Up, float Metre)
+{
+    /// <summary>Reads the body's world axes from the columns of its orientation.</summary>
+    /// <param name="orientation">The orientation used by the simulation.</param>
+    /// <returns>A frame in world units.</returns>
+    public static BodyFrame FromWorld(Matrix3f orientation) =>
+        new(orientation.Column1, orientation.Column2, orientation.Column3, (float)WorldUnits.PerMetre);
+}
 
 /// <summary>
 /// The peek from cover, built in code on any human rig (<see cref="HumanRigFinder"/>) and laid over whatever the body plays: a

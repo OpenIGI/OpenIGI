@@ -113,28 +113,18 @@ public static class NavGraphs
     public static GameTask? CarrierOf(LevelTask levelRoot, int graphId)
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
-        return levelRoot.Tree.FromId(graphId)?.Parent is DeclaredTask parent
-            && parent.TryGetValue(WorldScene.ModelParameter, out object? model)
-            && model is string { Length: > 0 }
-            && !TryGetPlace(parent, out _, out _)
-                ? parent
-                : null;
+        GameTask? parent = levelRoot.FindInSubtree(graphId)?.Parent;
+        return parent is not null && HasModel(parent) && !TryGetPlace(parent, out _, out _) ? parent : null;
     }
 
-    // A model's own place in the level: its position and its orientation angles.
-    private static bool TryGetPlace(DeclaredTask model, out Vector3d position, out Vector3f angles)
-    {
-        if (model.TryGetValue("Position", out object? place) && place is Vector3d at
-            && model.TryGetValue("Orientation", out object? turn) && turn is Vector3f by)
-        {
-            position = at;
-            angles = by;
-            return true;
-        }
+    private static bool HasModel(GameTask task) =>
+        task.GetScriptValueOrDefault(WorldScene.ModelParameter, string.Empty).Length > 0;
 
-        position = default;
+    // A model's own place in the level, in authored units.
+    private static bool TryGetPlace(GameTask model, out Vector3d position, out Vector3f angles)
+    {
         angles = default;
-        return false;
+        return model.TryGetScriptValue("Position", out position) && model.TryGetScriptValue("Orientation", out angles);
     }
 
     // The file stores node positions in the graph's own frame; the world position is node + graphTask.Position, what
@@ -146,9 +136,8 @@ public static class NavGraphs
         // A graph under a placed model is in that model's frame (0x4F9770's other branch). Mission 9's intro office is a
         // Building whose graphs sit at a few metres: added to nothing, they put Anya's feet 42 km under the level.
         // A graph on a model with no place of its own (CarrierOf) is in the carrier's frame.
-        if (levelRoot.Tree.FromId(graphId)?.Parent is DeclaredTask graphParent
-            && graphParent.TryGetValue(WorldScene.ModelParameter, out object? parentModel)
-            && parentModel is string { Length: > 0 }
+        GameTask? graphParent = levelRoot.FindInSubtree(graphId)?.Parent;
+        if (graphParent is not null && HasModel(graphParent)
             && TryGetPlace(graphParent, out Vector3d parentPosition, out Vector3f parentAngles))
         {
             graph.ApplyWorldOffset(
@@ -156,8 +145,8 @@ public static class NavGraphs
                 parentPosition,
                 RetailOrientation.Euler(parentAngles.X, parentAngles.Y, parentAngles.Z));
         }
-        else if (levelRoot.Tree.FromId(graphId)?.Parent is DeclaredTask { Type.Name: "Train" } graphTrain
-            && placements?.FirstOrDefault(placement => ReferenceEquals(placement.Owner, graphTrain)) is { } trainPlacement)
+        else if (PlacementTaskTypes.KindOf(graphParent) == PlacementKind.Train
+            && placements?.FirstOrDefault(placement => ReferenceEquals(placement.Owner, graphParent)) is { } trainPlacement)
         {
             // A Train has no point position -- its "Position" is a scalar along its rail -- so the branch above never saw
             // one, and the wagon's graph landed at the world origin. The car stands where its consist puts it (0x42A7C0);

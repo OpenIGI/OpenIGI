@@ -13,7 +13,7 @@ internal sealed partial class EditorSession
         actions.Add(new EditorAction("ai.buildgraph", "Build AI Graph Here", () => BuildNavGraph(_viewport.PlacementPoint(), announce: true))
         {
             Category = "Tools",
-            CanExecute = () => _workspace.Document?.Declarations.ContainsKey("AIGraph") == true && _host.Terrain is not null && _host.Title.Id == "igi1",
+            CanExecute = () => _workspace.Document?.Declarations.ContainsKey("AIGraph") == true && _host.Terrain is not null && _host.Authoring.CanBuildGuardPatrols,
         });
 
     /// <summary>

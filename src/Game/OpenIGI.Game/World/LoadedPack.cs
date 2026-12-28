@@ -53,8 +53,7 @@ public sealed class LoadedPack
     /// <b>The two games also split them differently.</b> Project I.G.I. ships one file per skeleton with
     /// every clip inside it, which is why its player is built from <c>000.iff</c> alone; the sequel ships
     /// one file per clip — <c>005_02.iff</c>, <c>005_03.iff</c> — and no whole-skeleton file exists to
-    /// read. Assembling a skeleton's clips into one set is character work and belongs with it; what
-    /// happens here is only that the clips are found and parsed instead of being reported absent.
+    /// read. The title animation library binds those clips once its model hierarchies are registered.
     /// </para>
     /// </remarks>
     public const string PackAnimationSetRoot = "LOCAL:";
@@ -95,7 +94,7 @@ public sealed class LoadedPack
     /// <summary>Gets the instances the pack places, in <c>VNAM</c> order.</summary>
     public IReadOnlyList<MtpInstance> Instances => Pack.Instances;
 
-    /// <summary>Gets the animation sets the pack's <c>BANM</c> chunk names, in declaration order.</summary>
+    /// <summary>Gets whole-skeleton sets from <c>BANM</c>. Packs of individual clips leave this list empty.</summary>
     /// <remarks>
     /// <c>location0</c> names the six shipped sets; retail level packs name none. Each set carries the
     /// skeleton id out of its own <c>BOSH</c> chunk, which is the id a soldier's <c>Bone Heirachy</c>
@@ -132,47 +131,35 @@ public sealed class LoadedPack
 
         MtpPack pack = ReadPack($"{dir}{name}.mtp", resources);
 
-        // The animation sets come first because Pack_Bind (0x4CF080) loads them first, before either
-        // archive binds - and from the shared common root, not the pack's own directory.
+        // Pack_Bind reads complete skeleton sets before either archive. Individual clips depend on
+        // rigs in the models archive, so their title library resolves the list after registration.
         List<BoneAnimationSet> sets = [];
         List<string> elsewhere = [];
-        int unreadableSets = 0;
-        foreach (string setName in pack.AnimationSetNames)
+        if (profile?.UsesIndividualAnimationClips != true)
         {
-            switch (ReadAnimationSet(resources, $"{AnimationSetRoot}anims/{setName}.iff", sets, log))
+            foreach (string setName in pack.AnimationSetNames)
             {
-                case AnimationSetSource.Absent:
+                if (!TryLoadSet(resources, $"{AnimationSetRoot}anims/{setName}.iff", sets, log))
+                {
                     elsewhere.Add(setName);
-                    break;
-                case AnimationSetSource.Unreadable:
-                    unreadableSets++;
-                    break;
+                }
             }
         }
 
         Dictionary<string, MefModel> models = new(StringComparer.OrdinalIgnoreCase);
-        int animations = 0;
         int shadows = 0;
         if (TryRegisterArchive($"{dir}models/{name}.res", resources, log) is { } archive)
         {
             foreach (IresEntry entry in archive.Entries)
             {
                 string key = BareName(entry.Name);
-                // An animation in the models archive is not a broken model. The sequel keeps its bone
-                // animations there rather than beside the pack as loose .iff files, so the archive holds
-                // both forms -- and reading every one of them as a model reported several hundred
-                // perfectly good animations as malformed, once per file. They are read below, by name,
-                // now that the archive has registered them.
+                // Models and clips share the archive and file extension.
                 if (IsAnimation(entry.Data))
                 {
-                    animations++;
                     continue;
                 }
 
-                // Nor is a shadow volume. It carries SMES/SVTX/SFAC/EDGE and no MESH, because it is
-                // silhouette geometry to be extruded rather than a surface to be shaded -- so the
-                // model reader's "no MESH chunk" was right about the bytes and wrong about what they
-                // are, sixty-eight times in the sequel's common pack alone.
+                // A shadow volume contains silhouette geometry only.
                 if (IsShadowVolume(entry.Data))
                 {
                     shadows++;
@@ -199,26 +186,10 @@ public sealed class LoadedPack
         int absentSets = 0;
         foreach (string setName in elsewhere)
         {
-            switch (ReadAnimationSet(resources, $"{PackAnimationSetRoot}anims/{setName}.iff", sets, log))
+            if (!TryLoadSet(resources, $"{PackAnimationSetRoot}anims/{setName}.iff", sets, log))
             {
-                case AnimationSetSource.Absent:
-                    absentSets++;
-                    break;
-                case AnimationSetSource.Unreadable:
-                    unreadableSets++;
-                    break;
+                absentSets++;
             }
-        }
-
-        // Found, and in a shape this reader does not read yet. Counted rather than listed for the same
-        // reason the absent ones are: a title whose animations are all in the other form is a thousand
-        // identical lines, and the interesting number is which of the two it is.
-        if (unreadableSets > 0)
-        {
-            log.Warning(
-                LogCategory,
-                $"{unreadableSets} of {pack.AnimationSetNames.Count} animation set(s) named by '{name}' are "
-                    + "ILFF 'MINA' forms rather than IFF 'FORM' ones, which the set reader does not take yet.");
         }
 
         if (shadows > 0)
@@ -401,7 +372,23 @@ public sealed class LoadedPack
     /// <param name="textureName">The bare texture name.</param>
     /// <returns>The resource name, matching the key the textures archive registers.</returns>
     /// <remarks>The original formats exactly this in <c>Pack_LoadTextures</c> (<c>0x4CF790</c>).</remarks>
-    public static string TextureResourceName(string textureName) => $"LOCAL:textures/{textureName}.tex";
+    public static string TextureResourceName(string textureName) => $"{TexturePrefix}{textureName}{TextureSuffix}";
+
+    private const string TexturePrefix = "LOCAL:textures/";
+    private const string TextureSuffix = ".tex";
+
+    /// <summary>Extracts the texture key from a registered pack resource.</summary>
+    /// <param name="resource">The full registered resource name.</param>
+    /// <returns>The key used by the pack, or null for a different kind of resource.</returns>
+    public static string? TextureName(string resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        return resource.Length > TexturePrefix.Length + TextureSuffix.Length
+            && resource.StartsWith(TexturePrefix, StringComparison.OrdinalIgnoreCase)
+            && resource.EndsWith(TextureSuffix, StringComparison.OrdinalIgnoreCase)
+            ? resource[TexturePrefix.Length..^TextureSuffix.Length]
+            : null;
+    }
 
     /// <inheritdoc/>
     public override string ToString() => $"pack '{Name}' ({_models.Count} models, {Instances.Count} instances)";
@@ -453,28 +440,9 @@ public sealed class LoadedPack
         return new string(dot > 0 ? span[..dot] : span);
     }
 
-    /// <summary>Whether an archive entry is a bone animation rather than a model.</summary>
-    /// <remarks>
-    /// By the container's form type, which is the only thing that distinguishes them: both are ILFF and
-    /// both are named <c>.iff</c> in the archive. <c>MINA</c> is <c>ANIM</c> as the tag is stored.
-    /// </remarks>
-    /// <summary>What asking one place for one animation set produced.</summary>
-    private enum AnimationSetSource
-    {
-        /// <summary>Nothing is registered under that name.</summary>
-        Absent,
-
-        /// <summary>It was there and it parsed.</summary>
-        Read,
-
-        /// <summary>It was there and this reader cannot take its container.</summary>
-        Unreadable,
-    }
-
-    // One named set, from wherever it was asked for. The sequel's sets are ILFF containers of a MINA
-    // form and the first game's are IFF FORMs; only the second parses here, so the first is separated
-    // out rather than handed to a reader that will report every one of them as corrupt.
-    private static AnimationSetSource ReadAnimationSet(
+    // Only an absent file warrants trying the second location. An invalid override shadows
+    // a shipped set just as a valid replacement does.
+    private static bool TryLoadSet(
         ResourceRegistry resources,
         string path,
         List<BoneAnimationSet> sets,
@@ -482,26 +450,25 @@ public sealed class LoadedPack
     {
         if (!resources.TryLoad(path, out ReadOnlyMemory<byte> bytes))
         {
-            return AnimationSetSource.Absent;
+            return false;
         }
 
-        if (IsAnimation(bytes))
+        // Tools can open packs without specifying a format profile.
+        if (!IsAnimation(bytes))
         {
-            return AnimationSetSource.Unreadable;
+            try
+            {
+                sets.Add(BoneAnimationSet.Read(bytes));
+            }
+            catch (IffFormatException ex)
+            {
+                log.Warning(LogCategory, $"Animation set '{path}' did not parse: {ex.Message}");
+            }
         }
-
-        try
-        {
-            sets.Add(BoneAnimationSet.Read(bytes));
-            return AnimationSetSource.Read;
-        }
-        catch (IffFormatException ex)
-        {
-            log.Warning(LogCategory, $"Animation set '{path}' did not parse: {ex.Message}");
-            return AnimationSetSource.Unreadable;
-        }
+        return true;
     }
 
+    /// <summary>Distinguishes archive clips from models by the ILFF form type.</summary>
     private static bool IsAnimation(ReadOnlyMemory<byte> data)
     {
         try
@@ -573,21 +540,12 @@ public sealed class LoadedPack
         IOpenIgiLogger logger,
         bool replaceExisting = false)
     {
-        if (!resources.TryLoad(path, out ReadOnlyMemory<byte> bytes))
-        {
-            logger.Warning(LogCategory, $"Archive '{path}' is absent.");
-            return null;
-        }
-
         try
         {
-            IresArchive archive = IresArchive.Read(bytes);
-            if (replaceExisting)
+            if (!resources.TryLoadArchive(path, out IresArchive? archive, replaceExisting))
             {
-                resources.Free(path);
-                resources.Register(path, bytes, replaceExisting: true);
+                logger.Warning(LogCategory, $"Archive '{path}' is absent.");
             }
-
             return archive;
         }
         catch (IlffFormatException ex)

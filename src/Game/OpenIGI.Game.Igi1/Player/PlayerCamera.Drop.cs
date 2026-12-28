@@ -87,6 +87,6 @@ public sealed partial class PlayerCamera
         }
 
         _weapons.Drop(carried.Weapon.WeaponId);
-        PoseChanged = true;
+        PoseRevision++;
     }
 }

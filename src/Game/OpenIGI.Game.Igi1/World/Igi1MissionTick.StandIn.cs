@@ -23,13 +23,13 @@ public sealed partial class Igi1MissionTick
         {
             if (mission.IsPlayerDead)
             {
-                host.StepWorldEffects();
+                StepWorldEffects();
             }
 
             return;
         }
 
-        host.StepWorldEffects();
+        StepWorldEffects();
         blasts.TickDestructibles();
         audio.SoundAlarms();
         audio.TickAmbience(standIn.Eyes);

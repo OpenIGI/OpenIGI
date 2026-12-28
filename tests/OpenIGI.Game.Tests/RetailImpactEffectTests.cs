@@ -314,6 +314,31 @@ public sealed class RetailImpactEffectTests
     }
 
     [Fact]
+    public void Hiding_chips_and_dust_preserves_the_next_level_draw()
+    {
+        IgiRandom shown = new(9u);
+        IgiRandom hidden = new(9u);
+        ImpactEffectRuntime visible = new(shown);
+        ImpactEffectRuntime silent = new(hidden);
+        GunShotEffect wood = new(true, true, "bullethole_wood.tex", "bullethole_wood.tex", 0.03f, "1011_01_1");
+        for (int tick = 0; tick < 8; tick++)
+        {
+            visible.SpawnSurfaceImpact(default, Vector3f.UnitZ, Vector3f.UnitZ, wood, struckHuman: false);
+            silent.SpawnSurfaceImpact(default, Vector3f.UnitZ, Vector3f.UnitZ, wood, struckHuman: false, visible: false);
+            Assert.Equal(shown.State, hidden.State);
+            visible.RunGunShotEffect(default, Vector3f.UnitZ, Vector3f.UnitZ, wood, struckHuman: false, visible: true);
+            silent.RunGunShotEffect(default, Vector3f.UnitZ, Vector3f.UnitZ, wood, struckHuman: false, visible: false);
+            visible.DetonatePendingChips();
+            silent.DetonatePendingChips();
+            Assert.Equal(shown.State, hidden.State);
+        }
+        Assert.True(visible.FragmentCount > 0);
+        Assert.True(visible.PuffCount > 0);
+        Assert.Equal(0, silent.FragmentCount);
+        Assert.Equal(0, silent.PuffCount);
+    }
+
+    [Fact]
     public void ChipsFallSlowerThanABodyAndExpireAfterFortyFiveTicks()
     {
         ImpactEffectRuntime runtime = new(new IgiRandom(9u));
@@ -433,7 +458,9 @@ public sealed class RetailImpactEffectTests
     [Fact]
     public void ADropletMarksWhereItLandsAndDies()
     {
-        ImpactEffectRuntime runtime = new(new IgiRandom(4u));
+        IgiRandom level = new(4u);
+        var beforeWound = level.State;
+        ImpactEffectRuntime runtime = new(level);
         BulletMarks marks = new();
         GameMaterialRegistry materials = MaterialsMarking();
         object guard = new();
@@ -456,6 +483,7 @@ public sealed class RetailImpactEffectTests
         }
 
         Assert.True(marks.TotalAdded > 0, "a landing droplet leaves its splash");
+        Assert.Equal(beforeWound, level.State);
         Assert.All(
             marks.Marks,
             mark => Assert.Contains(mark.Texture, BloodEffects.DropletTextures));
@@ -475,7 +503,9 @@ public sealed class RetailImpactEffectTests
         // which is a reduced list of meshes and carries no terrain at all.
         BulletMarks marks = new();
         GameMaterialRegistry materials = MaterialsMarking();
-        ImpactEffectRuntime runtime = new(new IgiRandom(6u));
+        IgiRandom level = new(6u);
+        var beforeWound = level.State;
+        ImpactEffectRuntime runtime = new(level);
 
         static bool Wall(Vector3d origin, Vector3d end, out WorldRayHit hit)
         {
@@ -490,6 +520,7 @@ public sealed class RetailImpactEffectTests
         Assert.True(report.BackstopHit);
         Assert.Equal(3, report.BackstopMaterial);
         Assert.True(report.BackstopMarked);
+        Assert.Equal(beforeWound, level.State);
         Assert.Equal(6000.0, report.BackstopDistanceUnits, 3);
 
         // Nothing behind the body at all: the spray still happens, the splash does not.

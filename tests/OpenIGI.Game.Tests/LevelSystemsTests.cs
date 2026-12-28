@@ -61,6 +61,21 @@ public sealed class LevelSystemsTests
         Assert.Equal(["before", "b"], build.Ran);
     }
 
+    [Fact]
+    public void The_shared_ai_step_tracks_a_replacement_and_is_forgotten_on_removal()
+    {
+        LevelSystemEdits edits = new LevelSystemEdits().BeforeAI(new LevelSystem<LevelBuild>("shared", static _ => { }));
+        LevelSystems<TestBuild> systems = new LevelSystems<TestBuild>().Add(Log("old"));
+        Assert.Throws<KeyNotFoundException>(() => systems.MarkAiSetup("missing"));
+        systems.MarkAiSetup("old").Replace("old", Log("new"));
+
+        Assert.Equal(["shared", "new"], edits.Apply(systems).Select(static system => system.Name));
+        Assert.True(systems.Remove("new"));
+        Assert.True(systems.Remove("shared"));
+        systems.Add(Log("new"));
+        Assert.Equal(["new"], edits.Apply(systems).Select(static system => system.Name));
+    }
+
     private static LevelSystem<TestBuild> Log(string name) => new(name, b => b.Ran.Add(name));
 
     private static TestBuild Build()

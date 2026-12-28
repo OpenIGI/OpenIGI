@@ -12,6 +12,7 @@ public sealed partial class SoldierRenderer
     // breathing and weight shifting.
     private const int PreviewIdleAnimation = 203;
 
+    private int _previewTick;
     private PlayerBodyRenderer? _preview;
     private string? _previewModel;
     private (Vector3d Feet, float Facing) _previewSpot;
@@ -22,7 +23,7 @@ public sealed partial class SoldierRenderer
     /// <inheritdoc/>
     /// <remarks>
     /// The same body a partner gets -- its look's model, the player's clips on its own skeleton -- idling where it is put.
-    /// A model this level doesn't ship is borrowed as a partner's is (<see cref="BorrowLevel"/>).
+    /// A model this level doesn't ship is borrowed as a partner's is.
     /// </remarks>
     public void ShowPreviewBody(LoadedMission mission, string? model, Vector3d feet, float facing, OpenIGI.Game.Weapons.WeaponType? gun = null)
     {
@@ -36,12 +37,12 @@ public sealed partial class SoldierRenderer
 
         _previewSpot = (feet, facing);
         _previewGun = gun?.GunModel is { Length: > 0 } gunModel ? _armoury.HeldWeaponFor(mission, gunModel) : null;
-        (LoadedMission lookMission, string look) = ResolveLook(mission, model, OpenIGI.Game.Multiplayer.PlayerSkins.Igi1.Default.Model);
+        (LoadedMission lookMission, string look) = _sim.ResolveLook(mission, model, OpenIGI.Game.Multiplayer.PlayerSkins.Igi1.Default.Model);
         if (_preview is null || _previewModel != look)
         {
             ReleasePreview();
-            PlayerBodyRenderer body = new(this, _device, _sim, _logger, new SoldierPlayerBody());
-            if (!body.Load(lookMission, look, AnimationsFor(look, lookMission, player), feet, facing))
+            PlayerBodyRenderer body = new(this, _device, _sim, _logger, new SoldierPlayerBody(_sim, () => _previewTick));
+            if (!body.Load(lookMission, look, _sim.AnimationsFor(look, lookMission, player), feet, facing))
             {
                 return;
             }
@@ -62,7 +63,7 @@ public sealed partial class SoldierRenderer
     /// </remarks>
     public void TickPreviewBody()
     {
-        _sim.TickCount++;
+        _previewTick++;
         StandPreview();
     }
 
@@ -87,7 +88,7 @@ public sealed partial class SoldierRenderer
     private void StandPreview()
     {
         PlayerBodyPose still = new(-1, true, 0f, 0, 0f);
-        _preview?.Follow(_previewSpot.Feet, _previewSpot.Facing, PreviewIdleAnimation, true, in still);
+        _preview?.State.Follow(_previewSpot.Feet, _previewSpot.Facing, PreviewIdleAnimation, true, in still);
     }
 
     private void ReleasePreview()

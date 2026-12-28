@@ -2,6 +2,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Game.Igi2.World;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Presentation.Igi2.World;
 
@@ -81,12 +82,7 @@ public static class Igi2SkyDome
     {
         ArgumentNullException.ThrowIfNull(sky);
 
-        Vector3f middleNorth = sky.MiddleColour2;
-        Vector3f middleSouth = sky.SnapColours ? sky.MiddleColour2 : sky.MiddleColour1;
-        Vector3f bottomNorth = sky.BottomColour2;
-        Vector3f bottomSouth = sky.SnapColours ? sky.BottomColour2 : sky.BottomColour1;
-
-        return [sky.TopColour, sky.TopColour, middleNorth, middleSouth, bottomNorth, bottomSouth];
+        return SkyDomePalette.Read(sky).ColourTable();
     }
 
     /// <summary>Builds the dome's vertices at this title's radius.</summary>

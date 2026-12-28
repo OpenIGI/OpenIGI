@@ -4,16 +4,12 @@ using OpenIGI.Game.Animation;
 using OpenIGI.Game.Animation.Ik;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
-using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi1.Ai;
 
 /// <summary>The bodies' IK, stepped once a tick: the ground under each foot found, and the body told it.</summary>
 public sealed partial class SoldierSimulation
 {
-    // The simulation's tick, in seconds.
-    private const float IkTickSeconds = 1f / 30f;
-
     /// <summary>Steps a body one tick: its clips, then its IK.</summary>
     /// <param name="view">The body.</param>
     /// <param name="standing">Whether it stands on the ground.</param>
@@ -46,20 +42,18 @@ public sealed partial class SoldierSimulation
     internal void StepBodyIk(SoldierView view, bool standing, Vector3d near)
     {
         bool on = GameplayCVars.BodyIk.Value;
-        Matrix3f o = view.Orientation;
-        double metre = WorldScene.UnitsPerMetre;
-        BodyFrame facing = new(new Vector3f(o.M11, o.M21, o.M31), new Vector3f(o.M12, o.M22, o.M32), new Vector3f(o.M13, o.M23, o.M33), (float)metre);
+        BodyFrame facing = BodyFrame.FromWorld(view.Orientation);
         Vector3d at = view.Position;
         bool alive = on && standing && !view.IsDead && !view.IsPoseBorrowed;
-        bool close = (at - near).Length <= IkTuning.FarthestBody * metre;
+        bool close = (at - near).Length <= IkTuning.FarthestBody * WorldUnits.PerMetre;
 
         // The feet are held in the drawn hips' frame, which comes round after the facing for the feet to step through the turn. The
         // turn costs no casts, so it is drawn at any distance: a guard snapped round is seen coming round however far away he is.
-        BodyFrame frame = view.TurnAfterFacing(facing, alive, IkTickSeconds);
+        BodyFrame frame = view.TurnAfterFacing(facing, alive, IkTuning.TickSeconds);
         BodyPlacement placement = new(at, frame, 0f);
         if (!alive || view.Rig() is not { } rig || _context.GroundUnder(at.X, at.Y, at.Z) is not { } body)
         {
-            view.StepIk(on, grounded: false, placement, FootGround.None, FootGround.None, IkTickSeconds);
+            view.StepIk(on, grounded: false, placement, FootGround.None, FootGround.None, IkTuning.TickSeconds);
             return;
         }
 
@@ -74,7 +68,8 @@ public sealed partial class SoldierSimulation
             placement,
             close ? GroundUnderFoot(clip, rig.LeftLeg, placement, body.Height) : Level,
             close ? GroundUnderFoot(clip, rig.RightLeg, placement, body.Height) : Level,
-            IkTickSeconds);
+            IkTuning.TickSeconds,
+            clip);
     }
 
     // The ground under a foot where the clip places it, measured from the body's own ground, its normal in the body's frame.
@@ -86,12 +81,7 @@ public sealed partial class SoldierSimulation
             return FootGround.None;
         }
 
-        BodyFrame f = placement.Frame;
-        Vector3f n = ground.Normal;
-        return new FootGround(
-            true,
-            (float)(ground.Height - bodyGround),
-            new Vector3f(Vector3f.Dot(n, f.Right), Vector3f.Dot(n, f.Ahead), Vector3f.Dot(n, f.Up)));
+        return FootGround.FromWorld(placement.Frame, bodyGround, ground.Height, ground.Normal);
     }
 
     // The body's own ground, flat: what a foot of a body far from the player stands on.

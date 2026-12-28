@@ -4,6 +4,9 @@ A mod is a folder holding a `mod.json`, and usually an assembly built against th
 plays the mods the player switched on for a game, in the order they chose. Players install mods from the launcher's
 **Mods** page. Authors publish them through the [mods index](mods-index/README.md).
 
+The desktop game loads installed mod assemblies. Other hosts can use the same mission and event contracts without
+loading code from a player's mod directory.
+
 A mod can be any mix of three things:
 
 - **Files** that stand in for the game's own: textures, sounds, models, scripts, whole new missions.
@@ -116,6 +119,7 @@ public sealed class Mod : IOpenIgiMod
 | `Scripts` | `Constant`: an integer the level scripts read by name |
 | `Tasks` | `Add<T>`: a task type of the mod's own; `Replace<T>`: the game's type made of the mod's class, with an adapter when it reads other parameters |
 | `Events` | `On<TEvent>`: told of one kind of game event |
+| `BeforeAI(name, build)` | Run a shared `LevelBuild` callback before a playable mission sets up guard AI |
 | `LevelSystems<TBuild>()` | `InsertBefore`, `InsertAfter`, `Replace`, `Remove`, `Add`: the steps that bring each level up, placed by the game's names for them (`MissionSystemNames`, `Igi2LevelSystems`) |
 | `ReadConfig` | a JSON file of the mod's: the player's copy beside the mod, else the one it embeds |
 | `MountTitleData` | another game's installed data as a device of its own, `IGI2:path` |
@@ -123,10 +127,10 @@ public sealed class Mod : IOpenIgiMod
 | `OnStarted` | runs once a session has loaded its tables, with its services, files, events and log (`IModContext`) |
 | `Presenters` | (`OpenIGI.Modding.Presentation`) what the mod draws: `ForTask`, `ForLevel`, and `ForHud` for an `IHudOverlay` over the player's view |
 
-**Events** (`OpenIGI.Game.Events`), raised by both games once a tick, after the level has run, and only for what a mod is
-told of: `LevelLoaded`, `LevelTicked`, `MissionEnded`, `ObjectiveChanged`, `PlayerDamaged`, `PlayerKilled`,
-`HumanKilled`, `AlarmChanged`. Nothing in the simulation reads what a handler does, so a mod that listens plays as one
-that does not.
+**Events.** Subscribe with `builder.Events.On<TEvent>` to types in `OpenIGI.Game.Events`. In addition to
+`MissionStarted` and `MissionUnloading`, both games expose `LevelLoaded`, `LevelTicked`, `MissionEnded`,
+`ObjectiveChanged`, `PlayerDamaged`, `PlayerKilled`, `HumanKilled` and `AlarmChanged`. Listeners run synchronously
+in subscription order. Keep tick handlers short.
 
 **Settings.** A switched-off mod's values are kept in `settings.cfg` and taken up again when it is on and declares them.
 
@@ -136,6 +140,75 @@ so the game needs no reflection to load a level.
 
 **Drawing.** `HudOverlayFrame.ToScreen` places a point of the world on the screen; an overlay draws with the menus' painter
 and face.
+
+## Sharing a mod between both games
+
+The templates include two working examples. Both set `ModTitles` to `igi1;igi2` and leave simulation unchanged.
+After installing the templates, build them with the same SDK as the game.
+
+```sh
+dotnet new openigi-mod -n Census --modId guard-count --kind guard-count
+dotnet new openigi-mod -n Logbook --modId mission-log --kind mission-log
+dotnet build Census -c Release
+dotnet build Logbook -c Release
+```
+
+[GuardCensus](OpenIGI.Modding.Templates/openigi-mod/GuardCensus.cs) counts placed soldier tasks, including variants
+and inactive placements. It registers one named step. The game log reports the result under `Mods`.
+
+```csharp
+builder.BeforeAI("guard-count.Count", build =>
+{
+    int count = build.Root.Descendants().Count(static task =>
+        task.HasType && task.Type.Name.StartsWith("HumanSoldier", StringComparison.Ordinal));
+    build.Logger.Information("Mods", $"{builder.Title.Id} placed {count} soldier tasks.");
+});
+```
+
+IGI1 puts this callback before `MissionSystemNames.NavigationAi`. IGI2 puts it before `Igi2LevelSystems.Ai`.
+A preview promoted to play uses the same setup step as a direct load. Discarding a menu preview skips the step.
+Use `build.Root`, `build.Run`, `build.Services` and `build.LevelServices` for work common to both games.
+Callbacks run in registration order alongside the title's specialized edits. A callback can run before a later
+load step fails, so wait for successful activation to acquire per-playthrough resources.
+
+[MissionLog](OpenIGI.Modding.Templates/openigi-mod/MissionLog.cs) opens a file under the user's OpenIGI `logs`
+directory on `MissionStarted`, records casualties and closes the file on `MissionUnloading`. Each event carries
+`Title`, `MissionId` and `PlaythroughId`. Match the playthrough when the same mission restarts. A successful start
+has one cleanup on restart, abandonment, a game switch or shutdown. Failed loads and discarded previews have neither.
+The example attaches listeners in `OnStarted` to keep each session's writer separate. Loading session tables alone
+doesn't start a playthrough.
+
+### Updating an API v1 mod
+
+The shared hooks extend API v1. Existing callers can keep their named `LevelSystems<TBuild>()` edits.
+To share code, replace paired `InsertBefore` calls targeting the two AI systems with one `BeforeAI` registration.
+Keep typed edits for title-specific data. Registering both for the same work would run it twice.
+Use `MissionEnded` to handle a win or loss and `MissionUnloading` to release resources even when no outcome was decided.
+When adopting these additions, build with an SDK that includes them and keep its generated `minGameVersion`.
+The loader checks `apiVersion` before it opens a mod assembly and reports both versions for a mismatch.
+
+Existing `GameplayCVars` fields still point to the registered variables. For new game-specific code, use
+`Igi1GameplayCVars` or `Igi2GameplayCVars`. For example, `Igi2GameplayCVars.Movement` and
+`GameplayCVars.Igi2Movement` refer to the same setting. Shared options such as `GameplayCVars.BodyDiscovery`
+remain on `GameplayCVars`.
+
+### Moving hit tests out of visual mods
+
+The stable API is tracked in `OpenIGI.Modding/PublicAPI.Shipped.txt`. A mod that directly references
+implementation classes in the game or presentation assemblies may need a rebuild after those classes move.
+
+IGI 1 body styles still draw custom models. `ISoldierBody.TryMeetRound` remains present for old binaries,
+but it no longer participates in hit detection. To change hits, register a collider in a typed gameplay
+step after `MissionSystemNames.NavigationAi`. In that step, obtain the `MissionWorld` from `build.Mission`,
+enumerate `world.Soldiers.SoldierViews` when soldiers exist, and set `AgentOf(view).RoundOverride` on
+each matching agent. Register the same rule for replacements the mod spawns. Return `null` to use the
+built-in collider, `false` for a miss or `true` with a populated hit. A throwing callback is disabled.
+Historical shots use the recorded simulation pose. A mesh upload failure or a change of view leaves the
+collider in place.
+
+Each view should remember its own last `PlayerCamera.PoseRevision` and refresh when it changes.
+Consuming or clearing a shared flag can hide an update from a second view. IGI 2 muzzle flashes age on
+simulation ticks, so sampling a flash no longer sets an `IsDrawn` flag.
 
 ## Shaders
 
@@ -192,6 +265,28 @@ A save records the mods that change play it was made with (`ModAffectsSimulation
 loads only once the player has been told so and chooses it again. An I.G.I. 2 save keeps the list in a file beside it, so
 the save itself stays the format the original game reads.
 
+## Replay settings
+
+The simulation clock advances on mission ticks. `r_time_of_day` chooses the opening hour, `r_day_night_cycle` enables
+automatic progression and `r_day_length` sets its duration in minutes of play. The client and a graphics-free session
+use the same settings. Local sky scrubbing, sun rotation and the light used for a screenshot leave guard visibility
+unchanged. IGI2 keeps its scripted level clock.
+
+New tapes record these settings, IGI1 corpse physics and damage to lamps. Body motion can change a player's grip
+while dragging a body, and a broken light fixture can open a line of fire. Those settings affect IGI1 rankings only.
+`g_ragdoll_debug` remains visual.
+
+Use `ReplaySettings.ForPlayback(header)` when playing older tapes. The method leaves the original header intact.
+Missing time settings restore the mission's opening hour, a stopped cycle and a 40-minute day. Missing body settings
+use the solver defaults. A format 1–3 tape that predates body and lamp settings uses the recorded preset for
+follow-up impacts and lamp damage. Classic disables them and Modern enables them. Explicit values take precedence.
+
+An untriggered alarm reports `nTriggerLastTick = -10000` in both games. Older IGI1 recordings started at zero,
+which affects the script state checked by the replay digest. A missing `g_legacy_alarm_control` setting restores
+that behaviour during IGI1 playback. A save restores the timestamp it contains, including an explicit zero.
+The verifier judges the original recording's settings. Selecting legacy behaviour for a new run creates a custom
+ruleset. Version, content and eligibility checks still apply.
+
 ## Testing
 
 A mod's tests are a project built with the same SDK, marked `<ModTests>true</ModTests>`:
@@ -216,13 +311,39 @@ launcher installs one. The package holds:
 - **`ModHarness`**: a mod as the game configures it. `ModHarness.Of(new MyMod())` holds code the test made;
   `ModHarness.Installed("my-mod")` loads the installed package through the game's loader. `Extend` is what a title does
   with the mod as it starts; `Start` goes on to register the mod's modules and load their tables, and gives back a
-  `ModSession`: what they published, `LevelSystems<TBuild>(...)` (where the mod's level systems land among a host's), and
-  `Raise` (a game event, to the mod's listeners).
-- **`MissionFixture.Igi1(id)`**: a Project I.G.I. mission loaded headless from the installation, with its level, terrain,
-  placed models, graphs and player, for a mod's level systems to be tested on.
+  `ModSession`. Use `LevelSystems<TBuild>(...)` to check named edits and `Raise` to deliver test events to listeners.
+  To test shared hooks, use `session.ApplyLevelEdits(Igi2LevelSystems.Create())` or pass a fresh list with
+  `MarkAiSetup(name)` identifying the title's AI step. A list of names alone has no designated AI step.
+- **`MissionFixture.Start(title, missionId, mods)`** returns the live, graphics-free simulation. Use
+  `using var game = MissionFixture.Start(GameTitle.Igi1, 1, mods)` or pass `GameTitle.Igi2` and mission 11.
+  Call `game.Step(input)` once per tick. Restart with `game.StartMission(missionId)` and dispose it to test cleanup.
+  The fixture mounts the selected mod's `data/` before loading the mission and leaves the launcher's profile alone.
+  For instance, read `data/common/inventory.txt` with `game.Resources.FileSystem.ReadAllBytes("LOCAL:common/inventory.txt")`.
+- **`MissionFixture.Igi1(id)`** exposes the scene, terrain and navigation graphs used by that mission.
+  **`MissionFixture.Igi2(id, mods)`** exposes the prepared world and its player. The fixture runs setup as it opens,
+  so `Stand()` returns the existing player and repeated calls never register another set of systems.
+  Dispose either fixture with `using` to unload the level.
 - **The game's own test support** (`OpenIGI.TestSupport`): retail data by `IGI_GAME_PATH` and `IGI2_GAME_PATH`, facts
   that skip without it (`[RequiresGameDataFact]`, `[RequiresTitleDataFact("igi2")]`), and recording graphics and audio
   devices.
+
+## Checking the packaged SDK
+
+From a checkout, restore the solution first and install the Slang and DXC versions pinned by
+[`ShaderModules.json`](../src/Rendering/OpenIGI.Shaders/ShaderModules.json). Run the release check in Bash.
+
+```sh
+bash tools/release/check-modding-sdk.sh 0.0.0-dev.1
+```
+
+The check packs a local feed, installs the templates in an isolated directory and builds all five examples from
+their packages. It checks code registration, data files, and the compiled Vulkan, Direct3D 12, OpenGL and WebGPU
+shader forms. The check keeps its files in `artifacts/sdk-check.*`. It never publishes packages.
+
+To check an existing release, pass its version and package directory, for example
+`bash tools/release/check-modding-sdk.sh 0.5.0 artifacts/nuget`. Set `IGI_GAME_PATH` and `IGI2_GAME_PATH` to the
+games' `pc` folders to exercise the shared examples during play, restart and cleanup. Tests for a missing installation
+are reported as skipped.
 
 ## What the loader does
 

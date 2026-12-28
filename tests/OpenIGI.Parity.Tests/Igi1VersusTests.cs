@@ -13,6 +13,7 @@ using Xunit;
 namespace OpenIGI.Parity.Tests;
 
 /// <summary>I.G.I. levels played player against player: an arena of the level, two teams, kills and the dead put back.</summary>
+[Collection(ParityGroup.Name)]
 public sealed class Igi1VersusTests
 {
     [RequiresGameDataTheory]
@@ -824,6 +825,22 @@ public sealed class Igi1VersusTests
         // Standing over it, the one who dropped it does not take it straight back up.
         pair.RunUntil(() => false, 30);
         Assert.Equal(-1, mode.Carrier);
+    }
+
+    [RequiresGameDataFact]
+    public void A_rejected_vote_restarts_the_current_rules_instead_of_the_pending_mode()
+    {
+        using Igi1CoopPair pair = Joined(MatchModes.TeamDeathmatch);
+        Landed(pair);
+        Assert.True(pair.Session.UseMode(MatchModes.Coop));
+        Assert.False(pair.Session.CanReplayMap(1, null));
+        Assert.NotNull(pair.Session.ScheduleMap(1, null, static _ => false));
+
+        pair.Session.ReplayCurrentMap();
+
+        Assert.Equal(MatchModes.TeamDeathmatch, pair.Session.Mode);
+        Assert.Equal(MatchModes.TeamDeathmatch, pair.Session.Session!.Mode.Id);
+        Assert.True(pair.Session.CanReplayMap(1, null));
     }
 
     [RequiresGameDataFact]

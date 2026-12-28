@@ -148,7 +148,7 @@ public sealed class DestructibleObjectRegistry : ILevelReset, Saves.ISavedStateS
         // record has explosion points and no wreck model. There is no isLastExploded on a car.
         foreach (DeclaredTask task in root.DescendantsAndSelf().OfType<DeclaredTask>())
         {
-            if (!string.Equals(task.Type.Name, CarType, StringComparison.Ordinal))
+            if (PlacementTaskTypes.KindOf(task) != PlacementKind.Car)
             {
                 continue;
             }

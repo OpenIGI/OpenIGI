@@ -1,18 +1,19 @@
 using OpenIGI.Game.Config;
 using OpenIGI.Core.Titles;
+using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
+using OpenIGI.Host.Replays;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.Host;
 using OpenIGI.Input;
 using OpenIGI.Rendering.Headless;
 using OpenIGI.TestSupport;
+using OpenIGI.TestSupport.Scenarios;
 using Xunit;
 
 namespace OpenIGI.Parity.Tests;
 
-/// <summary>
-/// I.G.I. 2 at the controls for a minute -- walking, the mouse, bursts, ducking -- recorded as the game draws it, then played back
-/// from the file only simulated, as the server checks a run: every second agrees, and one turn of the mouse changed parts it.
-/// </summary>
+/// <summary>Checks IGI 2 input recordings against the client viewer, ghost race and standalone simulation.</summary>
 [Collection(ParityGroup.Name)]
 public sealed class ReplayTests : IDisposable
 {
@@ -32,6 +33,78 @@ public sealed class ReplayTests : IDisposable
         {
             // Nothing to do: the failure is expected here and leaves nothing to undo.
         }
+    }
+
+    [RequiresTitleDataFact("igi2")]
+    public void Ambush_earns_a_rank_from_keyboard_and_mouse_input_alone()
+    {
+        string root = GameDataSource.Igi2.RequireRoot();
+        InputTape controls = AmbushControls();
+        ReplayFile run = InputRecording.Record(SimulationCatalog.Igi2, root, 15, controls.Length,
+            _ => (tick, _) => controls.InputAt(tick)!.Value);
+
+        Assert.Equal(controls.Length, run.Tape.Length);
+        Assert.Equal(15, run.Result.Score!.Value.MissionId);
+        Assert.Equal(0, run.Result.Score.Value.GameLoads);
+        Assert.True(run.Result.Score.Value.Shots > 0);
+        Assert.Equal(Ruleset.Modern.Id, run.Header.Ruleset);
+        ReplayVerdict verdict = InputRecording.Verify(SimulationCatalog.Igi2, root, run);
+        Assert.InRange(verdict.Rank, 0, 2);
+        Assert.Equal(2, verdict.Splits.Count);
+        Assert.True(verdict.Splits[0] < verdict.Splits[1] && verdict.Splits[1] < verdict.EndTick);
+
+        // Start the viewer on Hard to catch any use of startup settings instead of the run's Easy difficulty.
+        string file = Write(run with { Ghost = verdict.Ghost }, "ambush-verified");
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, 15, device, frames: 50000,
+            simulationOnly: false, "-difficulty", "hard", "-playreplay", file);
+        host.Start();
+        while (!host.ReplayFinished && host.ReplayDivergedAt is null && host.Step())
+        {
+        }
+
+        Assert.Null(host.ReplayDivergedAt);
+        Assert.Equal(run.Tape.Digests.Count, host.ReplayFingerprintsMatched);
+        Assert.True(host.ReplayFinished);
+        Assert.Equal(verdict.EndTick, host.ReplayCompletedAt);
+        Assert.Equal(verdict.Score, host.ReplayScore);
+        Assert.Equal(verdict.Rank, host.ReplayRank);
+        Assert.Equal(verdict.Ghost!.Splits(), host.ReplayGhost!.Splits());
+        host.Stop();
+    }
+
+    // Fixed inputs from Ambush. The test has no targeting, pathfinding or interaction callbacks.
+    // Reconstruct each press edge from the held keys and reject any additional input channels.
+    private static InputTape AmbushControls()
+    {
+        using Stream resource = typeof(ReplayTests).Assembly.GetManifestResourceStream(
+            typeof(ReplayTests), "Recordings.Ambush.tape") ?? throw new InvalidDataException("Missing Ambush inputs.");
+        using BinaryReader reader = new(resource);
+        InputTape controls = InputTapeCodec.Read(reader);
+        Assert.Equal(resource.Length, resource.Position);
+        Assert.Empty(controls.Commands);
+        Assert.Empty(controls.Digests);
+        Assert.Empty(controls.Marks);
+        const PlayerAction allowed = PlayerAction.MoveUp | PlayerAction.Jump | PlayerAction.Fire
+            | PlayerAction.NextWeapon | PlayerAction.Activate;
+        PlayerAction previous = 0;
+        PlayerAction used = 0;
+        for (int tick = 0; tick < controls.Length; tick++)
+        {
+            TitlePlayerInput input = Assert.IsType<TitlePlayerInput>(controls.InputAt(tick));
+            Assert.Equal(MathF.Round(input.MouseX), input.MouseX);
+            Assert.Equal(MathF.Round(input.MouseY), input.MouseY);
+            Assert.InRange(input.MouseX, -250f, 250f);
+            Assert.InRange(input.MouseY, -250f, 250f);
+            Assert.Equal(new TitlePlayerInput(input.MouseX, input.MouseY, input.Held, input.Held & ~previous,
+                MouseLookSettings.DefaultSensitivity, InvertMouse: false, BreakCutscene: controls.BreaksAt(tick),
+                UnfilteredMouse: true), input);
+            used |= input.Held;
+            previous = input.Held;
+        }
+
+        Assert.Equal(allowed, used);
+        return controls;
     }
 
     [RequiresTitleDataTheory("igi2")]
@@ -73,7 +146,7 @@ public sealed class ReplayTests : IDisposable
     {
         ReplayFile first = ReplayFile.Read(Record(21).ToBytes());
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, 21, device, frames: 400 * Ticks, simulationOnly: false, "-race", Write(first, "igi2-raced"));
+        using GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, 21, device, frames: 400 * Ticks, simulationOnly: false, "-race", Write(first, "igi2-raced"));
         InputState input = new();
         host.ScriptedViewInput = input;
         ReplayFile? raced = null;
@@ -99,10 +172,28 @@ public sealed class ReplayTests : IDisposable
         Assert.True(device.GhostDrawCount > 0, "The ghost was never drawn.");
     }
 
+    [RequiresTitleDataFact("igi2")]
+    public void A_normal_client_offers_sequel_runs_and_rejects_other_titles()
+    {
+        ReplayFile tape = Record(21);
+        Assert.True(GameTitle.RunsOffered(tape.Header.Title));
+        Assert.Equal(GameTitle.Igi2.Id, GameTitle.RunsOfferedFor(tape.Header.Title));
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, 21, device, frames: 500);
+        host.Start();
+        ReplayFile foreign = tape with { Header = tape.Header with { Title = GameTitle.Igi1.Id } };
+        Assert.NotNull(host.PlayReplay(foreign));
+        Assert.NotNull(host.Race(foreign));
+        Assert.Null(host.PlayingReplay);
+        Assert.Null(host.RacingAgainst);
+        Assert.Null(host.PlayReplay(tape));
+        host.Stop();
+    }
+
     private static ReplayFile Record(int mission)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, mission, device, frames: 400 * Ticks);
+        using GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, mission, device, frames: 400 * Ticks);
         InputState input = new();
         host.ScriptedViewInput = input;
         ReplayFile? made = null;
@@ -143,21 +234,7 @@ public sealed class ReplayTests : IDisposable
         return file;
     }
 
-    private static (int? PartedAt, int Matched, bool Finished) Play(string file, int mission)
-    {
-        using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = ParityHost.Create(GameDataSource.Igi2, GameTitle.Igi2, mission, device, frames: 400 * Ticks, simulationOnly: true, "-playreplay", file);
-        host.Start();
-        for (int step = 0; step < 400 * Ticks && host.Step(); step++)
-        {
-            if (host.ReplayFinished || host.ReplayDivergedAt is not null)
-            {
-                break;
-            }
-        }
-
-        (int? PartedAt, int Matched, bool Finished) outcome = (host.ReplayDivergedAt, host.ReplayFingerprintsMatched, host.ReplayFinished);
-        host.Stop();
-        return outcome;
-    }
+    private static (int? PartedAt, int Matched, bool Finished) Play(string file, int mission) =>
+        ReplayComparison.Play(GameDataSource.Igi2, file, device => ParityHost.Create(
+            GameDataSource.Igi2, GameTitle.Igi2, mission, device, frames: 400 * Ticks, simulationOnly: true, "-playreplay", file));
 }

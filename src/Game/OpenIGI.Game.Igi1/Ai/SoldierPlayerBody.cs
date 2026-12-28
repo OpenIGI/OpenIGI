@@ -12,7 +12,7 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// What draws it is the presentation's; this holds the state the follow and the traversal clips agree on, so the two can
 /// hand the rig back and forth without either leaving an override behind.
 /// </remarks>
-internal sealed class SoldierPlayerBody
+internal sealed partial class SoldierPlayerBody
 {
     /// <summary>Gets or sets the player's body, posed by the follow and the traversal clips.</summary>
     public SoldierView? View { get; set; }

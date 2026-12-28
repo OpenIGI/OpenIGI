@@ -2,16 +2,14 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi2.Humans;
 using OpenIGI.Game.Player;
-using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.Player;
 
 /// <content>
 /// The orbit round the player's working body (camera mode 3: a ladder, a wire, a timed action) and its dead one (mode 5): the
-/// first game's (<see cref="HumanOrbitCamera"/>), turned on the tick by the tick's own mouse, which a recording keeps, and
-/// drawn between ticks by the host with the mouse still to come (<see cref="ITitleOrbitView"/>). <b>Not retail</b>: the
-/// original's own orbit (<c>HumanCamera_UpdateAlphaAndGammaWithCollisions</c>) searches for room on entering (<c>igi2 0x4DE380</c>),
-/// pushes off whatever is near (<c>0x4DE830</c>) and turns at most six degrees a poll.
+/// shared <see cref="HumanOrbitCamera"/> turns on recorded ticks and previews pending mouse input between them.
+/// I.G.I. 2 chooses the starting view and keeps the eye clear of nearby surfaces. The remaster keeps its
+/// direct mouse response instead of the original's six-degree turn limit.
 /// </content>
 public sealed partial class Igi2TitlePlayer : ITitleOrbitView
 {
@@ -19,8 +17,6 @@ public sealed partial class Igi2TitlePlayer : ITitleOrbitView
 
     // The camera mode the orbit was taken for, or 0 while it does not have the view.
     private int _orbitMode;
-
-    private WorldRayCast? _orbitWalls;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -32,9 +28,6 @@ public sealed partial class Igi2TitlePlayer : ITitleOrbitView
 
     // Whether the orbit stands in for the player's eyes, the camera modes that watch the body.
     private bool IsOrbitView => _orbit.IsActive && Human.CameraMode is 3 or 5;
-
-    // What the orbit keeps off: the level's collision as the player's eye sees it, without the player's own body.
-    private WorldRayCast OrbitWalls => _orbitWalls ??= EyeWorld.Cast;
 
     /// <inheritdoc/>
     public Camera3D PreviewOrbit(float tickBlend, float mouseX, float mouseY, float sensitivity, bool invertMouse) =>
@@ -53,22 +46,19 @@ public sealed partial class Igi2TitlePlayer : ITitleOrbitView
             return;
         }
 
-        // The first game's orbit looks at the standing eyes over the body's place, which a climb carries smoothly, not at
-        // the root, which rocks with the animation; its eight hidden-body points stand round the root, the body's middle.
-        Vector3d look = Igi2Human.EyesAt(Human.Position, Igi2HumanPose.Standing);
+        // Human_GetHumanCameraInfoHandler supplies the animated root to the death camera (igi2 0x580CA0).
+        // A climb keeps the remaster's stable eye-height target so the view does not rock with each rung.
         Vector3d middle = Human.HeldRootPosition();
+        Vector3d look = mode == 5 ? middle : Igi2Human.EyesAt(Human.Position, Igi2HumanPose.Standing);
         if (mode != _orbitMode)
         {
             _orbitMode = mode;
-            // Started straight behind the body, as the original's search for room tries first (igi2 0x4DE380: heading -90° in
-            // the body's frame, whose Y is ahead). The heading reads the frame as the first game's does: Y ahead is
-            // (-M12, M22), so a timed action at a door is watched from this side of it, not through it.
             Matrix3f facing = Human.Orientation;
-            _orbit.Begin(look, middle, (float)SimMath.Atan2(-facing.M12, facing.M22), OrbitWalls, death: mode == 5);
+            double heading = SimMath.Atan2(-facing.M12, facing.M22);
+            _orbit.Begin(look, death: mode == 5, EyeWorld.FindOrbit(look, heading));
         }
 
         _orbit.LookSettings = MouseLookSettings.FromSensitivity(input.MouseSensitivity, input.InvertMouse);
-        _orbit.Control(input.MouseX, input.MouseY);
-        _orbit.Tick(look, middle);
+        _orbit.Tick(look, middle, input.MouseX, input.MouseY);
     }
 }

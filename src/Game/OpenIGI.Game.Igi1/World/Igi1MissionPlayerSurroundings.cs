@@ -52,7 +52,7 @@ public sealed class Igi1MissionPlayerSurroundings(MissionWorld mission, Igi1Huma
 
     /// <inheritdoc/>
     public void KillBody(int fall, Vector3d feet, float facing, int bone, Vector3d travel, WeaponCategory category, Vector3d velocity) =>
-        mission.SoldierPresenter?.KillPlayerBody(fall, feet, facing, bone, travel, category, velocity);
+        mission.Soldiers?.PlayerBodyState.Kill(fall, feet, facing, bone, travel, category, velocity);
 
     /// <inheritdoc/>
     public void BeginDeathCamera(Vector3d feet, float facing)
@@ -67,7 +67,7 @@ public sealed class Igi1MissionPlayerSurroundings(MissionWorld mission, Igi1Huma
     public void HearLanding(Vector3d feet, double radiusUnits) => mission.Soldiers?.NotifyGroundImpact(feet, feet, radiusUnits);
 
     /// <inheritdoc/>
-    public void ReviveBody() => mission.SoldierPresenter?.RevivePlayerBody();
+    public void ReviveBody() => mission.Soldiers?.PlayerBodyState.Revive();
 
     /// <inheritdoc/>
     public void EndDeathCamera() => host.EndDeathCamera();

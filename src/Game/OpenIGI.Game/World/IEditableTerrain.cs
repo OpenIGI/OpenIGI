@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Core.Threading;
 
 namespace OpenIGI.Game.World;
 
@@ -83,6 +84,10 @@ public interface IEditableTerrain
     /// <summary>Takes a mountain area <see cref="AddMountain"/> laid away, and what was shaped in it.</summary>
     /// <param name="area">The area.</param>
     void RemoveMountain(ITerrainHeightGrid area) => _ = area;
+
+    /// <summary>Applies completed terrain edits on the editor thread without waiting for unfinished work.</summary>
+    /// <param name="work">The editor's scheduler for subsequent rebuilds.</param>
+    void Update(IWorkScheduler work) => _ = work;
 
     /// <summary>Finishes work a batch of <see cref="Refresh"/> calls put off, as a stroke ends or an undo lands.</summary>
     void Settle()

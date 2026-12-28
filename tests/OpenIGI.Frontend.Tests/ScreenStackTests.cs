@@ -141,6 +141,27 @@ public sealed class ScreenStackTests
     }
 
     [Fact]
+    public void Dropping_a_shell_exits_covered_and_open_pages_exactly_once()
+    {
+        var stack = new ScreenStack();
+        var covered = new ProbeScreen();
+        var current = new ProbeScreen();
+        var leaving = new ProbeScreen();
+        stack.Reset(covered, animate: false);
+        stack.Push(current, animate: false);
+        stack.Push(leaving, animate: false);
+        Assert.True(stack.Pop());
+        stack.Clear();
+        stack.Clear();
+
+        Assert.Equal(0, stack.Count);
+        Assert.Null(stack.Top);
+        Assert.Equal(1, covered.Exits);
+        Assert.Equal(1, current.Exits);
+        Assert.Equal(1, leaving.Exits);
+    }
+
+    [Fact]
     public void The_last_screen_cannot_be_popped()
     {
         var stack = new ScreenStack();

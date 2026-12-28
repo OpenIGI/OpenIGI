@@ -33,7 +33,7 @@ public sealed class Igi1PlayerHarm(MissionWorld mission, IIgi1PlayerSurroundings
     public IHarmedPlayer Own { get; } = new MissionPlayer(mission, new Igi1PlayerSenses(() => mission.Player, mission.PlayerLife, surroundings));
 
     /// <summary>Gets every player the mission's hazards reach: its own, then a co-op session's partners.</summary>
-    public IEnumerable<IHarmedPlayer> Players => [Own, .. mission.NetworkPlayers];
+    public IEnumerable<IHarmedPlayer> Players => mission.IncludesHost ? [Own, .. mission.NetworkPlayers] : mission.NetworkPlayers;
 
     /// <summary>A round's hit on a player (<c>0x412440</c>).</summary>
     /// <param name="target">The player.</param>

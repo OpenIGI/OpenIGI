@@ -127,11 +127,8 @@ public sealed class GunPickup
     /// <summary>Gets whether this pickup is a physical runtime gun drop.</summary>
     public bool IsDynamic => _motion is not null;
 
-    /// <summary>Sets the rendered weapon hierarchy used for physical contacts after a runtime drop.</summary>
-    /// <remarks>
-    /// Rendering owns model loading, so it supplies these vertices after the pickup is created and before
-    /// the next simulation tick. Authored stationary pickups do not need a collider.
-    /// </remarks>
+    /// <summary>Sets the model-local contact shape for a moving pickup before its first tick.</summary>
+    /// <param name="collider">The rigid parts of the weapon, in engine units.</param>
     public void UseCollider(DroppedGunCollider collider)
     {
         ArgumentNullException.ThrowIfNull(collider);

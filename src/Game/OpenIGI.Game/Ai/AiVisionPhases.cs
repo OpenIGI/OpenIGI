@@ -1,4 +1,5 @@
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Ai;
 
@@ -40,7 +41,7 @@ public static class AiVisionPhases
         // The lenses initialise as they are constructed, before any post-load runs.
         foreach (GameTask task in levelRoot.Descendants())
         {
-            if (IsType(task, "SCamera"))
+            if (PlacementTaskTypes.KindOf(task) == PlacementKind.SecurityCamera)
             {
                 counter = (counter + 1) % PhaseCount;
             }
@@ -53,12 +54,13 @@ public static class AiVisionPhases
         {
             foreach (GameTask task in parent.Children)
             {
-                if (IsType(task, "GuardGenerator"))
+                if (task is GuardGeneratorTask)
                 {
                     continue;
                 }
 
-                bool before = task is HumanAiTask || IsType(task, "Car") || IsType(task, "Heli");
+                PlacementKind kind = PlacementTaskTypes.KindOf(task);
+                bool before = task is HumanAiTask || kind is PlacementKind.Car or PlacementKind.Helicopter;
                 if (before)
                 {
                     phases[task] = counter;
@@ -67,7 +69,7 @@ public static class AiVisionPhases
 
                 Visit(task);
 
-                if (IsType(task, "AIStationaryGunHolder"))
+                if (kind == PlacementKind.GunHolder)
                 {
                     phases[task] = counter;
                     counter = (counter + 1) % PhaseCount;
@@ -75,7 +77,4 @@ public static class AiVisionPhases
             }
         }
     }
-
-    private static bool IsType(GameTask task, string name) =>
-        string.Equals(task.Type?.Name, name, StringComparison.Ordinal);
 }

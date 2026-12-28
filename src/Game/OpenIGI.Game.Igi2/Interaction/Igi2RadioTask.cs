@@ -13,7 +13,7 @@ namespace OpenIGI.Game.Igi2.Interaction;
 /// (<see cref="RadioChatter"/>): off once blown up, else as its "On expression" says; one of its four sounds at a drawn gap,
 /// from the game's run stream; its "Shutdown sound" as it goes off. It exports <c>isOn</c>.
 /// </remarks>
-public sealed partial class Igi2RadioTask : Igi2ExplodeObjectTask
+public sealed partial class Igi2RadioTask : Igi2ExplodeObjectTask, ISavedState
 {
     /// <summary>The script name level data instantiates this type under.</summary>
     public new const string TypeName = "Radio";
@@ -21,6 +21,19 @@ public sealed partial class Igi2RadioTask : Igi2ExplodeObjectTask
     private readonly RadioChatter _chatter = new();
     private LevelExpression? _on;
     private Igi2Sound? _voice;
+
+    /// <summary>Keeps the radio clock separate from the original exploding object's save record.</summary>
+    public Igi2RadioTask() => SavedParts = [_chatter.TimingPart(includeSwitch: true)];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SavedPart> SavedParts { get; }
+
+    /// <inheritdoc/>
+    public void LoadDone()
+    {
+        _voice?.Delete();
+        _voice = null;
+    }
 
     /// <summary>Gets or sets the first of the four sounds it draws from.</summary>
     [ScriptParam(ScriptParamType.String16, "Radio sound 0")]
@@ -64,12 +77,10 @@ public sealed partial class Igi2RadioTask : Igi2ExplodeObjectTask
         _on ??= Igi2LevelExpressions.Create(OnScript, Name, level.Natives);
         bool exploded = Explosive.IsExploded;
         bool? expression = exploded || _on.IsEmpty ? null : unchecked((byte)LevelExpression.Truncate(level.Evaluate(_on))) != 0;
-        bool holds = _voice is not null;
-        RadioStep step = _chatter.Step(
-            RadioChatter.Switched(_chatter.IsOn, exploded, expression), holds, holds && _voice!.IsAlive, Random);
+        RadioStep step = _chatter.Step(RadioChatter.Switched(_chatter.IsOn, exploded, expression), Random);
         if (step.Silence)
         {
-            _voice!.Delete();
+            _voice?.Delete();
         }
 
         if (step.Drop)
@@ -79,7 +90,9 @@ public sealed partial class Igi2RadioTask : Igi2ExplodeObjectTask
 
         if (step.Play is int slot)
         {
-            _voice = Sounds?.New(slot switch { 0 => Sound0, 1 => Sound1, 2 => Sound2, _ => Sound3 }, Position);
+            string name = slot switch { 0 => Sound0, 1 => Sound1, 2 => Sound2, _ => Sound3 };
+            _voice = Sounds?.New(name, Position);
+            _chatter.Playback = _voice?.Playback ?? default;
         }
 
         if (step.Shutdown)

@@ -23,7 +23,7 @@ namespace OpenIGI.Game.World;
 public partial class CutSceneTask : GameTask, Level.ILevelTicked, ICutsceneScene
 {
     /// <summary>The script name the level data instantiates this type under.</summary>
-    public const string TypeName = "CutScene";
+    public const string TypeName = PlacementTaskTypes.CutScene;
 
     /// <summary>Where the cut-scene camera is anchored — <c>Position</c>.</summary>
     [ScriptParam(ScriptParamType.ObjectPos, "Position")]

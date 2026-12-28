@@ -20,7 +20,7 @@ public sealed partial class Igi1MissionTick
     // The weapon machine has gone into state 11 on the map key: the body crouches into state 45 and the computer comes up.
     private void OpenMapComputer(PlayerCamera player)
     {
-        if (!host.MissionComputer || mission.Computer is not { } computer)
+        if (mission.Computer is not { } computer)
         {
             return;
         }
@@ -48,7 +48,7 @@ public sealed partial class Igi1MissionTick
     // State 45's run, then the menu over it.
     private void TickMapComputer(PlayerCamera player)
     {
-        if (!host.MissionComputer || mission.Computer is not { IsOpen: true } computer)
+        if (mission.Computer is not { IsOpen: true } computer)
         {
             player.TickMapComputer();
             return;

@@ -41,6 +41,12 @@ public sealed partial class Igi1Blasts(
     private readonly Dictionary<GameTask, long> _joinOrder = [];
     private LevelTask? _orderedRoot;
 
+    internal void ReleaseLevel()
+    {
+        _joinOrder.Clear();
+        _orderedRoot = null;
+    }
+
     /// <summary>Applies and shows whatever grenades went off this tick.</summary>
     /// <remarks>
     /// <para>
@@ -55,7 +61,7 @@ public sealed partial class Igi1Blasts(
     /// </remarks>
     public void ResolveGrenadeDetonations()
     {
-        if (mission.Player is { } player)
+        if (mission.LevelProjectileRig is { } player)
         {
             ResolveGrenadeDetonations(player);
         }
@@ -130,14 +136,12 @@ public sealed partial class Igi1Blasts(
     /// <summary>Applies and shows launcher missile impacts produced by the missile task.</summary>
     public void ResolveMissileDetonations()
     {
-        if (mission.Player is null)
+        if (mission.Player is { } player)
         {
-            return;
-        }
-
-        foreach (MissileDetonation blast in mission.Player.Missiles.Detonations)
-        {
-            ResolveMissileDetonation(blast, mission.Player);
+            foreach (MissileDetonation blast in player.Missiles.Detonations)
+            {
+                ResolveMissileDetonation(blast, player);
+            }
         }
 
         // A vehicle's rockets fly on every game's own copy of the level, so they are nobody's to send.
@@ -538,7 +542,7 @@ public sealed partial class Igi1Blasts(
         // The SCameraLens branch (0x441770) and AlarmLight_Destroy (0x43A5F0) each start their own Explosion0 with
         // fixed arguments: the lens 0.25 of damage over 2048, seven fragments and three FireBalls, heard 25 m away; the
         // light 0.05 over 4096, five and two, heard 5 m away. Both blasts reach whoever stands that close.
-        bool lens = string.Equals(destroyed.Task.Type.Name, WorldScene.SecurityCameraType, StringComparison.Ordinal);
+        bool lens = PlacementTaskTypes.KindOf(destroyed.Task) == PlacementKind.SecurityCamera;
         Vector3d at = destroyed.PositionUnits;
         (float damage, float range, int fragments, int fireballs, double heard) = lens
             ? (0.25f, 2048f, 7, 3, 102400.0)
@@ -763,9 +767,8 @@ public sealed partial class Igi1Blasts(
             return mission.Player is { } player ? (player.Body.Position, null) : null;
         }
 
-        return mission.LevelRoot?.Tree.FromId(id) is DeclaredTask task
-            && task.TryGetValue("Position", out object? raw)
-            && raw is Vector3d position
+        return mission.LevelRoot?.FindInSubtree(id) is { } task
+            && task.TryGetScriptValue("Position", out Vector3d position)
                 ? (position, task)
                 : null;
     }
@@ -829,11 +832,17 @@ public sealed partial class Igi1Blasts(
         {
             if (playerImpact.HitSomething)
             {
-                if (!playerImpact.Melee && playerImpact.Placement is { } placement
+                if (!mission.CoopClient && !playerImpact.Melee && playerImpact.Placement is { } placement
                     && mission.Materials?.TryGet(playerImpact.Wall.Material, out GameMaterial material) == true
-                    && string.Equals(material.Name, "Glass", StringComparison.OrdinalIgnoreCase))
+                    && string.Equals(material.Name, "Glass", StringComparison.OrdinalIgnoreCase)
+                    && mission.LampDamage?.TryShoot(placement, playerImpact.Wall, out LampHit hit) == true)
                 {
-                    host.ShootLamp(placement, playerImpact.Wall, playerImpact.Direction);
+                    host.PresentLampHit(hit, playerImpact.Direction);
+                    if (hit.Destroyed)
+                    {
+                        // Vary the shatter sound per fitting without consuming combat randomness.
+                        host.PlayDefinition($"glass_crush_{1 + (hit.Index % 3)}", playerImpact.Wall.Position, 100);
+                    }
                 }
 
                 ApplyRoundContact(

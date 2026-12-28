@@ -39,7 +39,7 @@ internal sealed class TrainPlacementBuilder
         // A child Train couples behind the cars already on its lead's consist; a lead starts one.
         RailroadConsist? consist =
             declared.Parent is DeclaredTask parent
-            && string.Equals(parent.Type.Name, "Train", StringComparison.Ordinal)
+            && PlacementTaskTypes.KindOf(parent) == PlacementKind.Train
             && _trainPlacements.TryGetValue(parent, out TrainPlacementState? parentTrain)
                 ? parentTrain.Consist
                 : RailroadPath.FromTrain(declared) is { } railroad ? new RailroadConsist(railroad) : null;
@@ -154,7 +154,7 @@ internal sealed class TrainPlacementBuilder
         foreach (GameTask task in levelRoot.Descendants())
         {
             if (task is not DeclaredTask spline
-                || !string.Equals(spline.Type.Name, WorldScene.SplineObjType, StringComparison.Ordinal))
+                || PlacementTaskTypes.KindOf(spline) != PlacementKind.Spline)
             {
                 continue;
             }
@@ -164,7 +164,7 @@ internal sealed class TrainPlacementBuilder
             foreach (GameTask child in spline.Children)
             {
                 if (child is DeclaredTask waypoint
-                    && string.Equals(waypoint.Type.Name, WorldScene.SplineWaypointType, StringComparison.Ordinal)
+                    && PlacementTaskTypes.KindOf(waypoint) == PlacementKind.Waypoint
                     && WorldScene.TryGetPosition(waypoint, out Vector3d position))
                 {
                     waypoints.Add((waypoint, position));

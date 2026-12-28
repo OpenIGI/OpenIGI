@@ -12,19 +12,27 @@
     <ModId>MOD_ID</ModId>
     <ModName>MyMod</ModName>
     <Version>0.1.0</Version>
+<!--#if (kind == 'guard-count') -->
+    <ModSummary>Count placed soldier tasks before AI setup.</ModSummary>
+<!--#elseif (kind == 'mission-log') -->
+    <ModSummary>Log mission starts, casualties and unloads.</ModSummary>
+<!--#else -->
     <ModSummary>What the mod does, in a line.</ModSummary>
+<!--#endif -->
     <Authors>AUTHOR</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <!-- The games it is for: igi1, igi2, or both (igi1;igi2); empty for every game. -->
 <!--#if (kind == 'shader') -->
     <ModTitles></ModTitles>
+<!--#elseif (kind == 'guard-count' || kind == 'mission-log') -->
+    <ModTitles>igi1;igi2</ModTitles>
 <!--#else -->
     <ModTitles>igi1</ModTitles>
 <!--#endif -->
     <!-- Other games whose installed data it reads, if any: it is left out where one is not installed. -->
     <ModRequiresTitleData></ModRequiresTitleData>
     <!-- Whether it changes what happens in play, not only how it looks or sounds. -->
-<!--#if (kind == 'shader') -->
+<!--#if (kind == 'shader' || kind == 'guard-count' || kind == 'mission-log') -->
     <ModAffectsSimulation>false</ModAffectsSimulation>
 <!--#else -->
     <ModAffectsSimulation>true</ModAffectsSimulation>

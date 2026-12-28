@@ -16,19 +16,18 @@ public sealed partial class GameHost
 {
     // The flair for a mission just scored. The best compared with is the replays kept, which every rules' runs are -- a custom
     // set's included, which the profile's one best is not -- this run's own recording left out.
-    private MissionScoreFlair? ScoreFlairFor(MissionScoreSheet sheet, int rank)
+    private MissionScoreFlair ScoreFlairFor(MissionScoreSheet sheet, MissionPoints points)
     {
         string title = _titleRuntime.Title.Id;
         (Ruleset rules, _) = Ruleset.Of(Ruleset.Snapshot(CVarRegistry.Default), CVarRegistry.Default, ExperiencePresetRegistry.Default, title);
         MissionModifiers modifiers = MissionModifiers.Current;
-        float multiplier = ModifierCatalog.ScoreMultiplier(modifiers, title);
         IReadOnlyList<ModifierInForce> names = ModifierCaptions.InForce(modifiers, title);
         MissionScore? best = null;
-        if (_options.SavesUserFiles && !_options.SimulationOnly && rules.IsRanked)
+        if (_options.UsesPlayerServices && rules.IsRanked)
         {
             try
             {
-                best = PreviousBest(title, sheet, rules.Id, multiplier, modifiers.BountyScale);
+                best = PreviousBest(title, sheet, rules.Id, points.ModifierMultiplier, modifiers.BountyScale);
             }
             catch (IOException exception)
             {
@@ -36,7 +35,7 @@ public sealed partial class GameHost
             }
         }
 
-        return MissionScoreFlair.For(sheet, rank, multiplier, names, rules.Name, best, modifiers.BountyScale);
+        return MissionScoreFlair.FromPoints(sheet, points, names, rules.Name, best, modifiers.BountyScale);
     }
 
     // The best by points among the completed runs kept of the mission at its difficulty under these rules, this run's left out.

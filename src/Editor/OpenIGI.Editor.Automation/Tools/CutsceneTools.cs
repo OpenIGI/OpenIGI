@@ -20,8 +20,9 @@ internal static class CutsceneTools
     private const string Group = "cutscenes";
 
     /// <summary>Gets the tools.</summary>
+    /// <param name="canCueSound">Whether a conditional sound can follow the scene clock.</param>
     /// <returns>The tools.</returns>
-    public static IEnumerable<AutomationTool> All()
+    public static IEnumerable<AutomationTool> All(bool canCueSound)
     {
         yield return new FunctionTool(
             "cutscene_list",
@@ -146,23 +147,26 @@ internal static class CutsceneTools
                     ("watch", Boolean("Keep the camera turned to the subject as it moves (default true for moves of a subject object)."), false))), true)),
             Compose);
 
-        yield return new FunctionTool(
-            "cutscene_cue_sound",
-            Group,
-            ToolEffect.Edits,
-            "Cues a sound on a scene's clock (I.G.I. 1), as the shipped intros do: a ConditionalSound that plays from 'from' seconds of the scene until "
-            + "'until' (default: until the scene stops), named for a sound definition (sounds_list; sound_import brings a WAV in). "
-            + "Heard as the camera hears it unless 'position' or 'at' places it in the world. cutscene_list shows it among the scene's cues.",
-            Object(
-                null,
-                ("scene", ObjectRef("The scene."), true),
-                ("sound", String("The sound definition's name."), true),
-                ("from", Number("Scene seconds it starts at (default 0)."), false),
-                ("until", Number("Scene seconds it stops at (default: when the scene stops)."), false),
-                ("position", Vector3("Where it sounds from, in metres (default: with the camera)."), false),
-                ("at", ObjectRef("Or an object it sounds from."), false),
-                ("label", String("Its label (default the sound's name)."), false)),
-            CueSound);
+        if (canCueSound)
+        {
+            yield return new FunctionTool(
+                "cutscene_cue_sound",
+                Group,
+                ToolEffect.Edits,
+                "Cues a sound on a scene's clock (I.G.I. 1), as the shipped intros do: a ConditionalSound that plays from 'from' seconds of the scene until "
+                + "'until' (default: until the scene stops), named for a sound definition (sounds_list; sound_import brings a WAV in). "
+                + "Heard as the camera hears it unless 'position' or 'at' places it in the world. cutscene_list shows it among the scene's cues.",
+                Object(
+                    null,
+                    ("scene", ObjectRef("The scene."), true),
+                    ("sound", String("The sound definition's name."), true),
+                    ("from", Number("Scene seconds it starts at (default 0)."), false),
+                    ("until", Number("Scene seconds it stops at (default: when the scene stops)."), false),
+                    ("position", Vector3("Where it sounds from, in metres (default: with the camera)."), false),
+                    ("at", ObjectRef("Or an object it sounds from."), false),
+                    ("label", String("Its label (default the sound's name)."), false)),
+                CueSound);
+        }
 
         yield return new FunctionTool(
             "cutscene_preview",

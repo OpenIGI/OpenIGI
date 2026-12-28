@@ -8,6 +8,47 @@ namespace OpenIGI.Host;
 public sealed partial class GameHost
 {
     private CoopRooms? _coop;
+    private MultiplayerLifetime? _multiplayer;
+    private bool _ownsMultiplayer;
+
+    /// <summary>Attaches the application's active connection before loading title resources.</summary>
+    /// <param name="lifetime">Owned and disposed by the application, including across renderer changes.</param>
+    public void AttachMultiplayer(MultiplayerLifetime lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(lifetime);
+        if (_frames is not null || _multiplayer is not null)
+        {
+            throw new InvalidOperationException("Attach the multiplayer lifetime once before starting the game.");
+        }
+
+        _multiplayer = lifetime;
+        TickObserver = lifetime.Session;
+    }
+
+    private MultiplayerLifetime RoomLifetime()
+    {
+        if (_multiplayer is null)
+        {
+            _multiplayer = new MultiplayerLifetime();
+            _ownsMultiplayer = true;
+        }
+
+        return _multiplayer;
+    }
+
+    private void ReleaseMultiplayer()
+    {
+        TickObserver = null;
+        _coop?.Dispose();
+        _coop = null;
+        if (_ownsMultiplayer)
+        {
+            _multiplayer?.Dispose();
+            _ownsMultiplayer = false;
+        }
+
+        _multiplayer = null;
+    }
 
     /// <summary>Gets or sets what makes this build's WebRTC connections, or <see langword="null"/> where it has none.</summary>
     /// <remarks>
@@ -50,7 +91,6 @@ public sealed partial class GameHost
             state.Shell?.ClosePauseMenu();
             _menuFlow.MenuMode = false;
             _menuFlow.PauseMenu = false;
-            ApplyGameplayMotionBlur();
             StartMission(missionId);
             _window.CursorVisible = false;
         }
@@ -129,8 +169,9 @@ public sealed partial class GameHost
     // Made once, before the shell that offers it.
     private CoopRooms? CreateCoop() => RoomPeers is { } peers
         ? new CoopRooms(
+            RoomLifetime(),
             peers,
-            () => _titleRuntime.Title.Id,
+            () => _simulation,
             PlayerName,
             () => _configuration.Active?.Difficulty ?? 1,
             () => Game.Multiplayer.MultiplayerProtocol.ContentFingerprint(_titleRuntime.Title.Id, _titleRuntime.Mods.Select(m => $"{m.Id}@{m.Version}")),

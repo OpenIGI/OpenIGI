@@ -169,11 +169,24 @@ public sealed class GameLoop
     /// leaves the frame's tail undone — the published tick count and the time-base advance both stay as
     /// they were — which is the whole observable effect of the original's non-local exit.
     /// </remarks>
-    public FrameOutcome RunFrame()
+    public FrameOutcome RunFrame() => Update(simulationOnly: false);
+
+    /// <summary>Runs a single externally scheduled game tick without dispatching render messages.</summary>
+    /// <returns>The outcome after task updates, including any flow abort.</returns>
+    public FrameOutcome RunSimulationTick() => Update(simulationOnly: true);
+
+    private FrameOutcome Update(bool simulationOnly)
     {
         try
         {
-            Flow.Receive(TaskMessage.Update);
+            if (simulationOnly)
+            {
+                Flow.UpdateSimulation();
+            }
+            else
+            {
+                Flow.Receive(TaskMessage.Update);
+            }
             return Flow.LastOutcome;
         }
         catch (GameAbortException abort)

@@ -67,7 +67,18 @@ public static class ArenaLevel
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(stood);
-        List<GameTask> doomed = [.. root.Descendants().Where(IsSoldierOrMaker)];
+        // Resolve once, including script-only soldiers and mod handlers. A class can also
+        // implement a custom non-soldier record, so keep the declared identities exact.
+        HashSet<TaskType> soldiers = [];
+        foreach (HumanSoldierClass soldier in HumanSoldierClass.All)
+        {
+            if (root.Tree.Types.TryGet(soldier.TypeName, out TaskType? type))
+            {
+                soldiers.Add(type);
+            }
+        }
+
+        List<GameTask> doomed = [.. root.Descendants().Where(task => task is GuardGeneratorTask || soldiers.Contains(task.Type))];
         foreach (GameTask task in doomed)
         {
             if (task.TryGetScriptValue("Position", out object? at) && at is Vector3d position)
@@ -182,6 +193,4 @@ public static class ArenaLevel
     private const double ArenaRadius = 150 * WorldUnits.PerMetre;
     private const double HeightReach = 40 * WorldUnits.PerMetre;
 
-    private static bool IsSoldierOrMaker(GameTask task) =>
-        task is GuardGeneratorTask || HumanSoldierClass.All.Any(soldier => string.Equals(soldier.TypeName, task.Type.Name, StringComparison.Ordinal));
 }

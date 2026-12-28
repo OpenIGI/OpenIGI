@@ -67,7 +67,7 @@ public sealed class SoldierSilentDeathTests
             ray = FindAnyMeshHitRay(scenario.Renderer, view => ReferenceEquals(view, ray.View));
             Vector3d origin = ray.Origin, end = ray.End;
             LevelBodies.Shoot(
-                [scenario.Renderer],
+                [scenario.Renderer.Simulation],
                 origin,
                 end,
                 soldiers.PlayerTask,

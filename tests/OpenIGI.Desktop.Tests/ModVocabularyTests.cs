@@ -83,6 +83,8 @@ public sealed class ModVocabularyTests
     {
         public MissionTarget Target { get; private set; } = MissionTarget.Retail;
 
+        public Game.Hosting.MissionAuthoring Authoring { get; } = new Igi1Runtime().CreatePackage().Authoring;
+
         public ScriptVocabulary? Vocabulary => vocabulary;
 
         public bool? HasModel(string model) => null;

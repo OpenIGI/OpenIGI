@@ -20,7 +20,7 @@ public sealed record LeaderboardGame(string Id, string Name)
         return new LeaderboardGame(title.Id, title.ShortName);
     }
 
-    /// <summary>A match's map as the game's menus name it: <c>Trainyard</c> for mission 2 of Project I.G.I.; as given otherwise.</summary>
+    /// <summary>A match's map as the game's menus name it: <c>Trainyard</c> for mission 1 of Project I.G.I.; as given otherwise.</summary>
     /// <param name="title">The game, by title id.</param>
     /// <param name="map">The map, as a match names it: a retail mission's number, or a community map's name.</param>
     /// <returns>The name.</returns>
@@ -58,7 +58,7 @@ public interface ILeaderboardSource
     /// <returns>The picture, or <see langword="null"/>.</returns>
     UiPicture? Avatar(string? url);
 
-    /// <summary>A map as the game's menus name it: <c>Trainyard</c> for mission 2; the map as given where it is not known.</summary>
+    /// <summary>A map as the game's menus name it: <c>Trainyard</c> for mission 1; the map as given where it is not known.</summary>
     /// <param name="title">The game, by title id.</param>
     /// <param name="map">The map, as a match names it.</param>
     /// <returns>The name.</returns>
@@ -75,7 +75,7 @@ public interface ILeaderboardSource
     /// <param name="title">The game, by title id.</param>
     /// <returns>Each mission's id and name.</returns>
     IReadOnlyList<(int Id, string Name)> MissionsOf(string title) =>
-        [.. (GameTitle.All.FirstOrDefault(game => game.Id == title)?.MissionNames ?? []).Select(static (name, i) => (i + 1, name))];
+        GameTitle.All.FirstOrDefault(game => game.Id == title)?.CampaignMissions ?? [];
 
     /// <summary>Watches a board's run: its replay, with the ghost the server saw, played in the game.</summary>
     /// <param name="run">The run.</param>

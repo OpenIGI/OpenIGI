@@ -1,5 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Igi1.Multiplayer;
+using OpenIGI.Game.Igi1.Weapons;
 using OpenIGI.Game.Level;
 using OpenIGI.Game.Modifiers;
 using OpenIGI.Game.Physics;
@@ -30,6 +32,9 @@ public sealed class GunPickupRegistry : ILevelReset
     public long MadeCount => _made;
     private readonly List<GunPickupImpact> _impacts = [];
     private readonly AmmoTypeRegistry _ammunition;
+    private readonly Dictionary<string, DroppedGunCollider?> _colliders = new(StringComparer.OrdinalIgnoreCase);
+    private ModelResolver? _models;
+    private MagicObjectRegistry? _magic;
     private ScriptVarRegistry? _variables;
     private bool _inWalk;
 
@@ -62,6 +67,17 @@ public sealed class GunPickupRegistry : ILevelReset
 
     /// <summary>Gets every resolved pickup, including consumed ones for diagnostics.</summary>
     public IReadOnlyList<GunPickup> Items => _items;
+
+    /// <summary>Uses the level's weapon models for future throws and realistic drops.</summary>
+    /// <param name="models">Resolves each part in the level's model packs.</param>
+    /// <param name="magic">The attachment table, or <see langword="null"/> for root models alone.</param>
+    public void UseWeaponModels(ModelResolver models, MagicObjectRegistry? magic)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        _models = models;
+        _magic = magic ?? new MagicObjectRegistry();
+        _colliders.Clear();
+    }
 
     /// <summary>Builds the pickup list from a loaded level tree, and exports each authored pickup's <c>isPickedUp</c>.</summary>
     /// <param name="root">The level's task tree.</param>
@@ -221,21 +237,11 @@ public sealed class GunPickupRegistry : ILevelReset
     /// <param name="droppedBy">The inventory of the player who dropped it, which cannot take it back until it steps out of reach.</param>
     /// <returns>The pickup.</returns>
     public GunPickup Spawn(
-        Vector3d position, Matrix3f orientation, WeaponType weapon, Vector3d velocity = default, int? rounds = null, PlayerWeapons? droppedBy = null)
-    {
-        ArgumentNullException.ThrowIfNull(weapon);
-
-        bool hasAmmo = _ammunition.TryGetByCalibre(weapon.CalibreId, out AmmoType ammo);
-        GunPickup pickup = new(null, position, orientation, weapon, hasAmmo ? ammo : null) { Rounds = rounds, HeldOffFrom = droppedBy };
-        pickup.StartFalling(GameplayCVars.RealisticDrops.Value, velocity);
-        pickup.Made = ++_made;
-        _items.Add(pickup);
-        Spawned?.Invoke(pickup);
-        return pickup;
-    }
+        Vector3d position, Matrix3f orientation, WeaponType weapon, Vector3d velocity = default, int? rounds = null, PlayerWeapons? droppedBy = null) =>
+        Drop(position, orientation, weapon, velocity, rounds, droppedBy, thrown: false);
 
     /// <summary>Throws a gun a player lets go of, as I.G.I. 2's player throws its own: always flown as a body, whatever
-    /// <see cref="GameplayCVars.RealisticDrops"/> says of the guns the dead let fall, so the throw's speed carries it.</summary>
+    /// <see cref="Igi1GameplayCVars.RealisticDrops"/> says of the guns the dead let fall, so the throw's speed carries it.</summary>
     /// <param name="position">Where it leaves the hand, in world units.</param>
     /// <param name="orientation">How it is turned.</param>
     /// <param name="weapon">The weapon.</param>
@@ -244,7 +250,11 @@ public sealed class GunPickupRegistry : ILevelReset
     /// <param name="droppedBy">The thrower's inventory, which cannot take it back until it steps out of reach; none on a
     /// machine flying another's throw.</param>
     /// <returns>The pickup.</returns>
-    public GunPickup Throw(Vector3d position, Matrix3f orientation, WeaponType weapon, Vector3d velocity, int? rounds, PlayerWeapons? droppedBy = null)
+    public GunPickup Throw(Vector3d position, Matrix3f orientation, WeaponType weapon, Vector3d velocity, int? rounds, PlayerWeapons? droppedBy = null) =>
+        Drop(position, orientation, weapon, velocity, rounds, droppedBy, thrown: true);
+
+    private GunPickup Drop(
+        Vector3d position, Matrix3f orientation, WeaponType weapon, Vector3d velocity, int? rounds, PlayerWeapons? droppedBy, bool thrown)
     {
         ArgumentNullException.ThrowIfNull(weapon);
         bool hasAmmo = _ammunition.TryGetByCalibre(weapon.CalibreId, out AmmoType ammo);
@@ -252,13 +262,41 @@ public sealed class GunPickupRegistry : ILevelReset
         {
             Rounds = rounds,
             HeldOffFrom = droppedBy,
-            Launch = (position, orientation, velocity),
+            Launch = thrown ? (position, orientation, velocity) : null,
         };
-        pickup.StartFalling(realistic: true, velocity);
+        bool realistic = thrown || Igi1GameplayCVars.RealisticDrops.Value;
+        pickup.StartFalling(realistic, velocity);
+        if (realistic && ColliderFor(weapon) is { } collider)
+        {
+            pickup.UseCollider(collider);
+        }
+
         pickup.Made = ++_made;
         _items.Add(pickup);
         Spawned?.Invoke(pickup);
         return pickup;
+    }
+
+    // Bodies are per drop. The immutable shape can be shared by every gun of the same model in this level.
+    private DroppedGunCollider? ColliderFor(WeaponType weapon)
+    {
+        if (weapon.WeaponId == Igi1BombWeapon.Id)
+        {
+            return Igi1BombWeapon.Collider;
+        }
+
+        if (_models is null || _magic is null || string.IsNullOrWhiteSpace(weapon.GunModel))
+        {
+            return null;
+        }
+
+        if (!_colliders.TryGetValue(weapon.GunModel, out DroppedGunCollider? collider))
+        {
+            collider = Igi1GunModel.CreateCollider(_models, _magic, weapon.GunModel);
+            _colliders.Add(weapon.GunModel, collider);
+        }
+
+        return collider;
     }
 
     /// <summary>Lays a dropped gun where another machine's lies, at rest: a co-op server's drop, as a client shows it.</summary>
@@ -495,7 +533,7 @@ public sealed class GunPickupRegistry : ILevelReset
         AmmoTypeRegistry ammunition)
     {
         if (task is DeclaredTask declared
-            && string.Equals(declared.Type.Name, "GunPickup", StringComparison.Ordinal)
+            && PlacementTaskTypes.KindOf(declared) == PlacementKind.GunPickup
             && declared.TryGet("Position", out Vector3d position)
             && declared.TryGetValue("ID", out object? raw)
             && raw is string id

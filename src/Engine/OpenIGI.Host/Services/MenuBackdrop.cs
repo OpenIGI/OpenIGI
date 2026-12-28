@@ -1,5 +1,7 @@
+using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Game.Ai;
+using OpenIGI.Presentation;
 using OpenIGI.Host.Menu;
 using OpenIGI.Rendering;
 using OpenIGI.UI.Rhi;
@@ -14,9 +16,7 @@ namespace OpenIGI.Host.Services;
 /// <param name="logger">Where profile changes are reported.</param>
 internal sealed class MenuBackdrop(IGraphicsDevice device, IOpenIgiLogger logger) : IHostService
 {
-    // Whether the lite profile's overrides are in force, so they are applied and cleared once per change rather than
-    // every frame.
-    private bool _liteApplied;
+    private readonly List<Action> _restoreProfile = [];
 
     // The interface's view of the device's blurred frame, made again only when the device's levels or the window
     // change.
@@ -41,6 +41,7 @@ internal sealed class MenuBackdrop(IGraphicsDevice device, IOpenIgiLogger logger
     /// handed straight over when the backdrop is promoted, so the played mission never builds them at all.
     /// </remarks>
     public ISoldierBodies? Soldiers { get; private set; }
+    private ISoldierRoster? _roster;
 
     /// <inheritdoc/>
     public string Name => "Menu backdrop";
@@ -58,27 +59,48 @@ internal sealed class MenuBackdrop(IGraphicsDevice device, IOpenIgiLogger logger
     /// On a cold start that releases the previewed level's packs outright. On a promotion it releases nothing: the
     /// preview IS the mission now, reachable through the renderers built against it.
     /// </remarks>
-    public void Clear() => Preview = null;
-
-    /// <summary>Replaces the backdrop's soldiers.</summary>
-    /// <param name="soldiers">The new soldiers, or <see langword="null"/> for none.</param>
-    public void ArmSoldiers(ISoldierBodies? soldiers)
+    public void Clear()
     {
-        Soldiers?.Dispose();
+        Preview = null;
+        if (_restoreProfile.Count > 0)
+        {
+            UpdateProfile(missionActive: false);
+        }
+    }
+
+    // The menu borrows each effective setting. Preserve overrides that were active before the menu
+    // opened, and leave changes made to the player's stored setting while in the menu alone.
+    private void Override<T>(CVar<T> setting, T value)
+    {
+        T previous = setting.Value;
+        _restoreProfile.Add(setting.IsOverridden ? () => setting.Override(previous) : setting.ClearOverride);
+        setting.Override(value);
+    }
+
+    /// <summary>Holds the prepared actors and their optional view until promotion or cancellation.</summary>
+    public void ArmSoldiers(ISoldierRoster roster, ISoldierBodies? soldiers)
+    {
+        ReleaseSoldiers();
+        _roster = roster;
         Soldiers = soldiers;
     }
 
-    /// <summary>Hands the soldiers over to a promoted mission, which owns them from here.</summary>
-    /// <returns>The soldiers, or <see langword="null"/> where none were built.</returns>
-    public ISoldierBodies? TakeSoldiers()
+    /// <summary>Transfers both lifetimes to the playthrough.</summary>
+    public (ISoldierRoster? Roster, ISoldierBodies? View) TakeSoldiers()
     {
-        ISoldierBodies? soldiers = Soldiers;
+        var result = (_roster, Soldiers);
+        _roster = null;
         Soldiers = null;
-        return soldiers;
+        return result;
     }
 
-    /// <summary>Frees the soldiers.</summary>
-    public void ReleaseSoldiers() => ArmSoldiers(null);
+    /// <summary>Detaches the view before retiring its actors.</summary>
+    public void ReleaseSoldiers()
+    {
+        (ISoldierRoster? roster, ISoldierBodies? view) = TakeSoldiers();
+        view?.Dispose();
+        roster?.Dispose();
+    }
 
     /// <summary>
     /// Gets whether the level on screen is the menu's backdrop and is to be drawn without the preset's expensive parts.
@@ -125,39 +147,33 @@ internal sealed class MenuBackdrop(IGraphicsDevice device, IOpenIgiLogger logger
         // the profile says.
         device.SetTracePaused(lite);
 
-        if (lite == _liteApplied)
+        if (lite == (_restoreProfile.Count > 0))
         {
             return;
         }
 
-        _liteApplied = lite;
         if (lite)
         {
-            LightingCVars.Lighting.Override(LightingModel.Baked);
-            SurfaceCacheCVars.SurfaceCache.Override(false);
-            RayTracingCVars.DistanceFields.Override(false);
-            ShadowCVars.Shadows.Override(0);
-            LocalLightCVars.LocalLightShadows.Override(0);
-            RayTracingCVars.TracedSunShadows.Override(false);
-            RayTracingCVars.TracedLampShadows.Override(false);
-            RayTracingCVars.TracedReflections.Override(false);
-            ReflectionCVars.Reflections.Override(0);
-            ScreenGatherCVars.ScreenGather.Override(0f);
-            ScreenGatherCVars.RadianceCache.Override(0);
+            Override(LightingCVars.Lighting, LightingModel.Baked);
+            Override(SurfaceCacheCVars.SurfaceCache, false);
+            Override(RayTracingCVars.DistanceFields, false);
+            Override(ShadowCVars.Shadows, 0);
+            Override(LocalLightCVars.LocalLightShadows, 0);
+            Override(RayTracingCVars.TracedSunShadows, false);
+            Override(RayTracingCVars.TracedLampShadows, false);
+            Override(RayTracingCVars.TracedReflections, false);
+            Override(ReflectionCVars.Reflections, 0);
+            Override(ScreenGatherCVars.ScreenGather, 0f);
+            Override(ScreenGatherCVars.RadianceCache, 0);
         }
         else
         {
-            LightingCVars.Lighting.ClearOverride();
-            SurfaceCacheCVars.SurfaceCache.ClearOverride();
-            RayTracingCVars.DistanceFields.ClearOverride();
-            ShadowCVars.Shadows.ClearOverride();
-            LocalLightCVars.LocalLightShadows.ClearOverride();
-            RayTracingCVars.TracedSunShadows.ClearOverride();
-            RayTracingCVars.TracedLampShadows.ClearOverride();
-            RayTracingCVars.TracedReflections.ClearOverride();
-            ReflectionCVars.Reflections.ClearOverride();
-            ScreenGatherCVars.ScreenGather.ClearOverride();
-            ScreenGatherCVars.RadianceCache.ClearOverride();
+            foreach (Action restore in _restoreProfile)
+            {
+                restore();
+            }
+
+            _restoreProfile.Clear();
         }
 
         logger.Information(
@@ -186,5 +202,9 @@ internal sealed class MenuBackdrop(IGraphicsDevice device, IOpenIgiLogger logger
     }
 
     /// <inheritdoc/>
-    public void Dispose() => ReleaseSoldiers();
+    public void Dispose()
+    {
+        Clear();
+        ReleaseSoldiers();
+    }
 }

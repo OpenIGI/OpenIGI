@@ -305,12 +305,7 @@ public static class NewMission
 
         QscExpression[] arguments = [.. call.Arguments];
         change(layout, arguments);
-        QscScript rewritten = new([new QscExpressionStatement(new QscCall(DefineFunction, arguments))], script.Version)
-        {
-            RequestedStackSizeBytes = script.RequestedStackSizeBytes,
-            RequestedMaxLocals = script.RequestedMaxLocals,
-            FileInfo = script.FileInfo,
-        };
+        QscScript rewritten = script.WithStatements([new QscExpressionStatement(new QscCall(DefineFunction, arguments))]);
         return QscCompiler.Compile(rewritten);
     }
 }

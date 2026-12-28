@@ -105,6 +105,7 @@ internal sealed partial class EditorSession
 
             _directorKey = key;
             _directorKeyRead = true;
+            _director?.Stop();
             _director = null;
             Notify("The Director's key is kept, sealed for your user.", isError: false);
         }

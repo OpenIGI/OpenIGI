@@ -47,9 +47,11 @@ public static class FootPlacement
 
         Vector3f leftMark = pose.Positions[rig.LeftLeg.End] + (Into(frame, Lifted(left)) * weight);
         Vector3f rightMark = pose.Positions[rig.RightLeg.End] + (Into(frame, Lifted(right)) * weight);
-        BonePose placed = PoseOps.Shifted(pose, frame.Up * (-hipDrop * weight));
-        placed = Leg(placed, rig.LeftLeg, leftMark, frame, left, weight);
-        return Leg(placed, rig.RightLeg, rightMark, frame, right, weight);
+        BonePose.Builder placed = pose.Edit();
+        placed.Shift(frame.Up * (-hipDrop * weight));
+        Leg(placed, rig.LeftLeg, leftMark, frame, left, weight);
+        Leg(placed, rig.RightLeg, rightMark, frame, right, weight);
+        return placed.Build();
     }
 
     /// <summary>Gets a direction given in the body's frame in the pose's.</summary>
@@ -60,7 +62,7 @@ public static class FootPlacement
 
     private static Vector3f Lifted(in FootSet set) => set.Shift + new Vector3f(0f, 0f, set.Lift);
 
-    private static BonePose Leg(BonePose pose, LimbChain leg, Vector3f mark, in BodyFrame frame, in FootSet set, float weight)
+    private static void Leg(BonePose.Builder pose, LimbChain leg, Vector3f mark, in BodyFrame frame, in FootSet set, float weight)
     {
         Vector3f hip = pose.Positions[leg.Upper];
         Vector3f knee = pose.Positions[leg.Lower];
@@ -68,15 +70,16 @@ public static class FootPlacement
 
         // The knee bends the way it already points; a straight leg bends forward.
         Vector3f pole = (knee - ((hip + ankle) * 0.5f)).NormalizedOr(frame.Ahead, 1e-3f * (hip - ankle).Length);
-        BonePose bent = (mark - ankle).LengthSquared > 1e-6f
-            ? PoseOps.Reached(pose, leg, mark, pole, IkTuning.LegSoften)
-            : pose;
+        if ((mark - ankle).LengthSquared > 1e-6f)
+        {
+            PoseOps.Reach(pose, leg, mark, pole, IkTuning.LegSoften);
+        }
 
         // Then the foot: tipped onto its ground's slope, no more than a foot tips, and turned as it is held.
         Vector3f normal = Into(frame, set.Normal).NormalizedOr(frame.Up);
         AxisTurn tilt = AxisTurn.Between(frame.Up, normal);
         tilt = tilt with { Angle = Math.Clamp(tilt.Angle, -IkTuning.MostAnkleTilt, IkTuning.MostAnkleTilt) * weight };
-        bent = PoseOps.Turned(bent, leg.End, tilt);
-        return set.Twist == 0f ? bent : bent.TurnSubtree(leg.End, frame.Up, set.Twist * weight);
+        pose.TurnSubtree(leg.End, tilt.Axis, tilt.Angle);
+        pose.TurnSubtree(leg.End, frame.Up, set.Twist * weight);
     }
 }

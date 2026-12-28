@@ -51,7 +51,7 @@ public readonly record struct HostOptions(
     float CameraPitch,
     float CameraHeight,
     int TerrainViewDistance,
-    int UiScale)
+    int UiScale) : Content.IContentLayerOptions
 {
     /// <summary>The environment variable that says where the first game is installed.</summary>
     /// <remarks>
@@ -67,7 +67,7 @@ public readonly record struct HostOptions(
     /// The path variable is per title and this one is not, because a machine may well have both games
     /// installed and wants to say which to run without retyping where either is.
     /// </remarks>
-    public const string TitleVariable = "OPENIGI_TITLE";
+    public const string TitleVariable = SimulationArguments.TitleVariable;
 
     /// <summary>Parses a command line.</summary>
     /// <param name="args">The arguments, without the executable name.</param>
@@ -193,12 +193,8 @@ public readonly record struct HostOptions(
     /// </remarks>
     public int MissionCycleFrames { get; init; }
 
-    /// <summary>Gets a value indicating whether the host only simulates: a dedicated server, which nobody watches.</summary>
-    /// <remarks>
-    /// No frame is drawn and no level is withheld for its lighting to settle; the ticks, the session and the level's own
-    /// tasks run exactly as they do under a picture. The device is a null one, so a draw would have cost the CPU every
-    /// pass of the renderer for nothing.
-    /// </remarks>
+    /// <summary>Gets whether this client runs the frame loop without drawing or waiting for visual warm-up.</summary>
+    /// <remarks>Used for diagnostics and replay comparisons. Dedicated sessions use the game simulation directly.</remarks>
     public bool SimulationOnly { get; init; }
 
     /// <summary>Gets how many frames a game runs for before the next installed one is switched to.</summary>
@@ -392,9 +388,16 @@ public readonly record struct HostOptions(
     /// </remarks>
     public bool ReadsUserProfiles => !Lockstep;
 
+    /// <summary>Gets whether to consider the player's current editor project when discovering missions.</summary>
+    /// <remarks>A lockstep capture can still name edited files explicitly with <c>-content</c>.</remarks>
+    public bool ReadsDefaultEditorProject => !Lockstep;
+
     /// <summary>Gets a value indicating whether the run saves the player's profiles and settings.</summary>
     /// <remarks>Never a run that did not read them: what it would write back is not the player's.</remarks>
     public bool SavesUserFiles => !IsBenchmark && !NoSave && ReadsUserProfiles;
+
+    /// <summary>Gets whether the client can use the player's account, leaderboards and persistent run history.</summary>
+    public bool UsesPlayerServices => SavesUserFiles && !SimulationOnly;
 
     /// <summary>
     /// Gets a value indicating whether every mission's global-illumination probe field is traced and

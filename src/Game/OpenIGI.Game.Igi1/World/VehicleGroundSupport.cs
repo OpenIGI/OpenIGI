@@ -198,7 +198,7 @@ internal sealed class VehicleGroundSupport(LevelMotionContext context)
     {
         foreach ((GameTask task, TaskTransformState state) in _context.TaskTransforms)
         {
-            if (state.CollisionEnabled && string.Equals(task.Type?.Name, "Heli", StringComparison.Ordinal))
+            if (state.CollisionEnabled && PlacementTaskTypes.KindOf(task) == PlacementKind.Helicopter)
             {
                 RestHeliOnSupport(task, state);
             }

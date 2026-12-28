@@ -6,12 +6,23 @@ namespace OpenIGI.Editor.Automation;
 /// The editor's own thread as somewhere work can be sent: work posted from any thread runs at the next frame, and what it
 /// awaits comes back to a later frame, so a tool can wait for a mission to load while the editor keeps drawing.
 /// </summary>
-internal sealed class EditorThread : SynchronizationContext, IEditorThread
+internal sealed class EditorThread : SynchronizationContext, IEditorThread, IDisposable
 {
     private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posted = new();
+    private readonly Lock _gate = new();
+    private CancellationTokenSource? _lifetime = new();
 
     /// <inheritdoc/>
-    public override void Post(SendOrPostCallback d, object? state) => _posted.Enqueue((d, state));
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        lock (_gate)
+        {
+            if (_lifetime is not null)
+            {
+                _posted.Enqueue((d, state));
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state) =>
@@ -21,53 +32,62 @@ internal sealed class EditorThread : SynchronizationContext, IEditorThread
     public override SynchronizationContext CreateCopy() => this;
 
     /// <inheritdoc/>
-    public Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken cancellation)
+    public async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken cancellation)
     {
-        TaskCompletionSource<T> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource call = BeginCall(cancellation);
+        CancellationToken token = call.Token;
+        token.ThrowIfCancellationRequested();
+
+        // Start on the editor thread so awaits in the tool resume on subsequent frames. Closing the
+        // editor must also release a caller waiting for a frame that will never arrive.
+        TaskCompletionSource<Task<T>> started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(
             _ =>
             {
-                if (cancellation.IsCancellationRequested)
+                if (token.IsCancellationRequested)
                 {
-                    done.TrySetCanceled(cancellation);
                     return;
                 }
 
-                Task<T> running;
                 try
                 {
-                    running = work();
+                    started.TrySetResult(work());
                 }
                 catch (Exception error)
                 {
-                    done.TrySetException(error);
-                    return;
+                    started.TrySetException(error);
                 }
-
-                running.ContinueWith(
-                    static (t, state) =>
-                    {
-                        TaskCompletionSource<T> completion = (TaskCompletionSource<T>)state!;
-                        if (t.IsFaulted)
-                        {
-                            completion.TrySetException(t.Exception!.InnerExceptions);
-                        }
-                        else if (t.IsCanceled)
-                        {
-                            completion.TrySetCanceled();
-                        }
-                        else
-                        {
-                            completion.TrySetResult(t.Result);
-                        }
-                    },
-                    done,
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
             },
             null);
-        return done.Task;
+        return await started.Task.Unwrap().WaitAsync(token).ConfigureAwait(false);
+    }
+
+    private CancellationTokenSource BeginCall(CancellationToken cancellation)
+    {
+        lock (_gate)
+        {
+            if (_lifetime is null)
+            {
+                throw new OperationCanceledException("The editor has closed.");
+            }
+
+            return CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellation);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        CancellationTokenSource? lifetime;
+        lock (_gate)
+        {
+            lifetime = _lifetime;
+            _lifetime = null;
+            _posted.Clear();
+        }
+
+        lifetime?.Cancel();
+        lifetime?.Dispose();
     }
 
     /// <summary>Runs what has been posted, on the editor's thread, as part of a frame.</summary>

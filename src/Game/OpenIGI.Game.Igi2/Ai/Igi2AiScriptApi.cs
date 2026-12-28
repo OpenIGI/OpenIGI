@@ -9,9 +9,8 @@ namespace OpenIGI.Game.Igi2.Ai;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Forty-four natives are Project I.G.I.'s, kept by name with the same reads (an int, a real or a string at each position),
-/// so their pins come from <see cref="AiScriptVocabulary"/> rather than a second copy. What is listed here is only what
-/// I.G.I. 2 added: its new actions, the thirty-two combat and perception tunings, and the squad script's natives.
+/// The games share forty-four signatures in <see cref="AiScriptVocabulary.SharedSignatures"/>. This table
+/// adds the sequel's own actions, thirty-two combat and perception tunings and squad script natives.
 /// </para>
 /// <para>
 /// I.G.I. 2's callbacks test <c>nArguments</c> against the declared count and do nothing on a mismatch, so arity matters
@@ -46,22 +45,6 @@ public static class Igi2AiScriptApi
     private const string TuningCategory = "AI|Tuning";
     private const string SquadCategory = "AI|Squad";
 
-    // Project I.G.I.'s natives I.G.I. 2 keeps, by name; their reads are the same at every position.
-    private static readonly string[] Shared =
-    [
-        "AIAction_Patrol", "AIAction_Dead", "AIAction_FallFlat", "AIAction_Activate", "AIAction_WalkToNode", "AIAction_RunToNode",
-        "AIAction_FireAtNode", "AIAction_FireAtTask", "AIAction_PlayAnimation", "AIAction_PlaySound", "AIAction_MoveToEvent",
-        "AIAction_LookAtEvent", "AIAction_Stunned", "AIAction_KickGrenade", "AIAction_RunPanicking", "AIAction_Idle",
-        "AIFunction_DefaultHandler", "AIFunction_RemoveAlarmActions", "AIFunction_SetViewLength", "AIFunction_SetViewAlpha",
-        "AIFunction_SetViewGamma", "AIFunction_SetSecondaryViewLength", "AIFunction_SetSecondaryViewAlpha",
-        "AIFunction_SetSecondaryViewGamma", "AIFunction_SetEventPriority", "AIFunction_SetInvulnerability",
-        "AIFunction_SetInstantDeath", "AIFunction_SetDeathAnimation", "AIFunction_SetAlarmAccess", "AIFunction_SetGunnerID",
-        "AIFunction_SetScriptIntegerValue", "AIFunction_SetScriptRealValue", "AIFunction_GetGunnerID", "AIFunction_GetGunnerStatus",
-        "AIFunction_GetScriptIntegerValue", "AIFunction_GetCurrentEventType", "AIFunction_IsEventBehind",
-        "AIFunction_GetScriptRealValue", "AIFunction_GetRandomValue", "AIFunction_GetEventDistance",
-        "AIFunction_SetAnimationInterval", "AIFunction_AddAnimationEntry", "AIFunction_GetAnimationToPlay", "AIFunction_SendResponse",
-    ];
-
     // The tunings, each one real the callback scales as it stores (seconds to ticks, metres to units, per cent to a share).
     private static readonly string[] Tunings =
     [
@@ -74,9 +57,6 @@ public static class Igi2AiScriptApi
         "SetInvestigateViewCone1Length", "SetInvestigateViewCone2Alpha", "SetInvestigateViewCone2Length",
         "SetInvestigateShoutFrequency", "SetAnimSpeedFactor", "SetHearingRangeFactor",
     ];
-
-    private static readonly NativeParameter Flags =
-        new("Flags", ScriptType.EnumOf(AiScriptApi.ActionFlagFamily), "AIACTIONFLAG_PUSHABLE lets a later action push over this one.");
 
     /// <summary>Gets every native's signature: the shared ones first, then I.G.I. 2's own.</summary>
     public static IReadOnlyList<NativeSignature> Signatures { get; } = Build();
@@ -109,8 +89,7 @@ public static class Igi2AiScriptApi
 
     private static NativeSignature[] Build()
     {
-        Dictionary<string, NativeSignature> first = AiScriptVocabulary.Signatures.ToDictionary(static s => s.Name, StringComparer.Ordinal);
-        List<NativeSignature> all = [.. Shared.Select(name => first[name])];
+        List<NativeSignature> all = [.. AiScriptVocabulary.SharedSignatures];
 
         all.AddRange(Tunings.Select(static tuning => Action("AIFunction_" + tuning, FunctionsCategory, [new("Value", ScriptType.Real)]) with
         {
@@ -128,18 +107,18 @@ public static class Igi2AiScriptApi
             Action("AIFunction_LimitViewRange", FunctionsCategory, [new("On", ScriptType.Bool)]),
             Action("AIFunction_PassEventOnToSquad", FunctionsCategory, []),
 
-            Action("AIAction_DelayedEventPassOn", ActionsCategory, [Flags]),
-            Action("AIAction_LookInApproximateEventDirection", ActionsCategory, [new("Seconds", ScriptType.Real), new("Sectors", ScriptType.Int, "How finely the guess is made, at least one."), Flags]),
-            Action("AIAction_CombatIdle", ActionsCategory, [Flags]),
-            Action("AIAction_LookAround", ActionsCategory, [new("Pattern", ScriptType.EnumOf(LookAroundFamily), "Read and discarded: the sweep cycles through the patterns itself."), Flags]),
+            Action("AIAction_DelayedEventPassOn", ActionsCategory, [AiScriptApi.ActionFlags]),
+            Action("AIAction_LookInApproximateEventDirection", ActionsCategory, [new("Seconds", ScriptType.Real), new("Sectors", ScriptType.Int, "How finely the guess is made, at least one."), AiScriptApi.ActionFlags]),
+            Action("AIAction_CombatIdle", ActionsCategory, [AiScriptApi.ActionFlags]),
+            Action("AIAction_LookAround", ActionsCategory, [new("Pattern", ScriptType.EnumOf(LookAroundFamily), "Read and discarded: the sweep cycles through the patterns itself."), AiScriptApi.ActionFlags]),
             Action("AIAction_CallForBackup", ActionsCategory, [new("Metres", ScriptType.Real, "How far the call carries.")]),
-            Action("AIAction_EnemyDetection", ActionsCategory, [Flags]),
-            Action("AIAction_LookAtNode", ActionsCategory, [new("Node", ScriptType.NodeRef), Flags]),
-            Action("AIAction_FriendlyDetection", ActionsCategory, [Flags]),
-            Action("AIAction_RunToCover", ActionsCategory, [new("Node", ScriptType.NodeRef, "The cover node."), Flags]),
-            Action("AIAction_Wait", ActionsCategory, [new("Seconds", ScriptType.Real), Flags]),
-            Action("AIAction_OffensiveCombat", ActionsCategory, [Flags]),
-            Action("AIAction_DefensiveCombat", ActionsCategory, [Flags]),
+            Action("AIAction_EnemyDetection", ActionsCategory, [AiScriptApi.ActionFlags]),
+            Action("AIAction_LookAtNode", ActionsCategory, [new("Node", ScriptType.NodeRef), AiScriptApi.ActionFlags]),
+            Action("AIAction_FriendlyDetection", ActionsCategory, [AiScriptApi.ActionFlags]),
+            Action("AIAction_RunToCover", ActionsCategory, [new("Node", ScriptType.NodeRef, "The cover node."), AiScriptApi.ActionFlags]),
+            Action("AIAction_Wait", ActionsCategory, [new("Seconds", ScriptType.Real), AiScriptApi.ActionFlags]),
+            Action("AIAction_OffensiveCombat", ActionsCategory, [AiScriptApi.ActionFlags]),
+            Action("AIAction_DefensiveCombat", ActionsCategory, [AiScriptApi.ActionFlags]),
 
             Squad(Pure("AISquad_GetState", ScriptType.EnumOf(SquadStateFamily))),
             Squad(Pure("AISquad_GetEvent", ScriptType.EnumOf(AiScriptApi.EventFamily))),

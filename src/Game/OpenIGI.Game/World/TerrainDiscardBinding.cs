@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
-using static OpenIGI.Game.World.DeclaredTaskValues;
 
 namespace OpenIGI.Game.World;
 
@@ -42,18 +41,9 @@ public sealed class TerrainDiscardBinding
 
         List<TerrainDiscardRegion> regions = [];
         int skipped = 0;
-        foreach (GameTask task in levelRoot.Descendants())
+        foreach (GameTask task in levelRoot.DescendantsOfType(TerrainSurface.DiscardTerrainType))
         {
-            if (task is not DeclaredTask declared
-                || !string.Equals(
-                    declared.Type.Name,
-                    TerrainSurface.DiscardTerrainType,
-                    StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!WorldScene.TryGetPosition(declared, out Vector3d metres))
+            if (!WorldScene.TryGetPosition(task, out Vector3d metres))
             {
                 skipped++;
                 continue;
@@ -66,7 +56,7 @@ public sealed class TerrainDiscardBinding
 
             if (TerrainDiscardRegion.TryCreate(
                     position,
-                    IntStrict(declared, "Level", -1),
+                    task.GetScriptValueOrDefault("Level", -1),
                     out TerrainDiscardRegion? region)
                 && region is not null)
             {

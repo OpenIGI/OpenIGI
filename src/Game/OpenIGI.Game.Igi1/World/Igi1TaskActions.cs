@@ -46,7 +46,7 @@ public static class Igi1TaskActions
         new("RotatingObject", "On expression", "Start it turning"),
         new("Fence", "Electric Expression", "Electrify the fence"),
         new("MineField", "Explode", "Set off the mines"),
-        new("ComputerHilight", "Hilight", "Show the map marker"),
+        new(Igi1TaskTypes.ComputerHilight, "Hilight", "Show the map marker"),
         new("RainEffect", "Is Active", "Make it rain"),
         .. ((string[])["ExplodeObject", "Generator", "Radio", "Siren", "Terminal", "AlarmControl", "SCameraControl", "GenericTBA", "PlaceExplosiveTBA"])
             .Select(static type => new TaskAction(type, "Explosion expression", "Blow it up")),

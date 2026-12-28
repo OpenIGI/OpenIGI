@@ -11,6 +11,7 @@ using static OpenIGI.Desktop.Tests.MeshHitRays;
 using static OpenIGI.Desktop.Tests.SoldierRendererProbe;
 using static OpenIGI.Desktop.Tests.SoldierRendererScenario;
 using Scenario = OpenIGI.Desktop.Tests.SoldierRendererScenario;
+using OpenIGI.TestSupport.Scenarios;
 
 namespace OpenIGI.Desktop.Tests;
 
@@ -58,7 +59,7 @@ public sealed class SoldierModHookTests
         Assert.False(dead);
         for (int tick = 0; tick < 4 && !ray.View.IsDead; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.True(ray.View.IsDead);
@@ -120,6 +121,46 @@ public sealed class SoldierModHookTests
     }
 
     [RequiresGameDataFact]
+    public void Replacing_or_losing_a_visual_body_never_installs_or_removes_a_soldier_collider()
+    {
+        using Scenario scenario = CreateScenario();
+        MeshHitRay ray = Target(scenario);
+        SoldierRenderer renderer = scenario.Renderer;
+        SoldierSimulation soldiers = renderer.Simulation;
+        SoldierAgent actor = MemberFor(renderer, ray.View).Agent;
+        Style style = new(() => new Body());
+        renderer.BodyStyle = style;
+        soldiers.Step(enemyAlive: false);
+        Body visual = Assert.Single(style.Made);
+        Assert.Null(actor.RoundOverride);
+        IShootableBody body = soldiers.Bodies().Single(b => ReferenceEquals(b.Task, ray.View.Soldier));
+        body.TryMeet(ray.Origin, ray.End, out _);
+        Assert.Equal(0, visual.RoundQueries);
+
+        int calls = 0;
+        SoldierRoundOverride collider = (Vector3d _, Vector3d _, out HumanHit hit) =>
+        {
+            calls++;
+            hit = default;
+            return false;
+        };
+        actor.RoundOverride = collider;
+        Style broken = new(() => new Body { ThrowsOnTick = true });
+        renderer.BodyStyle = broken;
+        soldiers.Step(enemyAlive: false);
+        Assert.True(visual.Disposed);
+        Assert.True(Assert.Single(broken.Made).Disposed);
+        Assert.Same(collider, actor.RoundOverride);
+        Assert.False(body.TryMeet(ray.Origin, ray.End, out _));
+        renderer.BodyStyle = new Style(() => new Body());
+        soldiers.Step(enemyAlive: false);
+        renderer.BodyStyle = null;
+        Assert.Same(collider, actor.RoundOverride);
+        Assert.False(body.TryMeet(ray.Origin, ray.End, out _));
+        Assert.Equal(2, calls);
+    }
+
+    [RequiresGameDataFact]
     public void A_body_that_throws_is_let_go_of_and_he_is_drawn_as_the_game_draws_him()
     {
         using Scenario scenario = CreateScenario();
@@ -129,7 +170,7 @@ public sealed class SoldierModHookTests
 
         for (int tick = 0; tick < 3; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Null(member.Styled);
@@ -148,14 +189,14 @@ public sealed class SoldierModHookTests
 
         for (int tick = 0; tick < 3; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
         }
 
         Assert.Equal(1, declining.Asked);
 
         Style again = new(() => null);
         scenario.Renderer.BodyStyle = again;
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         Assert.Equal(1, again.Asked);
     }
 
@@ -174,7 +215,7 @@ public sealed class SoldierModHookTests
     {
         Vector3d origin = ray.Origin, end = ray.End;
         LevelBodies.Shoot(
-            [scenario.Renderer],
+            [scenario.Renderer.Simulation],
             origin,
             end,
             scenario.Renderer.Simulation.PlayerTask,
@@ -211,6 +252,8 @@ public sealed class SoldierModHookTests
     {
         public bool ThrowsOnTick { get; init; }
 
+        public int RoundQueries { get; private set; }
+
         public bool Disposed { get; private set; }
 
         public bool HidesHeldWeapon => false;
@@ -235,8 +278,9 @@ public sealed class SoldierModHookTests
 
         public bool? TryMeetRound(Vector3d origin, Vector3d rayEnd, out HumanHit hit)
         {
+            RoundQueries++;
             hit = default;
-            return null;
+            return false;
         }
 
         public void Fell(SoldierFall fall)

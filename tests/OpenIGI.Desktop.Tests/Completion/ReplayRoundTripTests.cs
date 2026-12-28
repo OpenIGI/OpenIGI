@@ -1,10 +1,15 @@
 using OpenIGI.Game.Igi1.Completion;
 using System.Globalization;
+using OpenIGI.Core.Diagnostics;
+using OpenIGI.Engine.Events;
+using OpenIGI.Game.Events;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Replays;
+using OpenIGI.Game.World;
 using OpenIGI.Host;
 using OpenIGI.Platform.Headless;
 using OpenIGI.Rendering.Headless;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.TestSupport;
 using Xunit;
 
@@ -15,10 +20,6 @@ namespace OpenIGI.Desktop.Tests.Completion;
 /// as a server takes one, then played back in another game from nothing but the file: it agrees with its recording at every
 /// second it kept a fingerprint of, and comes to the same end.
 /// </summary>
-/// <remarks>
-/// The proof a replay is the run it recorded, with all the level's combat, deaths, doors and scripts in it; and the first second
-/// it parts names what the level read that the replay did not carry. One mission a process, as the completion runs are.
-/// </remarks>
 [Collection(AiScenarioSupport.CollectionName)]
 public sealed class ReplayRoundTripTests : IDisposable
 {
@@ -27,10 +28,17 @@ public sealed class ReplayRoundTripTests : IDisposable
     private readonly AiScenarioSupport _support = new();
     private readonly string _scratch = Path.Combine(Path.GetTempPath(), $"openigi-replay-{Guid.NewGuid():N}");
 
-    public ReplayRoundTripTests() => Directory.CreateDirectory(_scratch);
+    public ReplayRoundTripTests()
+    {
+        Directory.CreateDirectory(_scratch);
+        PlayerCheatCVars.CheatsEnabled.Override(true);
+        PlayerCheatCVars.InfiniteHealth.Override(true);
+    }
 
     public void Dispose()
     {
+        PlayerCheatCVars.InfiniteHealth.ClearOverride();
+        PlayerCheatCVars.CheatsEnabled.ClearOverride();
         _support.Dispose();
         try
         {
@@ -59,36 +67,27 @@ public sealed class ReplayRoundTripTests : IDisposable
     [InlineData(14)]
     public void A_completed_mission_plays_the_same_from_its_replay(int mission)
     {
-        PlayerCheatCVars.CheatsEnabled.Override(true);
-        PlayerCheatCVars.InfiniteHealth.Override(true);
-        try
-        {
-            ReplayFile recorded = Record(mission);
-            Assert.Equal(ReplayOutcome.Completed, recorded.Result.Outcome);
-            Assert.NotEmpty(recorded.Tape.Digests);
+        ReplayFile recorded = Record(mission);
+        Assert.Equal(ReplayOutcome.Completed, recorded.Result.Outcome);
+        Assert.NotEmpty(recorded.Tape.Digests);
 
-            // Its ghost runs the whole run, its objectives done along it and its end marked.
-            GhostTrack ghost = Assert.IsType<GhostTrack>(recorded.Ghost);
-            Assert.Equal(recorded.Tape.Length, ghost.Length);
-            Assert.NotEmpty(ghost.Splits());
-            Assert.Contains(ghost.Events, static e => e is { Kind: GhostEventKind.End, Detail: 1 });
+        // Its ghost runs the whole run, its objectives done along it and its end marked.
+        GhostTrack ghost = Assert.IsType<GhostTrack>(recorded.Ghost);
+        Assert.Equal(recorded.Tape.Length, ghost.Length);
+        Assert.Contains(ghost.Events, static e => e is { Kind: GhostEventKind.End, Detail: 1 });
 
-            // Through the bytes, as the file goes to the server.
-            string file = Path.Combine(_scratch, $"m{mission}{ReplayFile.Extension}");
-            File.WriteAllBytes(file, recorded.ToBytes());
-            (int? partedAt, int matched, bool finished) = Play(file);
+        // Through the bytes, as the file goes to the server.
+        string file = Path.Combine(_scratch, $"m{mission}{ReplayFile.Extension}");
+        byte[] bytes = recorded.ToBytes();
+        Assert.Equal(ghost.Splits(), Assert.IsType<GhostTrack>(ReplayFile.Read(bytes).Ghost).Splits());
+        File.WriteAllBytes(file, bytes);
+        (int? partedAt, int matched, bool finished) = Play(file, recorded.Result);
 
-            Assert.True(
-                partedAt is null,
-                $"Mission {mission}'s replay parted from its recording at tick {partedAt} ({partedAt / 30.0:0.0} s), after {matched} of {recorded.Tape.Digests.Count} seconds agreed.");
-            Assert.True(finished, $"Mission {mission}'s replay never reached its end ({recorded.Tape.Length} ticks).");
-            Assert.Equal(recorded.Tape.Digests.Count, matched);
-        }
-        finally
-        {
-            PlayerCheatCVars.InfiniteHealth.ClearOverride();
-            PlayerCheatCVars.CheatsEnabled.ClearOverride();
-        }
+        Assert.True(
+            partedAt is null,
+            $"Mission {mission}'s replay parted from its recording at tick {partedAt} ({partedAt / 30.0:0.0} s), after {matched} of {recorded.Tape.Digests.Count} seconds agreed.");
+        Assert.True(finished, $"Mission {mission}'s replay never reached its end ({recorded.Tape.Length} ticks).");
+        Assert.Equal(recorded.Tape.Digests.Count, matched);
     }
 
     /// <summary>The same replay, only simulated as the server's checker plays it -- nothing drawn, no picture to read.</summary>
@@ -110,26 +109,7 @@ public sealed class ReplayRoundTripTests : IDisposable
     [InlineData(14)]
     public void A_completed_mission_plays_the_same_from_its_replay_only_simulated(int mission)
     {
-        PlayerCheatCVars.CheatsEnabled.Override(true);
-        PlayerCheatCVars.InfiniteHealth.Override(true);
-        try
-        {
-            ReplayFile recorded = Record(mission);
-            string file = Path.Combine(_scratch, $"m{mission}{ReplayFile.Extension}");
-            File.WriteAllBytes(file, recorded.ToBytes());
-            (int? partedAt, int matched, bool finished) = Play(file, simulationOnly: true);
-
-            Assert.True(
-                partedAt is null,
-                $"Mission {mission}'s replay, only simulated, parted from its drawn recording at tick {partedAt} ({partedAt / 30.0:0.0} s), after {matched} of {recorded.Tape.Digests.Count} seconds agreed.");
-            Assert.True(finished, $"Mission {mission}'s replay never reached its end ({recorded.Tape.Length} ticks).");
-            Assert.Equal(recorded.Tape.Digests.Count, matched);
-        }
-        finally
-        {
-            PlayerCheatCVars.InfiniteHealth.ClearOverride();
-            PlayerCheatCVars.CheatsEnabled.ClearOverride();
-        }
+        CheckSimulation(Record(mission));
     }
 
     /// <summary>
@@ -140,8 +120,6 @@ public sealed class ReplayRoundTripTests : IDisposable
     [RequiresGameDataFact]
     public void A_mission_played_under_modifiers_plays_the_same_from_its_replay()
     {
-        PlayerCheatCVars.CheatsEnabled.Override(true);
-        PlayerCheatCVars.InfiniteHealth.Override(true);
         ReplayFile recorded;
         try
         {
@@ -163,27 +141,31 @@ public sealed class ReplayRoundTripTests : IDisposable
             Game.Modifiers.ModifierCVars.Ammo.ClearOverride();
         }
 
-        try
-        {
-            Assert.Contains(("g_mut_guard_posts", "1"), recorded.Header.Settings);
-            Assert.Contains(("g_mut_seed", "4821"), recorded.Header.Settings);
-            Assert.False(Game.Modifiers.MissionModifiers.Current.Any, "The modifiers were still on as the replay was played.");
+        Assert.Contains(("g_mut_guard_posts", "1"), recorded.Header.Settings);
+        Assert.Contains(("g_mut_seed", "4821"), recorded.Header.Settings);
+        Assert.False(Game.Modifiers.MissionModifiers.Current.Any, "The modifiers were still on as the replay was played.");
 
-            string file = Path.Combine(_scratch, $"modified{ReplayFile.Extension}");
-            File.WriteAllBytes(file, recorded.ToBytes());
-            (int? partedAt, int matched, bool finished) = Play(file, simulationOnly: true);
+        CheckSimulation(recorded);
+    }
 
-            Assert.True(
-                partedAt is null,
-                $"The modified run's replay parted from its recording at tick {partedAt} ({partedAt / 30.0:0.0} s), after {matched} of {recorded.Tape.Digests.Count} seconds agreed.");
-            Assert.True(finished, $"The modified run's replay never reached its end ({recorded.Tape.Length} ticks).");
-            Assert.Equal(recorded.Tape.Digests.Count, matched);
-        }
-        finally
-        {
-            PlayerCheatCVars.InfiniteHealth.ClearOverride();
-            PlayerCheatCVars.CheatsEnabled.ClearOverride();
-        }
+    private void CheckSimulation(ReplayFile recorded)
+    {
+        string file = Path.Combine(_scratch, $"simulation{ReplayFile.Extension}");
+        File.WriteAllBytes(file, recorded.ToBytes());
+        ReplayFile read = ReplayFile.Read(File.ReadAllBytes(file));
+        using SimulationPlayback playback = new(SimulationCatalog.Igi1, GameData.RequireRoot(), read, NullLogger.Instance);
+        SimulationPlayback.Result result = playback.Run(SolverHosting.ApplyRecorded);
+
+        Assert.True(result.PartedAt is null,
+            $"Mission {recorded.Header.Mission} diverged at tick {result.PartedAt}. {result.Matched} of {recorded.Tape.Digests.Count} fingerprints matched.");
+        Assert.True(result.Finished);
+        Assert.Equal(recorded.Tape.Length, playback.Game.Ticks);
+        Assert.NotEmpty(recorded.Tape.Digests);
+        Assert.Equal(recorded.Tape.Digests.Count, result.Matched);
+        Assert.Equal(ReplayOutcome.Completed, recorded.Result.Outcome);
+        Assert.Equal(recorded.Result.EndTick, result.CompletedAt);
+        Assert.Equal(recorded.Result.Score, result.Score);
+        Assert.Equal(Assert.IsType<GhostTrack>(recorded.Ghost).Splits(), result.Ghost.Splits());
     }
 
     /// <summary>
@@ -194,41 +176,31 @@ public sealed class ReplayRoundTripTests : IDisposable
     [RequiresGameDataFact]
     public void A_replay_with_one_blast_moved_parts_from_its_recording()
     {
-        PlayerCheatCVars.CheatsEnabled.Override(true);
-        PlayerCheatCVars.InfiniteHealth.Override(true);
-        try
+        // The first of a few missions whose run sets a blast off.
+        ReplayFile? recorded = null;
+        (int Tick, string Command)[] moves = [];
+        foreach (int mission in new[] { 3, 5, 2, 8 })
         {
-            // The first of a few missions whose run sets a blast off.
-            ReplayFile? recorded = null;
-            (int Tick, string Command)[] moves = [];
-            foreach (int mission in new[] { 3, 5, 2, 8 })
+            recorded = ReplayFile.Read(Record(mission).ToBytes());
+            moves = [.. recorded.Tape.Commands.Where(static c => c.Command.StartsWith("solver-blast ", StringComparison.Ordinal))];
+            if (moves.Length > 0)
             {
-                recorded = ReplayFile.Read(Record(mission).ToBytes());
-                moves = [.. recorded.Tape.Commands.Where(static c => c.Command.StartsWith("solver-blast ", StringComparison.Ordinal))];
-                if (moves.Length > 0)
-                {
-                    break;
-                }
+                break;
             }
-
-            Assert.True(recorded is not null && moves.Length > 0, "None of the missions tried sets a blast off.");
-            (int changedTick, string changedMove) = moves[0];
-            string[] words = changedMove.Split(' ');
-            double x = double.Parse(words[1], CultureInfo.InvariantCulture) + (100 * 4096.0);
-            string moved = string.Join(' ', words[0], x.ToString("R", CultureInfo.InvariantCulture), words[2], words[3]);
-
-            string file = Path.Combine(_scratch, $"moved{ReplayFile.Extension}");
-            File.WriteAllBytes(file, (recorded! with { Tape = WithCommand(recorded.Tape, changedTick, changedMove, moved) }).ToBytes());
-            (int? partedAt, _, _) = Play(file);
-
-            Assert.NotNull(partedAt);
-            Assert.True(partedAt >= changedTick, $"It parted at tick {partedAt}, before the moved blast at {changedTick}.");
         }
-        finally
-        {
-            PlayerCheatCVars.InfiniteHealth.ClearOverride();
-            PlayerCheatCVars.CheatsEnabled.ClearOverride();
-        }
+
+        Assert.True(recorded is not null && moves.Length > 0, "None of the missions tried sets a blast off.");
+        (int changedTick, string changedMove) = moves[0];
+        string[] words = changedMove.Split(' ');
+        double x = double.Parse(words[1], CultureInfo.InvariantCulture) + (100 * 4096.0);
+        string moved = string.Join(' ', words[0], x.ToString("R", CultureInfo.InvariantCulture), words[2], words[3]);
+
+        string file = Path.Combine(_scratch, $"moved{ReplayFile.Extension}");
+        File.WriteAllBytes(file, (recorded! with { Tape = WithCommand(recorded.Tape, changedTick, changedMove, moved) }).ToBytes());
+        (int? partedAt, _, _) = Play(file);
+
+        Assert.NotNull(partedAt);
+        Assert.True(partedAt >= changedTick, $"It parted at tick {partedAt}, before the moved blast at {changedTick}.");
     }
 
     // A tape as another, one of its commands said otherwise.
@@ -265,28 +237,58 @@ public sealed class ReplayRoundTripTests : IDisposable
     private ReplayFile Record(int mission)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(
+        using GameHost host = _support.Host(
             device,
             new HeadlessGameWindow(),
             "-mission", mission.ToString(CultureInfo.InvariantCulture), "-skipcutscene", "-lockstep", "-frames", "100000000");
         ReplayFile? made = null;
         host.ReplayMade = replay => made ??= replay;
         host.Start();
+
+        // A LevelFlow victory need not complete a map objective. Mission 12's only row has
+        // a failure expression and no completion expression. Check every split against the
+        // computer's actual rows, independently of the recorder's ObjectiveChanged handler.
+        HashSet<int> unfinished = [];
+        List<(int Slot, int Tick)> expected = [];
+        GameEvents events = Assert.IsType<GameEvents>(host.EventsForTesting);
+        events.Subscribe((in LevelTicked _) =>
+        {
+            if (host.Mission().Objectives?.Objectives is not { } rows)
+            {
+                return;
+            }
+
+            for (int slot = 0; slot < rows.Count; slot++)
+            {
+                if (rows[slot].State != MissionObjectiveState.Complete)
+                {
+                    unfinished.Add(slot);
+                }
+                else if (unfinished.Contains(slot) && !expected.Exists(split => split.Slot == slot))
+                {
+                    expected.Add((slot, host.TickOfLevel));
+                }
+            }
+        });
+
         MissionSolver solver = SolverHosting.Over(host);
         solver.Run(MaxTicks);
 
         // The rank screen holds the level once the mission is decided; the replay is made as it is decided.
         host.Stop();
         Assert.True(solver.Outcome == true, $"Mission {mission} {(solver.Outcome == false ? "failed" : "never ended")} as it was recorded:\n{solver.Log}");
-        return made ?? throw new Xunit.Sdk.XunitException($"Mission {mission} was completed and no replay was made of it.");
+        Assert.NotEmpty(unfinished);
+        Assert.NotNull(made);
+        Assert.Equal<(int Slot, int Tick)>(expected, Assert.IsType<GhostTrack>(made.Ghost).Splits());
+        return made;
     }
 
     // The replay in a file, played back by another game: the first tick it parted on, how many seconds agreed, and whether it
     // reached its end.
-    private (int? PartedAt, int Matched, bool Finished) Play(string file, bool simulationOnly = false)
+    private (int? PartedAt, int Matched, bool Finished) Play(string file, ReplayResult? expected = null)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly, "-playreplay", file, "-lockstep", "-frames", "100000000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-playreplay", file, "-lockstep", "-frames", "100000000");
         host.ReplayCommandHandler = words => SolverHosting.ApplyRecorded(host, words);
         host.Start();
         for (int step = 0; step < 20 * MaxTicks && host.Step(); step++)
@@ -295,6 +297,12 @@ public sealed class ReplayRoundTripTests : IDisposable
             {
                 break;
             }
+        }
+
+        if (expected is not null)
+        {
+            Assert.Equal(expected.EndTick, host.ReplayCompletedAt);
+            Assert.Equal(expected.Score, host.ReplayScore);
         }
 
         (int? PartedAt, int Matched, bool Finished) outcome = (host.ReplayDivergedAt, host.ReplayFingerprintsMatched, host.ReplayFinished);

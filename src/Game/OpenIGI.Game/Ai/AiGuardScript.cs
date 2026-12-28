@@ -44,48 +44,9 @@ public static class AiGuardScript
         return recorder.Orders;
     }
 
-    /// <summary>
-    /// Gets Project I.G.I.'s own guard script, the one its levels give a guard that stands (level 1's <c>ai/2226.qvm</c>, byte
-    /// for byte): the default handler on creation and in combat, its idle and alarm events left empty for orders.
-    /// </summary>
-    public static ReadOnlyMemory<byte> Igi1Guard { get; } = QscCompiler.Compile(QscParser.ParseScript("""
-        if (AIFunction_GetCurrentEventType() == AIEVENT_CREATE)
-        {
-        	AIFunction_DefaultHandler();
-        }
-        else if (AIFunction_GetCurrentEventType() == AIEVENT_IDLE)
-        {
-        }
-        else if (AIFunction_GetCurrentEventType() == AIEVENT_ALARMON)
-        {
-        }
-        else if (AIFunction_GetCurrentEventType() == AIEVENT_COMBAT)
-        {
-        	AIFunction_DefaultHandler();
-        }
-        else
-        {
-        	AIFunction_DefaultHandler();
-        }
-        """, QvmProgram.IgiVersion));
-
-    /// <summary>A new guard's script: in Project I.G.I., the levels' own guard script with the orders put in where its guards' are; in I.G.I. 2, one built in its squads' shape.</summary>
-    /// <param name="orders">The guard's orders.</param>
-    /// <param name="squads">Whether the guard is I.G.I. 2's, in a squad.</param>
-    /// <returns>The compiled script.</returns>
-    /// <remarks>
-    /// A Project I.G.I. guard given a patrol so is the levels' own patrolling soldier (level 1's <c>ai/2203.qvm</c>, byte
-    /// for byte, for its path).
-    /// </remarks>
-    public static byte[] NewGuard(AiGuardOrders orders, bool squads)
-    {
-        ArgumentNullException.ThrowIfNull(orders);
-        return squads ? Build(orders, squads: true) : AiGuardScriptEdit.Apply(Igi1Guard, orders, squads: false) ?? Build(orders, squads: false);
-    }
-
     /// <summary>Writes a guard's script from its orders, as the game's own guards' are laid out.</summary>
     /// <param name="orders">The guard's orders.</param>
-    /// <param name="squads">
+    /// <param name="format">
     /// Whether the guard runs in a squad, as I.G.I. 2's do: its patrol goes idle and each event is passed on to the squad
     /// (<c>AIAction_Idle</c>, <c>AIFunction_PassEventOnToSquad</c>), its patrol flagged 1. A Project I.G.I. guard has no squad;
     /// its patrol is flagged <c>AIACTIONFLAG_NONE</c>, as the game's own guards' scripts flag theirs.
@@ -99,9 +60,11 @@ public static class AiGuardScript
     /// </para>
     /// <para>A guard with no patrol is idle as its type is, through the default handler.</para>
     /// </remarks>
-    public static byte[] Build(AiGuardOrders orders, bool squads)
+    public static byte[] Build(AiGuardOrders orders, GuardScriptFormat format)
     {
         ArgumentNullException.ThrowIfNull(orders);
+        ArgumentNullException.ThrowIfNull(format);
+        bool squads = format.UsesSquads;
 
         List<QscStatement> create = [Statement("AIFunction_DefaultHandler")];
         if (orders.ViewLength is { } length)
@@ -176,7 +139,7 @@ public static class AiGuardScript
 
         // One writer for every script the engine makes: the syntax tree the decompiler, the parser and the config writer
         // share, compiled as the games' own compiler laid its scripts out.
-        return QscCompiler.Compile(new QscScript([EventIs("AIEVENT_CREATE", create, rest)], QvmProgram.IgiVersion));
+        return QscCompiler.Compile(new QscScript([EventIs("AIEVENT_CREATE", create, rest)], format.Version));
     }
 
     // if (AIFunction_GetCurrentEventType() == kind) { then } else { otherwise }

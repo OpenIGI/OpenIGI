@@ -8,6 +8,7 @@ using OpenIGI.Formats.World;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Menus;
+using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Scripting.Runtime;
 
@@ -28,11 +29,8 @@ public sealed class Igi1MissionSetup(
     Igi1HumanSounds sounds,
     Igi1MissionAudio audio,
     Igi1ImpactEffects impacts,
-    IMissionSetupHost host) : IMissionSetup
+    IMissionSetupHost host)
 {
-    /// <inheritdoc/>
-    public bool HasSoldiers => mission.Soldiers is not null;
-
     /// <summary>Makes the mission's text and its cutscene runtime, with the natives the level's cutscenes call.</summary>
     /// <param name="loaded">The mission's descriptor, packs and terrain.</param>
     /// <param name="levelRoot">The level's task tree.</param>
@@ -192,7 +190,7 @@ public sealed class Igi1MissionSetup(
             missionText.Get,
             mission.Cutscenes.TryInvokeNative,
             difficulty: host.ScriptDifficulty,
-            isKeyDown: host.IsKeyDown,
+            isKeyDown: key => (host.TickInput.Raw & TitleKeyboard.Digit(key)) != 0,
             expressions: mission.LevelExpressions);
         mission.Objectives = objectives;
         made(objectives);
@@ -297,6 +295,11 @@ public sealed class Igi1MissionSetup(
             levelRoot, loaded, mission.Doors, host.Game.Variables, mission.Elevators, random: mission.SoundRandom, expressions: mission.LevelExpressions);
         mission.Interactions.Clock = () => mission.Objectives?.LevelTick;
         mission.Interactions.Sounds = audio.PlayInteractionSound;
+        foreach (RadioRuntime radio in mission.Interactions.Radios)
+        {
+            radio.SoundSeconds = audio.SoundSeconds;
+        }
+
         mission.GenericPickups = GenericPickupRegistry.Build(levelRoot, host.Game.Variables, placements);
 
         solids.PickupTaken = owner => mission.GenericPickups?.IsCollected(owner) == true;
@@ -505,7 +508,7 @@ public sealed class Igi1MissionSetup(
         // Not retail: the remaster's stealth mind, where the player chose it. A co-op client's soldiers are the server's puppets,
         // and the server's minds run them.
         soldiers.Stealth?.Dispose();
-        bool modern = GameplayCVars.AiModel.Value == AiModel.Modern;
+        bool modern = Igi1GameplayCVars.AiModel.Value == AiModel.Modern;
         if (modern && !soldiers.PuppetsOnly)
         {
             bool night = SkyDomeColours.TryRead(levelRoot, out SkyDomeColours dome) && dome.IsNight;
@@ -644,7 +647,7 @@ public sealed class Igi1MissionSetup(
             expressions: mission.LevelExpressions);
         // A building owns many attachments. Retire only the exact fitting that lost its frame.
         solids.PlacementDestroyed = placement => mission.Destructibles?.IsDestroyed(placement) == true
-            || host.IsLampFrameRemoved(placement);
+            || mission.LampDamage?.IsRemovedForTrace(placement) == true;
         cutscenes.Destructibles = mission.Destructibles;
     }
 

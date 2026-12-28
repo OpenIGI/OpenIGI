@@ -12,13 +12,13 @@ namespace OpenIGI.Formats.Animation;
 /// (<c>0x49B700</c>) reads out of the record at byte offsets 24..71.
 /// </para>
 /// </remarks>
-public sealed class BonePose
+public sealed partial class BonePose
 {
     private readonly Matrix3f[] _rotations;
     private readonly Vector3f[] _positions;
-    private readonly int[] _parents;
+    private readonly ReadOnlyMemory<int> _parents;
 
-    private BonePose(Matrix3f[] rotations, Vector3f[] positions, int[] parents)
+    private BonePose(Matrix3f[] rotations, Vector3f[] positions, ReadOnlyMemory<int> parents)
     {
         _rotations = rotations;
         _positions = positions;
@@ -52,7 +52,7 @@ public sealed class BonePose
     /// Carried through from the skeleton so a consumer can treat the pose as a set of <b>segments</b>
     /// rather than a cloud of points — which is what anything measuring a distance to a limb needs.
     /// </remarks>
-    public ReadOnlySpan<int> Parents => _parents;
+    public ReadOnlySpan<int> Parents => _parents.Span;
 
     /// <summary>Gets the number of bones.</summary>
     public int BoneCount => _rotations.Length;
@@ -117,7 +117,7 @@ public sealed class BonePose
             rotations[bone] = parentRotation * ToMatrix(localRotations[bone]);
         }
 
-        return new BonePose(rotations, positions, parents.ToArray());
+        return new BonePose(rotations, positions, skeleton.ParentIndices);
     }
 
     /// <summary>Converts an orientation to the 3×3 the palette stores.</summary>
@@ -175,7 +175,7 @@ public sealed class BonePose
                 continue;
             }
 
-            result ??= new BonePose((Matrix3f[])_rotations.Clone(), (Vector3f[])_positions.Clone(), _parents);
+            result ??= CopyForEditing();
             result.TurnInPlace(bone, axis, angle);
         }
 
@@ -193,6 +193,8 @@ public sealed class BonePose
         return ToMatrix(new Quaternion32(axis.X * sin, axis.Y * sin, axis.Z * sin, SimMathF.Cos(half)));
     }
 
+    private BonePose CopyForEditing() => new((Matrix3f[])_rotations.Clone(), (Vector3f[])_positions.Clone(), _parents);
+
     private void TurnInPlace(int bone, Vector3f axis, float angle)
     {
         Matrix3f turn = TurnAbout(axis, angle);
@@ -207,7 +209,7 @@ public sealed class BonePose
         rotations[bone] = turn * rotations[bone];
         for (int i = bone + 1; i < rotations.Length; i++)
         {
-            int parent = _parents[i];
+            int parent = Parents[i];
             if (parent == BoneSkeleton.NoParent || !turned[parent])
             {
                 continue;
@@ -257,7 +259,7 @@ public sealed class BonePose
         for (int bone = 0; bone < count; bone++)
         {
             rotations[bone] = ToMatrix(BoneRotationSampler.Slerp(ToQuaternion(from._rotations[bone]), ToQuaternion(to._rotations[bone]), amount));
-            int parent = to._parents[bone];
+            int parent = to.Parents[bone];
             if (parent == BoneSkeleton.NoParent || parent >= bone)
             {
                 positions[bone] = Vector3f.Lerp(from._positions[bone], to._positions[bone], amount);
@@ -306,7 +308,7 @@ public sealed class BonePose
         rotations[bone] = ToMatrix(BoneRotationSampler.Slerp(ToQuaternion(_rotations[bone]), ToQuaternion(over._rotations[bone]), share));
         for (int i = bone + 1; i < rotations.Length; i++)
         {
-            int parent = _parents[i];
+            int parent = Parents[i];
             if (parent == BoneSkeleton.NoParent || parent >= i || !mixed[parent])
             {
                 continue;

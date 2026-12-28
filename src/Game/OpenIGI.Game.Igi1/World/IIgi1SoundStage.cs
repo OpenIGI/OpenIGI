@@ -12,8 +12,7 @@ namespace OpenIGI.Game.Igi1.World;
 public interface IIgi1SoundStage
 {
     /// <summary>
-    /// Gets a value indicating whether anything is heard: without, no sound is picked, so the sound stream draws only as it
-    /// would where one plays.
+    /// Gets whether audio output is available. The level still chooses sounds and advances its random stream without output.
     /// </summary>
     bool IsHeard { get; }
 

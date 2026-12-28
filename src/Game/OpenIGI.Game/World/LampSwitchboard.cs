@@ -74,7 +74,7 @@ public sealed partial class LampSwitchboard
 
     private readonly Lamp[] _lamps;
     private readonly IReadOnlyList<LightFixture> _fixtures;
-    private readonly Dictionary<string, int> _byPlacement = new(StringComparer.Ordinal);
+    private readonly LampFixtureIndex _fixturesByMesh;
     private readonly List<LampEvent> _events = [];
 
     /// <summary>Initializes a new instance of the <see cref="LampSwitchboard"/> class.</summary>
@@ -89,6 +89,7 @@ public sealed partial class LampSwitchboard
         ArgumentNullException.ThrowIfNull(fixtures);
 
         _fixtures = fixtures;
+        _fixturesByMesh = new LampFixtureIndex(fixtures);
         _lamps = new Lamp[fixtures.Count];
 
         for (int i = 0; i < _lamps.Length; i++)
@@ -105,11 +106,6 @@ public sealed partial class LampSwitchboard
             };
 
             Classify(ref _lamps[i], fixtures[i], seed, i);
-            if (fixtures[i].SourceKey is { } key)
-            {
-                // The renderer binds one switch per model. Proposals are strongest first.
-                _byPlacement.TryAdd(key, i);
-            }
         }
     }
 
@@ -442,21 +438,38 @@ public sealed partial class LampSwitchboard
     /// The supply is the daylight's and is left where it is: a reset at noon puts the yard's lamps back
     /// on their switches, and they stay dark until dusk.
     /// </remarks>
-    public void Reset()
+    public void Reset() => Reset(restoreDestroyed: true);
+
+    /// <summary>Restores each switch, optionally restoring shattered glass when a round starts.</summary>
+    /// <param name="restoreDestroyed">True for a new round. A wall switch cannot repair broken glass.</param>
+    public void Reset(bool restoreDestroyed)
     {
-        _removedFrames = _removedFrames.Clear();
+        if (restoreDestroyed)
+        {
+            _shownDamage = [];
+        }
+
         for (int i = 0; i < _lamps.Length; i++)
         {
             ref Lamp lamp = ref _lamps[i];
-            lamp.Destroyed = false;
-            lamp.HitsLeft = 0;
-            lamp.Mode = LampMode.On;
-            lamp.WasBroken = false;
-            lamp.Transition = LampTransition.Steady;
-            lamp.Level = lamp.Supplied ? 1f : 0f;
+            if (lamp.Destroyed && !restoreDestroyed)
+            {
+                continue;
+            }
+
+            RestoreSwitch(ref lamp);
         }
 
         Revision++;
+    }
+
+    private static void RestoreSwitch(ref Lamp lamp)
+    {
+        lamp.Destroyed = false;
+        lamp.Mode = LampMode.On;
+        lamp.WasBroken = false;
+        lamp.Transition = LampTransition.Steady;
+        lamp.Level = lamp.Supplied ? 1f : 0f;
     }
 
     /// <summary>Advances every lamp by the time that has passed.</summary>
@@ -611,11 +624,7 @@ public sealed partial class LampSwitchboard
     /// <summary>Finds the switch belonging to this exact placement.</summary>
     /// <param name="placement">The placed model from the scene or a bullet contact.</param>
     /// <returns>The fixture's index, or -1 if this placement supplies no light.</returns>
-    public int FixtureFor(WorldPlacement placement)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        return _byPlacement.GetValueOrDefault(LightFixture.KeyOf(placement), -1);
-    }
+    public int FixtureFor(WorldPlacement placement) => _fixturesByMesh.FixtureFor(placement);
 
     /// <summary>Finds a light without a source placement, such as a model-declared glow.</summary>
     /// <param name="position">Where to look from, in world metres.</param>

@@ -22,6 +22,7 @@ namespace OpenIGI.Rendering.Rhi.Tests;
 /// texture bindings, every one of which each backend reaches differently.
 /// </para>
 /// </remarks>
+[Collection(RhiBackends.CollectionName)]
 public sealed class BackendFrameAgreementTests(ITestOutputHelper output)
 {
     private const int Size = 64;

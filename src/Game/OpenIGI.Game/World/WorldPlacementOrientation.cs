@@ -10,18 +10,19 @@ namespace OpenIGI.Game.World;
 /// its holder.
 /// </summary>
 /// <remarks>
-/// Shared by the scene walk, which places the model, and by <see cref="WorldSceneDiagnostics"/>, which
-/// checks the placement against what the task authored: both must read the same angles the same way.
+/// The scene, interaction tests and placement diagnostics must agree about the local frame of each model.
 /// </remarks>
-internal static class WorldPlacementOrientation
+public static class WorldPlacementOrientation
 {
     /// <summary>Builds the orientation a placing task's model is drawn with.</summary>
     /// <param name="task">The placing task.</param>
     /// <param name="modelSlot">Which of the task's models, in <see cref="WorldScene.PlacedModelNames"/> order.</param>
     /// <returns>The rotation.</returns>
-    internal static Matrix3f PlacementOrientation(DeclaredTask task, int modelSlot)
+    public static Matrix3f PlacementOrientation(DeclaredTask task, int modelSlot)
     {
-        if (string.Equals(task.Type.Name, WorldScene.SecurityCameraType, StringComparison.Ordinal))
+        ArgumentNullException.ThrowIfNull(task);
+        PlacementKind kind = PlacementTaskTypes.KindOf(task);
+        if (kind == PlacementKind.SecurityCamera)
         {
             if (modelSlot == 0)
             {
@@ -36,14 +37,14 @@ internal static class WorldPlacementOrientation
 
         // A door's base orientation (+272) and a fence's turn are built by 0x4B38E0 exactly: the door's pose is
         // recomputed from it every tick it moves, and must start where the drawn placement stands.
-        if (string.Equals(task.Type.Name, "Door", StringComparison.Ordinal)
+        if (kind == PlacementKind.Door
             && task.TryGetValue(WorldScene.OrientationParameter, out object? doorAngles)
             && doorAngles is Vector3f door)
         {
             return RetailOrientation.EulerMatrix(door.X, door.Y, door.Z);
         }
 
-        if (string.Equals(task.Type.Name, "Fence", StringComparison.Ordinal)
+        if (kind == PlacementKind.Fence
             && task.TryGetValue("Gamma", out object? fenceGamma)
             && fenceGamma is float fence)
         {

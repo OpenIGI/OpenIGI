@@ -1,6 +1,5 @@
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
-using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.World;
 using OpenIGI.Game.Computer;
 using OpenIGI.Game.Igi1.Computer;
@@ -105,7 +104,7 @@ internal sealed partial class MapComputerRenderer
                 continue;
             }
 
-            Bgra32 colour = placement.Owner is DeclaredTask { Type.Name: "Door" } ? door : other;
+            Bgra32 colour = PlacementTaskTypes.KindOf(placement.Owner) == PlacementKind.Door ? door : other;
             Line(batch, ax, ay, bx, by, colour, colour);
         }
     }

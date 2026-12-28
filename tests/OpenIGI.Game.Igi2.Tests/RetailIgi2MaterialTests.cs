@@ -43,24 +43,41 @@ public sealed class RetailIgi2MaterialTests
         int untextured = 0;
         int resolved = 0;
         int missing = 0;
+        int editorModels = 0;
+        List<(string Model, int Records)> destroyedOnly = [];
         HashSet<string> textures = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (Igi2Level level in Levels())
+        foreach (Igi2Level level in Igi2Level.All())
         {
-            // One mesh is placed many times and wears the same textures every time, so the walk is over
-            // the distinct (virtual model, mesh) pairs rather than over all 10,569 placements.
-            foreach (string virtualModel in level.Scene.Placements
-                .Select(static p => p.Model)
-                .Distinct(StringComparer.OrdinalIgnoreCase))
+            // Game_CreateHandler clears the LODs of the editor's "none" model. The archives still
+            // contain one untextured mesh for it in each level that names it.
+            if (level.Root.Descendants().Any(Igi2Level.WearsNoModel))
             {
+                Assert.True(level.Table.TryGetInstance(Igi2WorldScene.NoModel, out _));
+                Assert.True(level.TryReadModel(Igi2WorldScene.NoModel, out MefModel? marker));
+                Assert.False(Assert.Single(marker.DrawRecords).HasMaterial);
+                Assert.Null(level.ModelFor(Igi2WorldScene.NoModel));
+                editorModels++;
+            }
+
+            // The same virtual model wears the same textures on every placement within a level.
+            foreach (IGrouping<string, Igi2Placement> group in level.Scene.Placements.GroupBy(p => p.Model, StringComparer.OrdinalIgnoreCase))
+            {
+                string virtualModel = group.Key;
                 if (!level.Table.TryResolveMesh(virtualModel, out string? mesh)
                     || !Igi2Level.TryRead(level.Models, Igi2WorldScene.ModelResourceName(mesh), out ReadOnlyMemory<byte> bytes))
                 {
                     continue;
                 }
 
+                MefModel model = MefModel.Read(bytes, AssetFormatProfile.Igi2);
+                if (group.All(p => p.IsHiddenUntilDestroyed))
+                {
+                    destroyedOnly.Add((virtualModel, model.DrawRecords.Count));
+                }
+
                 meshes++;
-                foreach (MefDrawRecord record in MefModel.Read(bytes, AssetFormatProfile.Igi2).DrawRecords)
+                foreach (MefDrawRecord record in model.DrawRecords)
                 {
                     records++;
                     if (!record.HasMaterial)
@@ -85,16 +102,19 @@ public sealed class RetailIgi2MaterialTests
             }
         }
 
-        Assert.Equal(1_898, meshes);
-        Assert.Equal(6_588, records);
-
+        // The script's initial choices include the editor marker. Only one replacement mesh is
+        // unique to a destroyed state. Check both inventories against the original archive counts.
+        Assert.Equal(23, editorModels);
+        Assert.Equal(("113_04_1", 3), Assert.Single(destroyedOnly));
+        Assert.Equal(1_898, meshes + editorModels - destroyedOnly.Count);
+        Assert.Equal(6_588, records + editorModels - destroyedOnly.Sum(item => item.Records));
         // Not one slot goes unanswered. This started at 358 and the residue was the finding: the missing
         // slots all belonged to meshes resolved against the wrong pack, so a mesh arrived wearing another
         // model's material list. Fixing the pack made the number zero rather than smaller, which is what
         // says the cause was found rather than the symptom trimmed.
         Assert.Equal(0, missing);
         Assert.Equal(records - untextured, resolved);
-        Assert.Equal(25, untextured);
+        Assert.Equal(25, untextured + editorModels);
         Assert.Equal(1_005, textures.Count);
     }
 
@@ -120,6 +140,4 @@ public sealed class RetailIgi2MaterialTests
         Assert.True(table.TryResolveTexture("rsg3_1", 1, out string? thirdUniform));
         Assert.NotEqual(firstUniform, thirdUniform);
     }
-
-    private static IEnumerable<Igi2Level> Levels() => Igi2Level.All();
 }

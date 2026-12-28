@@ -1,5 +1,6 @@
 ﻿using OpenIGI.Core.Configuration;
 using OpenIGI.Core.Diagnostics;
+using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.Config;
 using OpenIGI.Scripting.Qvm;
@@ -18,8 +19,8 @@ namespace OpenIGI.Host.Configuration;
 /// none of those work if the game saves next to its own data.
 /// </para>
 /// <para>
-/// The file is OpenIGI's own <c>openigi-config.qvm</c> and never the retail <c>config.qvm</c>, which is
-/// read but never written. The format is identical, so copying one over the other would work.
+/// The client always writes <c>openigi-config.qvm</c>. A title can supply a compatible
+/// <see cref="ITitleDataLayout.ProfileTemplate"/> to import on first run.
 /// </para>
 /// </remarks>
 internal static class HostConfiguration
@@ -27,23 +28,18 @@ internal static class HostConfiguration
     /// <summary>The file OpenIGI keeps its own settings and profiles in.</summary>
     public const string FileName = "openigi-config.qvm";
 
-    /// <summary>Loads the configuration, preferring the player's own file over the installation's.</summary>
-    /// <param name="fileSystem">The virtual file system the installation is read through.</param>
-    /// <param name="logger">The log read failures are reported to.</param>
-    /// <param name="readPlayerFiles">Whether the player's own files are read, or the original's and the defaults alone.</param>
-    /// <returns>The loaded configuration, or a fresh default when none can be read.</returns>
-    /// <remarks>
-    /// In order: the player's own file, then one an earlier build left inside the installation, then the
-    /// retail file, then defaults. The second of those is only ever read — the next save moves it out to
-    /// the per-user location, so profiles made before this moved survive rather than appearing lost. A run that does not play
-    /// as the player (<paramref name="readPlayerFiles"/> false) skips the first two.
-    /// </remarks>
-    public static GameConfig Load(VirtualFileSystem fileSystem, IOpenIgiLogger logger, bool readPlayerFiles = true)
-    {
-        GameConfig config = Read(fileSystem, logger, readPlayerFiles);
+    /// <summary>Gets the player's writable profile. Runs without player services never resolve it.</summary>
+    public static string PlayerFile => SettingsPaths.GetFilePath(FileName);
 
-        // A file with no profiles in it -- I.G.I. 2's own config.qvm -- leaves the player as nobody: they play as the
-        // original's default operative until they make their own.
+    /// <summary>Imports the player's file, a legacy local copy, or the title's template, in that order.</summary>
+    /// <param name="fileSystem">The installation's virtual file system.</param>
+    /// <param name="layout">The active title's data layout.</param>
+    /// <param name="logger">Reports read failures and migrations.</param>
+    /// <param name="playerFile">The per-user file, or null to skip both personal copies.</param>
+    public static GameConfig Load(VirtualFileSystem fileSystem, ITitleDataLayout layout, IOpenIgiLogger logger, string? playerFile)
+    {
+        GameConfig config = Read(fileSystem, layout.ProfileTemplate, logger, playerFile);
+
         if (config.EnsureProfile())
         {
             logger.Information("Config", $"No profiles were read; playing as {GameConfig.DefaultProfileName}.");
@@ -61,56 +57,50 @@ internal static class HostConfiguration
         return config;
     }
 
-    private static GameConfig Read(VirtualFileSystem fileSystem, IOpenIgiLogger logger, bool readPlayerFiles)
+    private static GameConfig Read(VirtualFileSystem fileSystem, string? template, IOpenIgiLogger logger, string? playerFile)
     {
-        string userPath = SettingsPaths.GetFilePath(FileName);
+        if (playerFile is not null)
+        {
+            if (File.Exists(playerFile))
+            {
+                try
+                {
+                    return ConfigScript.Load(File.ReadAllBytes(playerFile), logger, playerFile);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or QvmFormatException)
+                {
+                    logger.Warning("Config", $"Could not read {playerFile}: {ex.Message}");
+                }
+            }
 
-        if (readPlayerFiles && File.Exists(userPath))
+            // Early builds wrote personal profiles into the installation. Migrate them on the next save.
+            if (ReadLocal(ConfigScript.OpenIgiPath) is { } legacy)
+            {
+                logger.Information("Config", $"Read {legacy.Profiles.Count} profile(s) from the installation. They move to {playerFile} on the next save.");
+                return legacy;
+            }
+        }
+
+        if (template is not null && ReadLocal(template) is { } imported)
+        {
+            return imported;
+        }
+
+        logger.Information("Config", "No shared profile found. Starting from the defaults.");
+        return GameConfig.CreateDefault();
+
+        GameConfig? ReadLocal(string path)
         {
             try
             {
-                return ConfigScript.Load(File.ReadAllBytes(userPath), logger, userPath);
+                return fileSystem.Exists(path) ? ConfigScript.Load(fileSystem.ReadAllBytes(path), logger, path) : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or QvmFormatException)
             {
-                logger.Warning("Config", $"Could not read {userPath}: {ex.Message}");
-            }
-        }
-
-        // ConfigScript.OpenIgiPath resolves into the installation, which is where builds before this one
-        // wrote. Kept as a read so an existing set of profiles is picked up exactly once and then
-        // written out where it should have been.
-        // Only the original's own file where the player's are not to be read: the copy an older build wrote into the
-        // installation is the player's too.
-        foreach (string path in readPlayerFiles ? [ConfigScript.OpenIgiPath, ConfigScript.RetailPath] : (string[])[ConfigScript.RetailPath])
-        {
-            if (!fileSystem.Exists(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                GameConfig loaded = ConfigScript.Load(fileSystem.ReadAllBytes(path), logger, path);
-
-                if (path == ConfigScript.OpenIgiPath)
-                {
-                    logger.Information(
-                        "Config",
-                        $"Read {loaded.Profiles.Count} profile(s) from the installation; they move to "
-                            + $"{userPath} on the next save.");
-                }
-
-                return loaded;
-            }
-            catch (Exception ex) when (ex is IOException or QvmFormatException)
-            {
                 logger.Warning("Config", $"Could not read {path}: {ex.Message}");
+                return null;
             }
         }
-
-        logger.Information("Config", "No configuration found; starting from the defaults.");
-        return GameConfig.CreateDefault();
     }
 
     /// <summary>Writes the configuration to the player's own file.</summary>
@@ -118,7 +108,7 @@ internal static class HostConfiguration
     /// <param name="logger">The log the save is reported to.</param>
     public static void Save(GameConfig configuration, IOpenIgiLogger logger)
     {
-        string path = SettingsPaths.GetFilePath(FileName);
+        string path = PlayerFile;
 
         try
         {

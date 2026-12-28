@@ -94,9 +94,11 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
 
     /// <summary>Initializes a new instance of the <see cref="Igi1ReplicatedWorld"/> class.</summary>
     /// <param name="game">The mission.</param>
-    public Igi1ReplicatedWorld(Igi1Gameplay game)
+    /// <param name="includesHost">Whether the host participates as a player.</param>
+    public Igi1ReplicatedWorld(Igi1Gameplay game, bool includesHost = true)
     {
         _game = game ?? throw new ArgumentNullException(nameof(game));
+        IncludesHost = includesHost;
         _game.Impacts.Recorded = impact => _impacts.Add(impact);
 
         // A partner's rounds land on the server's world too: their marks and dust shown here, and so sent to everyone.
@@ -138,7 +140,11 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
     }
 
     /// <summary>Gets or sets a value indicating whether the mission's own player is a player of the session (a listen server).</summary>
-    public bool IncludesHost { get; set; } = true;
+    public bool IncludesHost
+    {
+        get => _game.World.IncludesHost;
+        set => _game.World.IncludesHost = value;
+    }
 
     /// <inheritdoc/>
     public int ChannelCount => Igi1Command.ChannelCount;
@@ -267,6 +273,7 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
     /// <inheritdoc/>
     public Snapshot Capture(long tick)
     {
+        _game.World.LampDamage?.RecordFrameLosses(tick);
         EndShields();
 
         // A match keeps the level's scenes held every tick, not only once it began: a level up after the match was made
@@ -356,7 +363,7 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
             }
         }
 
-        if (_game.World.Player is { } own)
+        if (_game.World.LevelProjectileRig is { } own)
         {
             Add(HostEntity, own);
         }
@@ -670,6 +677,7 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
         _level.WriteBool(_game.World.Cutscenes is not null);
         _game.World.Cutscenes?.WriteRuns(_level);
         WritePickups(_level);
+        _game.World.LampDamage?.WriteLevel(_level);
         return _level.AsSpan().ToArray();
     }
 
@@ -865,6 +873,7 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
         }
 
         double moment = lag.AimedAt(commandTick, viewTick, fraction);
+        _game.World.LampDamage?.TraceTick = moment;
         if (_game.World.Soldiers is { } soldiers)
         {
             foreach (Player.SoldierView soldier in soldiers.SoldierViews)
@@ -890,6 +899,7 @@ public sealed partial class Igi1ReplicatedWorld : IReplicatedWorld
     // The soldiers and players put back where this tick has them.
     private void RestoreSoldiers()
     {
+        _game.World.LampDamage?.TraceTick = null;
         foreach ((Player.SoldierView soldier, Vector3d position, Matrix3f orientation) in _rewound)
         {
             soldier.PlaceAt(position, orientation);

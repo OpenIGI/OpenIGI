@@ -17,6 +17,11 @@ public static class HardcoreCVars
 {
     private const CVarOptions Rule = CVarOptions.Simulation;
 
+    /// <summary>Whether the game can carry a kit between missions under the recorded hardcore rules.</summary>
+    /// <param name="titleId">The game's id.</param>
+    /// <returns>True when this game's runs use the hardcore setting.</returns>
+    public static bool IsOfferedIn(string titleId) => Enabled.IsReadIn([titleId]);
+
     /// <summary>Whether the mission is played as part of a hardcore run.</summary>
     public static readonly BoolCVar Enabled = CVar.Bool(
         "g_hc", false, Rule,

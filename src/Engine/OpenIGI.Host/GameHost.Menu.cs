@@ -38,7 +38,7 @@ public sealed partial class GameHost
     /// <para>
     /// The renderers are built against the preview's OWN resource registry and file system, because a
     /// <see cref="IWorldPresenter"/> resolves models and textures through the registry it was given for as
-    /// long as it lives, and the sky reads through the file system whose <c>MISSION:</c> alias points at
+    /// long as it lives, and the sky reads through the file system whose mission alias points at
     /// this level. Holding the preview keeps both alive; dropping it drops the whole context.
     /// </para>
     /// <para>
@@ -64,23 +64,9 @@ public sealed partial class GameHost
             lapStart = now;
         }
 
+        // The menu owns the backdrop. Only promotion installs its world on the playing mission.
         _scene = preview.Scene;
-        _mission.Solids = preview.Solids;
-        _mission.Spins = preview.Spins;
-        _mission.Models = preview.Models;
         _timeOfDay.Sun = preview.Sun;
-
-        _mission.Terrain = preview.Mission.Terrain is { IsUsable: true } standable ? standable : null;
-
-        // A title whose ground is inside the level hands it over with the walk; one whose ground came
-        // with the mission stands on the terrain itself.
-        _mission.Ground = preview.Ground ?? _mission.Terrain;
-
-        // Nobody stands in a backdrop, and the previous mission's player must not be left holding a scene
-        // that has just been replaced.
-        _mission.ForgetPlayer();
-        _titleFeatures = null;
-        _playerMode = false;
 
         // The outgoing backdrop's renderer owns a level's worth of GL textures, and a backdrop is now
         // replaced every time the player settles on a different mission rather than once per game. Dropping
@@ -96,10 +82,10 @@ public sealed partial class GameHost
 
             // The backdrop turns its fans too, and a promoted mission keeps this very renderer, so
             // setting it here is what makes the mission behave the same whichever way it was entered.
-            _world.Spins = _mission.Spins;
+            _world.Spins = preview.PreparedWorld.Result.Spins;
 
             // And culls as the mission does, for the same reason.
-            _world.Visibility = preview.Visibility;
+            _world.Visibility = preview.PreparedWorld.Result.Visibility;
         }
 
         // Decoded on the pool while this backdrop was being built, so the capture below uploads rather
@@ -125,7 +111,10 @@ public sealed partial class GameHost
         // routes were asking different questions of the same title.
         _terrain?.Dispose();
         _terrain = _presentation.Presenters.Create<GroundPresentationRequest, ITerrainPresenter>(
-            new GroundPresentationRequest(_device, preview.LevelRoot, preview.Resources, _logger));
+            new GroundPresentationRequest(_device, preview.LevelRoot, preview.Resources, _logger)
+            {
+                Geometry = preview.PreparedWorld.Result.Geometry,
+            });
 
         _terrain ??= preview.TerrainSurface is { } surface
             ? _presentation.Presenters.Create<TerrainPresentationRequest, ITerrainPresenter>(new TerrainPresentationRequest(
@@ -155,16 +144,27 @@ public sealed partial class GameHost
         // loads them the way a cold start does, and the pipeline's first sight of a skinned mesh falls
         // under the warm-up's hold instead.
         _menuBackdrop.ReleaseSoldiers();
-        if (!BackdropLite)
+        if (!BackdropLite && _mission is IMissionSoldiers actors)
         {
-            ISoldierBodies? soldiers = _presentation.Presenters.Create<SoldierPresentationRequest, ISoldierBodies>(
-                new SoldierPresentationRequest(_device, preview.Resources, _logger, _mission.MagicObjects, _detailMaps));
-            _menuBackdrop.ArmSoldiers(soldiers);
-            soldiers?.Load(
-                preview.Mission,
-                preview.LevelRoot,
-                preview.Mission.Terrain is { IsUsable: true } standing ? standing : null,
-                preview.Solids.Caster());
+            ISoldierRoster roster = actors.PrepareSoldiers(
+                preview.Mission, preview.LevelRoot, preview.Ground, preview.Solids.Caster(), _logger);
+            ISoldierBodies? soldiers = null;
+            try
+            {
+                soldiers = _presentation.Presenters.Create<SoldierPresentationRequest, ISoldierBodies>(
+                    new SoldierPresentationRequest(_device, preview.Resources, _logger, _mission.MagicObjects, _detailMaps)
+                    {
+                        Roster = roster,
+                    });
+                soldiers?.Present(preview.Mission);
+                _menuBackdrop.ArmSoldiers(roster, soldiers);
+            }
+            catch
+            {
+                soldiers?.Dispose();
+                roster.Dispose();
+                throw;
+            }
         }
 
         Lap("soldiers");
@@ -176,12 +176,7 @@ public sealed partial class GameHost
             ? null
             : new MissionArming(preview.MissionId, preview.Scene, _world, _logger);
 
-        // The preview's OWN registry, not the session's. The two halves of this request have to describe
-        // the same installation: preview.FileSystem carries the MISSION alias the backdrop's level bound,
-        // and the session registry is reading through a file system that has no such alias while the menu
-        // is up. Project I.G.I.'s sky never noticed because it reads its layers through the file system
-        // directly; the sequel's resolves them as resources, so it asked for MISSION:... and got a fatal
-        // "device not present" -- which took the process down the first time a backdrop was built for it.
+        // Keep both lookups on the preview. Only its virtual file system has the correct mission alias here.
         _sky?.Dispose();
         _sky = _presentation.Presenters.Create<SkyPresentationRequest, ISkyPresenter>(
             new SkyPresentationRequest(
@@ -268,8 +263,7 @@ public sealed partial class GameHost
         MenuCameraLibrary cameras = MenuCameraLibrary.Load(
             Path.Combine(AppContext.BaseDirectory, "Assets", "menu-cameras.json"), _logger);
 
-        using var loader = new MissionPreviewLoader(
-            _gamePath, _missions, _mission.MagicObjects, _baked.ProbeCache, cameras, _previewContext, _logger, _work);
+        using MissionPreviewLoader loader = CreatePreviewLoader(cameras);
         var entries = new List<ShowcasePointFile.Entry>();
 
         foreach (MissionDescriptor descriptor in _missions.InCampaignOrder())

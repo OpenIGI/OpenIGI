@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.World;
 
@@ -27,10 +28,10 @@ namespace OpenIGI.Game.Igi2.World;
 public static class Igi2SplineObject
 {
     /// <summary>The task type that owns a run of waypoints.</summary>
-    public const string SplineType = "SplineObj";
+    public const string SplineType = WorldScene.SplineObjType;
 
     /// <summary>The task type of one waypoint on that run.</summary>
-    public const string WaypointType = "SplineObjWaypoint";
+    public const string WaypointType = WorldScene.SplineWaypointType;
 
     /// <summary>The type name a generated segment is reported under.</summary>
     /// <remarks>
@@ -59,7 +60,7 @@ public static class Igi2SplineObject
         List<Waypoint> waypoints = [];
         foreach (GameTask child in spline.Children)
         {
-            if (string.Equals(child.Type.Name, WaypointType, StringComparison.Ordinal)
+            if (PlacementTaskTypes.KindOf(child) == PlacementKind.Waypoint
                 && Waypoint.TryRead(child, out Waypoint waypoint))
             {
                 waypoints.Add(waypoint);

@@ -14,26 +14,14 @@ using OpenIGI.Rendering;
 
 namespace OpenIGI.Host.Services;
 
-/// <summary>What the world's effects read of the host: the title's own mission, whose impact effects it draws.</summary>
-internal interface IWorldEffectsHost
-{
-    /// <summary>Gets the title's own mission, which its impact presenter draws.</summary>
-    IMissionGameplay Gameplay { get; }
-
-    /// <summary>Empties the title's own impact effects, and tells them how many frames the blood mist has.</summary>
-    /// <param name="mistFrames">The mist's frame count.</param>
-    void ResetTitleImpacts(int mistFrames);
-}
-
 /// <summary>
 /// The world's effects: the impact bursts, the original's own dust, chips and blood, the fireball, and the smoke rockets and
 /// blasts leave -- loaded with a mission, stepped on the fixed tick, drawn over the lit scene, and released with it.
 /// </summary>
 /// <param name="device">The device the effects are uploaded to and drawn with.</param>
 /// <param name="logger">Where load problems and the test commands report.</param>
-/// <param name="host">The title's own mission, whose impact effects are drawn among the rest.</param>
 /// <param name="work">Where the bomb's breaks are worked out, beside the frame.</param>
-internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger, IWorldEffectsHost host, IWorkScheduler work) : IHostService
+internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger, IWorkScheduler work) : IHostService
 {
     // The stream the rockets' smoke puffs draw their drift and life from: the remaster's own, never the level's. How many puffs
     // there are follows the effects' quality and whether the smoke's sprite loaded, so a draw from the level's stream here would
@@ -57,12 +45,14 @@ internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger
 
     /// <summary>Loads a mission's effects.</summary>
     /// <param name="mission">The mission, whose packs hold the fireball and chip models.</param>
+    /// <param name="gameplay">The mission whose impact state the presenter reads.</param>
     /// <param name="presenters">The title's presenters, which draw its impact effects.</param>
     /// <param name="resources">The mission's resources.</param>
     /// <param name="fileSystem">The game's files, which hold the effect sprites.</param>
-    public void Load(LoadedMission mission, PresenterRegistry presenters, ResourceRegistry resources, VirtualFileSystem fileSystem)
+    public void Load(LoadedMission mission, IMissionGameplay gameplay, PresenterRegistry presenters, ResourceRegistry resources, VirtualFileSystem fileSystem)
     {
         ArgumentNullException.ThrowIfNull(mission);
+        ArgumentNullException.ThrowIfNull(gameplay);
         ArgumentNullException.ThrowIfNull(presenters);
 
         // The bursts where rounds land. Cheap when off: r_impact_particles 0 spawns nothing, and an empty pool
@@ -75,9 +65,8 @@ internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger
         // still stamps its splashes, but no drop or mist is seen.
         _retailImpacts?.Dispose();
         _retailImpacts = presenters.Create<MissionEffectsRequest, IMissionImpactView>(
-            new MissionEffectsRequest(device, resources, fileSystem, host.Gameplay));
+            new MissionEffectsRequest(device, resources, fileSystem, gameplay));
         int impactModels = _retailImpacts?.Load(mission) ?? 0;
-        host.ResetTitleImpacts(_retailImpacts?.MistFrameCount ?? 1);
         if (_retailImpacts is not { SpritesAvailable: true } impacts)
         {
             logger.Warning(
@@ -123,7 +112,6 @@ internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger
         Particles = null;
         _retailImpacts?.Dispose();
         _retailImpacts = null;
-        host.ResetTitleImpacts(1);
         _explosions?.Dispose();
         _explosions = null;
         _smoke?.Dispose();
@@ -151,7 +139,6 @@ internal sealed class WorldEffects(IGraphicsDevice device, IOpenIgiLogger logger
     {
         Particles = null;
         _retailImpacts = null;
-        host.ResetTitleImpacts(1);
         _explosions = null;
         _smoke = null;
         _bombParticles = null;

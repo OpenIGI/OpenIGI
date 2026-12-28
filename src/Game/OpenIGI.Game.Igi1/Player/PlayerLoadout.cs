@@ -106,9 +106,8 @@ public sealed class PlayerLoadout
     /// <returns><see langword="false"/> when no <c>HumanPlayer</c> task was built.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// The weapon task classes have no implementation in this port, so they load as plain
-    /// <see cref="DeclaredTask"/>s carrying their parameters. That is enough to read the loadout — and
-    /// it means this works without any of them being registered.
+    /// Equipment is stored as named fields on the player's children. A script-only record and a
+    /// registered handler can both supply an item ID, slot and amount through the same schema.
     /// </remarks>
     public static bool TryRead(GameTask root, out PlayerLoadout? loadout)
     {
@@ -126,12 +125,10 @@ public sealed class PlayerLoadout
 
         foreach (GameTask child in player.Children)
         {
-            if (child is DeclaredTask declared
-                && declared.TryGetValue(IdParameter, out object? raw)
-                && raw is string id
+            if (child.TryGetScriptValue<string>(IdParameter, out var id)
                 && id.StartsWith(AmmoIdPrefix, StringComparison.Ordinal))
             {
-                ammunition.Add(new LoadoutAmmo(id, Integer(declared, AmmoParameter)));
+                ammunition.Add(new LoadoutAmmo(id, Integer(child, AmmoParameter)));
             }
         }
 
@@ -167,12 +164,10 @@ public sealed class PlayerLoadout
         List<LoadoutWeapon> weapons = [];
         foreach (GameTask child in owner.Children)
         {
-            if (child is DeclaredTask declared
-                && declared.TryGetValue(IdParameter, out object? raw)
-                && raw is string id
+            if (child.TryGetScriptValue<string>(IdParameter, out var id)
                 && id.StartsWith(WeaponIdPrefix, StringComparison.Ordinal))
             {
-                weapons.Add(new LoadoutWeapon(declared.Type.Name, id, Integer(declared, SlotParameter)));
+                weapons.Add(new LoadoutWeapon(child.Type.Name, id, Integer(child, SlotParameter)));
             }
         }
 
@@ -195,31 +190,19 @@ public sealed class PlayerLoadout
                 Weapons.Select(w => w.WeaponId[WeaponIdPrefix.Length..])
                     .Concat(Ammunition.Select(a => $"{a.Count}x{a.AmmoId[AmmoIdPrefix.Length..]}")));
 
-    private static int Integer(DeclaredTask task, string parameter) =>
-        task.TryGetValue(parameter, out object? value) && value is IConvertible convertible
+    private static int Integer(GameTask task, string parameter) =>
+        task.TryGetScriptValue(parameter, out object? value) && value is IConvertible convertible
             ? convertible.ToInt32(null)
             : 0;
 
-    private static GameTask? FindPlayer(GameTask task)
+    private static GameTask? FindPlayer(GameTask root)
     {
-        foreach (GameTask child in task.Children)
+        if (!root.HasTree)
         {
-            // The concrete type when the player types are registered, the declared one when they are
-            // not - a level's loadout reads either way.
-            if (child is HumanPlayerTask
-                || (child is DeclaredTask declared
-                    && string.Equals(declared.Type.Name, "HumanPlayer", StringComparison.Ordinal)))
-            {
-                return child;
-            }
-
-            GameTask? found = FindPlayer(child);
-            if (found is not null)
-            {
-                return found;
-            }
+            return null;
         }
 
-        return null;
+        root.Tree.Types.TryGet(PlayerTaskTypes.HumanPlayer, out TaskType? playerType);
+        return root.Descendants().FirstOrDefault(task => task is HumanPlayerTask || task.Type == playerType);
     }
 }

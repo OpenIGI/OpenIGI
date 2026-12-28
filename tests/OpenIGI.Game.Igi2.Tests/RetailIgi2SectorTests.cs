@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.World;
+using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Igi2.World;
 using OpenIGI.TestSupport;
 using Xunit;
@@ -9,6 +10,11 @@ namespace OpenIGI.Game.Igi2.Tests;
 /// <summary>The sector objects an I.G.I. 2 level places -- each building's shell and its rooms -- and what a portal leads to.</summary>
 public sealed class RetailIgi2SectorTests
 {
+    private const int AuthoredBuildings = 491;
+    private const int MarkerBuildings = 3;
+    private const int AttachedRooms = 375;
+    internal const int ShippedSectors = AuthoredBuildings - MarkerBuildings + AttachedRooms;
+
     /// <summary>Every sector's portal records index within the model that holds them.</summary>
     /// <remarks>
     /// The layouts are the sequel's own symbols — <c>Mesh3D_Portal_t</c> at 20 bytes,
@@ -60,8 +66,7 @@ public sealed class RetailIgi2SectorTests
             }
         }
 
-        // 491 shells and 375 rooms.
-        Assert.Equal(866, sectors);
+        Assert.Equal(ShippedSectors, sectors);
         Assert.Equal(1881, portals);
 
         // A portal is NOT always a quad, and NOT always a triangle fan. The quad is merely the commonest
@@ -87,12 +92,23 @@ public sealed class RetailIgi2SectorTests
     public void A_building_is_a_shell_and_its_rooms()
     {
         int buildings = 0;
+        int markers = 0;
         int withRooms = 0;
         int rooms = 0;
 
         foreach (Igi2Level level in Igi2Level.All())
         {
             Igi2SectorGraph graph = Graph(level);
+            // The editor stores three Building tasks with the disabled "none" model. Verify the
+            // identity of every real shell separately from its attached rooms.
+            GameTask[] authored = level.Root.Descendants()
+                .Where(task => task.Type.Name == Igi2SectorGraph.SectorObjectType)
+                .ToArray();
+            markers += authored.Count(Igi2Level.WearsNoModel);
+            Assert.Equal(
+                authored.Where(task => !Igi2Level.WearsNoModel(task)).Select(task => task.Id).Order(),
+                graph.Objects.Select(building => building.Shell.LevelId).Order());
+
             foreach (Igi2SectorObject building in graph.Objects)
             {
                 buildings++;
@@ -111,9 +127,10 @@ public sealed class RetailIgi2SectorTests
             }
         }
 
-        Assert.Equal(491, buildings);
+        Assert.Equal(MarkerBuildings, markers);
+        Assert.Equal(AuthoredBuildings, buildings + markers);
         Assert.Equal(230, withRooms);
-        Assert.Equal(375, rooms);
+        Assert.Equal(AttachedRooms, rooms);
     }
 
     /// <summary>A room's opening and its shell's opening of the same slot are one doorway, though not one polygon.</summary>

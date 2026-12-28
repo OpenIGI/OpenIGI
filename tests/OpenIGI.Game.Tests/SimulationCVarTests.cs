@@ -15,12 +15,14 @@ namespace OpenIGI.Game.Tests;
 /// inputs play differently under another player's settings.
 /// </summary>
 /// <remarks>Checked by reading the simulation assemblies' sources, because the rule is about reads nobody has written yet.</remarks>
+[Collection(ExperienceSettings.Name)]
 public sealed partial class SimulationCVarTests
 {
     // The containers whose variables the simulation may read.
     private static readonly Type[] Containers =
     [
-        typeof(GameplayCVars), typeof(ModernAimCVars), typeof(AdsTuningCVars), typeof(PlayerCheatCVars), typeof(CoopCVars),
+        typeof(GameplayCVars), typeof(Igi1GameplayCVars), typeof(Igi2GameplayCVars),
+        typeof(ModernAimCVars), typeof(AdsTuningCVars), typeof(PlayerCheatCVars), typeof(CoopCVars),
         typeof(NetCVars), typeof(LanguageCVars), typeof(AudioCVars), typeof(PlayerControlCVars), typeof(OpenIGI.Game.Modifiers.ModifierCVars),
     ];
 
@@ -30,8 +32,8 @@ public sealed partial class SimulationCVarTests
         ["AudioCVars.Preset"] = "names which file a death cry plays; the draw that picks it is the same either way",
         ["GameplayCVars.CloseCombatSlowMotion"] = "only scales real time between simulation ticks in single player",
         ["GameplayCVars.CloseCombatWindowSeconds"] = "sets the real-time duration of slow motion without changing the tick count",
-        ["GameplayCVars.Igi1Saves"] = "offers the save menus; a recorded run that loads a save is no longer ranked anyway",
-        ["GameplayCVars.ImpactSounds"] = "only whether a round's landing is played; its picks are drawn either way",
+        ["Igi1GameplayCVars.Saves"] = "offers the save menus, and loading a save already disqualifies a run",
+        ["Igi1GameplayCVars.ImpactSounds"] = "the same random picks are made whether or not a round's landing is played",
         ["ModifierCVars.HeadshotSlowMotion"] = "only how fast the host's clock brings the ticks; what each does is the same",
         ["ModifierCVars.NoHud"] = "only whether the HUD is drawn",
         ["NetCVars.ShotLog"] = "logs the shots a server resolved",
@@ -127,6 +129,6 @@ public sealed partial class SimulationCVarTests
         throw new DirectoryNotFoundException("The tests run outside the repository.");
     }
 
-    [GeneratedRegex(@"\b(GameplayCVars|ModernAimCVars|AdsTuningCVars|PlayerCheatCVars|CoopCVars|NetCVars|LanguageCVars|AudioCVars|PlayerControlCVars|ModifierCVars)\.[A-Z]\w*")]
+    [GeneratedRegex(@"\b((?:Igi[12])?GameplayCVars|ModernAimCVars|AdsTuningCVars|PlayerCheatCVars|CoopCVars|NetCVars|LanguageCVars|AudioCVars|PlayerControlCVars|ModifierCVars)\.[A-Z]\w*")]
     private static partial Regex Read();
 }

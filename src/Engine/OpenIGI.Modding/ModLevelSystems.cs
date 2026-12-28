@@ -69,8 +69,14 @@ public sealed class ModLevelSystems<TBuild>
         return this;
     }
 
+    internal void BeforeAI(string name, Action<LevelBuild> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        _edits.BeforeAI(new LevelSystem<LevelBuild>(name, Contain(name, build)));
+    }
+
     // The mod's work, run so that its failure is the mod's alone: logged, and the level brought up without it.
-    private Action<TBuild> Contain(string name, Action<TBuild> build) => level =>
+    private Action<T> Contain<T>(string name, Action<T> build) where T : LevelBuild => level =>
     {
         try
         {

@@ -249,16 +249,13 @@ public sealed class Igi1SmokePlumes
     {
         ArgumentNullException.ThrowIfNull(root);
         Igi1SmokePlumes plumes = new();
-        foreach (GameTask task in root.Descendants())
+        foreach (DeclaredTask smoke in root.DescendantsOfType(Igi1SmokeTask.TypeName).OfType<DeclaredTask>())
         {
-            if (task is DeclaredTask declared && string.Equals(declared.Type.Name, "Smoke", StringComparison.Ordinal))
-            {
-                Igi1SmokePlume plume = new(declared);
-                plumes._plumes.Add(plume);
+            Igi1SmokePlume plume = new(smoke);
+            plumes._plumes.Add(plume);
 
-                // 0x437CA0: Smoke_N.vGenerateFactor is the plume's own rate, which a level's script may turn up or down.
-                variables?.BindReal(declared, "vGenerateFactor", () => plume.GenerateFactor, value => plume.GenerateFactor = value);
-            }
+            // Smoke_N.vGenerateFactor is the plume's own rate, which the script can change.
+            variables?.BindReal(smoke, "vGenerateFactor", () => plume.GenerateFactor, value => plume.GenerateFactor = value);
         }
 
         return plumes;

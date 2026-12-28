@@ -246,8 +246,7 @@ public sealed class MissionObjectiveRuntimeTests
         Assert.Empty(runtime.Log);
     }
 
-    [Fact]
-    public void ClearMessagesEmptiesEverySlotAndFinishesTheAuthoredMessages()
+    private static (GameLoop Loop, MissionObjectiveRuntime Runtime) MissionWithStatusMessage()
     {
         GameLoop loop = new();
         OpenIGI.Game.Flow.Igi1LevelTaskTypes.RegisterFlow(loop.Types);
@@ -296,6 +295,70 @@ public sealed class MissionObjectiveRuntimeTests
 
         MissionObjectiveRuntime runtime = new(loop.Tasks.Root, loop.Variables);
         Assert.True(loop.Variables.TryWrite("StatusMessage_300.nTickSendt", QvmValue.FromInt32(-211)));
+        return (loop, runtime);
+    }
+
+    [Fact]
+    public void A_longer_reading_window_does_not_change_the_authored_finish_tick()
+    {
+        var (loop, runtime) = MissionWithStatusMessage();
+        const int historyTicks = 90;
+        // The panel opens for nine ticks. The ninth character appears at tick 25, followed by a ten-second hold.
+        const int finishTick = 26 + (10 * 30);
+        for (int tick = 0; tick < finishTick; tick++)
+        {
+            runtime.Tick();
+            Assert.Single(runtime.MessagesWithHistory(historyTicks));
+        }
+        Assert.True(loop.Variables.TryRead("StatusMessage_300.isFinishedDisplay", out QvmValue live));
+        Assert.Equal(0, live.ToInt32());
+
+        runtime.Tick();
+        Assert.True(loop.Variables.TryRead("StatusMessage_300.isFinishedDisplay", out QvmValue finished));
+        Assert.Equal(1, finished.ToInt32());
+        Assert.True(loop.Variables.TryRead("StatusMessage_300.nFinishedDisplay", out QvmValue at));
+        Assert.Equal(finishTick, at.ToInt32());
+        for (int tick = 0; tick < historyTicks; tick++)
+        {
+            Assert.Empty(runtime.DisplayedMessages);
+            StatusMessageDisplay card = Assert.Single(runtime.MessagesWithHistory(historyTicks));
+            Assert.Equal("OBJECTIVE", card.Text);
+            Assert.Equal(card.Text.Length, card.RevealedCharacters);
+            runtime.Tick();
+        }
+        Assert.Empty(runtime.MessagesWithHistory(historyTicks));
+        Assert.True(loop.Variables.TryRead("StatusMessage_300.nTicksSinceFinishedDisplay", out QvmValue since));
+        Assert.Equal(historyTicks, since.ToInt32());
+    }
+
+    [Fact]
+    public void Expired_notifications_leave_every_slot_free_for_the_next_batch()
+    {
+        GameLoop loop = new();
+        MissionObjectiveRuntime runtime = new(loop.Tasks.Root, loop.Variables);
+        Assert.True(runtime.ShowTransientMessage("A", 0f));
+        Assert.True(runtime.ShowTransientMessage("B", 0f));
+        for (int tick = 0; tick < 11; tick++)
+        {
+            runtime.Tick();
+        }
+        Assert.Empty(runtime.DisplayedMessages);
+        Assert.Equal(["A", "B"], runtime.MessagesWithHistory(90).Select(message => message.Text));
+
+        for (int i = 0; i < MissionObjectiveRuntime.MessageSlotCount; i++)
+        {
+            Assert.True(runtime.ShowTransientMessage($"NEW {i}"));
+        }
+        Assert.False(runtime.ShowTransientMessage("OVERFLOW"));
+        Assert.Equal(runtime.DisplayedMessages.ToArray(), runtime.MessagesWithHistory(90).ToArray());
+        runtime.ClearMessages();
+        Assert.Empty(runtime.MessagesWithHistory(90));
+    }
+
+    [Fact]
+    public void ClearMessagesEmptiesEverySlotAndFinishesTheAuthoredMessages()
+    {
+        var (loop, runtime) = MissionWithStatusMessage();
         runtime.Tick();
         Assert.True(runtime.ShowTransientMessage("PICKEDUPWEAPONAK-47"));
         Assert.Equal(2, runtime.DisplayedMessages.Count());
@@ -305,6 +368,7 @@ public sealed class MissionObjectiveRuntimeTests
 
         // 0x485D20 finishes the owning task as the hold running out would; the unsent one is untouched.
         Assert.Empty(runtime.DisplayedMessages);
+        Assert.Empty(runtime.MessagesWithHistory(90));
         Assert.Equal(1, Read("StatusMessage_300.isFinishedDisplay"));
         Assert.Equal(Read("StatusMessage_300.nTickSendt") + 1, Read("StatusMessage_300.nFinishedDisplay"));
         Assert.Equal(0, Read("StatusMessage_300.nTicksSinceFinishedDisplay"));

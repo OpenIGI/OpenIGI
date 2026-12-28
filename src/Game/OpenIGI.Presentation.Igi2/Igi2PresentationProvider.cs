@@ -15,32 +15,9 @@ using OpenIGI.Presentation.Igi2.World;
 namespace OpenIGI.Presentation.Igi2;
 
 /// <summary>Builds the renderers I.G.I. 2 draws with.</summary>
-/// <remarks>
-/// <para>
-/// <b>Only what exists.</b> The sequel draws its placed world, its ground, its sky, its forests and water,
-/// and what its own player holds in front of its eyes (<see cref="CreateTitleViewModel"/>). Its title HUD draws weapon sights;
-/// the remaining HUD and map computer are pending. Every other factory is left at the interface's default of null, which the host
-/// reads as "this title does not present that pass" and skips.
-/// </para>
-/// <para>
-/// <b>Not here yet, and for one shared reason.</b> The forest and the water are read and culled and
-/// tessellated, and neither is wired: both need the mission's model packs and its own archives, and a
-/// <see cref="GroundPresentationRequest"/> carries the level tree and the resource registry alone. That
-/// is a seam to widen deliberately once, with both passes in front of it, rather than twice by halves.
-/// </para>
-/// <para>
-/// The world presenter itself is <c>WorldRenderer</c>, shared with Project I.G.I. It named no task type,
-/// no model id and no asset path, so it moved into the presentation layer and both titles draw through
-/// it; what differs is only how a level becomes placements, which is
-/// <see cref="OpenIGI.Game.Igi2.World.Igi2DrawableScene"/>'s job.
-/// </para>
-/// <para>
-/// The ground is registered for a <see cref="GroundPresentationRequest"/> rather than a
-/// <see cref="TerrainPresentationRequest"/>, because the latter carries a <c>TerrainSurface</c> built from
-/// Project I.G.I.'s chunked octree and the sequel's flat grid of <c>.thm</c> tiles produces no such thing.
-/// Given the level and a registry, this reads its own.
-/// </para>
-/// </remarks>
+/// <remarks>The shared world presenter draws the placements prepared by the game. Terrain, water
+/// and forest passes use the level's geometry. Standalone tools can also preview an isolated terrain
+/// from its task tree and a resource registry.</remarks>
 public sealed class Igi2PresentationProvider : ITitlePresentationProvider
 {
     /// <summary>Initializes a new instance of the <see cref="Igi2PresentationProvider"/> class.</summary>
@@ -78,7 +55,8 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     public PresenterRegistry Presenters { get; }
 
     /// <inheritdoc/>
-    private static ITitleHudPresenter? CreateTitleHud(in HudPresentationRequest request) => new OpenIGI.Presentation.Igi2.Hud.Igi2HudRenderer(request.Device, request.Logger);
+    private static ITitleHudPresenter? CreateTitleHud(in HudPresentationRequest request) =>
+        new OpenIGI.Presentation.Igi2.Hud.Igi2HudRenderer(request.Device, request.Logger) { Sounds = request.Sounds };
 
     /// <inheritdoc/>
     /// <remarks>The arms and the weapon in them, posed by the player's view; see <see cref="Igi2ViewModelRenderer"/>.</remarks>
@@ -96,11 +74,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
-    /// The sequel's sky is a typed <see cref="OpenIGI.Game.Igi2.World.FlatSkyTask"/> on the level tree, which is exactly
-    /// why this had to come behind the seam: the shared <c>SkyRenderer</c> finds its own by walking for a
-    /// <c>DeclaredTask</c> named <c>FlatSky</c>, and a title with a class for the type has no such node.
-    /// The host built that renderer directly, so until now I.G.I. 2 drew no sky at all and nothing said
-    /// so.
+    /// The typed sky supplies the camera-relative dome, its colour bands and mission textures.
     /// </para>
     /// <para>
     /// A level that declares no sky gets no presenter, so the host skips the pass rather than clearing
@@ -112,7 +86,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
         ArgumentNullException.ThrowIfNull(request.LevelRoot);
         ArgumentNullException.ThrowIfNull(request.Resources);
 
-        if (FindSky(request.LevelRoot) is not { } sky)
+        if (request.LevelRoot.Descendants().OfType<FlatSkyTask>().FirstOrDefault() is not { } sky)
         {
             return null;
         }
@@ -193,10 +167,10 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     /// a continuum, and every level lands firmly on one side of it.
     /// </para>
     /// </remarks>
-    public const float NightLuminance = 0.05f;
+    public const float NightLuminance = Igi2SceneAtmosphere.NightLuminance;
 
     /// <summary>The luminance above which a level is shown as full day.</summary>
-    public const float DayLuminance = 0.45f;
+    public const float DayLuminance = Igi2SceneAtmosphere.DayLuminance;
 
     /// <summary>How dark a level has to read before the cycle binds it by its night end.</summary>
     /// <remarks>
@@ -205,7 +179,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     /// map at 0.24 and a dim one at 0.03, and both are far nearer a dim DAY than a night -- bound by their
     /// night end they would open at midnight, which is not what they are.
     /// </remarks>
-    public const float NightBoundNightfall = 0.5f;
+    public const float NightBoundNightfall = Igi2SceneAtmosphere.NightBoundNightfall;
 
     /// <summary>The hour a night-bound level opens at: the darkest point of the cycle.</summary>
     /// <remarks>
@@ -223,7 +197,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     /// in the one way both of them hear.
     /// </para>
     /// </remarks>
-    public const float NightReferenceHour = 24f;
+    public const float NightReferenceHour = MissionSun.HoursPerDay;
 
     /// <summary>The daylight sun a night level would have authored, taken from the ones that did.</summary>
     /// <remarks>
@@ -251,13 +225,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
 
         // And the darkness is the sun's own, because that is where the sequel puts it. A level with no
         // Dirlight at all has no sun to be dark, so it reads as day rather than as pitch black.
-        float nightfall = 0f;
-        if (DirectionalLightSettings.TryRead(levelRoot, out DirectionalLightSettings sun))
-        {
-            float luminance = (sun.Colour.X * 0.2126f) + (sun.Colour.Y * 0.7152f) + (sun.Colour.Z * 0.0722f);
-            float day = Math.Clamp((luminance - NightLuminance) / (DayLuminance - NightLuminance), 0f, 1f);
-            nightfall = 1f - (day * day * (3f - (2f * day)));
-        }
+        float nightfall = Igi2SceneAtmosphere.Nightfall(DirectionalLightSettings.TryRead(levelRoot, out var sun) ? sun : null);
 
         // A level the sequel authors as a night is bound to the cycle by its NIGHT end, so the clock
         // sweeps it UP to a day rather than down from one it never had. See AuthoredNight.
@@ -272,13 +240,16 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
     }
 
     /// <inheritdoc/>
+    private static Igi2TerrainSurface TerrainFor(
+        IWorldGeometry? geometry, GameTask root, ResourceRegistry resources, IOpenIgiLogger logger) =>
+        geometry is Igi2WorldGeometry world ? world.Terrain : Igi2TerrainSurface.Build(root, resources, logger);
+
     private static ITerrainPresenter? CreateGround(in GroundPresentationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request.LevelRoot);
         ArgumentNullException.ThrowIfNull(request.Resources);
 
-        Igi2TerrainSurface surface = Igi2TerrainSurface.Build(
-            request.LevelRoot, request.Resources, request.Logger);
+        Igi2TerrainSurface surface = TerrainFor(request.Geometry, request.LevelRoot, request.Resources, request.Logger);
         if (surface.IsEmpty)
         {
             return null;
@@ -365,7 +336,9 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
         ArgumentNullException.ThrowIfNull(request.Resources);
         ArgumentNullException.ThrowIfNull(request.Models);
 
-        Igi2Forest forest = Igi2Forest.Build(request.LevelRoot, request.Resources, request.Logger);
+        Igi2Forest forest = request.Geometry is Igi2WorldGeometry geometry
+            ? geometry.Forest
+            : Igi2Forest.Build(request.LevelRoot, request.Resources, request.Logger);
         if (forest.IsEmpty)
         {
             return null;
@@ -416,7 +389,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
         }
 
         Dictionary<int, WaterTask> tasks = [];
-        foreach (WaterTask water in Waters(request.LevelRoot))
+        foreach (WaterTask water in request.LevelRoot.Descendants().OfType<WaterTask>())
         {
             tasks[water.Id] = water;
         }
@@ -427,7 +400,7 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
 
         // How shallow the water is reads the ground under it (Water_VertexFunction); the light is the level's sun
         // and the objects' ambient, as WaterRender_Draw hands them to the shader.
-        Igi2TerrainSurface ground = Igi2TerrainSurface.Build(request.LevelRoot, resources, logger);
+        Igi2TerrainSurface ground = TerrainFor(request.Geometry, request.LevelRoot, resources, logger);
         Vector3f ambient = Igi2SceneAtmosphere.TryRead(request.LevelRoot, out Igi2SceneAtmosphere air) ? air.ObjectAmbient : Vector3f.Zero;
         Igi2WaterLight light = Igi2FixedFunctionSun.TryRead(request.LevelRoot, out Igi2FixedFunctionSun sun)
             ? new Igi2WaterLight(sun.Direction, sun.Colour, ambient)
@@ -492,45 +465,4 @@ public sealed class Igi2PresentationProvider : ITitlePresentationProvider
         return cubes;
     }
 
-    /// <summary>Walks the level's water tasks.</summary>
-    private static IEnumerable<WaterTask> Waters(GameTask task)
-    {
-        foreach (GameTask child in task.Children)
-        {
-            if (child is WaterTask water)
-            {
-                yield return water;
-            }
-
-            foreach (WaterTask descendant in Waters(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
-
-
-    /// <summary>Finds the level's sky, if it declares one.</summary>
-    /// <remarks>
-    /// The first in the tree. No shipped level declares two, and a second would be a second backdrop
-    /// drawn over the first rather than anything meaningful.
-    /// </remarks>
-    private static OpenIGI.Game.Igi2.World.FlatSkyTask? FindSky(GameTask task)
-    {
-        foreach (GameTask child in task.Children)
-        {
-            if (child is OpenIGI.Game.Igi2.World.FlatSkyTask sky)
-            {
-                return sky;
-            }
-
-            if (FindSky(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
 }

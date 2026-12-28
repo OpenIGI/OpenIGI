@@ -45,7 +45,7 @@ public sealed partial class GameHost
     {
         _runOffer = null;
         if (replay.Result is not { Outcome: ReplayOutcome.Completed, Score: { } score }
-            || !_options.SavesUserFiles || _options.SimulationOnly || !ReplayCVars.Submit.Value)
+            || !_options.UsesPlayerServices || !ReplayCVars.Submit.Value)
         {
             return;
         }

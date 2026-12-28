@@ -19,6 +19,8 @@ public sealed record SoldierLoadedGroup(SoldierModelGroup Roster, string Model, 
 
 public sealed partial class SoldierSimulation
 {
+    internal IReadOnlyList<SoldierLoadedGroup> LoadedGroups { get; private set; } = [];
+
     /// <summary>Stands a level's soldiers: each the model, skeleton and stand animation its own task declares.</summary>
     /// <param name="mission">The packs the bodies and their animation sets are read from.</param>
     /// <param name="levelRoot">The level's tree, whose <see cref="HumanSoldierTask"/>s are stood.</param>
@@ -104,6 +106,8 @@ public sealed partial class SoldierSimulation
         _logger.Information(
             SoldierContext.LogCategory,
             $"{loaded.Sum(static group => group.Roster.Agents.Count)} soldier(s) over {loaded.Count} distinct (model, skeleton, animation) triple(s).");
+        WarmHitTestCaches();
+        LoadedGroups = loaded;
         return loaded;
     }
 
@@ -111,6 +115,10 @@ public sealed partial class SoldierSimulation
     public void Clear()
     {
         Roster.Clear();
+        LoadedGroups = [];
+        ForgetPlayers();
+        ForgetGroundSnaps();
+        ShotViewBlend = null;
         _context.ForgetHealth();
         _context.ForgetMarkerScales();
         BinocularDetected.Clear();

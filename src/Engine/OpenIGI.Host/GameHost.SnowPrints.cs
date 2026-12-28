@@ -88,7 +88,7 @@ public sealed partial class GameHost
         }
 
         _snowWalkers.Clear();
-        _soldiers?.Snapshot(_snowWalkers);
+        ActorRoster?.Snapshot(_snowWalkers);
         for (int i = 0; i < _snowWalkers.Count; i++)
         {
             SoldierSnapshot soldier = _snowWalkers[i];

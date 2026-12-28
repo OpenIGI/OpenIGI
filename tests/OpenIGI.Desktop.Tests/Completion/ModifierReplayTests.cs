@@ -56,7 +56,7 @@ public sealed class ModifierReplayTests : IDisposable
         string file = Path.Combine(_scratch, "run" + ReplayFile.Extension);
         File.WriteAllBytes(file, run.ToBytes());
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), simulationOnly: true, "-playreplay", file, "-lockstep", "-frames", "100000000");
         host.Start();
         for (int step = 0; step < 400_000 && !host.ReplayFinished && host.ReplayDivergedAt is null && host.Step(); step++)
         {
@@ -88,7 +88,7 @@ public sealed class ModifierReplayTests : IDisposable
         try
         {
             using RecordingGraphicsDevice device = new() { IsRecording = false };
-            GameHost host = _support.Host(
+            using GameHost host = _support.Host(
                 device,
                 new HeadlessGameWindow(),
                 fromMenu ? "-entrycam" : "-mission",

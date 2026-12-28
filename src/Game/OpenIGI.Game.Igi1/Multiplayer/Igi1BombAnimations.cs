@@ -75,7 +75,12 @@ public static class Igi1BombAnimations
             return [];
         }
 
-        return Igi2AttachedParts.Of(clip, (int)time, Igi2ClipRetarget.ToClipPose(pose, match, clip), BombKit.HeldModel);
+        // A prop without a bone is still visible relative to the parent in ordinary scene clips.
+        // During the plant the world takes over the charge when the arms release it.
+        bool released = animation == FirstPersonPlant
+            && Igi2AttachedParts.TryFind(clip, (int)time, Igi2AttachedParts.WeaponAttachName, out int bone, out _, out _)
+            && bone < 0;
+        return Igi2AttachedParts.Of(clip, (int)time, Igi2ClipRetarget.ToClipPose(pose, match, clip), released ? null : BombKit.HeldModel);
     }
 
     private static readonly Lazy<Dictionary<int, Igi2AnimationClip>> Clips = new(static () =>

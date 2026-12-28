@@ -32,10 +32,10 @@ namespace OpenIGI.Presentation.Igi1.World;
 /// </remarks>
 internal sealed partial class MapComputerRenderer : IMapComputerPresenter, IComputerFonts
 {
-    public const string LocalArchive = "LOCAL:computer/computer.res";
+    public const string LocalArchive = Igi1ComputerWorld.ComputerArchive;
 
     /// <summary>The level's menu archive, whose fonts the screens are written in (<c>MenuManager_FindFont</c>, <c>0x418E40</c>).</summary>
-    public const string MenuArchive = "LOCAL:menusystem/ingamemenu.res";
+    public const string MenuArchive = Igi1ComputerWorld.MenuArchive;
 
     private readonly IOpenIgiLogger _logger;
     private readonly Igi1Gameplay? _game;
@@ -95,11 +95,6 @@ internal sealed partial class MapComputerRenderer : IMapComputerPresenter, IComp
             if (fileSystem.Exists(MenuArchive))
             {
                 _menuResources.SetArchives(fileSystem.ReadArchive(MenuArchive));
-            }
-            if (_game is not null)
-            {
-                _game.ComputerWorld.Fonts = this;
-                _game.ComputerWorld.SpriteSizes = SpriteSize;
             }
 
             return true;
@@ -216,12 +211,6 @@ internal sealed partial class MapComputerRenderer : IMapComputerPresenter, IComp
         }
 
         _disposed = true;
-        if (_game is not null && ReferenceEquals(_game.ComputerWorld.Fonts, this))
-        {
-            _game.ComputerWorld.Fonts = null;
-            _game.ComputerWorld.SpriteSizes = null;
-        }
-
         _uiResources.Dispose();
         _menuResources.Dispose();
     }
@@ -265,9 +254,6 @@ internal sealed partial class MapComputerRenderer : IMapComputerPresenter, IComp
 
     // The boot box's own font (0x466240 loads LOCAL:computer/font3.fnt itself).
     private BitmapTextRenderer? ComputerFont(string name) => _uiResources.Font(name);
-
-    private (int Width, int Height) SpriteSize(string name) =>
-        _uiResources.Sprite(name) is { Asset.Frames.Count: > 0 } sprite ? (sprite.Asset.Frames[0].Width, sprite.Asset.Frames[0].Height) : (0, 0);
 
     private SpriteFrameRef? Frame(string name, int frame) =>
         _uiResources.Sprite(name) is { Asset.Frames.Count: > 0 } sprite

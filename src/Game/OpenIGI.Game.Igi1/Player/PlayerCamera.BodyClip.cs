@@ -88,7 +88,7 @@ public sealed partial class PlayerCamera
         bool busy = HandsOnBomb && rig is not null;
         if (_weaponActions.Tick(_weapons, _input, busy ? null : rig, _body, LocomotionState))
         {
-            PoseChanged = true;
+            PoseRevision++;
         }
 
         if (rig is null)
@@ -105,7 +105,7 @@ public sealed partial class PlayerCamera
 
             _armsPlanting = true;
             rig.SkipTo(Multiplayer.Igi1BombAnimations.FirstPersonTime(ModeClipTime));
-            PoseChanged = true;
+            PoseRevision++;
         }
         else if (_armsPlanting)
         {
@@ -115,7 +115,7 @@ public sealed partial class PlayerCamera
                 _ = _weaponActions.Play(rig, held, OpenIGI.Game.Weapons.WeaponAction.Stand);
             }
 
-            PoseChanged = true;
+            PoseRevision++;
         }
     }
 

@@ -35,7 +35,7 @@ public sealed class MissionSixHelicopterGuardTests : IDisposable
     public void The_helicopter_guard_rides_the_helicopter_away()
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "6", "-skipcutscene", "-lockstep", "-frames", "100000000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "6", "-skipcutscene", "-lockstep", "-frames", "100000000");
         host.Start();
         try
         {

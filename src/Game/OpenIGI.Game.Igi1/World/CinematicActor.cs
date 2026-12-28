@@ -37,7 +37,7 @@ public static partial class CinematicActor
 
     /// <summary>Vehicles whose child Humans inherit the ride (Heli / Plane / Train / Car).</summary>
     public static bool IsVehicle(GameTask task) =>
-        task is DeclaredTask declared && declared.Type?.Name is "Train" or "Heli" or "Plane" or "Car";
+        task is DeclaredTask && PlacementTaskTypes.RoleOf(task) == PlacementRole.Vehicle;
 
     /// <summary>Whether a ground contact with this task can parent a staged Human.</summary>
     /// <remarks>
@@ -56,7 +56,7 @@ public static partial class CinematicActor
     /// direct QVM children, which bypass the ground pass entirely).
     /// </remarks>
     public static bool IsMovingPlatform(GameTask task) =>
-        task is DeclaredTask declared && declared.Type?.Name is "Train" or "Car" or "Elevator";
+        task is DeclaredTask && PlacementTaskTypes.KindOf(task) is PlacementKind.Train or PlacementKind.Car or PlacementKind.Elevator;
 
     private static bool IsCutsceneContainer(string label) =>
         label.Contains("cutscene", StringComparison.OrdinalIgnoreCase)

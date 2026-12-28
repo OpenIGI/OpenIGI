@@ -286,7 +286,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
         // A mod has taken the view (MissionWorld.ViewTakeover): its eye, whatever else would have had it, with no
         // over-the-shoulder view and no aim taken from it. An eye that throws loses the view, and the player's own has it.
         // Not retail.
-        if (frame.PlayerMode && !mission.IsPlayerDead && TakenEye(mission, frame.Smooth ? frame.TickBlend : 1f, logger) is { } eyeTaken)
+        if (frame.PlayerMode && !mission.IsPlayerDead && TakenEye(mission.ModCamera, frame.Smooth ? frame.TickBlend : 1f, logger) is { } eyeTaken)
         {
             eye = eyeTaken;
             bodyEye = eye;
@@ -354,13 +354,13 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
     public (Vector3d OriginUnits, Vector3f Direction)? AimRay { get; private set; }
 
     /// <summary>Gets the eye a mod has taken the view with (<see cref="MissionWorld.ViewTakeover"/>), or <see langword="null"/> while none has.</summary>
-    /// <param name="mission">The mission.</param>
+    /// <param name="camera">The active visual extension.</param>
     /// <param name="blend">How far between the last two ticks the frame is drawn.</param>
     /// <param name="logger">Where an eye that throws is reported.</param>
     /// <returns>The eye; <see langword="null"/> when none has the view, or when its eye threw, which loses it the view.</returns>
-    internal static Camera3D? TakenEye(MissionWorld mission, float blend, IOpenIgiLogger logger)
+    internal static Camera3D? TakenEye(ModCamera camera, float blend, IOpenIgiLogger logger)
     {
-        if (mission.ViewTakeover is not { } taken)
+        if (camera.Current is not { } taken)
         {
             return null;
         }
@@ -370,7 +370,7 @@ internal sealed class Igi1Viewpoint(Igi1Gameplay gameplay, IOpenIgiLogger logger
             return eye;
         }
 
-        mission.ViewTakeover = null;
+        camera.Reject(taken);
         return null;
     }
 }

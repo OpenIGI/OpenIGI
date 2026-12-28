@@ -12,6 +12,7 @@ namespace OpenIGI.Game.Tests.Modifiers;
 /// same for everyone and ranks on its day's board; and a roguelite run's offers and layouts are its seed's. None of it touches
 /// the game's own settings, which other tests may be changing.
 /// </summary>
+[Collection(ExperienceSettings.Name)]
 public sealed class MissionModifierTests
 {
     private static readonly MissionModifiers Chaos = MissionModifiers.None with

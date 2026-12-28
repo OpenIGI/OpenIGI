@@ -50,7 +50,17 @@ public sealed class ModSession
             host.Add(new LevelSystem<TBuild>(name, static _ => { }));
         }
 
-        return Services.TryGet(out LevelSystemEdits? edits) ? [.. edits.Apply(host).Select(static s => s.Name)] : [.. hostSystems];
+        return [.. ApplyLevelEdits(host).Select(static s => s.Name)];
+    }
+
+    /// <summary>Applies this mod's shared and game-specific edits to a fresh list supplied by the test or title.</summary>
+    /// <typeparam name="TBuild">The level build the systems run on.</typeparam>
+    /// <param name="systems">The systems, including any title-defined <see cref="Game.Level.LevelSystems{TBuild}.MarkAiSetup"/> step.</param>
+    /// <returns>The same list, ready to inspect or run.</returns>
+    public LevelSystems<TBuild> ApplyLevelEdits<TBuild>(LevelSystems<TBuild> systems) where TBuild : LevelBuild
+    {
+        ArgumentNullException.ThrowIfNull(systems);
+        return Services.TryGet(out LevelSystemEdits? edits) ? edits.Apply(systems) : systems;
     }
 
     /// <summary>Raises a game event, as the game does, to the mod's listeners.</summary>

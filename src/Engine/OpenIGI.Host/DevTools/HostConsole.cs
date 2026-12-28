@@ -415,6 +415,7 @@ public sealed class HostConsole : IDisposable
         System.Variables.AnyChanged -= OnVariableChanged;
         GraphicsPresetRegistry.Default.PresetChanged -= OnPresetChanged;
         PlayerCheatCVars.CheatsEnabled.Changed -= OnCheatsEnabledChanged;
+        System.Dispose();
         _view.Dispose();
     }
 

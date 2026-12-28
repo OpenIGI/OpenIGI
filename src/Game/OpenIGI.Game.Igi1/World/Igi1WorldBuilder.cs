@@ -1,6 +1,7 @@
 using OpenIGI.Formats;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.World;
+using OpenIGI.Engine.Tasks;
 
 namespace OpenIGI.Game.Igi1.World;
 
@@ -21,6 +22,15 @@ namespace OpenIGI.Game.Igi1.World;
 public sealed class Igi1WorldBuilder : ITitleWorldBuilder
 {
     /// <inheritdoc/>
+    public MissionSun ReadMissionSun(GameTask levelRoot, int missionId)
+    {
+        bool night = SkyDomeColours.TryRead(levelRoot, out SkyDomeColours dome) && dome.IsNight;
+        // Nuclear Infiltration opens at dusk. The guards keep their night routine without a sky renderer.
+        float opening = missionId == 13 && night ? 19.6f : -1f;
+        return MissionSun.Bind(DirectionalLightSettings.TryRead(levelRoot, out var light) ? light : null, night, opening);
+    }
+
+    /// <inheritdoc/>
     public WorldBuildResult Build(in WorldBuildRequest request)
     {
         ArgumentNullException.ThrowIfNull(request.Mission);
@@ -30,10 +40,11 @@ public sealed class Igi1WorldBuilder : ITitleWorldBuilder
         WorldScene scene = WorldScene.Build(
             request.Mission, request.LevelRoot, request.Magic, request.Logger, request.VehiclePhysics, quirks.DestroyedModelArchiveName);
         LoadedMission mission = request.Mission;
+        Igi1WorldGeometry geometry = new(mission);
         ObjectCollisionIndex solids = ObjectCollisionIndex.Build(
             scene.Placements,
             AssetFormatProfile.Igi1.Collision,
-            name => mission.TryGetModel(name, out MefModel? model) ? model : null);
+            geometry.Models);
 
         // The sector cull reads the buildings' attach trees, which only the magic table expands; a walk without one placed
         // no rooms to cull.
@@ -44,7 +55,20 @@ public sealed class Igi1WorldBuilder : ITitleWorldBuilder
         Lazy<IReadOnlyDictionary<string, Igi1BodyRig>> rigs = new(() => Igi1ModelAnimator.Rigs(levelRoot));
         return new WorldBuildResult(
             scene, 0, 0, Solids: solids, Visibility: visibility, Models: mission.BindModel, Animators: (model, name) => Igi1ModelAnimator.For(model, mission, name, rigs.Value),
-            AnimationFiles: file => Igi1ModelAnimator.PreviewFile(file, mission, rigs.Value));
+            AnimationFiles: file => Igi1ModelAnimator.PreviewFile(file, mission, rigs.Value))
+        {
+            Geometry = geometry,
+        };
+    }
+
+    private sealed class Igi1WorldGeometry(LoadedMission mission) : IWorldGeometry
+    {
+        public Func<string, MefModel?> Models => Find;
+
+        public string? MaterialTexture(string name, int slot) =>
+            mission.TryGetTextureName(name, slot, out string texture) ? texture : null;
+
+        private MefModel? Find(string name) => mission.TryGetModel(name, out MefModel? model) ? model : null;
     }
 
     /// <inheritdoc/>

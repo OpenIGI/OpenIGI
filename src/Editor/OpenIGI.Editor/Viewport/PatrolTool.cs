@@ -217,7 +217,7 @@ internal sealed class PatrolTool(MissionWorkspace workspace, IEditorHost host, F
             return _dragged is not null;
         }
 
-        if (workspace.Graphs.MoveNode(graphTask, Route.Waypoints[index].Node, MissionGraphs.ToLocalUnits(graphTask, ground)) is { } move)
+        if (workspace.Graphs.MoveNode(graphTask, Route.Waypoints[index].Node, workspace.Graphs.Coordinates.ToLocalUnits(graphTask, ground)) is { } move)
         {
             workspace.Execute(move);
         }
@@ -408,12 +408,12 @@ public void Draw(UiPainter painter, EditorTheme theme, ViewportProjector project
 
     private GraphDocument? Graph() => Soldier is { } soldier ? _paths.Graph(soldier) : null;
 
-    private static int? NodeNear(MissionTask graphTask, GraphDocument graph, Vector3d at)
+    private int? NodeNear(MissionTask graphTask, GraphDocument graph, Vector3d at)
     {
         (int Id, double Distance) best = (-1, double.MaxValue);
         foreach (GraphDocumentNode node in graph.Nodes.Where(static n => n.PositionRecord >= 0))
         {
-            double distance = Vector3d.Distance(MissionGraphs.ToWorldMetres(graphTask, node.Position), at);
+            double distance = Vector3d.Distance(workspace.Graphs.Coordinates.ToWorldMetres(graphTask, node.Position), at);
             if (distance < best.Distance)
             {
                 best = (node.Id, distance);
@@ -452,7 +452,7 @@ public void Draw(UiPainter painter, EditorTheme theme, ViewportProjector project
         for (int i = route.Waypoints.Count - 1; i >= 0; i--)
         {
             if (graph.Nodes.FirstOrDefault(n => n.Id == route.Waypoints[i].Node) is { PositionRecord: >= 0 } node
-                && projector.TryProject(MissionGraphs.ToWorldMetres(graphTask, node.Position) + new Vector3d(0, 0, 0.15), out UiVec2 screen)
+                && projector.TryProject(workspace.Graphs.Coordinates.ToWorldMetres(graphTask, node.Position) + new Vector3d(0, 0, 0.15), out UiVec2 screen)
                 && MathF.Sqrt(((screen.X - point.X) * (screen.X - point.X)) + ((screen.Y - point.Y) * (screen.Y - point.Y))) <= reach)
             {
                 return i;

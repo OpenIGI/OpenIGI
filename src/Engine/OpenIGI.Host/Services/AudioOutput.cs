@@ -3,7 +3,7 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Audio;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Vfs;
-using OpenIGI.Game.World;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Host.Audio;
 using OpenIGI.Scripting.Runtime;
 using System.Diagnostics;
@@ -31,7 +31,7 @@ internal sealed class AudioOutput(
     /// What every name game code says resolves to. Built once the script namespace exists, and reloaded per mission
     /// because a mission ships its own <c>sounds/sounds.qvm</c> on top of the shared one.
     /// </summary>
-    private SoundDefinitionRegistry? _definitions;
+    public MissionSoundCatalog? Catalog { get; private set; }
 
     /// <summary>Gets the device. Silent until it is opened, and silent for good where no backend opens.</summary>
     public IAudioDevice Device { get; private set; } = new NullAudioDevice();
@@ -206,14 +206,9 @@ internal sealed class AudioOutput(
     }
 
     /// <summary>Forgets the definitions, as the title changes.</summary>
-    /// <remarks>
-    /// They are loaded per mission from the title's own resources, and <see cref="MountMission"/> only builds a
-    /// registry when there is none -- so a registry carried across a switch would hand the incoming game the outgoing
-    /// one's names.
-    /// </remarks>
     public void ForgetDefinitions()
     {
-        _definitions = null;
+        Catalog = null;
         if (Sounds is not null)
         {
             Sounds.Definitions = null;
@@ -234,22 +229,10 @@ internal sealed class AudioOutput(
             return;
         }
 
-        Bank.MountDirectory(MissionLoader.CommonSoundDirectory);
-        Bank.MountDirectory(MissionLoader.MissionSoundDirectory);
-
-        // And the definitions that give those banked sounds their names. Game code says `ai_death_1`, which is a
-        // definition; the bank holds `AI_DEATH_01`. Without this every game-side sound resolves to nothing at all.
-        //
-        // Registered per mission, and not once at start-up: a second GameLoop is built for every mission the menu
-        // previews and one of them takes the session over, so the start-up namespace is NOT the one a promoted
-        // mission's scripts resolve against. Re-registering a name rebinds it rather than failing.
-        _definitions ??= new SoundDefinitionRegistry(logger);
-        _definitions.Register(natives);
-        _definitions.LoadForMission(resources, natives);
-
+        Catalog = MissionSoundCatalog.Load(Bank, resources, natives, logger);
         if (Sounds is not null)
         {
-            Sounds.Definitions = _definitions;
+            Sounds.Definitions = Catalog.Definitions;
         }
     }
 

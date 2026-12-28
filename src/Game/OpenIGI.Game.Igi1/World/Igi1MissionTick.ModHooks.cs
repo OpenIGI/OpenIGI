@@ -21,7 +21,11 @@ public sealed partial class Igi1MissionTick
             Contained.Run(host.Logger, ModLogCategory, "A mod's before-player update", mission.BeforePlayerUpdate[i], static run => run());
         }
 
-        OfferModPrompt(player);
+        if (FindModPrompt(mission, player, host.Logger) is { } offer)
+        {
+            PlayerInputFrame input = PlayerInputSampler.FromActions(host.TickInput.Held | host.TickInput.Pressed);
+            ActOnModPrompt(offer, player, input, host.Logger);
+        }
     }
 
     private void RunModsAtTickEnd()
@@ -29,16 +33,6 @@ public sealed partial class Igi1MissionTick
         for (int i = 0; i < mission.TickEnded.Count; i++)
         {
             Contained.Run(host.Logger, ModLogCategory, "A mod's tick end", mission.TickEnded[i], static run => run());
-        }
-    }
-
-    // The first prompt a mod offers, where the game shows none of its own; the use key going down acts on it before the
-    // player's update reads the same key, which then finds nothing of the game's to use.
-    private void OfferModPrompt(PlayerCamera player)
-    {
-        if (FindModPrompt(mission, player, host.Logger) is { } offer)
-        {
-            ActOnModPrompt(offer, player, PlayerInputSampler.SampleFrame(host.ViewInput, player.InputProfile), host.Logger);
         }
     }
 

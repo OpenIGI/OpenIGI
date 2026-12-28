@@ -72,6 +72,7 @@ public sealed class ResourceOverrides : IFileOverlay
     // free to rescan or swap a layer out of the frame. The lock covers the indexes only; the file read is
     // made outside it.
     private readonly Lock _gate = new();
+    private long _revision;
 
     // The merged answer: each path's winning candidate, from the enabled layers only.
     private Dictionary<string, Candidate> _files = new(StringComparer.OrdinalIgnoreCase);
@@ -131,7 +132,21 @@ public sealed class ResourceOverrides : IFileOverlay
     /// where they are, so flipping it back costs nothing and a folder somebody spent an hour building is
     /// never thrown away by a keypress.
     /// </remarks>
-    public bool Bypassed { get; set; }
+    public bool Bypassed
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Interlocked.Increment(ref _revision);
+            }
+        }
+    }
+
+    /// <summary>Gets the revision of the effective content layers, for rejecting work begun before a content change.</summary>
+    public long Revision => Volatile.Read(ref _revision);
 
     /// <summary>Gets or sets the paths no layer may stand in for while it is set, or <see langword="null"/> for none.</summary>
     /// <remarks>
@@ -139,7 +154,18 @@ public sealed class ResourceOverrides : IFileOverlay
     /// one is passed over while the session lasts, and what only changes the look -- a texture pack -- still comes through.
     /// Asked with the path as <see cref="OverridePath"/> makes it, an archived entry's by its archive's folder.
     /// </remarks>
-    public Func<string, bool>? Withheld { get; set; }
+    public Func<string, bool>? Withheld
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Interlocked.Increment(ref _revision);
+            }
+        }
+    }
 
     private bool IsWithheld(string relativePath) => Withheld is { } withheld && withheld(relativePath);
 
@@ -206,7 +232,13 @@ public sealed class ResourceOverrides : IFileOverlay
             }
 
             _files = Merge();
-            return Compare(previous, _files);
+            ScanResult result = Compare(previous, _files);
+            if (result.Moved)
+            {
+                Interlocked.Increment(ref _revision);
+            }
+
+            return result;
         }
     }
 
@@ -226,6 +258,7 @@ public sealed class ResourceOverrides : IFileOverlay
         lock (_gate)
         {
             _layers = [added, .. _layers.Where(existing => !string.Equals(existing.Id, layer.Id, StringComparison.OrdinalIgnoreCase))];
+            Interlocked.Increment(ref _revision);
         }
 
         return Rescan();
@@ -248,6 +281,7 @@ public sealed class ResourceOverrides : IFileOverlay
             }
 
             _layers = kept;
+            Interlocked.Increment(ref _revision);
         }
 
         result = Rescan();
@@ -286,6 +320,7 @@ public sealed class ResourceOverrides : IFileOverlay
             Dictionary<string, Candidate> previous = _files;
             _files = Merge();
             result = Compare(previous, _files);
+            Interlocked.Increment(ref _revision);
             return true;
         }
     }

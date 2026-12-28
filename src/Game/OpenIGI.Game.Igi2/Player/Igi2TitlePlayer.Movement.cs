@@ -16,7 +16,7 @@ public sealed partial class Igi2TitlePlayer
     {
         Human.Movement = choice.Movement;
         Human.Igi1Weight = choice.Weight;
-        Igi2MovementCompare compare = GameplayCVars.Igi2MovementCompare.Value;
+        Igi2MovementCompare compare = Igi2GameplayCVars.MovementCompare.Value;
         if (_movementShown is not null && compare != _compareShown)
         {
             ShowStatusText(compare == Igi2MovementCompare.Off ? $"{choice.Describe()} (settings)" : choice.Describe());

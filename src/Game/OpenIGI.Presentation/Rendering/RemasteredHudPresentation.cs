@@ -63,6 +63,9 @@ public static class RemasteredHudPresentation
         bool remasteredOpticsEnabled)
         => binocularsOpen ? !remasteredOpticsEnabled : !remasteredHudEnabled;
 
+    /// <summary>Keep a tactical card readable for three seconds after its authored display ends.</summary>
+    public const int TacticalMessageHistoryTicks = 3 * 30;
+
     /// <summary>Whether messages use the remaster's tactical-card presentation.</summary>
     public static bool UsesTacticalMessages(bool remasteredHudEnabled, bool tacticalMessagesEnabled)
         => remasteredHudEnabled && tacticalMessagesEnabled;

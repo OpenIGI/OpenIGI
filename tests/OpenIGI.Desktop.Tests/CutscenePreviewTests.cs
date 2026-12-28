@@ -30,7 +30,7 @@ public sealed class CutscenePreviewTests : IDisposable
     public void A_scene_plays_on_the_level_the_same_however_its_moments_are_reached()
     {
         using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", "1", "-lockstep", "-frames", "1000000");
+        using GameHost host = _support.Host(device, "-mission", "1", "-lockstep", "-frames", "1000000");
         host.Start();
         for (int i = 0; i < 100_000 && host.Mission().Cutscenes is null; i++)
         {

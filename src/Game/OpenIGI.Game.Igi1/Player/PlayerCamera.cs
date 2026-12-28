@@ -123,7 +123,6 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     private readonly PlayerLocomotion _locomotion;
     private ObjectCollisionIndex? _walls;
     private PlayerWeapons? _weapons;
-    private WeaponType? _drawnWeapon;
     private WorldInteractionRegistry? _interactions;
     private bool _mapComputerOpen;
 
@@ -370,16 +369,6 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// </remarks>
     public bool IsMountedStationaryGun => MountedStationaryGun is not null;
 
-    /// <summary>Gets whether the weapon in hand has changed since the model was last loaded.</summary>
-    /// <remarks>
-    /// Cycling weapons swaps the model as well as the animations, and the renderer holds the model — so
-    /// it needs telling. Cleared by <see cref="AcknowledgeWeaponChange"/>.
-    /// </remarks>
-    public bool WeaponChanged => !ReferenceEquals(_drawnWeapon, HeldWeaponType);
-
-    /// <summary>Records that the renderer has caught up with <see cref="HeldWeaponType"/>.</summary>
-    public void AcknowledgeWeaponChange() => _drawnWeapon = HeldWeaponType;
-
     /// <summary>Gives the player its weapon cycle and starts its weapon machine.</summary>
     /// <param name="weaponCycle">
     /// <c>DefineHumanPlayerWeaponCycle</c>'s ids, in order. It is what decides which weapon starts in
@@ -424,7 +413,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
         ResetOptics();
         _input.Reset();
         _firstPerson.UseRig(set);
-        PoseChanged = true;
+        PoseRevision++;
         SyncView();
     }
 
@@ -443,7 +432,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
             return false;
         }
 
-        PoseChanged = true;
+        PoseRevision++;
         return true;
     }
 
@@ -456,16 +445,9 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     /// <inheritdoc cref="PlayerFirstPersonView.HeldWeaponTertiary"/>
     public BoneAttachment? HeldWeaponTertiary => _firstPerson.HeldWeaponTertiary;
 
-    /// <summary>Gets whether the rig's pose has advanced since it was last acknowledged.</summary>
-    /// <remarks>
-    /// Only an advancing clip moves the bones — turning to look does not, because the object's own
-    /// rotation is applied at draw rather than baked into the pose. So a renderer that has to rebuild
-    /// something per pose can key off this rather than off the frame.
-    /// </remarks>
-    public bool PoseChanged { get; private set; } = true;
-
-    /// <summary>Clears <see cref="PoseChanged"/>.</summary>
-    public void AcknowledgePose() => PoseChanged = false;
+    /// <summary>Gets the revision of the first-person rig's pose.</summary>
+    /// <remarks>Each observer can compare its last sample independently. A tick may change the pose more than once.</remarks>
+    public long PoseRevision { get; private set; }
 
     // Binds the rig to the body; see PlayerFirstPersonView.Sync.
     private void SyncView() =>
@@ -602,7 +584,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
             PlayWeaponAction(held.Weapon, WeaponAction.Crouch);
         }
 
-        PoseChanged = true;
+        PoseRevision++;
     }
 
     /// <inheritdoc cref="PlayerFirstPersonView.HoldStill"/>
@@ -935,7 +917,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
         // 0x464BD0 runs whatever the locomotion state is, so a dip that began before the computer was
         // opened keeps playing out rather than freezing the view part-way down.
         _firstPerson.AdvanceKicks(_random.NextDouble);
-        PoseChanged = true;
+        PoseRevision++;
         SyncView();
         CaptureViewTickState();
         return close;
@@ -1171,7 +1153,7 @@ public sealed partial class PlayerCamera : IPlayerInteractionHost, IWeaponWheelP
     // The interaction driver's view of this player.
     PlayerWeapons? IPlayerInteractionHost.Weapons => _weapons;
     void IPlayerInteractionHost.SyncView() => SyncView();
-    void IPlayerInteractionHost.MarkPoseChanged() => PoseChanged = true;
+    void IPlayerInteractionHost.MarkPoseChanged() => PoseRevision++;
     void IPlayerInteractionHost.DropViewTickPair() => _firstPerson.Pair.HasPair = false;
     WorldTraceCast? IPlayerInteractionHost.PlantTrace() => PlayerWorldTraces.Plant(_walls, TerrainTrace);
     void IPlayerInteractionHost.OnTaskActivated(int taskId) => TaskActivated?.Invoke(taskId);

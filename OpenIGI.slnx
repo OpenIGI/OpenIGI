@@ -5,6 +5,7 @@
     <Project Path="apps/OpenIGI.EditorMcp/OpenIGI.EditorMcp.csproj" />
     <Project Path="apps/OpenIGI.Launcher/OpenIGI.Launcher.csproj" />
     <Project Path="apps/OpenIGI.Server/OpenIGI.Server.csproj" />
+    <Project Path="apps/OpenIGI.Simulation.Composition/OpenIGI.Simulation.Composition.csproj" />
     <Project Path="apps/OpenIGI.Web/OpenIGI.Web.csproj">
       <Build Project="false" />
     </Project>
@@ -34,6 +35,7 @@
   <Folder Name="/src/Engine/">
     <Project Path="src/Engine/OpenIGI.Engine/OpenIGI.Engine.csproj" />
     <Project Path="src/Engine/OpenIGI.Host/OpenIGI.Host.csproj" />
+    <Project Path="src/Engine/OpenIGI.Sessions/OpenIGI.Sessions.csproj" />
     <Project Path="src/Engine/OpenIGI.Modding/OpenIGI.Modding.csproj" />
     <Project Path="src/Engine/OpenIGI.Modding.Loader/OpenIGI.Modding.Loader.csproj" />
     <Project Path="src/Engine/OpenIGI.Modding.Presentation/OpenIGI.Modding.Presentation.csproj" />
@@ -98,6 +100,8 @@
     <Project Path="tests/OpenIGI.Game.Igi1.Tests/OpenIGI.Game.Igi1.Tests.csproj" />
     <Project Path="tests/OpenIGI.Game.Igi2.Tests/OpenIGI.Game.Igi2.Tests.csproj" />
     <Project Path="tests/OpenIGI.Game.Tests/OpenIGI.Game.Tests.csproj" />
+    <Project Path="tests/OpenIGI.Server.Tests/OpenIGI.Server.Tests.csproj" />
+    <Project Path="tests/OpenIGI.Simulation.Tests/OpenIGI.Simulation.Tests.csproj" />
     <Project Path="tests/OpenIGI.Input.Tests/OpenIGI.Input.Tests.csproj" />
     <Project Path="tests/OpenIGI.Launcher.Tests/OpenIGI.Launcher.Tests.csproj" />
     <Project Path="tests/OpenIGI.Modding.SampleMod/OpenIGI.Modding.SampleMod.csproj" />

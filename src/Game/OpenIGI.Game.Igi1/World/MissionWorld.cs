@@ -1,5 +1,8 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Engine.Tasks;
 using OpenIGI.Engine.Titles;
+using OpenIGI.Formats.Animation;
 using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.Player;
@@ -13,7 +16,7 @@ namespace OpenIGI.Game.Igi1.World;
 /// Project I.G.I.'s played mission: the shared mission state, and the player's rig, the soldiers' simulation, the guards'
 /// rounds, the ambience and the title's own tables.
 /// </summary>
-public sealed class MissionWorld : MissionState, IInspectableMission
+public sealed class MissionWorld : MissionState, IInspectableMission, IMissionSoldiers
 {
     /// <summary>Initializes a new instance of the <see cref="MissionWorld"/> class.</summary>
     public MissionWorld()
@@ -63,6 +66,9 @@ public sealed class MissionWorld : MissionState, IInspectableMission
 
     /// <summary>Gets or sets what can be destroyed.</summary>
     public DestructibleObjectRegistry? Destructibles { get; set; }
+
+    /// <summary>Gets or sets the level's breakable lamp glass and frame removals.</summary>
+    public Igi1LampDamage? LampDamage { get; set; }
 
     /// <summary>Gets or sets the security cameras.</summary>
     public SecurityCameraRegistry? SecurityCameras { get; set; }
@@ -149,10 +155,22 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <inheritdoc/>
     public override void ReleaseRuntimes()
     {
+        Computer?.ReleaseLevel();
         Objectives?.Release();
         Objectives = null;
+        EventWatch = null;
         Cutscenes = null;
         SecurityCameras = null;
+        TopRankSeconds = null;
+        CurrentEnemy = null;
+        GuardRounds = null;
+        SmokePlumes = null;
+        Ambience = null;
+        AmbienceListener = null;
+        MapLogic = null;
+        MapWorld = null;
+        MineFields = [];
+        MineFieldExpressions = null;
         base.ReleaseRuntimes();
     }
 
@@ -198,7 +216,7 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     protected override IEnumerable<ILevelReset?> LevelParts =>
     [
         Elevators, Doors, Interactions, GunPickups, GenericPickups, AlarmSpeakers, Destructibles, SecurityCameras, RotatingObjects,
-        Objectives, RetailWorld as ILevelReset, _mineWaits, _mapLogicReset,
+        Objectives, LampDamage, RetailWorld as ILevelReset, _mineWaits, _mapLogicReset,
     ];
 
     private readonly MineFieldWaits _mineWaits;
@@ -242,7 +260,7 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// where its feet and eyes are and how it stands, which the mission's guards, areas and lifts read for the player's; or
     /// <see langword="null"/> while the rig is the player, or no player stands.
     /// </summary>
-    public IHumanBodyState? PlayerStandIn => Player is null && PlayerTask?.Body is { } body and not Igi1PlayerBody ? body : null;
+    public IHumanBodyState? PlayerStandIn => IncludesHost && Player is null && PlayerTask?.Body is { } body and not Igi1PlayerBody ? body : null;
 
     /// <summary>Gets or sets the world the original's physics objects step in: the cars, and the thrown grenades.</summary>
     public IRetailCarWorld? RetailWorld { get; set; }
@@ -250,8 +268,19 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <summary>Gets the missiles' own random stream, seeded once and drawn by every missile's smoke and wobble.</summary>
     public MissileRandom MissileStream { get; } = new();
 
-    /// <summary>Gets or sets the player's rig: its body, eyes, weapons and the impacts its rounds made, or <see langword="null"/> before a level places one.</summary>
-    public PlayerCamera? Player { get; set; }
+    // The level's authored HumanPlayer still supplies spawn and loadout data on a dedicated server.
+    // Only a participating host contributes a body to the simulation.
+    internal bool IncludesHost { get; set; } = true;
+
+    // Soldiers throw into the level's grenade pool. It keeps running even when there is no local player.
+    internal PlayerCamera? LevelProjectileRig { get; private set; }
+
+    /// <summary>Gets or sets the local player's rig, absent before placement and on a dedicated server.</summary>
+    public PlayerCamera? Player
+    {
+        get => IncludesHost ? LevelProjectileRig : null;
+        set => LevelProjectileRig = value;
+    }
 
     /// <summary>Gets a co-op session's other players, run after the mission's own each tick; empty when playing alone.</summary>
     public List<Multiplayer.Igi1NetworkPlayer> NetworkPlayers { get; } = [];
@@ -304,7 +333,7 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// Gets what mods run on each tick the player updates, just before the update: the place for a move of a mod's own to
     /// advance, with the player's controls still to be read. Empty unless a mod adds to it. <b>Not retail.</b>
     /// </summary>
-    /// <remarks>Not run on a tick the player does not update: dead, in a cutscene, at the map computer.</remarks>
+    /// <remarks>These callbacks belong to one level and skip ticks while dead, in a cutscene or at the map computer.</remarks>
     public List<Action> BeforePlayerUpdate { get; } = [];
 
     /// <summary>
@@ -313,13 +342,13 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// </summary>
     /// <remarks>
     /// Not the <c>LevelTicked</c> event: an event's subscribers only read, and the game plays the same without them, where
-    /// what runs here may change the level, such as giving the player his controls back.
+    /// what runs here may change the level, such as giving the player his controls back. The callbacks expire with the level.
     /// </remarks>
     public List<Action> TickEnded { get; } = [];
 
     /// <summary>
     /// Gets where mods offer the player a prompt: each is asked on every tick the player updates, and the first to offer one
-    /// is shown, when the game has none of its own there. Empty unless a mod adds to it. <b>Not retail.</b>
+    /// is shown, when the game has none of its own there. The sources expire with the level. <b>Not retail.</b>
     /// </summary>
     public List<Func<PromptOffer?>> PromptOffers { get; } = [];
 
@@ -330,7 +359,13 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// Gets or sets the player's view as a mod has taken it, or <see langword="null"/> while the player's own eye has it.
     /// <b>Not retail.</b>
     /// </summary>
-    public ViewTakeover? ViewTakeover { get; set; }
+    public ViewTakeover? ViewTakeover
+    {
+        get => ModCamera.Current;
+        set => ModCamera.Current = value;
+    }
+
+    internal ModCamera ModCamera { get; } = new();
 
     /// <summary>Gets or sets a value indicating whether a co-op session's partners have run this tick.</summary>
     public bool PartnersTicked { get; set; }
@@ -344,8 +379,7 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <summary>Gets or sets the title's animation triggers, the sounds the first-person clips name by event, or <see langword="null"/>.</summary>
     public AnimTriggerRegistry? AnimationTriggers { get; set; }
 
-    /// <summary>Gets the soldiers' presenter, which draws the simulation it carries, or <see langword="null"/> while none is up.</summary>
-    public ISoldierPresenter? SoldierPresenter { get; private set; }
+    ISoldierRoster? IMissionSoldiers.Roster => Soldiers;
 
     /// <summary>Gets or sets what tells the session's events what each tick changed, or <see langword="null"/> before a level is up.</summary>
     internal Igi1EventWatch? EventWatch { get; set; }
@@ -359,33 +393,51 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <summary>Clears the grenades, missiles and launcher rounds in flight, as <c>Game_CutsceneDelete</c> does.</summary>
     public void ClearTransientProjectiles()
     {
-        Player?.Grenades.Clear();
-        Player?.Missiles.Clear();
+        LevelProjectileRig?.Grenades.Clear();
+        LevelProjectileRig?.Missiles.Clear();
         VehicleMissiles.Clear();
-        Player?.M203.Clear();
+        LevelProjectileRig?.M203.Clear();
     }
 
-    /// <summary>Advances missiles fired by authored vehicles against the player's own body.</summary>
+    /// <summary>Advances missiles fired by authored vehicles against the nearest participating player.</summary>
     public void TickVehicleMissiles()
     {
-        if (Player is not { } player)
-        {
-            return;
-        }
         bool PlayerProbe(Vector3d from, Vector3d to, out HumanHit hit)
         {
             hit = default;
-            if (PlayerLife.Health.IsDead)
+            bool found = Player is { } own && !PlayerLife.Health.IsDead && Probe(own, null, from, to, out hit);
+            foreach (Multiplayer.Igi1NetworkPlayer partner in NetworkPlayers)
             {
-                return false;
+                if (!partner.IsDead && Probe(partner.Player, partner, from, to, out HumanHit contact)
+                    && (!found || contact.Distance < hit.Distance))
+                {
+                    found = true;
+                    hit = contact;
+                }
             }
-            if (Soldiers?.TryHitPlayerBody(from, to, player.Body.Position, player.Body.Yaw, out hit) == true)
+
+            return found;
+        }
+
+        bool Probe(PlayerCamera player, Multiplayer.Igi1NetworkPlayer? partner, Vector3d from, Vector3d to, out HumanHit hit)
+        {
+            if (partner is null && Soldiers?.TryHitPlayerBody(from, to, player.Body.Position, player.Body.Yaw, out hit) == true)
             {
                 return true;
             }
+
+            if (partner is not null && Soldiers is { } soldiers
+                && soldiers.TryCastPartnerBody(partner, from, to, player.Body.Position, player.Body.Yaw, out IReadOnlyList<HumanBodyCrossing> hits)
+                && hits.Count > 0)
+            {
+                hit = hits[0].Hit;
+                return true;
+            }
+
             Vector3f facing = new(-SimMathF.Sin(player.Body.Yaw), SimMathF.Cos(player.Body.Yaw), 0f);
             return HumanHitTest.TryCast(from, to, player.Body.Position, facing, pose: null, out hit);
         }
+
         MissileWorldTraceCast? walls = Trace is { } trace
             ? (LiveMissile missile, Vector3d from, Vector3d to, out WorldTraceHit hit) =>
             {
@@ -448,21 +500,86 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <inheritdoc/>
     public override void ForgetPlayer() => Player = null;
 
-    /// <summary>Takes the level's soldiers as the frame draws them, and the simulation they carry.</summary>
-    /// <param name="bodies">The soldiers, or <see langword="null"/> to drop them.</param>
-    public override void AdoptSoldiers(ISoldierBodies? bodies)
+    /// <inheritdoc/>
+    public ISoldierRoster PrepareSoldiers(
+        LoadedMission mission,
+        GameTask root,
+        IGroundHeightField? ground,
+        WorldRayCast? cast,
+        IOpenIgiLogger logger)
     {
-        if (SoldierPresenter is not null)
+        SoldierSimulation roster = new(logger);
+        try
         {
-            Bodies.Remove(SoldierPresenter);
+            roster.Load(mission, root, ground, cast);
+            return roster;
+        }
+        catch
+        {
+            roster.Dispose();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public ISoldierRoster CreateLookPreview(IOpenIgiLogger logger, Func<int, LoadedMission?> borrow) =>
+        new SoldierSimulation(logger) { BorrowLevel = borrow };
+
+    /// <inheritdoc/>
+    public void AdoptRoster(ISoldierRoster roster)
+    {
+        if (roster is not SoldierSimulation prepared)
+        {
+            throw new ArgumentException("Expected a roster prepared by this title.", nameof(roster));
         }
 
-        SoldierPresenter = bodies as ISoldierPresenter;
-        Soldiers = SoldierPresenter?.Simulation;
-        Soldiers?.Joined = Joined;
-        if (SoldierPresenter is not null)
+        if (!ReferenceEquals(prepared, Soldiers))
         {
-            Bodies.Add(SoldierPresenter);
+            ForgetSoldiers();
+            Soldiers = prepared;
+            prepared.Joined = Joined;
+            Bodies.Add(prepared);
+        }
+    }
+
+    /// <summary>Assigns weapons to the soldiers ready for this playthrough.</summary>
+    public void ArmSoldiers(LoadedMission mission, WeaponTypeRegistry weapons) => Soldiers?.Arm(mission, weapons);
+
+    /// <summary>Prepares the animation, traversal and collision rig for a player and their partners.</summary>
+    public bool LoadPlayerBody(
+        LoadedMission mission,
+        string model,
+        BoneAnimationSet animations,
+        Vector3d position,
+        float gamma,
+        Func<int, LoadedMission?>? borrow = null,
+        string? look = null)
+    {
+        if (Soldiers is not { } soldiers)
+        {
+            return false;
+        }
+
+        soldiers.BorrowLevel = borrow;
+        return soldiers.LoadPlayerBody(mission, model, animations, position, gamma, look);
+    }
+
+    /// <inheritdoc/>
+    public float? ShotViewBlend
+    {
+        set => Soldiers?.ShotViewBlend = value;
+    }
+
+    /// <inheritdoc/>
+    public void SetNightfall(float fraction) => Soldiers?.Stealth?.Night = fraction >= 0.5f;
+
+    private void ForgetSoldiers()
+    {
+        if (Soldiers is { } soldiers)
+        {
+            Bodies.Remove(soldiers);
+            soldiers.Dispose();
+            Soldiers = null;
         }
     }
 
@@ -470,17 +587,31 @@ public sealed class MissionWorld : MissionState, IInspectableMission
     /// <remarks>The soldiers and the player go with the rest, and a co-op session's partners with the level they were in.</remarks>
     public override void ReleaseWorld()
     {
+        BeforePlayerUpdate.Clear();
+        TickEnded.Clear();
+        PromptOffers.Clear();
+        OfferedPrompt = null;
+        ViewTakeover = null;
         NetworkPlayers.Clear();
         ShownPartners.Clear();
         ShownProjectiles.Clear();
         PartnerBodies = null;
         PartnerRan = null;
+        PartnersTicked = false;
+        ImpactSource = 0;
         CoopClient = false;
-        Soldiers = null;
-        SoldierPresenter = null;
+        ForgetSoldiers();
         Player = null;
+        IncludesHost = true;
         PlayerTask = null;
-        Destructibles = null;
+        PlayerTicked = false;
+        InteractionsTickedByPlayer = false;
+        WeaponTypes = null;
+        AmmoTypes = null;
+        ReleaseAlarmsAndDestructibles();
+        RetailWorld = null;
+        RotatingObjects = null;
+        LampDamage = null;
         Doors = null;
         Elevators = null;
         Interactions = null;

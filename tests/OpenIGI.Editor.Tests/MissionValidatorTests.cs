@@ -12,6 +12,7 @@ namespace OpenIGI.Editor.Tests;
 /// <summary>The retail game's silent rules, caught in the editor; and the export a retail game is given.</summary>
 public sealed class MissionValidatorTests : IDisposable
 {
+    private static readonly ScriptMissionFacts Scripts = new(new Game.Igi1.Igi1Runtime().CreatePackage().Authoring);
     private readonly string _root = Directory.CreateTempSubdirectory("openigi-export").FullName;
 
     /// <summary>A duplicate id and an id past the table are errors; a clean mission has none.</summary>
@@ -26,7 +27,7 @@ public sealed class MissionValidatorTests : IDisposable
                 Task_New(8, "A", "fine"));
             """, QvmProgram.IgiVersion));
 
-        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document);
+        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document, Scripts);
         Assert.Equal(["far", "second"], issues.Select(static i => i.Task!.Label).Order());
         Assert.All(issues, static i => Assert.Equal(IssueSeverity.Error, i.Severity));
     }
@@ -43,13 +44,13 @@ public sealed class MissionValidatorTests : IDisposable
                 Task_New(2, "A", "two"));
             """, QvmProgram.IgiVersion));
 
-        IEditorCommand[] steps = [.. MissionValidator.Validate(document).Select(static i => i.Fixes[0].Make()!)];
+        IEditorCommand[] steps = [.. MissionValidator.Validate(document, Scripts).Select(static i => i.Fixes[0].Make()!)];
         CompositeCommand all = new("Fix", steps);
         all.Apply();
-        Assert.Empty(MissionValidator.Validate(document));
+        Assert.Empty(MissionValidator.Validate(document, Scripts));
         Assert.Equal([1, 2, 3, 4], document.EnumerateTasks().Select(static t => t.Id).Where(static id => id >= 0).Order());
         all.Undo();
-        Assert.Equal(2, MissionValidator.Validate(document).Count);
+        Assert.Equal(2, MissionValidator.Validate(document, Scripts).Count);
     }
 
     /// <summary>A condition testing a task the mission does not have, and a target naming none, are found.</summary>
@@ -67,7 +68,7 @@ public sealed class MissionValidatorTests : IDisposable
                 Task_New(14, "Pointer", "lost", 77));
             """, QvmProgram.IgiVersion));
 
-        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document);
+        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document, Scripts);
         Assert.True(issues.Count == 2, string.Join(" / ", issues.Select(static i => i.Task!.Label + ": " + i.Message)));
         Assert.Equal(["bad", "lost"], issues.Select(static i => i.Task!.Label).Order());
         Assert.Contains("Terminal_99", issues.Single(static i => i.Task!.Label == "bad").Message, StringComparison.Ordinal);
@@ -100,7 +101,7 @@ public sealed class MissionValidatorTests : IDisposable
         foreach (string path in GameDataSource.Igi1.EnumerateFiles("objects.qvm"))
         {
             MissionDocument document = MissionDocument.Read(File.ReadAllBytes(path));
-            Assert.DoesNotContain(MissionValidator.Validate(document), static i => i.Severity == IssueSeverity.Error);
+            Assert.DoesNotContain(MissionValidator.Validate(document, Scripts), static i => i.Severity == IssueSeverity.Error);
         }
     }
 
@@ -135,7 +136,7 @@ public sealed class MissionValidatorTests : IDisposable
                     Task_New(6, "HumanSoldier", "s")));
             """, QvmProgram.IgiVersion));
 
-        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document);
+        IReadOnlyList<MissionIssue> issues = MissionValidator.Validate(document, Scripts);
         Assert.Contains(issues, static i => i.Task is null && i.Severity == IssueSeverity.Error && i.Message.Contains("no player", StringComparison.Ordinal));
         Assert.Equal(["empty", "path first"], issues.Where(static i => i is { Severity: IssueSeverity.Error, Task: not null }).Select(static i => i.Task!.Label).Order());
         Assert.DoesNotContain(issues, static i => i.Task?.Label == "fine");
@@ -154,7 +155,7 @@ public sealed class MissionValidatorTests : IDisposable
                 Task_New(9, "StatusMessage", "reads another", "HumanSoldier_7.isDead"));
             """, QvmProgram.IgiVersion));
 
-        MissionIssue issue = Assert.Single(MissionValidator.Validate(document), static i => i.Check == "References");
+        MissionIssue issue = Assert.Single(MissionValidator.Validate(document, Scripts), static i => i.Check == "References");
         Assert.Equal("reads him", issue.Task!.Label);
     }
 
@@ -171,6 +172,8 @@ public sealed class MissionValidatorTests : IDisposable
         MissionIssue issue = Assert.Single(MissionValidator.Validate(document, new Facts(0.0) { Files = ["ai/11.qvm"] }));
         Assert.Equal("bare", issue.Task!.Label);
         Assert.Contains("ai/13.qvm", issue.Message, StringComparison.Ordinal);
+        Facts withDefaultScript = new(0.0) { Files = [], Authoring = new Game.Igi2.Igi2Runtime().CreatePackage().Authoring };
+        Assert.Empty(MissionValidator.Validate(document, withDefaultScript));
     }
 
     /// <summary>Every retail level fits the lists the title names, with the reserve kept: the table counts what the game counts.</summary>
@@ -211,6 +214,8 @@ public sealed class MissionValidatorTests : IDisposable
     private sealed class Facts(double groundMetres) : IMissionFacts
     {
         public MissionTarget Target { get; private set; } = MissionTarget.Retail;
+
+        public Game.Hosting.MissionAuthoring Authoring { get; init; } = Scripts.Authoring;
 
         public bool? HasModel(string model) => true;
 

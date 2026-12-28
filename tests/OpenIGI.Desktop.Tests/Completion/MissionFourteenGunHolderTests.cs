@@ -34,7 +34,7 @@ public sealed class MissionFourteenGunHolderTests : IDisposable
     public void The_room_guns_watch_on_their_variable_and_kill_the_guards_once_the_terminal_is_hacked()
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "14", "-skipcutscene", "-lockstep", "-frames", "100000000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "14", "-skipcutscene", "-lockstep", "-frames", "100000000");
         host.Start();
         StringBuilder trace = new();
         try

@@ -1,4 +1,5 @@
 using OpenIGI.Core.Numerics;
+using OpenIGI.Core.Threading;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Formats.World;
 using OpenIGI.Game.Igi1.World;
@@ -49,8 +50,14 @@ public sealed class Igi1MountainAreaTests(ITestOutputHelper output)
         }
 
         System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        int revision = terrain.GeometryRevision;
         editable.Refresh(area, 0, 0, area.Width - 1, area.Height - 1);
-        editable.Settle();
+        Assert.Equal(revision, terrain.GeometryRevision);
+        IEditableTerrain editing = editable;
+        editing.Update(InlineWorkScheduler.Instance);
+        Assert.Equal(revision + 1, terrain.GeometryRevision);
+        editing.Update(InlineWorkScheduler.Instance);
+        Assert.Equal(revision + 1, terrain.GeometryRevision);
         double raised = Ground();
         output.WriteLine($"ground {before:0.##} m, raised {raised:0.##} m, rebuilt in {clock.ElapsedMilliseconds} ms");
         Assert.InRange(raised - before, 99.0, 101.0);

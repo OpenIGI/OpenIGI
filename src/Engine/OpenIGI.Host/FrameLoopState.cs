@@ -18,8 +18,30 @@ namespace OpenIGI.Host;
 /// switches, the pacing clocks, the screen GI's history. It lives as long as one run of the loop, and it is what the
 /// loop's passes are handed.
 /// </remarks>
-internal sealed class FrameLoopState
+internal sealed class FrameLoopState : IDisposable
 {
+    private readonly IGameWindow _window;
+    private readonly EventHandler<WindowResizedEventArgs> _resize;
+
+    public FrameLoopState(IGameWindow window, EventHandler<WindowResizedEventArgs> resize)
+    {
+        _window = window;
+        _resize = resize;
+        _window.Resized += _resize;
+        _window.CloseRequested += OnClose;
+    }
+
+    private void OnClose(object? sender, EventArgs args) => Running = false;
+
+    public void Dispose()
+    {
+        _window.Resized -= _resize;
+        _window.CloseRequested -= OnClose;
+        Shell = null;
+        MissionWarmer?.Dispose();
+        PreviewLoader?.Dispose();
+    }
+
     public SpriteBatch Batch { get; set; } = default!;
 
     /// <summary>Gets or sets the developer console, which lives as long as the loop does.</summary>
@@ -69,7 +91,18 @@ internal sealed class FrameLoopState
 
     public bool ShowDebug { get; set; }
 
-    public Shell? Shell { get; set; }
+    public Shell? Shell
+    {
+        get;
+        set
+        {
+            if (!ReferenceEquals(field, value))
+            {
+                field?.Stack.Clear();
+                field = value;
+            }
+        }
+    }
 
     public MissionWarmer? MissionWarmer { get; set; }
 

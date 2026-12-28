@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi2.Flow;
 using OpenIGI.Game.Igi2.Weapons;
 using OpenIGI.Game.Igi2.World;
@@ -44,10 +45,7 @@ public sealed partial class Igi2AlarmControlTask
     public const int AlarmOffEvent = 8;
 
     private int _team;
-    private int _isTrigger;
-    private int _isAlarm;
-    private int _isLastAlarm;
-    private int _triggerLastTick = -10000;
+    private readonly AlarmSignal _signal = new();
     private LevelExpression? _triggerExpression;
     private LevelExpression? _alarmExpression;
 
@@ -159,16 +157,16 @@ public sealed partial class Igi2AlarmControlTask
     public int HackedTick => Terminal.HackedTick;
 
     /// <summary>Gets a value indicating whether its alarm is triggered, <c>isTrigger</c>.</summary>
-    public bool IsTrigger => _isTrigger != 0;
+    public bool IsTrigger => _signal.Trigger != 0;
 
     /// <summary>Gets a value indicating whether its alarm sounds, <c>isAlarm</c>.</summary>
-    public bool IsAlarm => _isAlarm != 0;
+    public bool IsAlarm => _signal.Alarm != 0;
 
     /// <summary>Gets a value indicating whether its alarm sounded last tick, <c>isLastAlarm</c>.</summary>
-    public bool IsLastAlarm => _isLastAlarm != 0;
+    public bool IsLastAlarm => _signal.WasOn;
 
     /// <summary>Gets the level's tick it was last triggered on, <c>nTriggerLastTick</c>; -10000 until it is.</summary>
-    public int TriggerLastTick => _triggerLastTick;
+    public int TriggerLastTick => _signal.LastTriggeredTick;
 
     /// <inheritdoc/>
     public bool IsDestroyed => Explosive.IsExploded;
@@ -238,9 +236,9 @@ public sealed partial class Igi2AlarmControlTask
     {
         Terminal.ExportVars(variables, this);
         variables.BindInt(this, "nTeam", () => _team, value => _team = value);
-        variables.BindInt(this, "isTrigger", () => _isTrigger, value => _isTrigger = value);
-        variables.BindInt(this, "isAlarm", () => _isAlarm, value => _isAlarm = value);
-        variables.BindInt(this, "nTriggerLastTick", () => _triggerLastTick, value => _triggerLastTick = value);
+        variables.BindInt(this, "isTrigger", () => _signal.Trigger, value => _signal.Trigger = value);
+        variables.BindInt(this, "isAlarm", () => _signal.Alarm, value => _signal.Alarm = value);
+        variables.BindInt(this, "nTriggerLastTick", () => _signal.LastTriggeredTick, value => _signal.LastTriggeredTick = value);
     }
 
     /// <inheritdoc/>
@@ -252,44 +250,31 @@ public sealed partial class Igi2AlarmControlTask
     // AlarmControl_RunHandler (igi2 0x4D0320): each script's value chopped and taken as a signed byte.
     private void RunAlarm(Igi2LevelRun level)
     {
-        int wasAlarm = _isAlarm;
-        _isLastAlarm = wasAlarm;
-        if (Explosive.IsExploded || !Terminal.IsActive)
+        if (!_signal.Advance(level.Ticks, !Explosive.IsExploded && Terminal.IsActive, (Task: this, Level: level),
+            static c => c.Task.ReadSignal(c.Level, ref c.Task._triggerExpression, c.Task.TriggerScript),
+            static c => c.Task.ReadSignal(c.Level, ref c.Task._alarmExpression, c.Task.AlarmScript)))
         {
-            _isTrigger = 0;
-            _isAlarm = 0;
             return;
         }
 
-        // A co-op client's alarm is the server's (isTrigger and isAlarm mirrored): weighed here it heard this client's own
-        // cameras and soldiers, which see this client's player alone, and blinked on and off at each mirror. Its sounding and
-        // falling silent are still told from here.
-        _triggerExpression ??= Igi2LevelExpressions.Create(TriggerScript, Name, level.Natives);
-        if (!level.MirrorsTaskState && !_triggerExpression.IsEmpty)
-        {
-            _isTrigger = (sbyte)LevelExpression.Truncate(level.Evaluate(_triggerExpression));
-        }
-
-        if (_isTrigger != 0)
-        {
-            _triggerLastTick = level.Ticks;
-        }
-
-        _alarmExpression ??= Igi2LevelExpressions.Create(AlarmScript, Name, level.Natives);
-        if (!level.MirrorsTaskState && !_alarmExpression.IsEmpty)
-        {
-            _isAlarm = (sbyte)LevelExpression.Truncate(level.Evaluate(_alarmExpression));
-        }
-
         // HumanAI_SendEvent (igi2 0x460A90): AIEVENT_ALARMON (7) as it starts, AIEVENT_ALARMOFF (8) as it stops, to every team.
-        if (wasAlarm == 0 && _isAlarm != 0)
+        if (!IsLastAlarm && IsAlarm)
         {
             AiEvents?.Invoke(new Ai.Igi2AiEvent(Ai.Igi2AiEvent.AlarmOn, -1, 0, 0f, null, default, null));
             AlarmRaised?.Invoke();
         }
-        else if (wasAlarm != 0 && _isAlarm == 0)
+        else if (IsLastAlarm && !IsAlarm)
         {
             AiEvents?.Invoke(new Ai.Igi2AiEvent(Ai.Igi2AiEvent.AlarmOff, -1, 0, 0f, null, default, null));
         }
+    }
+
+    private int? ReadSignal(Igi2LevelRun level, ref LevelExpression? expression, string script)
+    {
+        expression ??= Igi2LevelExpressions.Create(script, Name, level.Natives);
+        // A co-op client keeps the server's values. Its local cameras see only its own player.
+        return level.MirrorsTaskState || expression.IsEmpty
+            ? null
+            : (sbyte)LevelExpression.Truncate(level.Evaluate(expression));
     }
 }

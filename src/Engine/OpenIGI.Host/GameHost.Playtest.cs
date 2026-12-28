@@ -101,6 +101,11 @@ public sealed partial class GameHost
         _replay = null;
         _replayTarget = null;
         _tapeCheckpoints.Clear();
+        RestorePlaytestCheats();
+    }
+
+    private void RestorePlaytestCheats()
+    {
         if (_playtestCheatsBefore is { } before)
         {
             PlayerCheatCVars.InfiniteHealth.Value = before.Health;
@@ -197,13 +202,13 @@ public sealed partial class GameHost
             case ["speed", string x] when float.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out float speed):
                 _playtestSpeed = Array.IndexOf(PlaytestSpeeds, PlaytestSpeeds.MinBy(s => MathF.Abs(s - speed)));
                 return string.Create(CultureInfo.InvariantCulture, $"Speed {PlaytestSpeeds[_playtestSpeed]:0.##}x.");
+            case ["god" or "unseen"] when !OpenPlaytestCheats():
+                return "Cheats are locked.";
             case ["god"]:
-                OpenPlaytestCheats();
                 PlayerCheatCVars.InfiniteHealth.Value = !PlayerCheatCVars.InfiniteHealth.Value;
                 RecordCommand($"god {(PlayerCheatCVars.InfiniteHealth.Value ? 1 : 0)}", PlayerCheatCVars.InfiniteHealth.Value ? "god on" : "god off");
                 return PlayerCheatCVars.InfiniteHealth.Value ? "God mode on." : "God mode off.";
             case ["unseen"]:
-                OpenPlaytestCheats();
                 PlayerCheatCVars.Unseen.Value = !PlayerCheatCVars.Unseen.Value;
                 RecordCommand($"unseen {(PlayerCheatCVars.Unseen.Value ? 1 : 0)}", PlayerCheatCVars.Unseen.Value ? "unseen on" : "unseen off");
                 return PlayerCheatCVars.Unseen.Value ? "Unseen on." : "Unseen off.";
@@ -221,15 +226,16 @@ public sealed partial class GameHost
     }
 
     // Opens the cheats' gate for the play-test, keeping what it was to put back; not in a multiplayer session, which holds it shut.
-    private void OpenPlaytestCheats()
+    private bool OpenPlaytestCheats()
     {
         if (PlayerCheatLock.IsHeld)
         {
-            return;
+            return false;
         }
 
-        _playtestCheatsBefore ??= (PlayerCheatCVars.CheatsEnabled.Value, PlayerCheatCVars.InfiniteHealth.Value, PlayerCheatCVars.Unseen.Value);
+        _playtestCheatsBefore ??= (PlayerCheatCVars.CheatsEnabled.StoredValue, PlayerCheatCVars.InfiniteHealth.StoredValue, PlayerCheatCVars.Unseen.StoredValue);
         PlayerCheatCVars.CheatsEnabled.Value = true;
+        return true;
     }
 
     private void Said(string text) => _logger.Information("Editor", text);

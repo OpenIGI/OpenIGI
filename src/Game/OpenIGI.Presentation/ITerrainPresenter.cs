@@ -162,51 +162,24 @@ public readonly record struct TerrainPresentationRequest(
     ResourceOverrides? Overrides = null,
     bool DeferAuthored = false);
 
-/// <summary>Builds the renderers one title draws with.</summary>
-/// <remarks>
-/// <para>
-/// A separate seam from <see cref="OpenIGI.Engine.Titles.IGameTitleRuntime"/> because the reference
-/// graph forbids joining them: <c>OpenIGI.Presentation</c> references <c>OpenIGI.Engine</c>, so
-/// <c>Engine</c> cannot name a presenter. The composition root resolves both from the same title and is
-/// the only place that names either implementation, which is the property that actually matters.
-/// </para>
-/// <para>
-/// It grows one method per pass as each pass stops being constructed by the host: terrain, then the
-/// world, then the first-person and projectile passes. The HUD, the map computer and the cameras are
-/// what is left, plus the two that are not getting interfaces at all — see the census on
-/// <c>TitleContentTests</c> for which and why.
-/// </para>
-/// </remarks>
-/// <summary>What a title needs in order to read and build its own ground.</summary>
+/// <summary>Supplies a title's prepared geometry and the resources its ground presenter can upload.</summary>
 /// <param name="Device">The graphics device to upload through.</param>
-/// <param name="LevelRoot">The level's task tree, which is what says where the ground is and what it is made of.</param>
-/// <param name="Resources">The registry the level's files are read from.</param>
+/// <param name="LevelRoot">The level tree, including its terrain detail settings.</param>
+/// <param name="Resources">The registry containing the level's textures.</param>
 /// <param name="Logger">Where load diagnostics go.</param>
-/// <remarks>
-/// Nothing here is title-shaped, which is the point: a title is handed the level and reads whatever its
-/// own ground happens to be, rather than being handed a ground somebody else decided the shape of.
-/// </remarks>
 public readonly record struct GroundPresentationRequest(
     IGraphicsDevice Device,
     GameTask LevelRoot,
     ResourceRegistry Resources,
-    IOpenIgiLogger Logger);
+    IOpenIgiLogger Logger)
+{
+    /// <summary>Gets the geometry already prepared for simulation, when a mission is attached.</summary>
+    public Game.World.IWorldGeometry? Geometry { get; init; }
+}
 
-/// <remarks>
-/// <para>
-/// <b>Every factory may return null, and the default is null.</b> That is the same rule
-/// <see cref="ITitlePresentation"/> already states for the passes themselves: a title under
-/// construction presents what it has and skips the rest. The interface was written when one title
-/// existed, so returning non-null everywhere cost nothing; a second title makes the difference real —
-/// I.G.I. 2 can draw its world today and has no view model, no HUD and no map computer, because those
-/// are milestones that have not happened yet.
-/// </para>
-/// <para>
-/// A default of null rather than an abstract member is deliberate: it means a title implements the
-/// passes it has and stays silent about the others, instead of carrying thirteen overrides that all
-/// say "not yet". The host's own presenter fields are already nullable, so nothing downstream changes.
-/// </para>
-/// </remarks>
+/// <summary>Supplies the client passes and lighting rules for a title.</summary>
+/// <remarks>The composition root pairs the provider with a simulation package. The host skips passes
+/// without a registered factory. Providers can also decline a pass for a particular level.</remarks>
 public interface ITitlePresentationProvider
 {
     /// <summary>Gets the presenters this title draws with: its ground, world, sky, view model, HUD, computers and effects.</summary>

@@ -9,7 +9,7 @@ const bool _45 = (cClipYDown != 0);
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _286 = (cSamplerDecodes != 0);
+const bool _324 = (cSamplerDecodes != 0);
 
 layout(binding = 0, std140) uniform CardPush_std140
 {
@@ -36,20 +36,20 @@ void main()
     vec4 _28 = vec4(input_position, 1.0) * spvWorkaroundRowMajor(push.modelViewProjection);
     vec4 clip = _28;
     float _33 = _28.y;
-    float _517;
+    float _555;
     if (_45)
     {
-        _517 = -_33;
+        _555 = -_33;
     }
     else
     {
-        _517 = _33;
+        _555 = _33;
     }
-    vec4 _700 = clip;
-    _700.y = _517;
-    _700.z = (_700.z + _700.w) * 0.5;
-    clip = _700;
-    gl_Position = _700;
+    vec4 _788 = clip;
+    _788.y = _555;
+    _788.z = (_788.z + _788.w) * 0.5;
+    clip = _788;
+    gl_Position = _788;
     entryPointParam_vertexMain_diffuseUv = input_diffuseUv;
     entryPointParam_vertexMain_color = input_colorBgra.zyxw;
     entryPointParam_vertexMain_modelNormal = input_normal;

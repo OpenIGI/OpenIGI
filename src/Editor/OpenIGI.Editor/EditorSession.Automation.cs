@@ -51,7 +51,7 @@ internal sealed partial class EditorSession
     private AutomationToolbox MakeToolbox()
     {
         AutomationContext context = new(new SessionBridge(this), new WorldBridge(this));
-        AutomationToolbox toolbox = new(AutomationServer.StandardTools().Concat(EditorTools()), context, _automationThread, _host.Logger);
+        AutomationToolbox toolbox = new(AutomationServer.StandardTools(_host.Authoring).Concat(EditorTools()), context, _automationThread, _host.Logger);
         toolbox.Called += record =>
         {
             _lastAutomationCall = record;
@@ -93,22 +93,35 @@ internal sealed partial class EditorSession
             return $"Automation is already served at {running.Endpoint}.";
         }
 
+        if (port is < 1 or > 65535)
+        {
+            return "The automation port must be between 1 and 65535.";
+        }
+
+        McpHttpTransport? http = null;
         try
         {
-            McpHttpTransport http = new(AutomationProtocol, port, KeptToken(), _host.Logger);
+            http = new McpHttpTransport(AutomationProtocol, port, KeptToken(), _host.Logger);
             http.Start();
+            string file = WriteConnection(http);
             _automationHttp = http;
             _automationFailed = false;
-            string file = WriteConnection(http);
             _host.Logger.Information(AutomationToolbox.LogCategory, $"Serving the editor's tools at {http.Endpoint}; the connection is in {file}.");
             Notify($"Automation on at {http.Endpoint}.");
             return $"Serving the editor's tools at {http.Endpoint}. Bearer token and a client entry are in {file}.";
         }
-        catch (HttpListenerException error)
+        catch (Exception error) when (error is HttpListenerException or IOException or UnauthorizedAccessException)
         {
             _automationFailed = true;
             _host.Logger.Warning(AutomationToolbox.LogCategory, $"Could not serve on port {port}: {error.Message}");
             return $"Could not serve on port {port}: {error.Message}";
+        }
+        finally
+        {
+            if (!ReferenceEquals(http, _automationHttp))
+            {
+                http?.Dispose();
+            }
         }
     }
 
@@ -189,6 +202,7 @@ internal sealed partial class EditorSession
 
     private void DisposeAutomation()
     {
+        _automationThread.Dispose();
         _automationHttp?.Dispose();
         _automationHttp = null;
     }
@@ -202,7 +216,6 @@ internal sealed partial class EditorSession
     /// <summary>The editor as the tools see it.</summary>
     private sealed class SessionBridge(EditorSession editor) : IAutomationSession
     {
-        private EditorMissionFacts? _facts;
         private int? _opening;
 
         public string TitleId => editor._host.Title.Id;
@@ -240,15 +253,13 @@ internal sealed partial class EditorSession
 
         public EditHistory History => editor._workspace.History;
 
-        public IMissionFacts? Facts => editor._workspace.Document is null ? null : _facts ??= new EditorMissionFacts(editor._host, editor._workspace, editor.WrittenOnSave);
+        public IMissionFacts Facts { get; } = new EditorMissionFacts(editor._host, editor._workspace, editor.WrittenOnSave);
 
         public string? ProjectDirectory => editor._workspace.Project.Root;
 
         public Core.Graphs.GraphLayout? Logic => editor._workspace.Document is null ? null : editor._workspace.Logic.Layout;
 
         public Core.Graphs.MissionGraph? Graph => editor._workspace.Logic.Graph;
-
-        public Scripting.Vocabulary.ScriptVocabulary? Vocabulary => editor._host.Vocabulary;
 
         public string? MissionText(string key) => editor._host.MissionText(key);
 
@@ -355,9 +366,9 @@ internal sealed partial class EditorSession
                 return (null, $"A mission's name is 1 to {NewMission.MaximumNameLength} characters.");
             }
 
-            if (request.Blank && editor._host.Title.Id != "igi1")
+            if (request.Blank && !editor._host.Authoring.CanCreateBlankMission)
             {
-                return (null, "A blank mission can be made for I.G.I. only; copy a whole mission instead.");
+                return (null, "This game supports copying a whole mission. Starting blank is unavailable.");
             }
 
             int id = missions.Max(static m => m.Id) + 1;

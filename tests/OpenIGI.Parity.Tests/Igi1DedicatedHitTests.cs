@@ -13,6 +13,7 @@ namespace OpenIGI.Parity.Tests;
 /// tester reported rounds that left the other untouched: on the first map, after the map is started over, and on the maps
 /// and modes the console moves the server on to.
 /// </summary>
+[Collection(ParityGroup.Name)]
 public sealed class Igi1DedicatedHitTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [RequiresGameDataFact]

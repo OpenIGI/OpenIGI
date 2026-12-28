@@ -34,21 +34,16 @@ public sealed class Igi1HostedLevelPresenter : ITaskPresenter
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(level);
         MagicObjectRegistry? magic = content.Guest.Session.Services.TryGet(out MagicObjectRegistry? table) ? table : null;
-        _renderer = new SoldierRenderer(device, content.Guest.Resources, logger, magic,
-            heldWeapons: magic is null ? null : () => new HeldWeaponRenderer(device, content.Guest.Resources, magic, logger),
-            simulation: level.Soldiers);
+        _renderer = new SoldierRenderer(device, content.Guest.Resources, level.Soldiers, logger, magic,
+            heldWeapons: magic is null ? null : () => new HeldWeaponRenderer(device, content.Guest.Resources, magic, logger));
         _renderer.Present(content.Mission, level.Groups);
-        _renderer.Arm(content.Mission, content.Arsenal.Weapons);
+        _renderer.PresentWeapons(content.Mission);
 
         // The player's own body, where the game's player stands in the level: unseen until the player dies, then thrown down
         // where it fell for the camera that pulls back from it.
         _level = level;
-        if (level.PlayerRig is { } rig && content.PlayerAnimations.Body is { } bodyClips)
-        {
-            _renderer.LoadPlayerBody(content.Mission, Igi1GuestContent.PlayerModel, bodyClips, rig.Body.Position, -rig.Body.Yaw);
-        }
+        _renderer.PresentPlayerBody();
 
-        level.Presenter = _renderer;
 
         // The guns lying in the level, laid and dropped, drawn as the game's own missions draw theirs; a drop is added as it falls.
         _lying = level.GunPickups;
@@ -64,7 +59,7 @@ public sealed class Igi1HostedLevelPresenter : ITaskPresenter
     /// <summary>
     /// Gets the soldiers as a shot meets them: each body as it is posed and drawn, as the game's own missions strike theirs.
     /// </summary>
-    public Game.Weapons.IShootableBodies Bodies => _renderer;
+    public Game.Weapons.IShootableBodies Bodies => _level.Soldiers;
 
     /// <inheritdoc/>
     public bool CastsShadow => true;
@@ -90,11 +85,6 @@ public sealed class Igi1HostedLevelPresenter : ITaskPresenter
     public void Dispose()
     {
         _lying.Spawned -= AddDropped;
-        if (ReferenceEquals(_level.Presenter, _renderer))
-        {
-            _level.Presenter = null;
-        }
-
         _pickups?.Dispose();
         _renderer.Dispose();
     }

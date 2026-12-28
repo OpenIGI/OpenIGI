@@ -12,6 +12,11 @@ public sealed partial class Igi2TitlePlayer : ITitlePlayerLook
     private TitlePlayerInput _lookInput;
 
     /// <inheritdoc/>
+    public bool UseUnfilteredMouse(bool smoothMotion) =>
+        StandInLook?.UseUnfilteredMouse(smoothMotion)
+        ?? Igi2MouseSettings.UseUnfiltered(Igi2MouseSettings.Filter.Value, Igi2MovementChoice.Current.Movement, smoothMotion);
+
+    /// <inheritdoc/>
     /// <remarks>Another game's player standing in turns its own head, while no cutscene has the view.</remarks>
     public bool CanPreviewLook => StandInLook is { } standIn
         ? !IsCutscenePlaying && standIn.CanPreviewLook

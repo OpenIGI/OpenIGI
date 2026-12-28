@@ -1,5 +1,6 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Ai;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.World;
@@ -12,6 +13,37 @@ namespace OpenIGI.Game.Tests;
 public sealed class Igi1ExplosionRuntimeTests
 {
     private static readonly Vector3d At = new(8192.0, 8192.0, 8192.0);
+
+    private sealed class NoGraphics : IImpactEffectsHost
+    {
+        public bool ImpactEffectsWanted => false;
+        public bool BloodWanted => false;
+    }
+
+    [Fact]
+    public void Timed_blasts_and_smoke_finish_without_a_local_player_or_presenter()
+    {
+        MissionWorld world = new();
+        Igi1ImpactEffects impacts = new(world, new NoGraphics());
+        Assert.Same(world.SoundRandom, impacts.Explosions.Random);
+
+        int blasts = 0;
+        impacts.Explosions.Spawn(new Igi1ExplosionRequest(At, 3, 5, 1f, 4096f, 0f, 0, 1, string.Empty, () => blasts++));
+        Assert.Equal(0, blasts);
+        for (int tick = 0; tick < 30; tick++)
+        {
+            impacts.Tick();
+        }
+        Assert.Equal(3, blasts);
+        Assert.NotEmpty(impacts.Runtime.Particles.Systems);
+        for (int tick = 0; tick < 600; tick++)
+        {
+            impacts.Tick();
+        }
+
+        Assert.Empty(impacts.Explosions.FireBalls);
+        Assert.Empty(impacts.Runtime.Particles.Systems);
+    }
 
     [Fact]
     public void OnlyDamagingBlastsPushCorpsesAndScriptedOverkillDoesNotMultiplyTheThrow()

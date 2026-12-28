@@ -216,6 +216,9 @@ public sealed class SavedStateGroup(IEnumerable<ISavedState> states) : ISavedSta
     /// <summary>Gets the states.</summary>
     public IReadOnlyList<ISavedState> States => _states;
 
+    /// <inheritdoc/>
+    public IReadOnlyList<SavedPart> SavedParts => [.. _states.SelectMany(static state => state.SavedParts)];
+
     /// <summary>Adds a state after the others.</summary>
     /// <param name="state">The state.</param>
     public void Add(ISavedState state) => _states.Add(state ?? throw new ArgumentNullException(nameof(state)));

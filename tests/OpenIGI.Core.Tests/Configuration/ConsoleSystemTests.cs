@@ -6,7 +6,7 @@ namespace OpenIGI.Core.Tests.Configuration;
 /// <summary>
 /// Pins how a line of console input is resolved into a variable read, a variable write or a command.
 /// </summary>
-public sealed class ConsoleSystemTests
+public sealed class ConsoleSystemTests : IDisposable
 {
     private readonly CVarRegistry _variables = new();
     private readonly ConsoleSystem _console;
@@ -18,6 +18,20 @@ public sealed class ConsoleSystemTests
         _console = new ConsoleSystem(_variables);
         _console.AddOutput(_output);
         BuiltInConsoleCommands.Register(_console);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _console.Dispose();
+
+    [Fact]
+    public void Only_the_live_console_adopts_late_settings()
+    {
+        _console.KeepSetting("game_previous", "4");
+        _console.Dispose();
+        using ConsoleSystem next = new(_variables);
+        next.KeepSetting("game_current", "3");
+        Assert.Equal(0, CVar.Int("game_previous", 0, 0, 5, registry: _variables).Value);
+        Assert.Equal(3, CVar.Int("game_current", 0, 0, 5, registry: _variables).Value);
     }
 
     [Fact]

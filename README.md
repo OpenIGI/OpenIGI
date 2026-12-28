@@ -34,7 +34,7 @@ modern renderer, launcher and modding platform are built around them.
 | Campaign | All 14 missions | All 19 missions load and play; in development |
 | Released builds | Yes | Not yet, run from source |
 | Browser | First 6 missions, original graphics | No |
-| Multiplayer | No | No |
+| Multiplayer in source builds | Co-op and versus | Campaign co-op and supported multiplayer maps |
 
 | Platform | Graphics API | Hardware ray tracing |
 |---|---|---|
@@ -84,11 +84,13 @@ You need the **.NET 10 SDK** (the version is pinned in [`global.json`](global.js
 
 ```sh
 dotnet build -c Release OpenIGI.slnx
-dotnet test  -c Release OpenIGI.slnx
+dotnet test tests/OpenIGI.Core.Tests -c Release --no-build --filter "FullyQualifiedName~Architecture"
+dotnet test tests/OpenIGI.Simulation.Tests -c Release --no-build --filter "FullyQualifiedName~SimulationSessionTests"
 ```
 
 Tests that need retail data read `IGI_GAME_PATH` and `IGI2_GAME_PATH`, and skip themselves when those are unset. A
-checkout with no game data still builds and tests clean.
+checkout with no game data can still run the synthetic checks. Run game-data checks in small groups, one process at
+a time. The [engine guide](ARCHITECTURE.md) covers the test matrix and full mission benchmark.
 
 Some optional native components are fetched into `third-party/` rather than committed:
 
@@ -122,6 +124,25 @@ dotnet run -c Release --project apps/OpenIGI.Desktop -- -title igi1
 
 `-help` lists every option, including the capture and camera tools used in development.
 
+### Running without graphics
+
+The dedicated server, replay verifier and fingerprint tool run the same mission lifecycle as the client.
+Use a private configuration for local testing. Create a file named `local.cfg` with these lines.
+
+```text
+public 0
+room 0
+map 1 coop
+```
+
+```sh
+dotnet run -c Release --no-build --project apps/OpenIGI.Server -- -config local.cfg -title igi1
+dotnet run -c Release --no-build --project apps/OpenIGI.Server -- -fingerprints -files igi2 11
+```
+
+For the first IGI 2 campaign mission use `map 11 coop` and `-title igi2`. The shipped
+[example configuration](apps/OpenIGI.Server/server.cfg.example) enables public listing and a WebRTC room.
+
 ## Graphics
 
 The graphics presets are `vanilla`, `enhanced`, `high` and `ultra`. Each one sets the renderer's variables together;
@@ -151,8 +172,8 @@ Settings are saved to `settings.cfg` beside the executable if one exists there, 
   passes over the picture, before the tone map or after it. Its code is one `Configure` that says, top to bottom, what
   it changes through a builder: settings, level systems, task types, script constants, the games' events and HUD
   overlays. A save records the mods it was made with, and a mod's tests are built with the same SDK
-  against a harness that configures it as the game does. Start one with the template (`--kind code`, `data` or
-  `shader`):
+  against a harness that configures it as the game does. The [shared mod examples](sdk/README.md#sharing-a-mod-between-both-games)
+  demonstrate mission lifecycle events and a setup step before either game's AI. Start a code mod with the template.
 
   ```sh
   dotnet new install OpenIGI.Modding.Templates
@@ -165,10 +186,10 @@ Settings are saved to `settings.cfg` beside the executable if one exists there, 
 ## Repository layout
 
 ```
-apps/       OpenIGI.Desktop (the game), OpenIGI.Launcher, OpenIGI.Web (the browser build)
+apps/       Desktop, Web, Launcher, Server and the client and simulation composition projects
 src/
   Core/       primitives, settings, retail file formats, the QVM interpreter, release manifests
-  Engine/     the game host and frame loop, virtual file system, mod API and loader
+  Engine/     task tree, clocks, files, sessions, networking, client host, mod API and loader
   Game/       gameplay shared by both games, each game's own gameplay and presentation, the menus
   Rendering/  the renderer, its hardware interface, the D3D12/Vulkan/WebGPU backends, shaders, DLSS
   Audio/      OpenAL and Web Audio
@@ -179,8 +200,9 @@ tools/      asset extraction, QVM disassembly, shader build, release and site to
 tests/      xUnit test projects
 ```
 
-Nothing under `src/` may reference a concrete backend; the applications wire backends in. The architecture tests in
-`tests/OpenIGI.Core.Tests/Architecture` enforce this layering.
+The applications choose concrete backends. [ARCHITECTURE.md](ARCHITECTURE.md) explains the dependency rules,
+which systems the two games share, and how to add a game-specific rule. The tests in
+[`tests/OpenIGI.Core.Tests/Architecture`](tests/OpenIGI.Core.Tests/Architecture) enforce the project boundaries.
 
 ## Contributing
 

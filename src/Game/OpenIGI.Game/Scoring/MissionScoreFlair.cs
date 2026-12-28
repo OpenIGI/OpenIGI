@@ -52,15 +52,29 @@ public sealed record MissionScoreFlair(
         float bounty = 1f)
     {
         ArgumentNullException.ThrowIfNull(sheet);
+        MissionPoints points = MissionPoints.Of(sheet.Score, sheet.Requirements, rank, modifierMultiplier, bounty);
+        return FromPoints(sheet, points, modifiers, rules, best, bounty);
+    }
+
+    /// <summary>Formats the points already awarded by the run, including any previous best for comparison.</summary>
+    public static MissionScoreFlair FromPoints(
+        MissionScoreSheet sheet,
+        MissionPoints points,
+        IReadOnlyList<ModifierInForce> modifiers,
+        string rules,
+        MissionScore? best,
+        float bounty = 1f)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(points);
         ArgumentNullException.ThrowIfNull(modifiers);
         MissionScore score = sheet.Score;
-        MissionPoints points = MissionPoints.Of(score, sheet.Requirements, rank, modifierMultiplier, bounty);
         int? bestPoints = null;
         List<MissionScoreDelta> deltas = [];
         if (best is { } previous)
         {
             int previousRank = sheet.Requirements.GetRank(previous);
-            bestPoints = MissionPoints.Of(previous, sheet.Requirements, previousRank, modifierMultiplier, bounty).Total;
+            bestPoints = MissionPoints.Of(previous, sheet.Requirements, previousRank, points.ModifierMultiplier, bounty).Total;
             deltas.Add(Delta("Points", points.Total - bestPoints.Value, higherIsBetter: true, static d => d.ToString("+#,0;-#,0;0", CultureInfo.InvariantCulture)));
             deltas.Add(Delta("Time", (int)score.Ticks - (int)previous.Ticks, higherIsBetter: false, static d => Signed(d, SaveRules.MissionTime(Math.Abs(d)))));
             deltas.Add(Delta("Spotted", score.TimesSpotted - previous.TimesSpotted, higherIsBetter: false, Plain));

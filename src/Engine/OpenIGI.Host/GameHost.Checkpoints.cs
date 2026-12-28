@@ -52,13 +52,14 @@ public sealed partial class GameHost
         }
 
         checkpoint.State.Restore();
+        ObserveMissionDaylight();
 
         // What claims a drawn placement may have changed with it: what the renderer cached of that is asked again.
         _loop.Tasks.PlacementsChanged();
         ReapplyLiveEdits();
         _cutsceneSounds.StopAll();
         _vehicleSounds?.StopAll();
-        _hosted.Audio.ResetForMission();
+        Rigged?.Audio.ResetForMission();
         return true;
     }
 }

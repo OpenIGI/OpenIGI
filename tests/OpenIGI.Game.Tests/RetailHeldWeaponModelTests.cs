@@ -6,6 +6,8 @@ using OpenIGI.Engine.Time;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
+using OpenIGI.Game.Igi1.Weapons;
+using OpenIGI.Game.Physics;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.Weapons;
 using OpenIGI.Game.World;
@@ -79,6 +81,10 @@ public sealed class RetailHeldWeaponModelTests
             Assert.True(WorldObject.TryBuild(model, mission.TryGetModel, magic, out WorldObject? root));
             WorldObject[] parts = [.. root!.Walk()];
             Assert.Equal(names, parts.Select(static part => part.Name));
+
+            DroppedGunCollider? shape = Igi1GunModel.CreateCollider(mission.TryGetModel, magic, model);
+            Assert.NotNull(shape);
+            Assert.Equal(parts.Where(static p => p.Name != "1005_01_1").Sum(static p => p.Models.Highest.Vertices.Length), shape.VertexCount);
 
             foreach (WorldObject part in parts)
             {

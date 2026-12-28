@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Ai;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.World;
 using OpenIGI.Scripting.Expressions;
@@ -107,7 +108,7 @@ public sealed partial class MissionSolver
         }
 
         List<string> counters = [];
-        if (soldier.Descendants().FirstOrDefault(t => t.Type.Name == "HumanAI") is { Id: >= 0 } ai
+        if (soldier.Descendants().OfType<HumanAiTask>().FirstOrDefault() is { Id: >= 0 } ai
             && _hosting.ReadFile?.Invoke($"missions/location0/level{_missionId}/ai/{ai.Id}.qvm") is { } script)
         {
             foreach (string? symbol in OpenIGI.Scripting.Qvm.QvmProgram.Read(script).SymbolNames)
@@ -130,13 +131,13 @@ public sealed partial class MissionSolver
         foreach (GameTask driver in _tree.Root.Descendants())
         {
             Goal? start = null;
-            if (driver.Type.Name == "CarAI" && InactiveContainer(driver) is { } stopped)
+            if (driver is CarAiTask && InactiveContainer(driver) is { } stopped)
             {
                 start = NeedStart(stopped, area);
             }
-            else if (driver is GameTask { Type.Name: "AnimTask" } anim
+            else if (driver is AnimTaskTask anim
                 && anim.TryGetScriptValue("TargetID", out object? target) && target is int id
-                && _tree.FromId(id) is { Type.Name: "Car" or "Heli" })
+                && PlacementTaskTypes.KindOf(_tree.FromId(id)) is PlacementKind.Car or PlacementKind.Helicopter)
             {
                 start = InactiveContainer(anim) is { } closed ? NeedStart(closed, area) : NeedOn(anim);
             }

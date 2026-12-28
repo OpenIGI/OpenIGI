@@ -42,7 +42,6 @@ public sealed partial class Igi2HudRenderer : ITitleHudPresenter
         _scale = UiScale.Resolve(requestedScale, screenWidth, screenHeight, AuthoredWidth, AuthoredHeight);
         float width = screenWidth / _scale, height = screenHeight / _scale;
         // The open computer covers the view and the status display.
-        MeasureComputer(title, screenWidth, screenHeight);
         if (title.IsComputerShown)
         {
             DrawComputer(batch, title, screenWidth, screenHeight);

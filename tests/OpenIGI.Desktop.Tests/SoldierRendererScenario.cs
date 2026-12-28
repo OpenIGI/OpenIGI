@@ -30,11 +30,8 @@ internal sealed class SoldierRendererScenario(
     CutsceneRuntime? cutscenes,
     MissionObjectiveRuntime? objectives) : IDisposable
 {
-    /// <summary>
-    /// The collection every soldier renderer scenario class joins: they share the ragdoll setting, which
-    /// some of them change for a run, so they take turns as when they were one class.
-    /// </summary>
-    public const string CollectionName = "soldier renderer scenarios";
+    /// <summary>These tests override the same gameplay settings recorded by the client and replay tests.</summary>
+    public const string CollectionName = AiScenarioSupport.CollectionName;
 
     public SoldierRenderer Renderer { get; } = renderer;
 
@@ -49,7 +46,12 @@ internal sealed class SoldierRendererScenario(
     public MissionObjectiveRuntime? Objectives { get; } = objectives;
 
     /// <inheritdoc/>
-    public void Dispose() => Renderer.Dispose();
+    public void Dispose()
+    {
+        Renderer.Dispose();
+        Renderer.Simulation.Dispose();
+        Device.Dispose();
+    }
 
     /// <summary>Loads a mission's soldiers into a fresh renderer, and with them the level's other runtimes when asked.</summary>
     /// <param name="prepareContainers">Whether to prepare the level's containers, terrain, collision, graphs and weapons too.</param>
@@ -88,26 +90,29 @@ internal sealed class SoldierRendererScenario(
         }
 
         RecordingGraphicsDevice device = new();
-        SoldierRenderer renderer = new(device, resources);
+        SoldierSimulation simulation = new(NullLogger.Instance);
+        SoldierRenderer renderer = new(device, resources, simulation);
         if (!prepareContainers)
         {
-            Assert.True(renderer.Load(mission, root) > 0);
-            Assert.True(renderer.Simulation.Animate(new Dictionary<int, GraphFile>(), levelRoot: root) > 0);
+            simulation.Load(mission, root);
+            Assert.True(renderer.Present(mission) > 0);
+            Assert.True(simulation.Animate(new Dictionary<int, GraphFile>(), levelRoot: root) > 0);
             return new SoldierRendererScenario(renderer, device, loop, root, cutscenes, objectives);
         }
 
         WorldScene scene = WorldScene.Build(mission, root);
         ObjectCollisionIndex solids = ObjectCollisionIndex.Build(scene.Placements);
-        Assert.True(renderer.Load(
+        simulation.Load(
             mission,
             root,
             mission.Terrain is { IsUsable: true } terrain ? terrain : null,
-            solids.Caster()) > 0);
+            solids.Caster());
+        Assert.True(renderer.Present(mission) > 0);
         Dictionary<int, GraphFile> graphs = NavGraphs.Read(
             Path.Combine(GameData.RequireRoot(), "missions", "location0", $"level{missionNumber}", "graphs"),
             root,
             NullLogger.Instance);
-        Assert.True(renderer.Simulation.Animate(
+        Assert.True(simulation.Animate(
             graphs,
             solids.Tracer(),
             resources,
@@ -117,7 +122,8 @@ internal sealed class SoldierRendererScenario(
         WeaponTypeRegistry weapons = new();
         weapons.Register(loop.Natives);
         Assert.True(weapons.Load(fileSystem, resources, loop.Natives) > 0);
-        Assert.True(renderer.Arm(mission, weapons) > 0);
+        Assert.True(simulation.Arm(mission, weapons) > 0);
+        Assert.True(renderer.PresentWeapons(mission) > 0);
         return new SoldierRendererScenario(renderer, device, loop, root, cutscenes, objectives);
     }
 

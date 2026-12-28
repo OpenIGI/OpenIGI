@@ -24,7 +24,7 @@ internal static class ParityHost
     /// <param name="mission">The mission.</param>
     /// <param name="device">The device it draws into.</param>
     /// <param name="frames">How many frames it runs for at most.</param>
-    /// <param name="simulationOnly">Whether it only simulates, as the dedicated server does: nothing drawn, no level withheld.</param>
+    /// <param name="simulationOnly">Skip drawing and presentation holds in the client. The standalone server uses SimulationSession.</param>
     /// <param name="arguments">More of the command line.</param>
     /// <returns>The host, not started.</returns>
     public static GameHost Create(
@@ -34,7 +34,14 @@ internal static class ParityHost
         IGraphicsDevice device,
         int frames,
         bool simulationOnly = false,
-        params string[] arguments)
+        params string[] arguments) =>
+        CreateHost(data, title, mission, device, frames, simulationOnly, playCutscenes: false, arguments);
+
+    internal static GameHost CreateForRecording(GameDataSource data, GameTitle title, int mission, IGraphicsDevice device, int frames) =>
+        CreateHost(data, title, mission, device, frames, simulationOnly: false, playCutscenes: true, ["-nosave"]);
+
+    private static GameHost CreateHost(GameDataSource data, GameTitle title, int mission, IGraphicsDevice device, int frames,
+        bool simulationOnly, bool playCutscenes, string[] arguments)
     {
         // The console variables are process-wide; a test run before this one may have left any of them changed. Lockstep reads
         // no saved settings, so the defaults are the whole configuration.
@@ -48,13 +55,10 @@ internal static class ParityHost
 
         HostOptions options = HostOptions.Parse(
         [
-            "-mission", mission.ToString(System.Globalization.CultureInfo.InvariantCulture), "-skipcutscene", "-lockstep",
+            "-mission", mission.ToString(System.Globalization.CultureInfo.InvariantCulture), "-lockstep",
             "-frames", frames.ToString(System.Globalization.CultureInfo.InvariantCulture), .. arguments,
         ]);
-        if (simulationOnly)
-        {
-            options = options with { PlayCutscenes = false, SimulationOnly = true };
-        }
+        options = options with { PlayCutscenes = playCutscenes, SimulationOnly = simulationOnly };
 
         return new GameHost(
             new HeadlessPlatformHost(),

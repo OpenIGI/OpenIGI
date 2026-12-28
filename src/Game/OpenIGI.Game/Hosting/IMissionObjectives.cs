@@ -11,6 +11,11 @@ public interface IMissionObjectives : IMissionProgress, IComputerObjectives
     /// <summary>Gets the status messages on the screen now, in the order they are drawn.</summary>
     IEnumerable<StatusMessageDisplay> DisplayedMessages { get; }
 
+    /// <summary>Reads the live messages followed by recent notifications that have left their slots.</summary>
+    /// <param name="historyTicks">How many ticks of history the display requests. Zero gives only the live messages.</param>
+    /// <returns>Message snapshots in display order. Reading them never extends the scripted lifetime of a message.</returns>
+    IEnumerable<StatusMessageDisplay> MessagesWithHistory(int historyTicks) => DisplayedMessages;
+
     /// <summary>Shows a message of the host's own among the mission's, as a save or a pickup notice.</summary>
     /// <param name="text">The text.</param>
     /// <param name="durationSeconds">How long it is held once typed.</param>

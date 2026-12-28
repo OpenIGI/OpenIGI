@@ -96,6 +96,15 @@ public class MissionLevelBuild : LevelBuild
     public T? Kept<T>()
         where T : class => _made.TryGetValue(typeof(T), out object? value) ? (T)value : null;
 
+    /// <summary>Gets or sets the CPU world shared by scene setup and player creation, ready early on preview promotion.</summary>
+    public PreparedWorld? PreparedWorld { get; set; }
+
+    /// <summary>Gets the completed simulation rig for games that use one.</summary>
+    public MissionRig? Rig { get; internal set; }
+
+    /// <summary>Gets the player selected by the registered gameplay or a mod.</summary>
+    public MissionPlayer? Player { get; internal set; }
+
     /// <summary>Gets or sets the level's placed objects, walked.</summary>
     public WorldScene? Scene { get; set; }
 
@@ -130,7 +139,10 @@ public static class MissionSystemNames
     /// </summary>
     public const string Modifiers = "Modifiers";
 
-    /// <summary>The terrain, the sounds and the score.</summary>
+    /// <summary>Publishes the level's usable ground data, if present, before scene preparation.</summary>
+    public const string Terrain = "Terrain";
+
+    /// <summary>The client's sound and music presentation.</summary>
     public const string Sounds = "Sounds";
 
     /// <summary>The mission's text and the cutscene runtime.</summary>
@@ -151,10 +163,13 @@ public static class MissionSystemNames
     /// <summary>The vehicles, and what can be destroyed.</summary>
     public const string Vehicles = "Vehicles";
 
+    /// <summary>Prepares damageable light fittings from the level's authored meshes.</summary>
+    public const string LampDamage = "LampDamage";
+
     /// <summary>The destructibles and the cutscenes handed to the world renderer, and the weather.</summary>
     public const string SceneView = "SceneView";
 
-    /// <summary>The soldiers' meshes.</summary>
+    /// <summary>Prepares the actors and collision poses before the client attaches any meshes.</summary>
     public const string Soldiers = "Soldiers";
 
     /// <summary>The doors, elevators, pickups and interactions.</summary>
@@ -186,6 +201,9 @@ public static class MissionSystemNames
 
     /// <summary>The actors joining the level's walk.</summary>
     public const string LevelWalk = "LevelWalk";
+
+    /// <summary>Finalizes collision ground and resets the previous life before player placement.</summary>
+    public const string PlayerLife = "PlayerLife";
 
     /// <summary>The terrain, sky, sun, grade, camera and lighting.</summary>
     public const string Picture = "Picture";

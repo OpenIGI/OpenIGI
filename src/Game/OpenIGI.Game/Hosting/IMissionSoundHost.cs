@@ -23,7 +23,9 @@ public interface IMissionSoundHost
     /// </remarks>
     bool IsSnowLying => false;
 
+    /// <summary>Gets the logical sound data used to schedule ambience, independently of playback.</summary>
+    MissionSoundCatalog? SoundCatalog => null;
+
     /// <summary>Gets where sounds play, or <see langword="null"/> for silence.</summary>
-    /// <remarks>Silence draws nothing from the sound stream: every cry and impact returns before it picks.</remarks>
     SoundSystem? SoundOutput { get; }
 }

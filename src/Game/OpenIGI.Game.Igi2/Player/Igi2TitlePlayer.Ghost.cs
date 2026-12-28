@@ -35,6 +35,7 @@ public sealed partial class Igi2TitlePlayer : ITitleGhost
         }
 
         _ghost.PuppetTarget = runner;
+        RunNetworkGunShot(_ghost);
         _ghost.RunDelayed(_ticks);
     }
 

@@ -92,12 +92,6 @@ public sealed class LayeringTests
         Assert.True(broken.Count == 0, "Title projects must not meet:\n  " + string.Join("\n  ", broken));
     }
 
-    /// <summary>
-    /// The edges rule 2 allows by exception: none. The host last named Project I.G.I.'s gameplay, and now holds it as the
-    /// shared <c>IHostedMission</c> the composition root makes; an edge is never added here.
-    /// </summary>
-    private static readonly string[] TitleReferencesBaseline = [];
-
     /// <summary>Rule 2 — and nothing below an app references a title project either.</summary>
     [Fact]
     public void Only_an_app_references_a_title_project()
@@ -117,14 +111,36 @@ public sealed class LayeringTests
             }
         }
 
-        List<string> added = [.. broken.Except(TitleReferencesBaseline, StringComparer.Ordinal)];
-        List<string> gone = [.. TitleReferencesBaseline.Except(broken, StringComparer.Ordinal)];
-        Assert.True(
-            added.Count == 0,
-            "Only an app composition root may name a title project:\n  " + string.Join("\n  ", added));
-        Assert.True(
-            gone.Count == 0,
-            "These title references are gone; take them out of TitleReferencesBaseline:\n  " + string.Join("\n  ", gone));
+        Assert.True(broken.Count == 0, "Only an app composition root may name a title project.\n  " + string.Join("\n  ", broken));
+    }
+
+    /// <summary>The whole simulation can run without loading a client, a window system or a graphics driver.</summary>
+    [Theory]
+    [InlineData("OpenIGI.Engine")]
+    [InlineData("OpenIGI.Game")]
+    [InlineData("OpenIGI.Game.Igi1")]
+    [InlineData("OpenIGI.Game.Igi2")]
+    [InlineData("OpenIGI.Sessions")]
+    [InlineData("OpenIGI.Simulation.Composition")]
+    [InlineData("OpenIGI.Server")]
+    public void Simulation_has_no_direct_or_transitive_client_dependencies(string root)
+    {
+        string[] client = ["OpenIGI.Host", "OpenIGI.Composition", "OpenIGI.Presentation", "OpenIGI.Modding.Presentation",
+            "OpenIGI.Frontend", "OpenIGI.Platform", "OpenIGI.UI", "OpenIGI.Editor", "OpenIGI.Audio.OpenAL", "OpenIGI.Audio.Web"];
+        Assert.Empty(RepositoryLayout.Projects[root].Dependencies()
+            .Where(project => project.IsRendering || client.Any(name => project.Name == name || project.Name.StartsWith(name + ".", StringComparison.Ordinal)))
+            .Select(static project => project.Name));
+    }
+
+    /// <summary>Graphics backends operate on rendering data and primitives. Game state stays upstream.</summary>
+    [Fact]
+    public void Rendering_depends_only_on_graphics_and_core_primitives()
+    {
+        ProjectInfo[] graphics = [.. RepositoryLayout.Projects.Values.Where(static project => project.IsRendering)];
+        Assert.Contains(graphics, static project => project.Name == "OpenIGI.Rendering");
+        Assert.All(graphics, static project => Assert.Empty(project.Dependencies()
+            .Where(static dependency => !dependency.IsRendering && dependency.Name is not ("OpenIGI.Core" or "OpenIGI.Generators"))
+            .Select(static dependency => dependency.Name)));
     }
 
     /// <summary>Rule 4 — <c>OpenIGI.Core</c> has no dependencies at all.</summary>

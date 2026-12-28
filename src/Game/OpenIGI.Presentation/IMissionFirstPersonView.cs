@@ -67,7 +67,7 @@ public interface IMissionFirstPersonView
     {
     }
 
-    /// <summary>Keeps the drawn weapon on whatever the cycle has put in hand; it only does anything on the tick the weapon changed.</summary>
+    /// <summary>Loads the weapon in hand when a presenter attaches or its weapon or mission changes.</summary>
     /// <param name="held">The weapon's presenter.</param>
     /// <param name="loadedMission">The mission whose packs the model is read from.</param>
     void FollowHeldWeapon(IHeldWeaponPresenter held, LoadedMission loadedMission);

@@ -30,7 +30,7 @@ public sealed class MissionSystemModTests
         Probe probe = new();
         TitlePackage shipped = TitleCatalog.Titles.Get(GameTitle.Igi1);
         ModSet mods = new([new InstalledMod(new ModManifest("probe", "Probe", "1.0", ModApi.Version, []), string.Empty, probe)]);
-        TitleCatalog.Titles.Replace(shipped with { Runtime = mods.Extend(shipped.Runtime) });
+        TitleCatalog.Titles.Replace(shipped.WithRuntime(mods.Extend(shipped.Simulation.Runtime)));
         try
         {
             Core.Configuration.CVarRegistry.Default.ResetAll();

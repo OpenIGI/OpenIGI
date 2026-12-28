@@ -12,6 +12,8 @@ public sealed partial class GameHost
     {
         public GlobalIllumination Gi => host._gi;
 
+        public IReadOnlyList<LampCondition> DamagedLamps => host._mission.Placements?.DamagedLamps ?? [];
+
         public Camera3D Eye => host._inspectorEye;
 
         public ObjectCollisionIndex? Solids => host._mission.Solids;

@@ -3,6 +3,7 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Titles;
 using OpenIGI.Engine.Events;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Formats;
 using OpenIGI.Formats.Ai;
 using OpenIGI.Game.Events;
 using OpenIGI.Game.Hosting;
@@ -40,7 +41,7 @@ public static class Igi1MissionSystems
         ArgumentNullException.ThrowIfNull(sounds);
 
         systems
-            .InsertBefore(MissionSystemNames.Sounds, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Modifiers, b =>
+            .InsertBefore(MissionSystemNames.Terrain, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Modifiers, b =>
             {
                 MissionModifiers modifiers = MissionModifiers.Current;
                 LevelRewrite rewrite = Igi1LevelModifiers.Rewrite(b.LevelRoot, modifiers, b.Id);
@@ -66,6 +67,12 @@ public static class Igi1MissionSystems
                         b.Keep(made);
                         BringComputerUp(game, b, made, host);
                     })))
+            .InsertBefore(MissionSystemNames.SceneView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.LampDamage, b =>
+            {
+                var world = b.PreparedWorld ?? throw Missing(MissionSystemNames.Scene);
+                var lamps = world.PrepareLamps(b.Id, GameTitle.Igi1.Id, AssetFormatProfile.Igi1);
+                game.World.LampDamage = new Igi1LampDamage(lamps.Fixtures, b.Id, world.Result.Scene.Placements);
+            }))
             .InsertBefore(MissionSystemNames.SceneView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.Vehicles, b =>
                 game.Setup.BuildVehicles(
                     b.Loaded,
@@ -121,9 +128,8 @@ public static class Igi1MissionSystems
                     throw Missing(MissionSystemNames.Scene);
                 }
 
-                if (!game.Setup.HasSoldiers)
+                if (game.World.Soldiers is null)
                 {
-                    // A title without this game's soldiers has no brains to animate here.
                     return;
                 }
 
@@ -136,8 +142,9 @@ public static class Igi1MissionSystems
                     graphs,
                     host.Difficulty,
                     host.DifficultySource,
-                    GameplayCVars.AiModel.Value == OpenIGI.Game.Ai.AiModel.Modern && b.Loaded.Terrain is { IsUsable: true } lit ? Igi1GroundLight.Of(lit, b.LevelRoot) : null);
+                    Igi1GameplayCVars.AiModel.Value == OpenIGI.Game.Ai.AiModel.Modern && b.Loaded.Terrain is { IsUsable: true } lit ? Igi1GroundLight.Of(lit, b.LevelRoot) : null);
             }))
+            .MarkAiSetup(MissionSystemNames.NavigationAi)
             .InsertAfter(MissionSystemNames.AlarmsView, new LevelSystem<MissionLevelBuild>(MissionSystemNames.LevelWalk, b =>
                 game.Tick.AttachToLevelWalk(b.LevelRoot)))
             .Add(new LevelSystem<MissionLevelBuild>(MissionSystemNames.Events, b =>
@@ -181,6 +188,7 @@ public static class Igi1MissionSystems
     /// <summary>Gives the computer the level's text, variables, objectives and limit, closed, as each level comes up.</summary>
     private static void BringComputerUp(Igi1Gameplay game, MissionLevelBuild b, OpenIGI.Game.World.MissionObjectiveRuntime objectives, IMissionSetupHost host)
     {
+        game.ComputerWorld.BindLayout(host.Resources.FileSystem, host.Logger);
         game.ComputerWorld.Strings = b.MissionText;
         game.ComputerWorld.Variables = host.Game.Variables;
         if (game.World.Computer is not { } computer)
@@ -194,12 +202,11 @@ public static class Igi1MissionSystems
         computer.MapPosition = default;
 
         // 0x466F60: the last DefineComputerLimit made is the computer's.
-        foreach (GameTask task in b.LevelRoot.Descendants())
+        foreach (GameTask limit in b.LevelRoot.DescendantsOfType("DefineComputerLimit"))
         {
-            if (task is DeclaredTask { Type.Name: "DefineComputerLimit" } limit
-                && limit.TryGetValue("Position", out object? at) && at is OpenIGI.Core.Numerics.Vector3d centre)
+            if (limit.TryGetScriptValue("Position", out OpenIGI.Core.Numerics.Vector3d centre))
             {
-                float size = limit.TryGetValue("Quadrant Size (m)", out object? raw) && raw is float metres ? metres : 0f;
+                float size = limit.GetScriptValueOrDefault("Quadrant Size (m)", 0f);
                 computer.Limit = new OpenIGI.Game.Computer.ComputerMapLimit(centre, size);
             }
         }

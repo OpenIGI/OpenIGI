@@ -13,11 +13,32 @@ internal sealed class CutsceneSceneState(CutSceneTask task, List<EditCameraShot>
 
     /// <summary>Takes the scene's shots again, read from its cameras after an editor changed them in a level that is running.</summary>
     /// <param name="shots">The shots.</param>
-    public void ReplaceShots(List<EditCameraShot> shots)
+    /// <returns>The earliest scene time at which the new camera position can change area activation.</returns>
+    public double ReplaceShots(List<EditCameraShot> shots)
     {
+        int first = 0;
+        while (first < Shots.Count && first < shots.Count && Shots[first].HasSamePathAs(shots[first]))
+        {
+            first++;
+        }
+
+        double from = double.PositiveInfinity;
+        if (first < Shots.Count || first < shots.Count)
+        {
+            // Igi1MissionTick treats the camera as an area occupant. The Hermite path samples two knots
+            // ahead, so even a future edit can have moved the camera before a saved checkpoint.
+            from = 0;
+            for (int i = 0; i < first - 2; i++)
+            {
+                from += Math.Max(0f, shots[i].Duration * Task.TimeScale);
+            }
+        }
+
         Shots = shots;
         Keys = [.. shots.Select(static s => s.Key)];
+        return from;
     }
+
     public int LastShotIndex { get; set; } = -1;
 
     /// <summary>The tick this tick's frame is set from -- the count before its increment; null before the first.</summary>

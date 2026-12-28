@@ -92,6 +92,9 @@ gamedata/
 *.md
 !src/Editor/OpenIGI.Editor.Automation/Guides/*.md
 !/README.md
+!/ARCHITECTURE.md
+!tests/OpenIGI.Parity.Tests/Baselines/README.md
+!tests/OpenIGI.Parity.Tests/Recordings/README.md
 !/CONTRIBUTING.md
 !/SECURITY.md
 !/CODE_OF_CONDUCT.md

@@ -1,6 +1,7 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Game;
+using OpenIGI.Game.Ai;
 using OpenIGI.Game.CloseCombat;
 using OpenIGI.Game.CloseCombat.Animation;
 using OpenIGI.Game.CloseCombat.Front;
@@ -126,8 +127,8 @@ public sealed partial class SoldierSimulation
     /// <param name="view">The soldier.</param>
     /// <param name="limbs">Where its head, hips, wrists and ankles lie.</param>
     /// <remarks>
-    /// The body's ragdoll is the renderer's. A game with nothing drawn, such as a dedicated server, never reports one, and the
-    /// body is then taken to lie along the way it faced.
+    /// The simulation updates the limbs after each physics step. A body still playing its authored clip uses
+    /// its facing until physics or a held animation supplies an exact pose.
     /// </remarks>
     public void ReportBodyPose(SoldierView view, in BodyLimbs limbs) => _bodyPoses[view] = limbs;
 
@@ -209,11 +210,6 @@ public sealed partial class SoldierSimulation
     private static HeldFall HeldFallOf(CloseCombatOutcome outcome) =>
         outcome == CloseCombatOutcome.Unconscious ? HeldFall.KnockedOut : HeldFall.Killed;
 
-    // How often the guards look for bodies, in ticks; how far they see one, in metres; and the half-angle of their look.
-    private const int BodyCheckTicks = 10;
-    private const double BodySightMetres = 15.0;
-    private const double BodySightCosine = 0.5;
-
     // The bodies each guard has already come upon, so a guard goes to each only once.
     private readonly HashSet<(SoldierView Guard, SoldierView Body)> _foundBodies = [];
 
@@ -226,9 +222,7 @@ public sealed partial class SoldierSimulation
             return;
         }
 
-        double reach = WorldUnits.FromMetres(BodySightMetres);
         Vector3d eyeHeight = new(0.0, 0.0, WorldUnits.FromMetres(1.6));
-        Vector3d bodyHeight = new(0.0, 0.0, WorldUnits.FromMetres(0.3));
         foreach ((SoldierView body, Igi1HumanAi corpse) in Brains)
         {
             if (!body.IsDead || _context.FindAgent(body) is { IsCutsceneActor: true })
@@ -245,21 +239,15 @@ public sealed partial class SoldierSimulation
                     continue;
                 }
 
-                Vector3d to = corpse.Position - brain.Position;
-                double distance = Math.Sqrt((to.X * to.X) + (to.Y * to.Y));
-                if (distance > reach || distance < 1.0)
-                {
-                    continue;
-                }
-
-                double ahead = ((-SimMath.Sin(brain.Facing) * to.X) + (SimMath.Cos(brain.Facing) * to.Y)) / distance;
-                if (ahead < BodySightCosine || cast(brain.Position + eyeHeight, corpse.Position + bodyHeight, out _))
+                Vector3d eye = brain.Position + eyeHeight;
+                GuardBodySight sight = new(eye, corpse.Position);
+                if (!sight.InCone(brain.Facing) || cast(eye, sight.Target, out _))
                 {
                     continue;
                 }
 
                 _foundBodies.Add((guard, body));
-                brain.ReceiveHumanNoise(OpenIGI.Game.Ai.AiEvent.Walk, corpse.Position, corpse.Position, reach);
+                brain.ReceiveHumanNoise(AiEvent.Walk, corpse.Position, corpse.Position, GuardBodySight.Reach);
             }
         }
     }

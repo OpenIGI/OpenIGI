@@ -7,7 +7,7 @@ namespace OpenIGI.Game.Igi2.Player;
 /// <content>The player's tick: the order the original runs everything in.</content>
 public sealed partial class Igi2HumanPlayer
 {
-    /// <summary>Gets or sets whether Smooth Motion bypasses the retail vertical mouse filters for this tick.</summary>
+    /// <summary>Gets or sets whether this tick's command bypasses the retail vertical mouse filters.</summary>
     public bool UnfilteredMouse { get; set; }
 
     /// <summary>The ticks a landing or a hit holds off the next jump, <c>nJumpWaitTimer</c>'s reload.</summary>

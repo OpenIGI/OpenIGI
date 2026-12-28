@@ -1,8 +1,13 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Igi1.Saves;
 using OpenIGI.Game.Igi1.World;
 using OpenIGI.Game.Saves;
 using OpenIGI.Host;
 using OpenIGI.Rendering.Headless;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.TestSupport;
 using Xunit;
 
@@ -22,6 +27,8 @@ public sealed class Igi1SaveGameTests : IDisposable
     // The mission played: the first, or the one SAVE_MISSION names, so every mission can be put through the same check, one a
     // process.
     private static string Mission => Environment.GetEnvironmentVariable("SAVE_MISSION") is { Length: > 0 } named ? named : "1";
+
+    private static int MissionId => int.Parse(Mission, CultureInfo.InvariantCulture);
 
     /// <inheritdoc/>
     public void Dispose() => _support.Dispose();
@@ -60,7 +67,22 @@ public sealed class Igi1SaveGameTests : IDisposable
         Environment.SetEnvironmentVariable(Igi1SaveFormat.DirectoryVariable, folder);
         try
         {
-            ReadOntoThePlayedLevel();
+            (string saved, int elapsed) = ReadOntoThePlayedLevel();
+            if (Environment.GetEnvironmentVariable("SAVE_DUMP") is { Length: > 0 } dump)
+            {
+                // Replay the same number of ticks on a fresh instance after the original client has closed.
+                using RecordingGraphicsDevice device = new() { IsRecording = false };
+                using GameHost fresh = OpenClient(device, difficulty: "easy");
+                MissionWorld world = fresh.Mission();
+                Assert.True(SaveScript.Load(saved, world.LevelRoot!, Igi1SaveFormat.Context(world)).IsValid);
+                for (int tick = 0; tick < elapsed; tick++)
+                {
+                    Advance(fresh);
+                }
+
+                SaveContext context = Igi1SaveFormat.Context(world);
+                File.WriteAllText(dump + ".fresh", SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!);
+            }
         }
         finally
         {
@@ -72,39 +94,41 @@ public sealed class Igi1SaveGameTests : IDisposable
         }
     }
 
-    private void ReadOntoThePlayedLevel()
+    private static void WaitForPlayer(GameHost host)
     {
-        using RecordingGraphicsDevice device = new();
-        // A round trip requires a save charge even when the active profile plays on Hard.
-        GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-nosave", "-difficulty", "easy", "-frames", "1000000");
-        host.Start();
-        for (int i = 0; i < 20_000 && (host.Player() is null || host.Soldiers() is null); i++)
+        for (int i = 0; i < 20_000 && (host.Player() is null || host.Mission().Soldiers is null); i++)
         {
             Assert.True(host.Step());
         }
+
+        Assert.NotNull(host.Player());
+        Assert.NotNull(host.Mission().Soldiers);
+    }
+
+    private (string Saved, int Elapsed) ReadOntoThePlayedLevel()
+    {
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        // A round trip requires a save charge even when the active profile plays on Hard.
+        using GameHost host = OpenClient(device, difficulty: "easy");
 
         MissionWorld world = host.Mission();
         Steps(300);
         Wreck(kills: 1);
         Steps(400);
 
-        // A mission that opens on a scene, or with its menus off, is saved once it lets itself be; one that never does within
-        // two minutes has nothing here to check.
+        // The intro and menu holds may temporarily prevent saving.
         for (int i = 0; i < 3600 && !host.SaveGames()!.CanSave; i++)
         {
             Assert.True(host.Step());
         }
 
-        if (!host.SaveGames()!.CanSave)
-        {
-            return;
-        }
+        Assert.True(host.SaveGames()!.CanSave, $"Mission {Mission} never enabled saving.");
 
         SaveContext context = Igi1SaveFormat.Context(world);
-        string saved = SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!;
+        string saved = SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!;
         Assert.True(host.SaveGames()!.Save(0));
         int savesUsed = world.SavesUsed;
-        int deadWhenSaved = host.Soldiers()!.Simulation.SoldierViews.Count(static v => v.IsDead);
+        int deadWhenSaved = host.Mission().Soldiers!.SoldierViews.Count(static v => v.IsDead);
 
         // Played on: a gun and a box of rounds taken from where the level laid them, if it laid any; three more dead, long
         // enough for their bodies to go; the player moved on, hurt again and firing.
@@ -128,7 +152,7 @@ public sealed class Igi1SaveGameTests : IDisposable
         // And the player stood in front of a guard, to be seen, shot at and hunted: minds in a fight, an alarm perhaps raised,
         // the player perhaps dead.
         float before = world.PlayerLife.Health.RemainingFraction;
-        foreach (OpenIGI.Game.Igi1.Player.SoldierView guard in host.Soldiers()!.Simulation.SoldierViews.Where(static v => !v.IsDead).ToArray())
+        foreach (OpenIGI.Game.Igi1.Player.SoldierView guard in host.Mission().Soldiers!.SoldierViews.Where(static v => !v.IsDead).ToArray())
         {
             host.Player()!.StandAt(new OpenIGI.Core.Numerics.Vector3d(guard.Position.X + 12288.0, guard.Position.Y, guard.Position.Z), 0f);
             Steps(150);
@@ -143,12 +167,12 @@ public sealed class Igi1SaveGameTests : IDisposable
         {
             File.WriteAllLines(
                 fight + ".fight",
-                [$"dead={world.IsPlayerDead} health={world.PlayerLife.Health.RemainingFraction}", .. host.Soldiers()!.Simulation.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}")]);
+                [$"dead={world.IsPlayerDead} health={world.PlayerLife.Health.RemainingFraction}", .. host.Mission().Soldiers!.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}")]);
         }
 
         Wreck(kills: 1);
         Steps(60);
-        Assert.True(host.Soldiers()!.Simulation.SoldierViews.Count(static v => v.IsDead) > deadWhenSaved);
+        Assert.True(host.Mission().Soldiers!.SoldierViews.Count(static v => v.IsDead) > deadWhenSaved);
 
         // The load the game makes: onto this level, the mission not brought up again.
         Assert.True(host.SaveGames()!.Load(0));
@@ -167,7 +191,7 @@ public sealed class Igi1SaveGameTests : IDisposable
         world.GameLoads = 0;
         world.SavesUsed = savesUsed - 1;
         context = Igi1SaveFormat.Context(world);
-        string again = SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!;
+        string again = SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!;
         if (Environment.GetEnvironmentVariable("SAVE_DUMP") is { Length: > 0 } dump)
         {
             File.WriteAllText(dump + ".saved", saved);
@@ -175,10 +199,11 @@ public sealed class Igi1SaveGameTests : IDisposable
         }
 
         Assert.Equal(Lines(saved), Lines(again));
-        Assert.Equal(deadWhenSaved, host.Soldiers()!.Simulation.SoldierViews.Count(static v => v.IsDead));
+        Assert.Equal(deadWhenSaved, host.Mission().Soldiers!.SoldierViews.Count(static v => v.IsDead));
 
         // And it plays on from there: the clock runs, the player lives.
         long clock = world.PlayerTicks;
+        int seenTicks = world.Soldiers!.TickCount;
         if (Environment.GetEnvironmentVariable("SAVE_DUMP") is { Length: > 0 } trace)
         {
             List<string> lines = [];
@@ -190,7 +215,7 @@ public sealed class Igi1SaveGameTests : IDisposable
                 {
                     damage = world.PlayerLife.Health.Damage;
                     OpenIGI.Core.Numerics.Vector3d at = host.Player()!.PositionUnits;
-                    double nearest = host.Soldiers()!.Simulation.SoldierViews.Where(static v => !v.IsDead).Min(v => OpenIGI.Core.Numerics.Vector3d.Distance(v.Position, at));
+                    double nearest = host.Mission().Soldiers!.SoldierViews.Where(static v => !v.IsDead).Min(v => OpenIGI.Core.Numerics.Vector3d.Distance(v.Position, at));
                     lines.Add($"step {i} tick {world.PlayerTicks} damage {damage} hits {world.PlayerLife.Health.Hits} dead {world.IsPlayerDead} task {world.PlayerTask?.IsDead} failed {world.Objectives?.IsFailed} mines {host.Player()!.Grenades.Mines.Count} grenades {host.Player()!.Grenades.Grenades.Count} nearest {nearest:F0} guardRounds {host.GuardRoundsFired()} hitsOnPlayer {host.GuardHitsOnPlayer()}");
                 }
             }
@@ -201,7 +226,7 @@ public sealed class Igi1SaveGameTests : IDisposable
         {
             Steps(300);
         }
-        Assert.Equal(deadWhenSaved, host.Soldiers()!.Simulation.SoldierViews.Count(static v => v.IsDead));
+        Assert.Equal(deadWhenSaved, host.Mission().Soldiers!.SoldierViews.Count(static v => v.IsDead));
         Assert.True(world.PlayerTicks > clock);
         Assert.False(world.IsPlayerDead);
         if (Environment.GetEnvironmentVariable("SAVE_DUMP") is { Length: > 0 } later)
@@ -209,12 +234,13 @@ public sealed class Igi1SaveGameTests : IDisposable
             // A diagnostic beside the check: the same save read onto a level just come up and played as long. Where the two
             // differ, the level played on kept something a save does not hold.
             context = Igi1SaveFormat.Context(world);
-            File.WriteAllText(later + ".inplace", SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!);
+            File.WriteAllText(later + ".inplace", SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!);
             File.WriteAllLines(
                 later + ".minds-inplace",
-                host.Soldiers()!.Simulation.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}"));
-            File.WriteAllText(later + ".fresh", Played(saved).Later);
+                host.Mission().Soldiers!.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}"));
         }
+
+        return (saved, world.Soldiers.TickCount - seenTicks);
 
         static string[] Lines(string script) => script.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
@@ -230,7 +256,7 @@ public sealed class Igi1SaveGameTests : IDisposable
         {
             for (int i = 0; i < kills; i++)
             {
-                host.Soldiers()!.Simulation.KillForTesting(host.Soldiers()!.Simulation.SoldierViews.First(static v => !v.IsDead));
+                host.Mission().Soldiers!.KillForTesting(host.Mission().Soldiers!.SoldierViews.First(static v => !v.IsDead));
             }
 
             OpenIGI.Game.Igi1.Player.PlayerCamera rig = host.Player()!;
@@ -257,15 +283,12 @@ public sealed class Igi1SaveGameTests : IDisposable
         Environment.SetEnvironmentVariable(Igi1SaveFormat.DirectoryVariable, folder);
         try
         {
-            using RecordingGraphicsDevice device = new();
+            using RecordingGraphicsDevice device = new() { IsRecording = false };
             OpenIGI.Input.InputState keys = new();
-            GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-nosave", "-difficulty", "easy", "-frames", "1000000");
+            using GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-nosave", "-difficulty", "easy", "-frames", "1000000");
             host.Start();
             host.ScriptedViewInput = keys;
-            for (int i = 0; i < 20_000 && (host.Player() is null || host.Soldiers() is null); i++)
-            {
-                Assert.True(host.Step());
-            }
+            WaitForPlayer(host);
 
             Steps(host, 200);
             OpenIGI.Core.Numerics.Vector3d saved = host.Player()!.PositionUnits;
@@ -309,98 +332,151 @@ public sealed class Igi1SaveGameTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// A diagnostic, not a check: mission 1 played ten seconds and saved, played ten more and saved again; the first save read
-    /// onto a fresh level, played the same ten and saved. Where the two later saves differ is state a save does not yet keep, or
-    /// that its mind starting afresh changes. Runs only when <c>SAVE_DUMP</c> names where to write the two.
-    /// </summary>
+    /// <summary>Both runtimes resume the same save with identical player, patrol, task and random state each tick.</summary>
     [RequiresGameDataFact]
-    public void Diagnostic_how_far_a_loaded_level_drifts_from_the_one_played_on()
+    public void Resuming_a_client_save_on_the_standalone_runtime_preserves_the_next_300_ticks()
     {
-        if (Environment.GetEnvironmentVariable("SAVE_DUMP") is not { Length: > 0 } dump)
+        const int Ticks = 300;
+        string? dump = Environment.GetEnvironmentVariable("SAVE_DUMP");
+        string source;
+        using (RecordingGraphicsDevice device = new() { IsRecording = false })
+        using (GameHost client = OpenClient(device))
         {
-            return;
+            for (int tick = 0; tick < Ticks; tick++)
+            {
+                Advance(client);
+            }
+
+            source = Save(client.Mission());
+            if (!string.IsNullOrEmpty(dump))
+            {
+                for (int tick = 0; tick < Ticks; tick++)
+                {
+                    Advance(client);
+                }
+
+                Dump(client.Mission(), dump, resumed: false);
+            }
         }
 
-        (string first, string later) = Played(read: null);
-        (_, string loadedLater) = Played(read: first);
-        File.WriteAllText(dump + ".later", later);
-        File.WriteAllText(dump + ".loaded", loadedLater);
+        // A load restarts transient AI work. Compare two loads of the same script, with identical idle input.
+        byte[][] expected = new byte[Ticks + 1][];
+        using (RecordingGraphicsDevice device = new() { IsRecording = false })
+        using (GameHost client = OpenClient(device))
+        {
+            MissionWorld mission = client.Mission();
+            Load(mission, source);
+            Assert.Equal(source, Save(mission));
+            for (int tick = 0; tick <= Ticks; tick++)
+            {
+                if (tick != 0)
+                {
+                    Advance(client);
+                }
+
+                expected[tick] = Hash(mission);
+            }
+
+            if (!string.IsNullOrEmpty(dump))
+            {
+                Dump(mission, dump, resumed: true);
+            }
+        }
+
+        using SimulationSession game = new(SimulationCatalog.Igi1, GameDataSource.Igi1.RequireRoot());
+        game.StartMission(MissionId);
+        MissionWorld world = Assert.IsType<MissionWorld>(game.World);
+        Load(world, source);
+        for (int tick = 0; tick <= Ticks; tick++)
+        {
+            if (tick != 0)
+            {
+                game.Step();
+            }
+
+            Assert.True(expected[tick].AsSpan().SequenceEqual(Hash(world)), $"The resumed mission differs at tick {tick}.");
+        }
+
+        Assert.Equal(Ticks, game.Ticks);
+        Assert.Equal(0, game.Loop.Clock.FrameCount);
+
+        static void Load(MissionWorld mission, string script)
+        {
+            List<string> errors = [];
+            Assert.True(SaveScript.Load(script, mission.LevelRoot!, Igi1SaveFormat.Context(mission), errors).IsValid);
+            Assert.Empty(errors);
+        }
+
+        static string Save(MissionWorld mission)
+        {
+            SaveContext context = Igi1SaveFormat.Context(mission);
+            return Assert.IsType<string>(SaveScript.Create(mission.LevelRoot!, context.Info(MissionId, 0), context));
+        }
+
+        static byte[] Hash(MissionWorld mission) => SHA256.HashData(Encoding.UTF8.GetBytes(Save(mission)));
+
+        static void Dump(MissionWorld mission, string path, bool resumed)
+        {
+            File.WriteAllText(path + (resumed ? ".loaded" : ".later"), Save(mission));
+            File.WriteAllLines(
+                path + (resumed ? ".minds-loaded" : ".minds-played"),
+                mission.Soldiers!.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}"));
+        }
     }
 
-    // Mission 1 played ten seconds (or a save of that read onto it), saved, played ten more and saved again.
-    private (string First, string Later) Played(string? read)
+    private static void Advance(GameHost client)
     {
-        using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-frames", "1000000");
-        host.Start();
-        for (int i = 0; i < 20_000 && (host.Player() is null || host.Soldiers() is null); i++)
+        var soldiers = client.Mission().Soldiers!;
+        int start = soldiers.TickCount;
+        for (int frame = 0; frame < 20_000 && soldiers.TickCount == start; frame++)
         {
-            Assert.True(host.Step());
+            Assert.True(client.Step());
         }
 
-        MissionWorld world = host.Mission();
-        if (read is null)
-        {
-            Run(host, 300);
-        }
-        else
-        {
-            Assert.True(SaveScript.Load(read, world.LevelRoot!, Igi1SaveFormat.Context(world)).IsValid);
-        }
+        Assert.Equal(start + 1, soldiers.TickCount);
+    }
 
-        SaveContext context = Igi1SaveFormat.Context(world);
-        string first = SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!;
-        Run(host, 300);
-        if (Environment.GetEnvironmentVariable("SAVE_DUMP") is { Length: > 0 } dump)
+    private GameHost OpenClient(RecordingGraphicsDevice device, string difficulty = "normal")
+    {
+        GameHost client = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-difficulty", difficulty, "-frames", "1000000");
+        try
         {
-            File.WriteAllLines(
-                dump + (read is null ? ".minds-played" : ".minds-loaded"),
-                host.Soldiers()!.Simulation.BrainPairsForTesting.Select(static p => $"{p.Key.Soldier.Id} {p.Value.DescribeTick()}"));
+            client.Start();
+            WaitForPlayer(client);
+            return client;
         }
-
-        context = Igi1SaveFormat.Context(world);
-        return (first, SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!);
-
-        static void Run(GameHost host, int ticks)
+        catch
         {
-            long from = host.Soldiers()!.Simulation.TickCount;
-            for (int i = 0; i < 200_000 && host.Soldiers()!.Simulation.TickCount < from + ticks; i++)
-            {
-                Assert.True(host.Step());
-            }
+            client.Dispose();
+            throw;
         }
     }
 
     // Mission 1 brought up and played a while, and saved; then a save read onto it, if one is given, and saved again.
     private (string Before, string After) Saved(int ticksPlayed, string? read)
     {
-        using RecordingGraphicsDevice device = new();
-        GameHost host = _support.Host(device, "-mission", Mission, "-skipcutscene", "-lockstep", "-frames", "1000000");
-        host.Start();
-        for (int i = 0; i < 20_000 && (host.Player() is null || host.Soldiers() is null); i++)
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        using GameHost host = OpenClient(device);
+
+        long from = host.Mission().Soldiers!.TickCount;
+        for (int i = 0; i < 200_000 && host.Mission().Soldiers!.TickCount < from + ticksPlayed; i++)
         {
             Assert.True(host.Step());
         }
 
-        Assert.NotNull(host.Soldiers());
-        long from = host.Soldiers()!.Simulation.TickCount;
-        for (int i = 0; i < 200_000 && host.Soldiers()!.Simulation.TickCount < from + ticksPlayed; i++)
-        {
-            Assert.True(host.Step());
-        }
+        Assert.Equal(from + ticksPlayed, host.Mission().Soldiers!.TickCount);
 
         MissionWorld world = host.Mission();
         if (read is null)
         {
             // One soldier dead and fallen, so a save holds a body as well as the living.
-            host.Soldiers()!.Simulation.KillForTesting(host.Soldiers()!.Simulation.SoldierViews.First(static v => !v.IsDead));
+            host.Mission().Soldiers!.KillForTesting(host.Mission().Soldiers!.SoldierViews.First(static v => !v.IsDead));
             for (int i = 0; i < 400; i++)
             {
                 Assert.True(host.Step());
             }
 
-            Assert.Contains(host.Soldiers()!.Simulation.SoldierViews, static v => v.IsDead);
+            Assert.Contains(host.Mission().Soldiers!.SoldierViews, static v => v.IsDead);
 
             // And the player somewhere else, looking another way, hurt, a round short.
             OpenIGI.Game.Igi1.Player.PlayerCamera rig = host.Player()!;
@@ -417,7 +493,7 @@ public sealed class Igi1SaveGameTests : IDisposable
         }
 
         SaveContext context = Igi1SaveFormat.Context(world);
-        string before = SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!;
+        string before = SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!;
         if (read is null)
         {
             return (before, before);
@@ -427,10 +503,10 @@ public sealed class Igi1SaveGameTests : IDisposable
         Assert.True(SaveScript.Load(read, world.LevelRoot!, context, misread).IsValid);
         Assert.Empty(misread);
         context = Igi1SaveFormat.Context(world);
-        Assert.Contains(host.Soldiers()!.Simulation.SoldierViews, static v => v.IsDead);
+        Assert.Contains(host.Mission().Soldiers!.SoldierViews, static v => v.IsDead);
         Assert.Single(host.Player()!.Grenades.Mines);
         Assert.Single(host.Player()!.Grenades.Grenades);
-        string after = SaveScript.Create(world.LevelRoot!, context.Info(1, 0), context)!;
+        string after = SaveScript.Create(world.LevelRoot!, context.Info(MissionId, 0), context)!;
 
         // And the level read back plays on: its soldiers' minds start afresh from where they stood, its dead stay dead.
         for (int i = 0; i < 300; i++)
@@ -438,7 +514,7 @@ public sealed class Igi1SaveGameTests : IDisposable
             Assert.True(host.Step());
         }
 
-        Assert.Contains(host.Soldiers()!.Simulation.SoldierViews, static v => v.IsDead);
+        Assert.Contains(host.Mission().Soldiers!.SoldierViews, static v => v.IsDead);
         return (before, after);
     }
 }

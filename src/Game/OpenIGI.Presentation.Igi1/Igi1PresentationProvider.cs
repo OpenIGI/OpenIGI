@@ -34,7 +34,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
                         gameplay)
                     : null)
             .Add<MissionPresentationRequest, IMissionHudOverlay>(static (in MissionPresentationRequest request) =>
-                request.Gameplay is Igi1Gameplay gameplay ? new Igi1HudOverlay(request.Device, gameplay) : null)
+                request.Gameplay is Igi1Gameplay gameplay ? new Igi1HudOverlay(request.Device, gameplay, request.Sounds) : null)
             .Add<MissionPresentationRequest, IMissionFirstPersonView>(static (in MissionPresentationRequest request) =>
                 request.Gameplay is Igi1Gameplay gameplay ? new Igi1FirstPersonView(request.Device, () => gameplay.World.Player, () => gameplay.World.Solids, request.Logger) : null)
             .Add<MissionPresentationRequest, IMissionWorldView>(static (in MissionPresentationRequest request) =>
@@ -42,7 +42,14 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
             .Add<MissionPresentationRequest, IMissionViewpoint>(static (in MissionPresentationRequest request) =>
                 request.Gameplay is Igi1Gameplay gameplay ? new Igi1Viewpoint(gameplay, request.Logger) : null)
             .Add<SoldierPresentationRequest, ISoldierBodies>(static (in SoldierPresentationRequest request) =>
-                new SoldierRenderer(request.Device, request.Resources, request.Logger, request.Magic, SoldierWeapons(request)) { DetailMaps = request.DetailMaps, Sun = request.Sun, Lod = request.Lod })
+                request.Roster is Game.Igi1.Ai.SoldierSimulation actors
+                    ? new SoldierRenderer(request.Device, request.Resources, actors, request.Logger, request.Magic, SoldierWeapons(request))
+                    {
+                        DetailMaps = request.DetailMaps,
+                        Sun = request.Sun,
+                        Lod = request.Lod,
+                    }
+                    : null)
             .Add<WorldPresentationRequest, IWorldPresenter>(CreateWorld)
             .Add<SkyPresentationRequest, ISkyPresenter>(CreateSky)
             .Add<ViewModelPresentationRequest, IViewModelPresenter>(CreateViewModel)
@@ -69,7 +76,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
     /// Twenty-four rather than nought because <c>DayNightCycle.Apply</c> hears nought as "the level said
     /// nothing". See the sequel's provider, which binds its night levels at the same hour.
     /// </remarks>
-    public const float NightReferenceHour = 24f;
+    public const float NightReferenceHour = MissionSun.HoursPerDay;
 
     /// <summary>The daylight sun a night level sweeps up to, taken from the levels that author a day.</summary>
     /// <remarks>
@@ -155,7 +162,7 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
     {
         ArgumentNullException.ThrowIfNull(levelRoot);
         ArgumentNullException.ThrowIfNull(resources);
-        DeclaredTask? lod = levelRoot.Descendants().OfType<DeclaredTask>().FirstOrDefault(static t => t.Type.Name == "LODSettings");
+        GameTask? lod = levelRoot.DescendantsOfType("LODSettings").FirstOrDefault();
         if (lod is null)
         {
             return null;
@@ -173,8 +180,8 @@ public sealed class Igi1PresentationProvider : ITitlePresentationProvider
         };
         return new ModelLodPolicy(settings, Igi1ModelLodTable.Read(resources), bones: bones);
 
-        static float Real(DeclaredTask task, string name) =>
-            task.TryGetValue(name, out object? value) ? Convert.ToSingle(value, System.Globalization.CultureInfo.InvariantCulture) : 0f;
+        static float Real(GameTask task, string name) =>
+            task.TryGetScriptValue(name, out object? value) ? Convert.ToSingle(value, System.Globalization.CultureInfo.InvariantCulture) : 0f;
     }
 
     /// <summary>A level's weather as Project I.G.I. runs it, from its <c>RainEffect</c>.</summary>

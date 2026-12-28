@@ -19,8 +19,17 @@ namespace OpenIGI.Game.Igi1.World;
 /// <param name="harm">What hurts a player of the mission and how it dies.</param>
 /// <param name="blasts">What resolves the blasts the player's update set off.</param>
 /// <param name="audio">The mission heard, whose steps run at their points in the tick.</param>
+/// <param name="sounds">The level's material and ricochet sounds, including their random draws.</param>
+/// <param name="impacts">The mission's impacts and timed explosion tasks.</param>
 /// <param name="host">What shows and plays it.</param>
-public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm harm, Igi1Blasts blasts, Igi1MissionAudio audio, IMissionTickHost host) : IMissionTick,
+public sealed partial class Igi1MissionTick(
+    MissionWorld mission,
+    Igi1PlayerHarm harm,
+    Igi1Blasts blasts,
+    Igi1MissionAudio audio,
+    Igi1HumanSounds sounds,
+    Igi1ImpactEffects impacts,
+    IMissionTickHost host) :
     OpenIGI.Game.Level.ITaskRun<HumanTask>, OpenIGI.Game.Level.ITaskRun<HumanPlayerInputTask>, OpenIGI.Game.Level.ITaskRun<ElevatorTask>
 {
     // Partners' guns are voiced below every soldier's runtime id, which counts up from zero.
@@ -54,14 +63,31 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     private readonly InteractionMotion _ownInteraction = new();
 
     /// <summary>Forgets a climb or an interaction in progress, as a new mission starts.</summary>
-    public void ResetClimbs()
+    private void ResetClimbs()
     {
         _ownClimb.Reset();
         _ownInteraction.Reset();
     }
 
-    /// <inheritdoc/>
-    public void BreakIntoOutro()
+    internal void ReleaseLevel()
+    {
+        _playerAnchor = null;
+        _playerOrder = 0;
+        _partnerSubjects.Clear();
+        _tracerCountdowns.Clear();
+        _ownLadderBody = null;
+        ResetClimbs();
+        _ownCloseCombat.Reset();
+        _watching = 0;
+        _watchStepHeld = false;
+        _unhurtTicks = 0;
+        _lastDamage = 0f;
+        _reportedShot = false;
+        _reportedHumanHits = 0;
+    }
+
+    /// <summary>Requests a scene break and evaluates its scripted outcome for a capture.</summary>
+    internal void BreakIntoOutro()
     {
         if (mission.Cutscenes is not { } cutscenes || mission.Objectives is not { } objectives)
         {
@@ -75,30 +101,10 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         cutscenes.FinishExpressionTick();
     }
 
-    /// <summary>Runs one pass of the loop.</summary>
-    /// <param name="tick">Whether the pass is a simulation tick; a render pass only keeps the player's jump gate current.</param>
-    public void Run(bool tick)
+    /// <summary>Advances the mission once on a simulation tick.</summary>
+    internal void Run()
     {
-        if (tick)
-        {
-            BeginTick();
-        }
-
-        // The player cannot jump while standing inside an elevator cab. The elevator registry knows
-        // the player's position (fed above), so it can report whether they're inside.
-        if (mission.Player is { } playerWithJump)
-        {
-            playerWithJump.CanJump = mission.Elevators is { } jumpElevators
-                ? (Func<bool>)(() => !jumpElevators.IsPlayerInsideElevator(
-                    playerWithJump.Body.Position, out _))
-                : null;
-        }
-
-        if (!tick)
-        {
-            return;
-        }
-
+        BeginTick();
 
         // A level with no player task in its walk updates the player after the walk instead.
         if (!mission.PlayerInWalk)
@@ -113,7 +119,12 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         // level whose player updates after the walk, or one stepped without it.
         RunDynamicTasks();
 
-        if (mission.Cutscenes?.IsPlaying != true && host.PlayerMode && mission.Player is not null)
+        if (!mission.IncludesHost)
+        {
+            StepWorldEffects();
+            TickLevelEffects();
+        }
+        else if (mission.Cutscenes?.IsPlaying != true && host.PlayerMode && mission.Player is not null)
         {
             ResolvePlayerTick();
             ReportPlayerShots();
@@ -126,7 +137,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         {
             // A cut-scene or the free camera: nobody's update steps the world's effects, yet in the original they are tasks
             // that run whatever is watching. An explosion under a cut-scene burns and smokes, and a chimney keeps smoking.
-            host.StepWorldEffects();
+            StepWorldEffects();
             mission.SmokePlumes?.Tick();
         }
 
@@ -146,6 +157,23 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
 
         // What the tick changed, told once it is over; nothing in it reads what a listener does.
         mission.EventWatch?.Observe();
+    }
+
+    // Both impact sound selection and explosions advance the level stream. Run them in the same order
+    // on every installation, including when there is no sound output or graphics device.
+    private void ResolvePlayerImpacts()
+    {
+        sounds.PlayPlayerImpacts();
+        StepWorldEffects();
+        impacts.SpawnPlayerImpacts();
+        host.PresentMissileTrails();
+    }
+
+    // Step existing tasks before new impact bursts so each one starts at its point of contact.
+    private void StepWorldEffects()
+    {
+        host.StepWorldEffects();
+        impacts.Tick();
     }
 
     // From the camera the original renders the tick through: the cutscene's while one plays, else the player's own eye, at
@@ -182,7 +210,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         Vector3d feet = body ? PlayerFeet : eye;
         SoldierEnemy own = new(
             eye,
-            !mission.IsPlayerDead && mission.Cutscenes?.IsPlaying != true,
+            mission.IncludesHost && !mission.IsPlayerDead && mission.Cutscenes?.IsPlaying != true,
             feet,
             body && PlayerCrouched,
             Look: body && mission.Player is { } rig ? Facing(rig.Yaw) : null);
@@ -230,6 +258,11 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     /// </remarks>
     public AreaPlayer AreaPlayerNow()
     {
+        if (!mission.IncludesHost)
+        {
+            return default;
+        }
+
         Vector3d? cutsceneView = mission.Cutscenes?.Frame?.Camera.Position;
         Vector3d? freeView = !host.PlayerMode ? host.FreeCameraPosition : null;
         return new AreaPlayer(
@@ -292,13 +325,11 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         // everything before it and last tick's from everything after, so the soldiers -- all ahead of
         // ConditionalContainer_560 -- see the player where it stood last tick.
         mission.Objectives?.SetSoldierOccupants(mission.Soldiers?.Occupants() ?? []);
-        Vector3d? areaCutsceneView = mission.Cutscenes?.Frame?.Camera.Position;
-        Vector3d? areaFreeView = !host.PlayerMode ? host.FreeCameraPosition : null;
-        mission.Objectives?.SetLevelStateInputs(
-            AreaOccupancy.AreaActivationOccupant(PlayerOrigin, areaCutsceneView, areaFreeView),
-            mission.Soldiers?.PlayerTeam ?? 0,
-            AreaOccupancy.AreaActivationExtraOccupant(PlayerOrigin, areaCutsceneView),
-            playerAlive: !mission.IsPlayerDead || mission.CoopClient || mission.NetworkPlayers.Any(static p => !p.IsDead));
+        AreaPlayer local = AreaPlayerNow();
+        // Level scripts track squad survival separately from area occupancy. An empty server
+        // must not mark the level's HumanPlayer dead while it waits for the first connection.
+        mission.Objectives?.SetLevelStateInputs(local.Position, local.Team, local.ExtraPosition,
+            playerAlive: !mission.IncludesHost || local.Alive || mission.CoopClient || mission.NetworkPlayers.Any(static p => !p.IsDead));
         mission.PlayerTicked = false;
         mission.InteractionsTickedByPlayer = false;
         _playerSounded = false;
@@ -346,20 +377,6 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         mission.PlayerLife.FlashbangFlash.Tick();
         host.StepScreen();
 
-        // The player's eye is what the guards' view cones are tested against -- and in the
-        // fly-through it is the CAMERA's, not the body's. A shell affordance, not engine behaviour.
-        Vector3d watched = Walking()
-            ? PlayerEye
-            : host.FreeCameraPosition ?? PlayerEyeIfAny ?? default;
-
-        // A dead player is no longer a target: the guards lose it and stop firing at the corpse, the
-        // way the retail detection scan (0x489750) unregisters a human that has died.
-        //
-        // The eye is what vision watches; the FEET are what combat aims at (sub_451380 raises the
-        // target task's position 0.5 m, 0.25 m crouched) -- in the fly-through there is no body, so
-        // the camera stands in for both.
-        Vector3d watchedFeet = Walking() ? PlayerFeet : watched;
-
         // The areas and edit variables ran inside the level walk above, before the AlarmControls that
         // consume them (Mission 1's alarm latch depends on that order).
         host.ApplyTestWrites();
@@ -399,24 +416,17 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             }
         }
 
-        ISoldierPresenter? soldiers = mission.SoldierPresenter;
-        if (mission.ObjectsInWalk && mission.Soldiers is not null)
+        if (mission.Soldiers is { } soldiers)
         {
-            // The soldiers updated inside the level walk; this closes their tick (corpses, skinning).
-            soldiers?.EndTick();
-        }
-        else
-        {
-            soldiers?.Tick(
-                watched,
-                enemyAlive: !mission.IsPlayerDead && mission.Cutscenes?.IsPlaying != true,
-                enemyFeet: watchedFeet,
-                enemyCrouching: Walking() && PlayerCrouched);
-        }
+            if (!mission.ObjectsInWalk)
+            {
+                soldiers.TickStandalone(SoldierEnemyNow());
+            }
 
-        // The player's own body advances its death fall on the tick, the same as a soldier's corpse --
-        // it does nothing until the player has died and the body was posed.
-        soldiers?.TickPlayerBody();
+            // Both the level walk and the standalone pass close exactly once, including on a server.
+            soldiers.EndTick();
+            soldiers.PlayerBodyState.Tick();
+        }
 
         // The death camera eases and collides on this tick too (HumanCamera mode 5), so it is fed every tick. It orbits the
         // human's own eye -- Human_GetEyePos (0x465820), the origin raised 2826.24, read through HumanView_GetEye -- not a
@@ -425,7 +435,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         // A co-op player who is down sees through a teammate still standing instead: its eye, where it looks.
         if (mission.IsPlayerDead && mission.Player is { } fallen)
         {
-            if (WatchedPartner(fallen) is { } teammate)
+            if (WatchedPartner() is { } teammate)
             {
                 host.FollowTeammate(teammate.Player.Body.Eye, teammate.Player.Body.Yaw, teammate.Player.AimPitch);
             }
@@ -446,7 +456,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     private bool _watchStepHeld;
 
     // Whom a downed co-op player watches: a teammate still standing, or nobody when none is.
-    private Multiplayer.Igi1NetworkPlayer? WatchedPartner(PlayerCamera fallen)
+    private Multiplayer.Igi1NetworkPlayer? WatchedPartner()
     {
         List<Multiplayer.Igi1NetworkPlayer> standing = [.. mission.Partners.Where(static p => !p.IsDead)];
         if (standing.Count == 0)
@@ -454,7 +464,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             return null;
         }
 
-        bool step = fallen.IsActionDown(host.Input, PlayerAction.Fire);
+        bool step = (host.TickInput.Held & PlayerAction.Fire) != 0;
         if (step && !_watchStepHeld)
         {
             _watching++;
@@ -474,18 +484,24 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         }
 
         mission.PartnersTicked = true;
+        if (!mission.IncludesHost)
+        {
+            mission.Soldiers?.PublishCollisionBodies();
+        }
+
         foreach (Multiplayer.Igi1NetworkPlayer other in mission.NetworkPlayers)
         {
-            // The same jump rule as the mission's own player, so the partner does what its client predicted in a lift.
-            other.Player.CanJump = mission.Elevators is { } lifts
-                ? () => !lifts.IsPlayerInsideElevator(other.Player.Body.Position, out _)
-                : null;
             // Its rounds are its own in the server's record, so the client that fired them doesn't show them twice.
             mission.ImpactSource = other.Entity;
             other.CommandRan ??= ResolvePartnerCommand;
             other.Run(mission.PlayerTicks, host.Ground, LadderRung);
             mission.PartnerRan?.Invoke(other);
             mission.ImpactSource = 0;
+        }
+
+        if (!mission.IncludesHost)
+        {
+            CheckRunOver();
         }
 
         mission.PlayerTicks++;
@@ -525,37 +541,22 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     /// </remarks>
     public void UpdatePlayer()
     {
-        if (host.TickTitlePlayer())
+        if (!mission.IncludesHost)
         {
+            // Keep the partners at HumanPlayerInput's position in the level walk.
+            RunPartners();
             return;
         }
 
-        // A mod's prompt lasts the tick it is offered on: dead, in a cutscene or at the map computer, there is none.
-        if (!mission.PlayerTicked)
+        if (!host.TickTitlePlayer() && !mission.PlayerTicked)
         {
             mission.OfferedPrompt = null;
         }
-
-        if (mission.PlayerTicked || mission.Cutscenes?.IsPlaying == true || !host.PlayerMode || !CanStepPlayer)
-        {
-            return;
-        }
-
-        mission.PlayerTicked = true;
-        StepPlayer(player => player.Tick(host.ViewInput, host.Ground));
     }
 
-    /// <summary>
-    /// The mission's part of its player's tick, around the rig's own (<paramref name="tick"/>): what the rig meets is published
-    /// first, and what its walk set in motion -- the map computer, the vehicles' rockets, being run over, the grenades' AI
-    /// events -- follows it, whether the mission ticks its player or the host does on its title path.
-    /// </summary>
-    /// <param name="tick">The rig's tick, with the input it is given.</param>
-    /// <returns><see langword="false"/> where the player does not tick: none stands, it is dead, or the mission has failed.</returns>
-    /// <remarks>
-    /// Whoever drives the tick -- the mission, or the host on its title path -- has taken it for this tick already
-    /// (<see cref="MissionState.PlayerTicked"/>), in player mode and out of a cutscene.
-    /// </remarks>
+    /// <summary>Runs the rig's movement, interactions and weapons using this tick's command.</summary>
+    /// <param name="tick">Applies the command to the rig after the mission publishes its collision bodies.</param>
+    /// <returns>Whether the rig advanced. Dead or suspended players cannot move.</returns>
     public bool StepPlayer(Action<PlayerCamera> tick)
     {
         ArgumentNullException.ThrowIfNull(tick);
@@ -568,7 +569,15 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         mission.Soldiers?.PublishCollisionBodies();
         player.InputProfile = host.InputProfile;
         GrantCheatWeapons(player);
-        if (host.ComputerOpen)
+        // The handheld owns its lifetime after the weapon opens it. An overlay instead holds
+        // the player through the recorded input, without opening a second, invisible computer.
+        bool handheld = player.IsMapComputerOpen && mission.Computer is { IsOpen: true };
+        if (!handheld)
+        {
+            player.SetMapComputerOpen(host.ComputerOpen);
+        }
+
+        if (handheld || host.ComputerOpen)
         {
             TickMapComputer(player);
 
@@ -635,7 +644,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     /// </remarks>
     private void RunDynamicTasks()
     {
-        if (_dynamicTasksRan || mission.Player is not { } player)
+        if (_dynamicTasksRan || mission.LevelProjectileRig is not { } player)
         {
             return;
         }
@@ -646,7 +655,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         if (mission.PlayerTicked && !_playerRoundsApplied && player.RoundsRunByLevel)
         {
             player.RunDeferredRounds();
-            host.PresentPlayerImpacts();
+            ResolvePlayerImpacts();
             blasts.ApplyPlayerRounds();
             _playerRoundsApplied = true;
         }
@@ -654,8 +663,9 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         // Set here rather than as the player is stood: a level stepped without its walk keeps them in the player's update.
         // From the tick after, the level runs them every tick it runs -- the player's update or not, a cut-scene or not:
         // Dynamic runs its children unless the level is paused (0x4F0660), and nothing ever pauses it.
-        bool byLevel = player.ProjectilesRunByLevel;
-        player.ProjectilesRunByLevel = mission.ObjectsInWalk;
+        // A dedicated server has no local input tick to advance the soldiers' grenades on its first step.
+        bool byLevel = player.ProjectilesRunByLevel || !mission.IncludesHost;
+        player.ProjectilesRunByLevel = mission.ObjectsInWalk || !mission.IncludesHost;
         player.RoundsRunByLevel = mission.ObjectsInWalk;
         if (player.Weapons is { } carried)
         {
@@ -706,7 +716,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         {
             // The gun the level declared for the player: its GunShot task marches what it fired this tick (0x47B690).
             player.RunDeferredRounds();
-            host.PresentPlayerImpacts();
+            ResolvePlayerImpacts();
             blasts.ApplyPlayerRounds();
             _playerRoundsApplied = true;
         }
@@ -825,12 +835,12 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     /// </remarks>
     private void NotifyGrenadeAiEvents()
     {
-        if (mission.Player is null || mission.Soldiers is not { } soldiers)
+        if (mission.LevelProjectileRig is not { } player || mission.Soldiers is not { } soldiers)
         {
             return;
         }
 
-        NotifyGrenadeAiEvents(mission.Player, soldiers);
+        NotifyGrenadeAiEvents(player, soldiers);
         foreach (MissileDetonation blast in mission.VehicleMissiles.Detonations)
         {
             soldiers.NotifyExplosion(blast.Position, Igi1HumanAi.LargeExplosionEventRadiusInUnits);
@@ -1078,7 +1088,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         return new SecurityCameraScan(
             feet,
             walking && PlayerCrouched,
-            TargetAlive: !mission.IsPlayerDead,
+            TargetAlive: mission.IncludesHost && !mission.IsPlayerDead,
             PlayerOnCamerasSide: camerasSide,
             mission.Soldiers?.CameraSubjects() ?? [],
             PartnerCameraSubjects(camerasSide));
@@ -1147,7 +1157,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             if (!_playerRoundsApplied)
             {
                 player.RunDeferredRounds();
-                host.PresentPlayerImpacts();
+                ResolvePlayerImpacts();
             }
 
             // Whatever grenades ran out of fuse this tick -- the blast, the flash, the noise
@@ -1179,10 +1189,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
 
             // The alarm speakers, following their own level expressions -- the siren the
             // room hears when a guard reaches a switch.
-            blasts.TickDestructibles();
-            mission.SmokePlumes?.Tick();
-            audio.SoundAlarms();
-            mission.AlarmSpeakers?.RunLights();
+            TickLevelEffects();
 
             // And whether one of this tick's rounds landed ON a speaker, pane or barrel. The
             // impact list carries both the instant rays and the ballistic arrivals, so either
@@ -1198,7 +1205,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
         }
         else if (mission.IsPlayerDead)
         {
-            host.StepWorldEffects();
+            StepWorldEffects();
             StepLevelWhileDown(player);
         }
     }
@@ -1225,6 +1232,11 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             audio.SoundMissiles();
         }
 
+        TickLevelEffects();
+    }
+
+    private void TickLevelEffects()
+    {
         blasts.TickDestructibles();
         mission.SmokePlumes?.Tick();
         audio.SoundAlarms();
@@ -1291,14 +1303,14 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
     private void FollowPlayerBody()
     {
         // The character the third-person view looks at, walked with the player on the same tick
-        // their own legs are -- see SoldierRenderer.FollowPlayerBody for why it must be the tick
+        // their own legs are -- see SoldierPlayerBody.Follow for why it must be the tick
         // and not the frame. Kept running for the whole of the move back as well as out, so the
         // body is already in step whenever the camera is far enough away to show it.
         //
         // The states with a body of their own are left alone: the ladder and the world
         // interactions place and pose the same rig on their own schedule, and the death path owns
         // it outright once the player has fallen.
-        if (mission.SoldierPresenter is { } followedBody)
+        if (mission.Soldiers is { } soldiers)
         {
             // The same conditions the camera itself is eligible under, and deliberately so: the
             // follow owns the torso clip and the aim bend, and every state excluded here has an
@@ -1320,7 +1332,7 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
                 // skinned per frame; what it buys is the player's own reflection and shadow,
                 // through DrawPlayerBody's traced-only path.
             {
-                followedBody.FollowPlayerBody(
+                soldiers.PlayerBodyState.Follow(
                     walkingBody.Body.Position,
 
                     // MINUS the yaw. A body's heading is a GAMMA and the look is a YAW, and the
@@ -1337,20 +1349,20 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
             }
             else
             {
-                followedBody.Simulation.HidePlayerBodyFollowing();
+                soldiers.HidePlayerBodyFollowing();
             }
 
             // A race's ghost holds its gun by the player's roster, which it was recorded from.
-            followedBody.UseGhostWeapons(mission.WeaponTypes);
+            mission.Soldiers?.Effects?.UseGhostWeapons(mission.WeaponTypes);
 
             // A co-op session's partners, followed on the same tick the player's body is -- and kept out of sight while a
             // scene plays, whose own actors stand for the players as they stand for the player alone: the outro's Jones at
             // the wheel, not a partner running at the truck.
             if (mission.PartnerBodies is { } partners)
             {
-                followedBody.HidePartnerBodies(mission.Cutscenes?.IsPlaying == true);
+                mission.Soldiers?.Effects?.HidePartnerBodies(mission.Cutscenes?.IsPlaying == true);
                 IReadOnlyList<PartnerBody> bodies = partners();
-                followedBody.FollowPartnerBodies(bodies);
+                soldiers.FollowPartnerBodies(bodies);
 
                 // Their guns heard as a soldier's are, each on a voice of its own.
                 foreach (PartnerBody partner in bodies)
@@ -1366,12 +1378,5 @@ public sealed partial class Igi1MissionTick(MissionWorld mission, Igi1PlayerHarm
                 ShowPuppetShots();
             }
         }
-    }
-
-    /// <summary>Forgets the shots already reported, as the player starts afresh.</summary>
-    public void ResetReports()
-    {
-        _reportedShot = false;
-        _reportedHumanHits = 0;
     }
 }

@@ -5,6 +5,10 @@ using OpenIGI.Core.Threading;
 using OpenIGI.Engine.Configuration;
 using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
+using OpenIGI.Game;
+using OpenIGI.Game.Modifiers;
+using OpenIGI.Game.Player;
+using OpenIGI.Game.Replays;
 using OpenIGI.Host;
 using OpenIGI.Host.Configuration;
 using OpenIGI.Host.Infrastructure;
@@ -23,6 +27,7 @@ namespace OpenIGI.Desktop.Tests;
 /// Against the recording devices and a headless window, with a benchmark path so the run saves nothing of
 /// the person's own settings on the way out.
 /// </remarks>
+[Collection(AiScenarioSupport.CollectionName)]
 public sealed class GameHostStepTests : IDisposable
 {
     private readonly string _scratch = Path.Combine(Path.GetTempPath(), $"openigi-step-{Guid.NewGuid():N}");
@@ -184,6 +189,64 @@ public sealed class GameHostStepTests : IDisposable
 
         host.Stop();
         Assert.NotEmpty(device.MeshDraws);
+    }
+
+    [RequiresGameDataFact]
+    public void A_pending_replay_can_be_cancelled_and_borrows_settings_only_while_loaded()
+    {
+        int originalSeed = ModifierCVars.Seed.StoredValue;
+        const int RecordedSeed = 31753;
+        ReplayHeader header = new(
+            GameHost.BuildVersion, TitleCatalog.Default.Title.Id, 1, 1, Ruleset.Classic.Id,
+            [(ModifierCVars.Seed.Name, "31753")], string.Empty, string.Empty, string.Empty, 0,
+            PlaysCutscenes: false);
+        InputTape tape = new();
+        tape.Ran(149);
+        tape.Command(90, $"set {ModifierCVars.Seed.Name} 77884");
+        tape.Command(90, $"set {ModifierCVars.GuardWeapons.Name} 1");
+        tape.Command(90, $"set {GameplayCVars.ThirdPerson.Name} 1");
+        tape.Command(90, "god 1");
+        tape.Command(90, "unseen 1");
+        tape.Command(90, "place invalid coordinates from editor");
+        ReplayFile replay = new(header, new ReplayResult(ReplayOutcome.Abandoned, 149, null, string.Empty), tape);
+        string file = Path.Combine(_scratch, $"pending{ReplayFile.Extension}");
+        File.WriteAllBytes(file, replay.ToBytes());
+
+        using RecordingGraphicsDevice device = new() { IsRecording = false };
+        RefusingLoadGate gate = new(3);
+        using GameHost host = Host(device, new HeadlessGameWindow(), gate, "-playreplay", file, "-lockstep", "-frames", "10000");
+        host.Start();
+        Assert.Null(host.PlayingReplay);
+        Assert.Equal(originalSeed, ModifierCVars.Seed.StoredValue);
+        host.StopPlayback();
+        Assert.True(host.Step());
+        Assert.Single(gate.Asked);
+
+        // The second request also waits for its files. Once it starts, only settings that
+        // affect the simulation are allowed. The editor's commands belong to an editor tape.
+        Assert.Null(host.PlayReplay(ReplayFile.Read(File.ReadAllBytes(file))));
+        Assert.Null(host.PlayingReplay);
+        Assert.Equal(originalSeed, ModifierCVars.Seed.StoredValue);
+        for (int step = 0; step < 1000 && host.TickOfLevel < 100; step++)
+        {
+            Assert.True(host.Step());
+        }
+
+        Assert.NotNull(host.PlayingReplay);
+        Assert.Equal(77884, ModifierCVars.Seed.StoredValue);
+        Assert.True(ModifierCVars.GuardWeapons.StoredValue);
+        Assert.False(GameplayCVars.ThirdPerson.StoredValue);
+        Assert.False(PlayerCheatCVars.CheatsEnabled.StoredValue);
+        Assert.False(PlayerCheatCVars.InfiniteHealth.StoredValue);
+        Assert.False(PlayerCheatCVars.Unseen.StoredValue);
+
+        // The weapon setting was absent from the older header. Seeking before the
+        // command has to recover its original value as well as the header's seed.
+        host.ReplayTransportForTesting("seek 0");
+        Assert.Equal(RecordedSeed, ModifierCVars.Seed.StoredValue);
+        Assert.False(ModifierCVars.GuardWeapons.StoredValue);
+        host.Stop();
+        Assert.Equal(originalSeed, ModifierCVars.Seed.StoredValue);
     }
 
     /// <inheritdoc/>

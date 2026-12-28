@@ -15,6 +15,7 @@ namespace OpenIGI.Game.Tests.Replays;
 /// the Enhanced one does, and a cheat or a setting changed on its own outside both. Read from recorded settings, never the
 /// game's own, which other tests may be changing.
 /// </summary>
+[Collection(ExperienceSettings.Name)]
 public sealed class RulesetTests
 {
     public RulesetTests()
@@ -167,14 +168,92 @@ public sealed class RulesetTests
     }
 
     [Fact]
-    public void How_the_dead_are_drawn_is_no_part_of_either_rules()
+    public void Body_physics_changes_igi1_grips_but_only_igi1_uses_those_settings()
     {
-        // The Vanilla experience turns the ragdolls off, but they only draw a death: a classic run may have them on.
-        Assert.Equal(CVarOptions.None, GameplayCVars.Ragdoll.Flags & CVarOptions.Simulation);
         List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Vanilla);
-        Assert.DoesNotContain(settings, static s => s.Name.StartsWith("g_ragdoll", StringComparison.Ordinal));
-        (Ruleset rules, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default);
-        Assert.True(rules == Ruleset.Classic, why);
+        Assert.Contains((GameplayCVars.Ragdoll.Name, "0"), settings);
+        Assert.Contains((GameplayCVars.CorpseImpacts.Name, "0"), settings);
+        Assert.DoesNotContain(settings, static item => item.Name == GameplayCVars.RagdollDebug.Name);
+        Set(settings, GameplayCVars.Ragdoll.Name, "1");
+        Set(settings, GameplayCVars.RagdollGravity.Name, "0.5");
+        Set(settings, GameplayCVars.CorpseImpacts.Name, "1");
+
+        (Ruleset first, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(first.IsCustom, why);
+        (Ruleset second, string reason) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi2");
+        Assert.True(second == Ruleset.Classic, reason);
+    }
+
+    [Fact]
+    public void Lamp_damage_changes_only_the_first_games_rules()
+    {
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Vanilla);
+        Assert.Contains((GameplayCVars.LampDamage.Name, "0"), settings);
+        Set(settings, GameplayCVars.LampDamage.Name, "1");
+
+        (Ruleset first, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(first.IsCustom, why);
+        (Ruleset second, string reason) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi2");
+        Assert.True(second == Ruleset.Classic, reason);
+    }
+
+    [Fact]
+    public void A_partial_body_record_uses_declared_defaults_for_missing_fields()
+    {
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Vanilla);
+        settings.RemoveAll(static pair => pair.Name == GameplayCVars.CorpseImpacts.Name);
+        (Ruleset rules, string why) = Ruleset.Of(settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1");
+        Assert.True(rules.IsCustom, why);
+    }
+
+    [Theory]
+    [InlineData(1, ExperiencePreset.Vanilla)]
+    [InlineData(2, ExperiencePreset.Vanilla)]
+    [InlineData(3, ExperiencePreset.Vanilla)]
+    [InlineData(1, ExperiencePreset.Enhanced)]
+    [InlineData(2, ExperiencePreset.Enhanced)]
+    [InlineData(3, ExperiencePreset.Enhanced)]
+    public void Legacy_tapes_keep_their_boards_and_restore_missing_simulation_settings(int format, ExperiencePreset preset)
+    {
+        Ruleset expected = preset == ExperiencePreset.Vanilla ? Ruleset.Classic : Ruleset.Modern;
+        List<(string Name, string Value)> settings = SettingsOf(preset);
+        settings.RemoveAll(static setting => setting.Name.StartsWith("g_ragdoll", StringComparison.Ordinal)
+            || setting.Name == GameplayCVars.CorpseImpacts.Name
+            || setting.Name == GameplayCVars.LampDamage.Name
+            || setting.Name == Igi1GameplayCVars.LegacyAlarmControl.Name
+            || setting.Name is "r_day_length" or "r_day_night_cycle" or "r_time_of_day");
+        ReplayFile sample = ReplayFileTests.Sample(seed: 3, ticks: 300);
+        ReplayFile tape = sample with { Header = sample.Header with { Ruleset = expected.Id, Settings = settings } };
+        ReplayHeader header = ReplayFile.Read(format == 3 ? tape.ToBytes() : GhostTrackTests.LegacyFormat(tape, (ushort)format)).Header;
+
+        (Ruleset rules, string why) = Ruleset.Of(header.Settings, CVarRegistry.Default, ExperiencePresetRegistry.Default, header.Title);
+        Assert.True(rules == expected, why);
+        var playback = ReplaySettings.ForPlayback(header);
+        Assert.Contains((GameplayCVars.Ragdoll.Name, "0"), playback);
+        Assert.Contains((GameplayCVars.CorpseImpacts.Name, expected == Ruleset.Classic ? "0" : "1"), playback);
+        Assert.Contains((GameplayCVars.LampDamage.Name, expected == Ruleset.Classic ? "0" : "1"), playback);
+        Assert.Contains((Igi1GameplayCVars.LegacyAlarmControl.Name, "1"), playback);
+        Assert.Contains((GameplayCVars.DayNightCycle.Name, "0"), playback);
+        Assert.Contains((GameplayCVars.TimeOfDay.Name, "-1"), playback);
+        Assert.Contains((GameplayCVars.DayLength.Name, "40"), playback);
+        // The verifier judges the untouched header. Explicitly choosing legacy behaviour in a new
+        // recording is a custom ruleset, even though playback supplies it for old recordings.
+        Assert.True(Ruleset.Of(playback, CVarRegistry.Default, ExperiencePresetRegistry.Default, header.Title).Rules.IsCustom);
+        Assert.Equal(settings, header.Settings);
+    }
+
+    [Fact]
+    public void A_recorded_clock_is_restored_verbatim_and_only_affects_first_game_ranking()
+    {
+        ReplayFile file = ReplayFileTests.Sample(seed: 3, ticks: 300);
+        List<(string Name, string Value)> settings = SettingsOf(ExperiencePreset.Enhanced);
+        Set(settings, GameplayCVars.TimeOfDay.Name, "0");
+        Set(settings, GameplayCVars.DayNightCycle.Name, "1");
+        Set(settings, GameplayCVars.DayLength.Name, "3");
+        var playback = ReplaySettings.ForPlayback(file.Header with { Settings = settings });
+        Assert.Same(settings, playback);
+        Assert.True(Ruleset.Of(playback, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi1").Rules.IsCustom);
+        Assert.Equal(Ruleset.Modern, Ruleset.Of(playback, CVarRegistry.Default, ExperiencePresetRegistry.Default, "igi2").Rules);
     }
 
     [Fact]

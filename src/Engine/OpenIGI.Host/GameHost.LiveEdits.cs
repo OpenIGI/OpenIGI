@@ -23,7 +23,8 @@ public sealed partial class GameHost
     /// <param name="call">A compiled script whose one statement is the task's <c>Task_New</c>, without its children.</param>
     /// <param name="fromSceneSeconds">
     /// The earliest moment of the scene being previewed the change can act at: what the preview held from then on is let go and
-    /// played again. Positive infinity for a change only the camera shows; null when it can act from the level's start.
+    /// played again. The game can request an earlier replay, even for a camera change marked with positive infinity.
+    /// Null means the change can act from the level's start.
     /// </param>
     /// <returns>Null when it was given; otherwise why not, and the level has to be loaded again to take it.</returns>
     internal string? ApplyLiveEdit(IReadOnlyList<(int Index, string Type)> path, ReadOnlyMemory<byte> call, double? fromSceneSeconds)
@@ -38,9 +39,8 @@ public sealed partial class GameHost
             return refused;
         }
 
-        _hosted.CutscenePreview?.Reread(task);
         _liveEdits[task] = call;
-        _cutscenePreview?.Edited(fromSceneSeconds);
+        RefreshLiveEdit(task, fromSceneSeconds);
         return null;
     }
 
@@ -96,9 +96,14 @@ public sealed partial class GameHost
 
         _loop.Tasks.SetChildren(parent, order);
         _liveChildren[parent] = order;
-        _hosted.CutscenePreview?.Reread(parent);
-        _cutscenePreview?.Edited(fromSceneSeconds);
+        RefreshLiveEdit(parent, fromSceneSeconds);
         return null;
+    }
+
+    private void RefreshLiveEdit(GameTask task, double? fromSceneSeconds)
+    {
+        double gameFrom = _hosted.CutscenePreview?.Reread(task) ?? double.PositiveInfinity;
+        _cutscenePreview?.Edited(fromSceneSeconds is double from ? Math.Min(from, gameFrom) : null);
     }
 
     // The task a path names, under the level that is running; null, with why, where it names none.
@@ -122,7 +127,7 @@ public sealed partial class GameHost
         foreach ((int index, string type) in path)
         {
             task = task?.Children.ElementAtOrDefault(index);
-            if (task is null || !string.Equals(task.Type.Name, type, StringComparison.Ordinal))
+            if (task is null || !level.Tree.Types.TryGet(type, out TaskType? expected) || task.Type != expected)
             {
                 why = "The running level is not the mission as the editor has it.";
                 return null;

@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Formats.Animation;
+using OpenIGI.Game.Animation.Ik;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Player;
 
@@ -266,14 +267,14 @@ public sealed partial class SoldierSimulation
         // mind: every guard of a server that runs that mind turns and sets off in his state of mind's manner.
         OpenIGI.Game.Ai.Stealth.StealthGuardReadout guard = default;
         bool told = RemoteStealth is { } remote && remote.TryGet(RuntimeIdOf(view), out guard);
-        view.LookWith(told ? guard.Look : view.Look.Straightened(OpenIGI.Game.Animation.Ik.IkTuning.LookSettleSpeed * IkTickSeconds));
+        view.LookWith(told ? guard.Look : view.Look.Straightened(IkTuning.LookSettleSpeed * IkTuning.TickSeconds));
         view.PeekFrom(told ? guard.Peek : default);
         view.ReactWith(told ? guard.Reaction : default);
         view.TurnIn(RemoteStealth is null
             ? default
             : OpenIGI.Game.Ai.Stealth.StealthTuning.Standard.TurnOf(told ? guard.Tier : OpenIGI.Game.Ai.Stealth.StealthTier.Unaware));
         view.GestureWith(told ? guard.Gesture : default);
-        view.CarryGun(told && guard.GunUp && Brains.TryGetValue(view, out Igi1HumanAi? carrier) ? ShoulderedClip(carrier, view) : -1, IkTickSeconds);
+        view.CarryGun(told && guard.GunUp && Brains.TryGetValue(view, out Igi1HumanAi? carrier) ? ShoulderedClip(carrier, view) : -1, IkTuning.TickSeconds);
         view.TorchLit = told && guard.Torch;
         TickBody(view, standing: true, PlayerNear());
 

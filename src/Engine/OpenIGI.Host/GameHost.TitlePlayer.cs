@@ -3,29 +3,17 @@ using OpenIGI.Core.Diagnostics;
 using OpenIGI.Core.Graphics;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
-using OpenIGI.Game.Ai;
 using OpenIGI.Game.Config;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
-using OpenIGI.Host.Audio;
 using OpenIGI.Presentation;
 using OpenIGI.Presentation.Rendering;
 using OpenIGI.Rendering;
 
 namespace OpenIGI.Host;
 
-/// <content>A title's own player: stood up, fed its input once a tick, and looked through.</content>
-/// <remarks>
-/// <para>
-/// Present only for a title whose composition root supplies an <see cref="ITitleGameplay"/>. Everything here is
-/// behind <see cref="TitlePlayer"/>, which stays <see langword="null"/> for a title that walks the host's own rig,
-/// so that rig's path is the one it always was.
-/// </para>
-/// <para>
-/// The host's rig and a title's player are never both standing: when the title stands its own, the host's is let go
-/// and every system that reads the host's rig sees no player.
-/// </para>
-/// </remarks>
+/// <content>Samples commands for the active mission player and updates its client view.</content>
 public sealed partial class GameHost
 {
     // Crouch made a toggle where the player has it so (in_crouch_toggle).
@@ -33,19 +21,12 @@ public sealed partial class GameHost
 
     private const double TitleUnitsPerMetre = WorldUnits.PerMetre;
 
-    // What stood the player now standing: the title's own gameplay, or one the session's content provides in its stead.
+    // A mod can supply a player with its own bindings for the duration of this mission.
     private ITitleGameplay? _standingGameplay;
-
-    // The gameplay whose input the player reads: the one that stood it, else the title's.
     private ITitleGameplay? Gameplay => _standingGameplay ?? _hosted;
-    // The title's own player, with what it can do; null when the host's rig is the player.
     private TitlePlayerFeatures? _titleFeatures;
-
     private ITitlePlayer? TitlePlayer => _titleFeatures?.Player;
 
-    // What a session serves or follows: the mission itself where the mission is the level (I.G.I.), else the title's own
-    // player that runs its level behind it (I.G.I. 2). Handed the mission alone, an I.G.I. 2 joiner never found its level.
-    private object? ReplicatedTitle => _hosted is Game.Multiplayer.IReplicatedTitle ? _hosted : TitlePlayer as Game.Multiplayer.IReplicatedTitle;
     private readonly OpenIGI.Presentation.Cameras.TitlePlayerPresentation _titlePresentation = new();
     private float _titlePresentationBlend = 1f;
     private ITitleViewModelPresenter? _titleArms;
@@ -75,17 +56,13 @@ public sealed partial class GameHost
     private bool _titleLastLiveLook;
     private bool _titleLastCameraMatches;
 
-    /// <summary>
-    /// Stands the title's own player where the level places it, when the title brings one; or the player the session's content
-    /// provides instead (an <see cref="ITitleGameplay"/> among its services), a mod's, which may decline a mission and leave it to
-    /// the title.
-    /// </summary>
-    /// <param name="loaded">The mission.</param>
-    /// <param name="levelRoot">The level's tree.</param>
-    /// <param name="scene">The placements the scene walk produced.</param>
-    private void StandTitlePlayer(LoadedMission loaded, LevelTask levelRoot, WorldScene scene)
+    /// <summary>Attaches input bindings and presenters to the player created by the level systems.</summary>
+    /// <param name="prepared">The models and world bindings of the loaded mission.</param>
+    /// <param name="active">The selected gameplay provider and its player, if this mission has one.</param>
+    private void AttachPlayerView(PreparedWorld prepared, MissionPlayer? active)
     {
-        RestoreTitleInputBindings();
+        LoadedMission loaded = prepared.Request.Mission;
+        GameTask levelRoot = prepared.Request.LevelRoot;
         _inspection.Reset();
         _inspectRequested = false;
         _titleFeatures = null;
@@ -95,49 +72,23 @@ public sealed partial class GameHost
         _titleArms = null;
         _titleWorldModels?.Dispose();
         _titleWorldModels = null;
-        _standingGameplay = null;
-        TitlePlayerRequest request = new(
-            new WorldBuildRequest(
-                loaded, levelRoot, _resources, _mission.MagicObjects, _logger, _mission.VehiclePhysics, _title.Services),
-            new WorldBuildResult(scene, 0, 0, _mission.Ground, _mission.Spins, _mission.Solids),
-            _title.Services,
-            (AiDifficulty)Math.Clamp(_mission.PlayerDifficulty, 0, 2),
-            _audioOut.Sounds is { } sounds && _audioOut.Bank is { } bank ? new TitleAudio(sounds, bank) : null,
-            _loop.Natives);
-
-        // Content's own player first, which stands in the title's stead; declining, it leaves the mission to the title.
-        ITitlePlayer? player = null;
-        if (_title.Services.TryGet(out ITitleGameplay? provided) && provided.CreatePlayer(request) is { } stood)
+        _standingGameplay = active?.Gameplay;
+        RestoreTitleInputBindings();
+        if (active is null)
         {
-            player = stood;
-            _standingGameplay = provided;
-            RestoreTitleInputBindings();
-        }
-        else if (_hosted is { } titleGameplay)
-        {
-            // The mission being played makes its player: a game's own gameplay behind it, or the mission's own rig.
-            player = titleGameplay.CreatePlayer(request);
-            _standingGameplay = titleGameplay;
-
-            // A hosted mission that keeps its player on its own path declines, and that is no fault of the level's.
-            if (player is null && !_hosted.OwnsLevel)
-            {
-                _logger.Warning("Player", "The level places no player for the title to stand.");
-            }
-        }
-
-        if (player is null)
-        {
-            _standingGameplay = null;
             return;
         }
 
+        ITitlePlayer player = active.Player;
         _titleFeatures = new TitlePlayerFeatures(player);
 
         // The hosted mission's own player is still the mission's: the mission keeps it, and while its HUD and arms are the
         // mission's presenters the title's are not made beside them.
-        bool missionsOwn = _hosted.OwnsLevel && ReferenceEquals(_standingGameplay, _hosted);
-        _titleHud = missionsOwn ? null : _presentation.Presenters.Create<HudPresentationRequest, ITitleHudPresenter>(new HudPresentationRequest(_device, _logger));
+        bool usesMissionRig = Rigged is not null && ReferenceEquals(_standingGameplay, _hosted);
+        _titleHud = usesMissionRig ? null : _presentation.Presenters.Create<HudPresentationRequest, ITitleHudPresenter>(new HudPresentationRequest(_device, _logger)
+        {
+            Sounds = new InterfaceCueSounds(this),
+        });
         _titleHud?.Load(_resources.FileSystem);
         _titleTickMilliseconds = 0;
         _titleTickMaximumMilliseconds = 0;
@@ -146,10 +97,8 @@ public sealed partial class GameHost
         _titleLastCameraMatches = false;
         _titlePresentation.Reset(_titleFeatures);
         ResetTitleOverShoulder();
-        if (!missionsOwn)
+        if (!usesMissionRig)
         {
-            _mission.ForgetPlayer();
-
             // What moves and breaks in the level is the title's player's world's, as it brings its own.
             _world?.Motions = player.Motions;
             _world?.Presence = player.Presence;
@@ -166,7 +115,7 @@ public sealed partial class GameHost
         }
 
         // What the title's player holds in front of its eyes, drawn from the title's own packs.
-        if (_titleFeatures.FirstPerson is not null && !missionsOwn)
+        if (_titleFeatures.FirstPerson is not null && !usesMissionRig)
         {
             _titleArms = _presentation.Presenters.Create<ViewModelPresentationRequest, ITitleViewModelPresenter>(ViewModelRequest());
             if (_titleArms is not null && !_titleArms.Load(loaded))
@@ -222,6 +171,9 @@ public sealed partial class GameHost
         ? _stillInput
         : ScriptedViewInput ?? _window.Input;
 
+    private bool UnfilteredTitleMouse =>
+        !_options.Lockstep && (_titleFeatures?.Look?.UseUnfilteredMouse(FrameCVars.SmoothPresentation.Value) ?? FrameCVars.SmoothPresentation.Value);
+
     /// <summary>Gathers a frame's input for the title's player: the mouse adds up and presses are kept until a tick.</summary>
     private void GatherTitleInput()
     {
@@ -230,7 +182,7 @@ public sealed partial class GameHost
         _titleWheel += TitleInput.Mouse.WheelDelta;
         if (_titleFeatures?.Look is { } look)
         {
-            if (FrameCVars.SmoothPresentation.Value && !_options.Lockstep)
+            if (UnfilteredTitleMouse && !Replaying)
             {
                 PlayerProfile? profile = _configuration.Active;
                 look.GatherLook(TitleInput.Mouse.DeltaX, TitleInput.Mouse.DeltaY,
@@ -254,24 +206,26 @@ public sealed partial class GameHost
     // The input the player's last tick was given, gathered or replayed: what the mission's computer reads in that tick.
     private TitlePlayerInput _tickInput;
 
+    // Level scripts can read the number row even on a tick when a cutscene holds the player.
+    // The full player command replaces this partial entry at the same tick when the player runs.
+    private void BeginTickInput()
+    {
+        TitleRawKeys raw = Replaying ? _replay!.InputAt(TickOfLevel)?.Raw ?? default : TitleKeyboard.Digits(TitleInput.Keyboard);
+        _tickInput = default(TitlePlayerInput) with { Raw = raw };
+        if (raw != TitleRawKeys.None && !Replaying)
+        {
+            _ = PlaytestInput(_tickInput);
+            RecordRunInput(_tickInput);
+        }
+    }
+
     // The weapon the wheel picked since the last tick, for the next tick's input.
     private int? _wheelPick;
 
-    /// <summary>Runs the title's player for one tick, with the input gathered since the last.</summary>
-    /// <returns><see langword="true"/> when the title has its own player, whether or not it ran this tick.</returns>
-    private bool TickTitlePlayer()
+    private long _titleTickStarted;
+
+    private TitlePlayerInput ReadTitleCommand(ITitlePlayer player)
     {
-        if (TitlePlayer is not { } player)
-        {
-            return false;
-        }
-
-        if (_mission.PlayerTicked || !_playerMode || _mission.Scenes?.IsPlaying == true)
-        {
-            return true;
-        }
-
-        _mission.PlayerTicked = true;
         PlayerAction held = default;
         foreach ((PlayerInputSlot _, PlayerAction action) in PlayerInputBindings.All)
         {
@@ -316,11 +270,7 @@ public sealed partial class GameHost
         {
             replaced |= PlayerAction.MapComputer | PlayerAction.ComputerObjectives | PlayerAction.ComputerLog;
         }
-        long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        // A mission that serves a session itself is observed around its own tick (GameHost.Mission), which this one is
-        // inside: a session seen here as well would read and send twice a tick.
-        IHostTickObserver? observer = _hosted is Game.Multiplayer.IReplicatedTitle ? null : TickObserver;
-        observer?.BeforeTitleTick(player);
+        _titleTickStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         // Recorded for a play-test's replay, or replaced by the recording being played back.
         TitlePlayerInput given = PlaytestInput(new TitlePlayerInput(
             _titleMouseX,
@@ -330,7 +280,7 @@ public sealed partial class GameHost
             profile?.MouseSensitivity ?? MouseLookSettings.DefaultSensitivity,
             profile?.InvertMouse ?? false,
             TitleBreakKey(),
-            UnfilteredMouse: FrameCVars.SmoothPresentation.Value && !_options.Lockstep,
+            UnfilteredMouse: UnfilteredTitleMouse,
             TitleHeld: titleHeld,
             TitlePressed: _titleExtraPressed | (still ? 0UL : titleScriptPressed),
             Raw: SampleRawKeys(),
@@ -341,25 +291,18 @@ public sealed partial class GameHost
         _wheelPick = null;
         _tickInput = given;
         RecordRunInput(given);
+        return given;
+    }
 
-        // The remaster's computer holds the player from the tick it is up for, as the input says -- not from the frame it opened on.
-        if (TacticalComputer is not null)
-        {
-            _mission.SetPlayerComputerOpen(given.Computer.Open);
-        }
-
-        // The blend the player saw the soldiers at, from the input as given (a replay's as recorded): what its rounds meet.
-        _soldiers?.ShotViewBlend = given.ViewBlend;
-        player.Tick(given);
-        observer?.AfterTitleTick(player);
+    private void CaptureTitleTick()
+    {
         _titlePresentation.CaptureTick(_titleFeatures!);
-        double milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        double milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(_titleTickStarted).TotalMilliseconds;
         _titleTickMilliseconds += milliseconds;
         _titleTickMaximumMilliseconds = Math.Max(_titleTickMaximumMilliseconds, milliseconds);
         _titleMeasuredTicks++;
         ForgetTitleInput();
         _titleWheel = 0f;
-        return true;
     }
 
     /// <summary>
@@ -379,7 +322,7 @@ public sealed partial class GameHost
     {
         OpenIGI.Input.KeyboardState keys = TitleInput.Keyboard;
         OpenIGI.Input.MouseState mouse = TitleInput.Mouse;
-        TitleRawKeys raw = _titleScriptRaw;
+        TitleRawKeys raw = _titleScriptRaw | _tickInput.Raw;
         if (mouse.IsDown(OpenIGI.Input.MouseButton.Left)) { raw |= TitleRawKeys.MouseLeft; }
         if (mouse.IsDown(OpenIGI.Input.MouseButton.Right)) { raw |= TitleRawKeys.MouseRight; }
         if (_titleWheel > 0f) { raw |= TitleRawKeys.WheelUp; }
@@ -411,8 +354,7 @@ public sealed partial class GameHost
         // between the last two ticks' looks, as smooth as the run was played.
         bool available = smooth && _playerMode && !_computerOpen && !_entry.IsCameraActive
             && !_session.FailedMenu && !Replaying;
-        if (!available && _titleFeatures?.Look is { } stopped) { stopped.ResetLook(); }
-        _titlePresentation.SetLookPreview(available && _titleFeatures?.Look is { CanPreviewLook: true } look
+        _titlePresentation.SetLookPreview(available && UnfilteredTitleMouse && _titleFeatures?.Look is { CanPreviewLook: true } look
             ? look.PreviewLook(_titleMouseX, _titleMouseY, profile?.MouseSensitivity ?? MouseLookSettings.DefaultSensitivity,
                 profile?.InvertMouse ?? false)
             : null);
@@ -444,7 +386,7 @@ public sealed partial class GameHost
     /// <param name="console">The console to register with.</param>
     /// <remarks>
     /// <c>-runat 60 "title_hold Fire"</c> holds fire from frame 60 until a later <c>title_hold none</c>; several actions
-    /// may be named at once. Only a title's own player reads it; the host's rig never does.
+    /// may be named at once. The next player command includes the held actions.
     /// </remarks>
     private void RegisterTitlePlayerCommands(ConsoleSystem console)
     {
@@ -542,7 +484,7 @@ public sealed partial class GameHost
             "<action ...|none>");
     }
 
-    /// <summary>Draws what the title's player holds, after the world and over it, as the host's own rig draws its arms.</summary>
+    /// <summary>Draws the first-person model over the world when the player supplies one.</summary>
     /// <param name="eye">The camera the frame is drawn from.</param>
     /// <remarks>
     /// Only while walking with nothing else holding the view: not in the free camera, a cutscene, the computer or a

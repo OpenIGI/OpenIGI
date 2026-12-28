@@ -1,5 +1,6 @@
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
+using OpenIGI.Game.Ai;
 using OpenIGI.Game.World;
 using OpenIGI.Rendering;
 
@@ -20,4 +21,8 @@ public readonly record struct SoldierPresentationRequest(
     MagicObjectRegistry? Magic = null,
     MaterialDetailPack? DetailMaps = null,
     Func<FixedFunctionSun?>? Sun = null,
-    Func<Rendering.ModelLodPolicy?>? Lod = null);
+    Func<Rendering.ModelLodPolicy?>? Lod = null)
+{
+    /// <summary>Gets the level's roster, or null for a cosmetic preview without a level.</summary>
+    public ISoldierRoster? Roster { get; init; }
+}

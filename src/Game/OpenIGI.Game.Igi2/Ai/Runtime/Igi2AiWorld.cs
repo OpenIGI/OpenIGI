@@ -179,6 +179,26 @@ public sealed class Igi2AiWorld
         LastDetectionSoundTick = 0;
     }
 
+    // Keep the registered natives and compiled scripts, but no reference to the outgoing mission.
+    internal void ReleaseLevel()
+    {
+        BeginLevel();
+        _localActions.Clear();
+        Humans = [];
+        OtherHumans = null;
+        Players.Clear();
+        Graphs = null;
+        Detection = null;
+        Doors = [];
+        LevelTick = static () => 0;
+        TaskById = static _ => null;
+        TaskPosition = static _ => null;
+        PatrolPath = static _ => null;
+        EvaluateCommand = static _ => false;
+        StationaryGun = static _ => null;
+        NoiseAt = static _ => 0f;
+    }
+
     /// <summary>Loads the module's scripts, as <c>HumanAI_Open</c> and <c>AISquad_Open</c> do at start-up.</summary>
     /// <param name="resources">Where to read them.</param>
     public void LoadScripts(ResourceRegistry resources)

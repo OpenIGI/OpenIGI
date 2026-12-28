@@ -25,7 +25,10 @@ public sealed class Igi2LevelGrounds(GameTask root, Igi2CollisionWorld world, Fu
     public GameTask? TaskOf(IWorldCollider? ground) => ground switch
     {
         null => null,
-        Igi2RigidObject { Owner: Igi2CollisionOwner { Depth: 0 } owner } => ById(owner.LevelId) is { } task && task.Type.Name == owner.TypeName ? task : null,
+        Igi2RigidObject { Owner: Igi2CollisionOwner { Depth: 0 } owner } =>
+            ById(owner.LevelId) is { } task
+            && root.Tree.Types.TryGet(owner.TypeName, out TaskType? expected)
+            && task.Type == expected ? task : null,
         Ai.Igi2AiGraphGround graph => ById(graph.Graph.Id) as Ai.Igi2AiGraphTask,
         _ when ReferenceEquals(ground, world.Terrain) => root.Tree.Root.Descendants().OfType<World.TerrainTask>().FirstOrDefault(),
         _ => null,

@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Objects;
 using OpenIGI.Scripting.Runtime;
 using static OpenIGI.Game.World.DeclaredTaskValues;
 
@@ -31,17 +32,18 @@ namespace OpenIGI.Game.World;
 public sealed class RadioRuntime : Saves.IExchangedState
 {
     /// <summary>How many Radio sound slots the type declares (<c>"Radio sound %d"</c>, 0 to 3).</summary>
-    public const int SoundSlots = 4;
+    public const int SoundSlots = RadioChatter.SoundSlots;
 
     /// <summary>The least wait between sounds, in ticks: <c>0x43AF90</c> adds 150 to its draw.</summary>
-    public const int SoundGapTicks = 150;
+    public const int SoundGapTicks = RadioChatter.SoundGapTicks;
 
     private readonly Func<bool>? _onCondition;
     private readonly Func<bool> _isExploded;
     private readonly IgiRandom _random;
     private readonly string[] _sounds;
     private readonly string _shutdownSound;
-    private object? _voice;
+    private readonly RadioChatter _chatter = new();
+    private (IRadioSoundPlayer Output, object Handle)? _voice;
 
     internal RadioRuntime(
         DeclaredTask task,
@@ -59,6 +61,7 @@ public sealed class RadioRuntime : Saves.IExchangedState
         _random = random;
         _sounds = sounds;
         _shutdownSound = shutdownSound;
+        SavedParts = [_chatter.TimingPart(includeSwitch: false)];
     }
 
     /// <summary>Gets the radio's task.</summary>
@@ -74,29 +77,34 @@ public sealed class RadioRuntime : Saves.IExchangedState
         set => _chatter.IsOn = value;
     }
 
-    // The chatter both games run, which keeps whether it is on and how long until its next sound.
-    private readonly OpenIGI.Game.Objects.RadioChatter _chatter = new();
+    /// <summary>Gets the sound's timer, saved independently of this task's original fields.</summary>
+    public IReadOnlyList<Saves.SavedPart> SavedParts { get; }
+
+    /// <summary>Gets or sets the level's sample length lookup, independent of sound output.</summary>
+    internal Func<string, double>? SoundSeconds { get; set; }
 
     // As the match began: whether it talked, and how long until it next does.
-    private (bool On, bool? Mirrored, int Countdown) _start;
+    private (bool On, bool? Mirrored, int Countdown, SoundPlayback Playback) _start;
 
-    internal void MarkLevelStart() => _start = (IsOn, MirroredOn, Countdown);
+    internal void MarkLevelStart() => _start = (IsOn, MirroredOn, Countdown, _chatter.Playback);
 
-    internal void ResetToLevelStart() => (IsOn, MirroredOn, Countdown) = _start;
+    internal void ResetToLevelStart()
+    {
+        StopVoice();
+        (IsOn, MirroredOn, Countdown, _chatter.Playback) = _start;
+    }
 
-    // Not retail: Project I.G.I. kept no save games. What a level reset puts back is what a save keeps, through the same
-    // record: the level's start is set aside, the record passed through, and put back when a save is read.
+    // Keep the original three fields in place. The destructible's state follows in the same record.
     void Saves.IExchangedState.Exchange(Saves.StateExchange exchange)
     {
-        var levelStart = _start;
-        MarkLevelStart();
-        _start = (exchange.Bool(_start.On), exchange.Bool(_start.Mirrored), exchange.Int(_start.Countdown));
+        IsOn = exchange.Bool(IsOn);
+        MirroredOn = exchange.Bool(MirroredOn);
+        Countdown = exchange.Int(Countdown);
         if (exchange.IsReading)
         {
-            ResetToLevelStart();
+            StopVoice();
+            _chatter.Playback = default;
         }
-
-        _start = levelStart;
     }
 
     /// <summary>Gets or sets the co-op server's word on <see cref="IsOn"/>, which a client's update takes in place of its own.</summary>
@@ -122,30 +130,41 @@ public sealed class RadioRuntime : Saves.IExchangedState
         else
         {
             bool exploded = _isExploded();
-            on = OpenIGI.Game.Objects.RadioChatter.Switched(IsOn, exploded, exploded ? null : _onCondition?.Invoke());
+            on = RadioChatter.Switched(IsOn, exploded, exploded ? null : _onCondition?.Invoke());
         }
 
-        bool holds = _voice is not null;
-        bool playing = holds && sounds is not null && sounds.IsPlaying(_voice!);
-        OpenIGI.Game.Objects.RadioStep step = _chatter.Step(on, holds, playing, _random);
+        RadioStep step = _chatter.Step(on, _random);
         if (step.Silence)
         {
-            sounds!.Silence(_voice!);
+            StopVoice();
         }
-
-        if (step.Drop)
+        else if (step.Drop)
         {
             _voice = null;
         }
 
         if (step.Play is int slot)
         {
-            _voice = sounds?.Play(_sounds[slot], PositionUnits);
+            string name = _sounds[slot];
+            _chatter.Playback = new SoundPlayback(SoundSeconds?.Invoke(name) ?? 0.0);
+            if (sounds?.Play(name, PositionUnits) is { } handle && _chatter.Playback.Active)
+            {
+                _voice = (sounds, handle);
+            }
         }
 
         if (step.Shutdown)
         {
             sounds?.Play(_shutdownSound, PositionUnits);
+        }
+    }
+
+    private void StopVoice()
+    {
+        if (_voice is { } voice)
+        {
+            voice.Output.Silence(voice.Handle);
+            _voice = null;
         }
     }
 

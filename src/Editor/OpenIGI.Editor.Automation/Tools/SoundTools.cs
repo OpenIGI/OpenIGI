@@ -139,13 +139,15 @@ internal static class SoundTools
 
         byte[]? before = context.Session.ReadGameFile(scriptPath);
         bool replaces = before is not null && Read(context, scriptPath, "mission").Any(d => d.Name == name);
-        byte[] script = WithDefinition(before, DefineSound(name, volume, distance, loop));
+        byte[] script = WithDefinition(before, DefineSound(name, volume, distance, loop), context.Document.Version);
         ProjectFiles.Write(context, [($"{directory}/sounds/{name}.wav", sound), (scriptPath, script)], $"Import sound {name}");
         return new ToolOutcome(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"Imported '{name}' ({seconds:0.0} s, {format.SampleRate} Hz, {format.Channels} channel(s){(streamed ? ", streamed" : string.Empty)}){(replaces ? ", in place of the mission's own" : string.Empty)}. ")
-                + "Name it as a ConditionalSound's or AmbientArea's SoundDef, or a StatusMessage's Sound; level_reload to hear it.",
+                + (context.Session.Facts.Authoring.CanCueConditionalSound
+                    ? "Use its name in a sound definition or cutscene cue. Run level_reload to hear it."
+                    : "Use its name in a sound generator. Run level_reload to hear it."),
             new JsonObject
             {
                 ["name"] = name,
@@ -181,10 +183,10 @@ internal static class SoundTools
         ]);
 
     // The mission's script with a definition put in its editor group, any earlier one of that name taken out.
-    private static byte[] WithDefinition(byte[]? existing, QscCall definition)
+    private static byte[] WithDefinition(byte[]? existing, QscCall definition, int version)
     {
         string name = ((QscStringLiteral)definition.Arguments[0]).Value;
-        QscScript script = existing is null ? new QscScript([], QvmProgram.IgiVersion) : QscDecompiler.Decompile(existing);
+        QscScript script = existing is null ? new QscScript([], version) : QscDecompiler.Decompile(existing);
         List<QscStatement> statements = [];
         bool filed = false;
         foreach (QscStatement statement in script.Statements)
@@ -214,12 +216,7 @@ internal static class SoundTools
             statements.Add(new QscExpressionStatement(new QscCall(SoundDefinitionRegistry.DefineGroupNative, [new QscStringLiteral(ImportGroup), definition])));
         }
 
-        return QscCompiler.Compile(new QscScript(statements, script.Version)
-        {
-            RequestedStackSizeBytes = script.RequestedStackSizeBytes,
-            RequestedMaxLocals = script.RequestedMaxLocals,
-            FileInfo = script.FileInfo,
-        });
+        return QscCompiler.Compile(script.WithStatements(statements));
     }
 
     // A definition call without any definition of a name (a group keeps its other members); null when it is that definition.
@@ -257,7 +254,7 @@ internal static class SoundTools
         {
             string directory = mission.Directory.Replace('\\', '/').TrimEnd('/');
             int slash = directory.LastIndexOf('/');
-            if (context.Session.TitleId == "igi2" && slash > 0)
+            if (context.Session.Facts.Authoring.UsesLocationSounds && slash > 0)
             {
                 yield return ($"{directory[..slash]}/common/sounds/{ScriptName}", "location");
             }

@@ -16,7 +16,7 @@ public sealed partial class GameHost
     private List<(string Name, string Value)> _testOutroTickWrites = [];
 
     /// <summary>The mission's terrain, its sounds and its score.</summary>
-    private void MissionSounds(MissionBuild b)
+    private void MissionSounds(MissionLevelBuild b)
     {
         LoadedMission loaded = b.Loaded;
         bool promoted = b.Promoted;
@@ -30,7 +30,6 @@ public sealed partial class GameHost
         //
         // Terrain stays optional: Mission 14 is entirely inside placed building and tunnel models, whose
         // collision floors are enough to walk on even though its terrain files are not live data.
-        _mission.Terrain = loaded.Terrain is { IsUsable: true } standable ? standable : null;
 
         // The mission's sounds and its score. Both routes into a mission come through here -- a cold
         // start and a backdrop being promoted -- and only the cold one passes the mission loader, so
@@ -55,7 +54,7 @@ public sealed partial class GameHost
     }
 
     /// <summary>The test captures' script writes, made over the objectives the game just built.</summary>
-    private void MissionTestCaptures(MissionBuild b)
+    private void MissionTestCaptures(MissionLevelBuild b)
     {
         // Test-only capture switch: exercise an authored outro through its real QVM gate rather than
         // injecting a scene. OPENIGI_TEST_OUTRO_WRITES is a comma list of script writes, e.g.
@@ -80,7 +79,7 @@ public sealed partial class GameHost
                 _loop.Variables.TryWrite(assignmentName, QvmValue.FromInt32((int)parsed));
             }
 
-            _hosted.Tick.BreakIntoOutro();
+            Rigged?.BreakIntoOutro();
             _logger.Information("Mission", "Test capture outro forcing active.");
         }
     }
@@ -106,7 +105,7 @@ public sealed partial class GameHost
     }
 
     /// <summary>The scene walk, the world renderer and the collision index; the vehicles on it, what can be destroyed, and the weather.</summary>
-    private void MissionScene(MissionBuild b)
+    private void MissionScene(MissionLevelBuild b)
     {
         // The step in the cut-scenes' place leaves the mission's text, whether or not its game has cut-scenes of its own.
         if (b.MissionText is null)
@@ -114,21 +113,14 @@ public sealed partial class GameHost
             throw MissingSystem(MissionSystemNames.Cutscenes);
         }
 
-        LoadedMission loaded = b.Loaded;
-        LevelTask levelRoot = b.LevelRoot;
-        bool promoted = b.Promoted;
+        WorldBuildResult built = (b.PreparedWorld ?? throw MissingSystem(MissionSystemNames.Scene)).Result;
+        _scene = built.Scene;
 
-        ObjectCollisionIndex solids;
         IWorldPresenter world;
-        WorldScene scene;
-        if (promoted)
+        if (b.Promoted)
         {
-            solids = _mission.Solids ?? throw new InvalidOperationException(
-                "A promoted mission must arrive with the backdrop's collision index already built.");
             world = _world ?? throw new InvalidOperationException(
                 "A promoted mission must arrive with the backdrop's world renderer already built.");
-            scene = _scene ?? throw new InvalidOperationException(
-                "A promoted mission must arrive with the backdrop's scene already walked.");
             // Restore the materials before any gameplay pass captures the world.
             // Check what was actually built, even if r_menu_lite changed since then.
             if (world.DetailMaps is null)
@@ -139,33 +131,14 @@ public sealed partial class GameHost
         }
         else
         {
-            // The vehicle table is what binds each car's wreck: a CAR record's last value names the model
-            // 0x42E5A0 puts in the car's place when it blows up (601_08_1 for the APC, 614_08_1 for the T80).
-            // Without it every placement went unbound, and the renderer drops a destroyed placement that has
-            // nothing to swap in -- so a LAW'd tank simply vanished where retail leaves its wreck.
-            WorldBuildResult built = _worldBuilder.Build(
-                new WorldBuildRequest(
-                    loaded, levelRoot, _resources, _mission.MagicObjects, _logger, _mission.VehiclePhysics, _title.Services));
-            scene = built.Scene;
-            _scene = scene;
-            _mission.Ground = built.Ground;
-            _mission.Spins = built.Spins;
-            _mission.Models = built.Models;
-            _mission.Animators = built.Animators;
-            _mission.AnimationFiles = built.AnimationFiles;
-
             if (built.UnresolvedCount > 0 || built.LightmappedCount > 0)
             {
                 _logger.Information(
                     "World",
-                    $"{scene.Placements.Count} placement(s), {built.LightmappedCount} lightmapped, "
+                    $"{built.Scene.Placements.Count} placement(s), {built.LightmappedCount} lightmapped, "
                         + $"{built.UnresolvedCount} unresolved.");
             }
 
-            // Unlike the thirteen optional passes, a mission cannot load without a world to put in it:
-            // the collision index, the destructibles and the cut-scene bindings below all attach to it.
-            // A title that has not written one yet can still show a menu, and says so here rather than
-            // by a null reference three hundred lines later.
             world = _presentation.Presenters.Create<WorldPresentationRequest, IWorldPresenter>(new WorldPresentationRequest(_device, _resources, _logger))
                 ?? throw new InvalidOperationException(
                     "The title supplies no world presenter, so it cannot load a mission yet.");
@@ -174,32 +147,21 @@ public sealed partial class GameHost
             world.DetailMaps = _detailMaps;
             world.Lamps = _gi.Lamps;
 
-            // The parts of the level's objects that never stop turning. Set here rather than beside the
-            // other registries below because a promoted backdrop skips that block entirely, and it
-            // arrives with its own already walked.
-            world.Spins = _mission.Spins;
-
-            // The title's own view culling, when its walk decides it -- Project I.G.I.'s sector cull. The sequel's arrives
-            // with its player instead.
-            world.Visibility = built.Visibility;
-            _mission.SectorCull = built.Visibility;
             _world = world;
-            solids = built.Solids ?? ObjectCollisionIndex.Build([]);
-            _mission.Solids = solids;
             EndStage("the scene walk, the world renderer and the collision index");
         }
-        b.Scene = scene;
-        b.Solids = solids;
-        b.World = world;
+
+        world.Spins = built.Spins;
+        world.Visibility = built.Visibility;
     }
 
     /// <summary>The destructibles and the cutscenes handed to the world renderer, and the weather fresh for the mission.</summary>
-    private void MissionSceneView(MissionBuild b)
+    private void MissionSceneView(MissionLevelBuild b)
     {
         LoadedMission loaded = b.Loaded;
         LevelTask levelRoot = b.LevelRoot;
         WorldScene scene = b.Scene ?? throw MissingSystem(MissionSystemNames.Scene);
-        IWorldPresenter world = b.World ?? throw MissingSystem(MissionSystemNames.Scene);
+        IWorldPresenter world = _world ?? throw MissingSystem(MissionSystemNames.Scene);
 
         world.Objects = _mission.Placements;
 
@@ -233,90 +195,20 @@ public sealed partial class GameHost
     /// Only a laid-out map offers the versus modes -- its spawns, sites and bounds placed by hand -- so a server never starts a
     /// match on one played from the level's own start. Co-op plays every mission.
     /// </remarks>
-    public bool HasArena(int mission)
-    {
-        string title = _titleRuntime.Title.Id;
-        string map = mission.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (_fileSystem.TryOpenRead(Game.Multiplayer.Modes.MpLayout.ContentPath(title, map), out Stream? stream))
-        {
-            stream.Dispose();
-            return true;
-        }
-
-        return File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "multiplayer", title, $"{map}.json"));
-    }
+    public bool HasArena(int mission) => Content.SessionContent.HasArena(_fileSystem, ActiveTitle.Id, mission);
 
     /// <summary>Gets the missions whose maps can be played as arenas, in campaign order, with their names.</summary>
     public IReadOnlyList<(int Id, string Name)> ArenaMissionList => [.. MissionList.Where(m => HasArena(m.Id))];
 
-    private Game.Multiplayer.Modes.MpLayout? ArenaLayout(string title, string map)
-    {
-        string name = Game.Multiplayer.Modes.MpLayout.ContentPath(title, map);
-        string? json = null;
-        if (_fileSystem.TryOpenRead(name, out Stream? stream))
-        {
-            using StreamReader reader = new(stream);
-            json = reader.ReadToEnd();
-        }
-        else if (Path.Combine(AppContext.BaseDirectory, "Assets", "multiplayer", title, $"{map}.json") is { } shipped && File.Exists(shipped))
-        {
-            json = File.ReadAllText(shipped);
-        }
-
-        if (json is null)
-        {
-            _logger.Information("Session", $"No layout for {title} map {map}; the level's own start is used.");
-            return null;
-        }
-
-        Game.Multiplayer.Modes.MpLayout? layout = Game.Multiplayer.Modes.MpLayout.Parse(json, out string? problem);
-        if (layout is null)
-        {
-            _logger.Warning("Session", $"The layout {name} can't be played: {problem}.");
-        }
-
-        return layout;
-    }
+    private Game.Multiplayer.Modes.MpLayout? ArenaLayout(string title, string map) =>
+        Content.SessionContent.ArenaLayout(_fileSystem, title, map, _logger);
 
     /// <summary>The soldiers' meshes and textures.</summary>
-    private void MissionSoldiers(MissionBuild b)
+    private void MissionSoldiers(MissionLevelBuild b)
     {
         LoadedMission loaded = b.Loaded;
-        LevelTask levelRoot = b.LevelRoot;
-        bool promoted = b.Promoted;
-        ObjectCollisionIndex solids = b.Solids!;
-
-        // The soldiers the level places. Each names its own model, skeleton and stand animation;
-        // the sets they index were loaded when the packs opened. They are not
-        // WorldScene placements - a human task is a typed task, and the original draws it through the
-        // bone path, not the static one.
-        // A promoted backdrop has already built these, behind the menu and against the very same level
-        // and collision index, so it hands them over rather than uploading a second copy of every
-        // soldier's mesh. Taking the reference is also what stops the backdrop disposing them.
-        // A versus match makes the level an arena: nobody of the level's own, on the host and on every joiner alike.
-        bool arena = TickObserver is Multiplayer.ISessionMode { Mode: var mode } && Game.Multiplayer.Modes.ArenaLevel.IsVersus(mode);
-        if (arena)
+        if (_soldiers is null && !_options.SimulationOnly)
         {
-            List<Game.Multiplayer.Modes.ArenaLevel.Post> stood = [];
-            int removed = Game.Multiplayer.Modes.ArenaLevel.RemoveSoldiers(levelRoot, stood);
-            _logger.Information("Session", $"An arena: {removed} of the level's soldiers and their generators taken out.");
-            if (TickObserver is Multiplayer.ISessionMode session)
-            {
-                string title = _titleRuntime.Title.Id;
-                string map = loaded.Descriptor.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                session.Layout = ArenaLayout(title, map) ?? Game.Multiplayer.Modes.ArenaLevel.Generated(title, map, stood);
-            }
-        }
-
-        if (!arena && promoted && _menuBackdrop.TakeSoldiers() is { } armedSoldiers)
-        {
-            _soldiers?.Dispose();
-            _soldiers = armedSoldiers;
-            _mission.AdoptSoldiers(armedSoldiers);
-        }
-        else
-        {
-            _soldiers?.Dispose();
             _soldiers = _presentation.Presenters.Create<SoldierPresentationRequest, ISoldierBodies>(
                 new SoldierPresentationRequest(
                     _device,
@@ -326,24 +218,17 @@ public sealed partial class GameHost
                     _detailMaps,
                     () => _world?.Shading.Sun,
                     // The original's levels of detail only when asked for, as the world's models give theirs up.
-                    () => ActiveModelLod()));
-            _mission.AdoptSoldiers(_soldiers);
-            _soldiers?.Load(
-                loaded,
-                levelRoot,
-                // The walk's ground when the title keeps one in the level, and the mission's terrain
-                // otherwise. _mission.Ground itself is not settled until the player is stood up below.
-                _mission.Ground ?? _mission.Terrain,
-                solids.Caster());
+                    () => ActiveModelLod()) { Roster = ActorRoster });
+            _soldiers?.Present(loaded);
         }
 
         EndStage("the soldiers' meshes and textures");
     }
 
     /// <summary>The doors, elevators, pickups and world interactions handed to the world renderer.</summary>
-    private void MissionInteractionsView(MissionBuild b)
+    private void MissionInteractionsView(MissionLevelBuild b)
     {
-        IWorldPresenter world = b.World!;
+        IWorldPresenter world = _world!;
 
         // Never handed over after the move to the host, which left the renderer's interaction-driven
         // transforms dead: a gun's stand did not turn with the gun it holds.
@@ -354,9 +239,9 @@ public sealed partial class GameHost
     }
 
     /// <summary>The security cameras and the rotating objects handed to the world renderer, and the cameras' status lights.</summary>
-    private void MissionCamerasView(MissionBuild b)
+    private void MissionCamerasView(MissionLevelBuild b)
     {
-        IWorldPresenter world = b.World!;
+        IWorldPresenter world = _world!;
 
         if (b.Loaded is { } loaded)
         {
@@ -367,11 +252,11 @@ public sealed partial class GameHost
     }
 
     /// <summary>The alarm speakers the game's brains left, handed to the world renderer.</summary>
-    private void MissionAlarmsView(MissionBuild b)
+    private void MissionAlarmsView(MissionLevelBuild b)
     {
-        if (_hosted.Setup.HasSoldiers)
+        if (ActorRoster is not null)
         {
-            b.World!.Objects = _mission.Placements;
+            _world!.Objects = _mission.Placements;
         }
     }
 }

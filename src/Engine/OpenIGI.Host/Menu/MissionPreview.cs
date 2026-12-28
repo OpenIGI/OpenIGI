@@ -4,6 +4,7 @@ using OpenIGI.Core.Graphics;
 using OpenIGI.Engine.Flow;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Engine.Titles;
 using OpenIGI.Engine.Vfs;
 using OpenIGI.Game.World;
 using OpenIGI.Host.Lighting;
@@ -30,22 +31,16 @@ namespace OpenIGI.Host.Menu;
 /// it lives. Dropping the preview drops the whole context with it.
 /// </para>
 /// </remarks>
-/// <param name="MissionId">The mission this was built for.</param>
-/// <param name="Mission">The loaded mission: its descriptor, packs and terrain.</param>
+/// <param name="PreparedWorld">The complete title-specific CPU world used when the preview becomes playable.</param>
+/// <param name="Context">The session snapshot the worker was given, including title services and language.</param>
+/// <param name="ContentRevision">The content layers in use when loading began.</param>
+/// <param name="Session">The bindings registered against the private script namespace.</param>
 /// <param name="Loop">
 /// The private loop the level was built into: its task tree, its script namespace, its variables. Held
 /// because a preview is not only looked at — pressing Play <em>promotes</em> the backdrop into the played
 /// mission, and promotion is this loop becoming the game's own rather than the level being loaded a second
 /// time. A preview that is never promoted simply never has it advanced, which is what it was before.
 /// </param>
-/// <param name="LevelRoot">The level's task tree, in the preview's own private tree.</param>
-/// <param name="Scene">The placements the world renderer draws.</param>
-/// <param name="Spins">
-/// The placements this title turns on the spot, or null when none do. Carried through the backdrop
-/// because a promoted mission IS the backdrop, and a fan that only turns when the mission was entered
-/// from the command line is the kind of difference nobody sees until they play from the menu.
-/// </param>
-/// <param name="Solids">The collision index built from those placements.</param>
 /// <param name="TerrainSurface">The terrain's material surface, or <see langword="null"/> for a level with no usable terrain.</param>
 /// <param name="GroundDetail">
 /// A packed detail map per ground tile, in tile order, derived on the worker. The single most expensive
@@ -57,8 +52,6 @@ namespace OpenIGI.Host.Menu;
 /// </param>
 /// <param name="Sun">The level's directional light, or <see langword="null"/> when it declares none.</param>
 /// <param name="ProbeField">A shipped or cached probe field, or <see langword="null"/> when the mission has no bake.</param>
-/// <param name="Resources">The registry the preview's packs were opened into; the world renderer reads through it.</param>
-/// <param name="FileSystem">The file system the preview's <c>MISSION:</c> alias is bound in.</param>
 /// <param name="Lamps">
 /// The level's proposed fixtures and glowing geometry, surveyed on the worker. What used to be the single
 /// largest cost of promoting a backdrop (around 140 ms of texture decoding on the render thread), and
@@ -75,18 +68,6 @@ namespace OpenIGI.Host.Menu;
 /// hands the mission a finished field, and one that was not hands it the bake in flight.
 /// </param>
 /// <param name="DistanceFieldResolution">The voxel resolution the field was read or is being baked at.</param>
-/// <param name="Ground">
-/// The ground the level's own data describes, when the title's walk produced one. Project I.G.I.'s comes
-/// with the mission instead, so this is null there and the host falls back to it.
-/// </param>
-/// <param name="Visibility">
-/// The title's view culling over the scene, when its walk produced one. Carried for the same reason as
-/// <paramref name="Spins"/>: a promoted mission keeps the backdrop's renderer.
-/// </param>
-/// <param name="Models">
-/// Finds a model by the name level data gives it, when the title's walk offers that; carried so the editor can draw new
-/// objects in a mission entered from the menu as well.
-/// </param>
 /// <param name="BeforePlay">
 /// Puts the level back as a cold load finds it. The backdrop shows every section the level streams in by area (see
 /// <see cref="ConditionalContainerGate.OpenEveryArea"/>); a promoted mission runs this first, so its areas start as
@@ -97,26 +78,53 @@ namespace OpenIGI.Host.Menu;
 /// thread then only uploads them — see <see cref="TextureDecodeCache"/>.
 /// </param>
 public sealed record MissionPreview(
-    int MissionId,
-    LoadedMission Mission,
+    PreparedWorld PreparedWorld,
+    MissionPreviewContext Context,
+    long ContentRevision,
+    TitleSession Session,
     GameLoop Loop,
-    LevelTask LevelRoot,
-    WorldScene Scene,
-    ObjectCollisionIndex Solids,
     TerrainSurface? TerrainSurface,
     IReadOnlyList<Bgra32[]> GroundDetail,
     IReadOnlyList<ShowcasePoint> PointsOfInterest,
     DirectionalLightSettings? Sun,
     IrradianceVolume? ProbeField,
-    ResourceRegistry Resources,
-    VirtualFileSystem FileSystem,
     EmissiveLightProposer.Proposal Lamps,
     SceneDistanceField? DistanceField,
     DistanceFieldBake? PendingDistanceField,
     int DistanceFieldResolution,
     TextureDecodeCache? Decoded,
-    IGroundHeightField? Ground = null,
-    IPlacementSpin? Spins = null,
-    IPlacementVisibility? Visibility = null,
-    Action? BeforePlay = null,
-    Func<string, WorldModelBinding?>? Models = null);
+    Action BeforePlay)
+{
+    /// <summary>Gets the previewed mission's id.</summary>
+    public int MissionId => Mission.Descriptor.Id;
+
+    /// <summary>Gets the mission loaded in the private loop.</summary>
+    public LoadedMission Mission => PreparedWorld.Request.Mission;
+
+    /// <summary>Gets the level root owned by this preview's loop.</summary>
+    public LevelTask LevelRoot => (LevelTask)PreparedWorld.Request.LevelRoot;
+
+    /// <summary>Gets the title's placed scene.</summary>
+    public WorldScene Scene => PreparedWorld.Result.Scene;
+
+    /// <summary>Gets the collision index for the preview's placements.</summary>
+    public ObjectCollisionIndex Solids => PreparedWorld.Solids;
+
+    /// <summary>Gets the private registry containing this level's packs.</summary>
+    public ResourceRegistry Resources => PreparedWorld.Request.Resources;
+
+    /// <summary>Gets the file system carrying the preview's mission alias.</summary>
+    public VirtualFileSystem FileSystem => Resources.FileSystem;
+
+    /// <summary>Gets the title's standable ground, when present.</summary>
+    public IGroundHeightField? Ground => PreparedWorld.Ground;
+
+    /// <summary>Whether this preview still belongs to the current session and content layers.</summary>
+    /// <param name="context">The active title's preview context.</param>
+    /// <returns>True when the title services and effective layers still match the preparation.</returns>
+    public bool IsCurrent(MissionPreviewContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ReferenceEquals(Context, context) && ContentRevision == context.Overrides.Revision;
+    }
+}

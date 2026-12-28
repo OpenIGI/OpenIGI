@@ -76,12 +76,12 @@ public readonly record struct DirectionalLightSettings(
 
         settings = default;
 
-        if (Find(levelRoot, TaskTypeName) is not { } light)
+        if (levelRoot.DescendantsOfType(TaskTypeName, includeSelf: true).FirstOrDefault() is not { } light)
         {
             return false;
         }
 
-        if (SelectKeyframe(light) is not { } keyframe)
+        if (LightKeyframes.FirstInDay(light, KeyframeTypeName) is not { } keyframe)
         {
             return false;
         }
@@ -134,50 +134,6 @@ public readonly record struct DirectionalLightSettings(
             cosBeta * SimMathF.Cos(gamma),
             -cosBeta * SimMathF.Sin(gamma),
             SimMathF.Sin(beta));
-    }
-
-    private static GameTask? SelectKeyframe(GameTask light)
-    {
-        GameTask? best = null;
-        float bestTime = float.MaxValue;
-
-        foreach (GameTask child in light.Children)
-        {
-            if (child is not { } candidate
-                || !string.Equals(candidate.Type.Name, KeyframeTypeName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            float time = GetFloat(candidate, "Time", float.MaxValue);
-
-            // Earliest hour that is actually an hour. The out-of-range slot is the template.
-            if (time >= 0f && time <= LatestHour && time < bestTime)
-            {
-                best = candidate;
-                bestTime = time;
-            }
-        }
-
-        return best;
-    }
-
-    private static GameTask? Find(GameTask task, string typeName)
-    {
-        if (task is { } candidate && string.Equals(candidate.Type.Name, typeName, StringComparison.Ordinal))
-        {
-            return candidate;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (Find(child, typeName) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 
     private static float GetFloat(GameTask task, string name, float fallback) =>

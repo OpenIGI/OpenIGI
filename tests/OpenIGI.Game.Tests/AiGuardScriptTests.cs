@@ -29,7 +29,10 @@ public sealed class AiGuardScriptTests
             IsInvulnerable = true,
         };
 
-        AiGuardOrders read = AiGuardScript.Read(QvmProgram.Read(AiGuardScript.Build(orders, squads)));
+        GuardScriptFormat format = new(squads ? QvmProgram.Igi2Version : QvmProgram.IgiVersion, squads);
+        QvmProgram script = QvmProgram.Read(format.Create(orders));
+        Assert.Equal(squads ? QvmProgram.Igi2Version : QvmProgram.IgiVersion, script.Version);
+        AiGuardOrders read = AiGuardScript.Read(script);
 
         Assert.Equal(orders, read);
     }
@@ -38,7 +41,9 @@ public sealed class AiGuardScriptTests
     [Fact]
     public void Orders_that_say_nothing_write_a_script_that_says_nothing()
     {
-        Assert.True(AiGuardScript.Read(QvmProgram.Read(AiGuardScript.Build(AiGuardOrders.None, squads: true))).IsEmpty);
-        Assert.True(AiGuardScript.Read(QvmProgram.Read(AiGuardScript.Build(AiGuardOrders.None, squads: false))).IsEmpty);
+        GuardScriptFormat squad = new(QvmProgram.Igi2Version, UsesSquads: true);
+        GuardScriptFormat guard = new(QvmProgram.IgiVersion, UsesSquads: false);
+        Assert.True(AiGuardScript.Read(QvmProgram.Read(squad.Create(AiGuardOrders.None))).IsEmpty);
+        Assert.True(AiGuardScript.Read(QvmProgram.Read(guard.Create(AiGuardOrders.None))).IsEmpty);
     }
 }

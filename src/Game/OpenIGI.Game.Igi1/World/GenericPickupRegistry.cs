@@ -166,7 +166,7 @@ public sealed class GenericPickupRegistry : ILevelReset, Saves.ISavedStateSource
         ArgumentNullException.ThrowIfNull(walker);
         foreach (GenericPickup pickup in _items)
         {
-            if (string.Equals(pickup.Task.Type.Name, "AmmoPickup", StringComparison.Ordinal))
+            if (pickup.IsAmmunition)
             {
                 TakenPickupTask.BindUpdate(
                     walker,
@@ -189,8 +189,8 @@ public sealed class GenericPickupRegistry : ILevelReset, Saves.ISavedStateSource
     private void Collect(GameTask task, ScriptVarRegistry variables)
     {
         if (task is DeclaredTask declared
-            && (string.Equals(declared.Type.Name, "GenericPickup", StringComparison.Ordinal)
-                || string.Equals(declared.Type.Name, "AmmoPickup", StringComparison.Ordinal))
+            && (PlacementTaskTypes.KindOf(declared) == PlacementKind.GenericPickup
+                || PickupTask.IsAmmunition(declared))
             && declared.TryGet("Position", out Vector3d position))
         {
             string modelName = declared.TryGetValue("Model", out object? rawModel) && rawModel is string model

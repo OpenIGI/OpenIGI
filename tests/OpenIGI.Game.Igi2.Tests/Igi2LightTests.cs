@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.Igi2.Flow;
 using OpenIGI.Game.Igi2.World;
 using Xunit;
 
@@ -8,6 +9,51 @@ namespace OpenIGI.Game.Igi2.Tests;
 /// <summary>The keyed lights, as dirlighttask.c and globallighttask.c update them through the day.</summary>
 public sealed class Igi2LightTests
 {
+    /// <summary>A camera can inspect a different time without moving either light or consuming an edit.</summary>
+    [Fact]
+    public void Camera_lighting_reads_do_not_reinitialise_the_tasks()
+    {
+        TaskTypeRegistry types = new();
+        TaskTree tree = new(types);
+        var flow = (Igi2LevelFlowTask)tree.New(tree.Root, types.Register<Igi2LevelFlowTask>("LevelFlow"));
+        var sun = (Igi2DirlightTask)tree.New(tree.Root, types.Register<Igi2DirlightTask>(Igi2DirlightTask.TypeName));
+        var global = (Igi2GlobalLightTask)tree.New(tree.Root, types.Register<Igi2GlobalLightTask>(Igi2GlobalLightTask.TypeName));
+        TaskType sunKey = types.Register<Igi2DirlightKeyframeTask>(Igi2DirlightKeyframeTask.TypeName);
+        TaskType globalKey = types.Register<Igi2GlobalLightKeyframeTask>(Igi2GlobalLightKeyframeTask.TypeName);
+        var dawn = (Igi2GlobalLightKeyframeTask)tree.New(global, globalKey);
+        var noon = (Igi2GlobalLightKeyframeTask)tree.New(global, globalKey);
+        var morningSun = (Igi2DirlightKeyframeTask)tree.New(sun, sunKey);
+        var middaySun = (Igi2DirlightKeyframeTask)tree.New(sun, sunKey);
+        dawn.Hour = morningSun.Hour = 6f;
+        noon.Hour = middaySun.Hour = 12f;
+        dawn.Category1Link = noon.Category1Link = 0;
+        dawn.TerrainAmbient = morningSun.FrontColour = Vector3f.Zero;
+        noon.TerrainAmbient = middaySun.FrontColour = Vector3f.One;
+        sun.Prepare();
+        global.Prepare();
+        sun.SetTime(6f);
+        global.SetTime(12f);
+        dawn.LinkAllSliders = true;
+        flow.StartTime = 6f;
+        flow.SetTimeOfDay(3);
+
+        for (int view = 0; view < 3; view++)
+        {
+            Assert.True(Igi2SceneAtmosphere.TryRead(tree.Root, out Igi2SceneAtmosphere air));
+            Assert.True(Igi2FixedFunctionSun.TryRead(tree.Root, out Igi2FixedFunctionSun illumination));
+            Assert.Equal(9f, air.TimeOfDay);
+            Assert.Equal(0.5f, illumination.Colour.X);
+            Assert.Equal(air.Ambient, illumination.Ambient);
+            Assert.Equal(0.5f, illumination.Ambient.X);
+            Assert.Equal(6f, sun.Time);
+            Assert.Equal(Vector3f.Zero, sun.FrontColour);
+            Assert.Equal(12f, global.Time);
+            Assert.Equal(Vector3f.One, global.Category[1].Ambient);
+            Assert.True(dawn.LinkAllSliders);
+            Assert.Equal(0, dawn.Category1Link);
+        }
+    }
+
     /// <summary>
     /// A sun between two keyframes takes their colours part way and turns from the earlier's direction towards the later's by the share
     /// of the angle between them; at a keyframe's hour it is that keyframe's; before the first it is the first's.

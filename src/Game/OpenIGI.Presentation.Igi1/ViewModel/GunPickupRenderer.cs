@@ -74,11 +74,6 @@ internal sealed class GunPickupRenderer : IGunPickupPresenter
             return;
         }
 
-        if (pickup.IsDynamic && weapon.CreatePickupCollider() is { } collider)
-        {
-            pickup.UseCollider(collider);
-        }
-
         _entries.Add(new Entry(pickup, weapon));
     }
 

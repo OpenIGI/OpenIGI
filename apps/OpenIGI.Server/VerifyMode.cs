@@ -1,19 +1,11 @@
 using System.Text.Json;
-using OpenIGI.Audio;
-using OpenIGI.Composition;
-using OpenIGI.Engine.Configuration;
 using OpenIGI.Core.Diagnostics;
-using OpenIGI.Core.Threading;
 using OpenIGI.Core.Titles;
-using OpenIGI.Engine.Titles;
-using OpenIGI.Engine.Vfs;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Replays;
-using OpenIGI.Host;
-using OpenIGI.Host.Configuration;
-using OpenIGI.Host.Infrastructure;
+using OpenIGI.Host.Content;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.Host.Replays;
-using OpenIGI.Platform.Headless;
-using OpenIGI.Rendering.Headless;
 
 namespace OpenIGI.Server;
 
@@ -75,19 +67,19 @@ internal static class VerifyMode
             return Write(stdout, Refused, $"it is not a replay: {ex.Message.TrimEnd('.')}", null);
         }
 
-        if (!TitleCatalog.TryResolve(replay.Header.Title, out IGameTitleRuntime? runtime))
+        if (!SimulationCatalog.TryResolve(replay.Header.Title, out SimulationPackage? runtime))
         {
             return Write(stdout, Refused, $"it is of a game this build does not run ({replay.Header.Title})", null, replay.Header);
         }
 
         // Another build's run is left for a checker of that build, which plays it as it was played: never refused here.
-        if (!string.Equals(replay.Header.GameVersion, GameHost.BuildVersion, StringComparison.Ordinal))
+        if (!string.Equals(replay.Header.GameVersion, SessionContent.BuildVersion, StringComparison.Ordinal))
         {
-            return Write(stdout, Unchecked, $"it was recorded by {replay.Header.GameVersion}, and this checker is {GameHost.BuildVersion}", null, replay.Header);
+            return Write(stdout, Unchecked, $"it was recorded by {replay.Header.GameVersion}, and this checker is {SessionContent.BuildVersion}", null, replay.Header);
         }
 
         GameTitle title = runtime.Title;
-        string[] installs = Installs(title, Value(args, "-game"));
+        string[] installs = SimulationInstallation.Installs(title, Value(args, "-game"));
         if (installs.Length == 0)
         {
             return Write(stdout, Unchecked, $"no {title.DisplayName} installation to check it in", null);
@@ -96,7 +88,7 @@ internal static class VerifyMode
         ReplayVerdict verdict = ReplayVerdict.Refused(ReplayVerifier.OtherFiles, replay.Header.Ruleset);
         foreach (string gamePath in installs)
         {
-            verdict = Check(replay, path, runtime, gamePath, logger);
+            verdict = ReplayVerification.Run(runtime, gamePath, replay, logger);
             if (verdict.Reason != ReplayVerifier.OtherFiles)
             {
                 break;
@@ -109,57 +101,6 @@ internal static class VerifyMode
         }
 
         return Write(stdout, verdict.Verified ? Verified : Refused, verdict.Reason, verdict, replay.Header, replay);
-    }
-
-    /// <summary>
-    /// The installations of a game here: those named (<c>-game</c>, else the game's path variable), separated as <c>PATH</c> is,
-    /// each a different edition maybe; else the ones the machine has.
-    /// </summary>
-    /// <param name="title">The game.</param>
-    /// <param name="named">The folders named on the command line, or null.</param>
-    /// <returns>The folders that are there.</returns>
-    internal static string[] Installs(GameTitle title, string? named)
-    {
-        named ??= Environment.GetEnvironmentVariable(TitleCatalog.GamePathVariableFor(title));
-        return named is { Length: > 0 }
-            ? [.. named.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(Directory.Exists)]
-            : [.. GameInstalls.Find(title)];
-    }
-
-    /// <summary>A headless, only simulated host over one installation of a game, nothing saved.</summary>
-    /// <param name="runtime">The game.</param>
-    /// <param name="gamePath">The installation.</param>
-    /// <param name="logger">The log.</param>
-    /// <param name="device">The picture it draws nothing into.</param>
-    /// <param name="hostArgs">The host's own options besides those.</param>
-    /// <returns>The host, not yet started.</returns>
-    internal static GameHost NewHost(IGameTitleRuntime runtime, string gamePath, LogRouter logger, RecordingGraphicsDevice device, params string[] hostArgs)
-    {
-        VirtualFileSystem fileSystem = new(logger);
-        fileSystem.RegisterDevice(new LocalFileDevice(gamePath));
-        FileSystemConfig.LoadOrDefault(Path.Combine(gamePath, FileSystemConfig.DefaultFileName), runtime.Layout).ApplyTo(fileSystem);
-        HostOptions options = HostOptions.Parse([.. hostArgs, "-lockstep", "-frames", "2000000000", "-nosave"]) with { SimulationOnly = true };
-        return new GameHost(
-            new HeadlessPlatformHost(),
-            new HeadlessGameWindow(),
-            device,
-            NullAudioDeviceFactory.Instance,
-            InlineWorkScheduler.Instance,
-            AlwaysReadyLoadGate.Instance,
-            TitleCatalog.Catalog,
-            runtime.Title,
-            fileSystem,
-            options,
-            gamePath,
-            logger);
-    }
-
-    // The run played again in one installation of its game.
-    private static ReplayVerdict Check(ReplayFile replay, string path, IGameTitleRuntime runtime, string gamePath, LogRouter logger)
-    {
-        using RecordingGraphicsDevice device = new() { IsRecording = false };
-        using GameHost host = NewHost(runtime, gamePath, logger, device, "-playreplay", path);
-        return ReplayVerification.Run(host, replay);
     }
 
     // The verdict as one line of JSON, and the exit code it goes with: with the run's header, what it says it is of and who

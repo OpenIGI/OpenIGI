@@ -73,7 +73,7 @@ public sealed class GhostTrackTests
     [Fact]
     public void A_replay_of_the_first_format_reads_with_no_ghost()
     {
-        byte[] first = FirstFormat(ReplayFileTests.Sample(seed: 4, ticks: 300));
+        byte[] first = LegacyFormat(ReplayFileTests.Sample(seed: 4, ticks: 300), 1);
         ReplayFile read = ReplayFile.Read(first);
         Assert.Null(read.Ghost);
         Assert.Equal(300, read.Tape.Length);
@@ -121,10 +121,8 @@ public sealed class GhostTrackTests
         return track;
     }
 
-    // The same replay as the first format wrote it: no byte for a ghost after the inputs.
-    // The body as the first format wrote it: the header, the result without the score card's counts (format 3 on), and the
-    // tape, with no ghost after it.
-    private static byte[] FirstFormat(ReplayFile file)
+    // Formats 1 and 2 predate the score counts. Format 2 adds the ghost marker after the tape.
+    internal static byte[] LegacyFormat(ReplayFile file, ushort version)
     {
         using MemoryStream body = new();
         using (BinaryWriter writer = new(body, System.Text.Encoding.UTF8, leaveOpen: true))
@@ -139,9 +137,13 @@ public sealed class GhostTrackTests
             }
 
             InputTapeCodec.Write(writer, file.Tape);
+            if (version == 2)
+            {
+                writer.Write((byte)0);
+            }
         }
 
-        return Rewrapped(body.ToArray(), 1);
+        return Rewrapped(body.ToArray(), version);
     }
 
     private static byte[] Inflated(byte[] bytes)

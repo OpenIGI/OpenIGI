@@ -152,20 +152,8 @@ public sealed partial class GameHost
                 $"{what}: the worst single frame cost {_worstPassMilliseconds:F1} ms."));
     }
 
-    /// <summary>Gives the motion blur back to the player's setting once the entry shot hands over.</summary>
-    /// <remarks>
-    /// Called twice on the way into a mission -- once when the menu leaves and again when the entry shot
-    /// hands over -- which is harmless: clearing an override that is not there does nothing.
-    /// </remarks>
-    private static void ApplyGameplayMotionBlur() => PostCVars.MotionBlur.ClearOverride();
-
-    /// <summary>Applies the shot's own smear, from how far it is moving.</summary>
-    /// <remarks>
-    /// Overridden rather than written: the variable is archived and preset-managed, so writing it would read
-    /// the preset as Custom for the length of the shot and could be saved as the player's own setting.
-    /// </remarks>
-    private void ApplyEntryMotionBlur() =>
-        PostCVars.MotionBlur.Override(Math.Max(PostCVars.MotionBlur.StoredValue, _entry.MotionBlur));
+    // The entry camera contributes blur only for this frame. Its curve returns to zero at hand-over.
+    private float CameraMotionBlur => MathF.Max(PostCVars.MotionBlur.Value, _entry.MotionBlur);
 
     /// <summary>How much of the frame's height each cinematic bar takes when fully closed.</summary>
     /// <remarks>

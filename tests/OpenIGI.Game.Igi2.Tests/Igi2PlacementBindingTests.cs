@@ -46,7 +46,7 @@ public sealed class Igi2PlacementBindingTests
                 ids.Add(placement.LevelId);
             }
 
-            foreach (GameTask task in Walk(level.Root))
+            foreach (GameTask task in level.Root.Descendants())
             {
                 if (task is not (DeclaredTask or IIgi2PlacedTask) || !Igi2WorldScene.Bindings.ContainsKey(task.Type.Name))
                 {
@@ -56,7 +56,7 @@ public sealed class Igi2PlacementBindingTests
                 declared[task.Type.Name] = declared.GetValueOrDefault(task.Type.Name) + 1;
 
                 // One wearing "none" has no levels of detail (Game_CreateHandler) and places nothing: counted as placed.
-                if (ids.Contains(task.Id) || WearsNoModel(task))
+                if (ids.Contains(task.Id) || Igi2Level.WearsNoModel(task))
                 {
                     placed[task.Type.Name] = placed.GetValueOrDefault(task.Type.Name) + 1;
                 }
@@ -89,20 +89,6 @@ public sealed class Igi2PlacementBindingTests
         }
     }
 
-    // Whether a task wears the model that stands for none: the one its binding reads, or its alternate when that flag is set.
-    private static bool WearsNoModel(GameTask task)
-    {
-        Igi2PlacementBinding binding = Igi2WorldScene.Bindings.GetValueOrDefault(task.Type.Name, Igi2WorldScene.DefaultBinding);
-        string parameter = binding.AlternateWhen.Length > 0 && Value(task, binding.AlternateWhen) is true
-            ? binding.AlternateModel
-            : binding.Model;
-        return Value(task, parameter) is string model && Igi2WorldScene.IsNoModel(model);
-
-        static object? Value(GameTask task, string name) =>
-            task is IIgi2PlacedTask placed ? (placed.TryGetValue(name, out object? v) ? v : null)
-            : task.TryGetScriptValue(name, out object? raw) ? raw : null;
-    }
-
     /// <summary>A door stands closed, at the position and facing its own parameters name.</summary>
     /// <remarks>
     /// <c>Door_UpdateInternalDataHandler</c> (<c>igi2 0x537E10</c>) copies the task's position into
@@ -116,7 +102,7 @@ public sealed class Igi2PlacementBindingTests
     public void A_door_stands_at_its_start_position()
     {
         Igi2Level level = LevelOne();
-        Interaction.Igi2DoorTask door = Walk(level.Root).OfType<Interaction.Igi2DoorTask>().First();
+        Interaction.Igi2DoorTask door = level.Root.Descendants().OfType<Interaction.Igi2DoorTask>().First();
 
         Assert.True(door.TryGetValue("Position start", out object? rawStart));
         Vector3d start = Assert.IsType<Vector3d>(rawStart);
@@ -149,7 +135,7 @@ public sealed class Igi2PlacementBindingTests
 
         foreach (Igi2Level level in Igi2Level.All())
         {
-            foreach (Interaction.Igi2SwitchTask task in Walk(level.Root).OfType<Interaction.Igi2SwitchTask>())
+            foreach (Interaction.Igi2SwitchTask task in level.Root.Descendants().OfType<Interaction.Igi2SwitchTask>())
             {
                 Assert.True(task.TryGetValue("Initial on", out object? rawInitial));
                 bool initial = Assert.IsType<bool>(rawInitial);
@@ -210,7 +196,7 @@ public sealed class Igi2PlacementBindingTests
     public void A_camera_holder_turns_by_its_lone_gamma()
     {
         Igi2Level level = LevelOne();
-        Interaction.Igi2SecurityCameraTask camera = Walk(level.Root)
+        Interaction.Igi2SecurityCameraTask camera = level.Root.Descendants()
             .OfType<Interaction.Igi2SecurityCameraTask>()
             .First();
 
@@ -237,7 +223,7 @@ public sealed class Igi2PlacementBindingTests
             level.Directory.Replace(Path.DirectorySeparatorChar, '/')
                 .EndsWith("location1/level4", StringComparison.OrdinalIgnoreCase));
         int turned = 0;
-        foreach (Interaction.Igi2FenceTask fence in Walk(level.Root).OfType<Interaction.Igi2FenceTask>())
+        foreach (Interaction.Igi2FenceTask fence in level.Root.Descendants().OfType<Interaction.Igi2FenceTask>())
         {
             Igi2Placement placement = level.Scene.Placements.Single(p => p.LevelId == fence.Id);
             Assert.Equal(fence.Model, placement.Model);
@@ -274,7 +260,7 @@ public sealed class Igi2PlacementBindingTests
 
         foreach (Igi2Level level in Igi2Level.All())
         {
-            foreach (Interaction.Igi2WireTask task in Walk(level.Root).OfType<Interaction.Igi2WireTask>())
+            foreach (Interaction.Igi2WireTask task in level.Root.Descendants().OfType<Interaction.Igi2WireTask>())
             {
                 Vector3d start = task.Start;
                 Vector3d stop = task.Stop;
@@ -310,17 +296,5 @@ public sealed class Igi2PlacementBindingTests
         }
 
         Assert.Equal(25, wires);
-    }
-
-    private static IEnumerable<GameTask> Walk(GameTask root)
-    {
-        foreach (GameTask child in root.Children)
-        {
-            yield return child;
-            foreach (GameTask nested in Walk(child))
-            {
-                yield return nested;
-            }
-        }
     }
 }

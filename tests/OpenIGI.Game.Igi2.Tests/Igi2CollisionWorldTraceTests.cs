@@ -1,7 +1,9 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
 using OpenIGI.Game.Igi2.Collision;
+using OpenIGI.Game.Igi2.Player;
 using OpenIGI.Game.Physics;
+using OpenIGI.Game.Player;
 using OpenIGI.Game.World;
 using Xunit;
 
@@ -53,6 +55,51 @@ public sealed class Igi2CollisionWorldTraceTests
         Assert.False(world.Trace(new WorldTraceRequest(From, To, WorldTraceMask.Terrain), out _));
     }
 
+    [Fact]
+    public void The_orbit_probes_oblique_walls_and_previews_them_without_moving_the_tick_camera()
+    {
+        Wall wall = new(1_500, new PlainTask(), group: 0x4, material: 1);
+        Igi2CollisionWorld world = World(wall);
+        Igi2TitlePlayer player = Igi2TitlePlayer.Spawn(world,
+            Igi2HumanPlayerGeneral.Unset with { MaxDamageScale = 1f }, default, 0f, Game.Ai.AiDifficulty.Normal);
+        world.AddCollider(new Wall(128, player.Human, Igi2CollisionWorld.HumanGroup, material: 1));
+        Igi2EyeCollision eye = new(player);
+        HumanOrbitCamera camera = new();
+        camera.Begin(default, death: true, eye.FindOrbit(default, 0.0));
+        camera.Tick(default, default);
+
+        // Just the two oblique rays (0.850651, 0, ±0.525731) reach this wall. Both have the
+        // same travelled length along the ray, so their average push equals that of one ray.
+        Vector3d placed = camera.Camera.Position;
+        double height = 1500.0 * 0.525731f / 0.850651f;
+        double travelled = Math.Sqrt((1500.0 * 1500.0) + (height * height));
+        Assert.Equal(travelled - 2048.0, placed.X * HumanOrbitCamera.UnitsPerMetre, 6);
+        world.RemoveCollider(wall);
+        Assert.Equal(0d, camera.Preview(1f, 0f, 0f, MouseLookSettings.Default).Position.X);
+        Assert.Equal(placed, camera.Camera.Position);
+        camera.Tick(default, default);
+        Assert.Equal(0d, camera.Camera.Position.X);
+    }
+
+    [Fact]
+    public void The_orbit_searches_to_the_side_of_a_blocked_body_before_changing_elevation()
+    {
+        Wall wall = new(1_500, new PlainTask(), group: 0x4, material: 1);
+        Igi2CollisionWorld world = World(wall);
+        Igi2TitlePlayer player = Igi2TitlePlayer.Spawn(world,
+            Igi2HumanPlayerGeneral.Unset with { MaxDamageScale = 1f }, default, 0f, Game.Ai.AiDifficulty.Normal);
+        OrbitPlacement start = new Igi2EyeCollision(player).FindOrbit(default, Math.PI / 2.0);
+        Assert.Equal(Math.PI, start.Heading, 8);
+        Assert.Equal(33.375, start.Pitch * 180.0 / Math.PI, 5);
+        Assert.Equal(HumanOrbitCamera.TargetDistanceInUnits, start.Distance);
+
+        world.RemoveCollider(wall);
+        HumanOrbitCamera camera = new();
+        camera.Begin(default, death: true, start);
+        Vector3d high = camera.Preview(1f, 0f, -5000f, MouseLookSettings.Default).Position;
+        Assert.Equal(89.0, Math.Asin(high.Z / high.Length) * 180.0 / Math.PI, 3);
+    }
+
     private static Igi2CollisionWorld World(params IWorldLineCollider[] colliders)
     {
         Igi2CollisionWorld world = new([], null);
@@ -88,7 +135,8 @@ public sealed class Igi2CollisionWorldTraceTests
                     continue;
                 }
 
-                double distance = x - start.X;
+                Vector3d position = Vector3d.Lerp(start, end, (x - start.X) / (end.X - start.X));
+                double distance = Vector3d.Distance(start, position);
                 WorldIntersection hit = trace.Intersections[i];
                 if (hit.IsHit && hit.Distance <= distance)
                 {
@@ -97,7 +145,7 @@ public sealed class Igi2CollisionWorldTraceTests
 
                 hit.IsHit = true;
                 hit.Distance = distance;
-                hit.Position = new Vector3d(x, start.Y, start.Z);
+                hit.Position = position;
                 hit.Normal = new Vector3f(-1f, 0f, 0f);
                 hit.HitObject = this;
                 hit.EnterMaterial = material;

@@ -1,4 +1,5 @@
 using OpenIGI.Composition;
+using OpenIGI.Simulation.Composition;
 using OpenIGI.Core.Titles;
 using OpenIGI.Host.Titles;
 using Xunit;
@@ -13,10 +14,11 @@ public sealed class TitleRegistryTests
     public void The_build_registers_both_titles_in_order()
     {
         Assert.Equal([GameTitle.Igi1, GameTitle.Igi2], TitleCatalog.Titles.Packages.Select(static p => p.Title));
-        Assert.Null(TitleCatalog.Titles.Get(GameTitle.Igi1).Gameplay);
-        Assert.NotNull(TitleCatalog.Titles.Get(GameTitle.Igi2).Gameplay);
+        Assert.Same(SimulationCatalog.Igi1, TitleCatalog.Titles.Get(GameTitle.Igi1).Simulation);
+        Assert.Same(SimulationCatalog.Igi2, TitleCatalog.Titles.Get(GameTitle.Igi2).Simulation);
+        Assert.NotSame(SimulationCatalog.Igi1.CreateMission, SimulationCatalog.Igi2.CreateMission);
         Assert.True(TitleCatalog.Titles.TryGet(" IGI2 ", out TitlePackage? sequel));
-        Assert.Same(TitleCatalog.For(GameTitle.Igi2), sequel.Runtime);
+        Assert.Same(TitleCatalog.For(GameTitle.Igi2), sequel.Simulation.Runtime);
     }
 
     /// <summary>A title is registered once; replacing one keeps its place; an unknown one is refused.</summary>
@@ -28,12 +30,24 @@ public sealed class TitleRegistryTests
         TitleRegistry registry = new TitleRegistry().Register(first).Register(second);
 
         Assert.Throws<ArgumentException>(() => registry.Register(first));
-        TitlePackage modded = second with { Gameplay = null };
+        Assert.Throws<ArgumentException>(() => second.WithRuntime(first.Simulation.Runtime));
+        TitlePackage modded = second.WithRuntime(second.Simulation.Runtime);
         registry.Replace(modded);
 
         Assert.Same(modded, registry.Packages[1]);
         Assert.Throws<KeyNotFoundException>(() => new TitleRegistry().Replace(first));
         Assert.False(registry.TryGet("igi3", out _));
+    }
+
+    [Fact]
+    public void A_rooted_catalogue_preserves_the_runtime_selected_by_its_caller()
+    {
+        var runtime = new Game.Igi2.Igi2Runtime();
+        ITitleCatalog rooted = TitleCatalog.Rooted(runtime, "/game");
+        Assert.True(rooted.TryResolve(GameTitle.Igi2, out TitleBinding? selected));
+        Assert.Same(runtime, selected.Simulation.Runtime);
+        Assert.Same(SimulationCatalog.Igi2.CreateMission, selected.Simulation.CreateMission);
+        Assert.NotSame(runtime, TitleCatalog.For(GameTitle.Igi2));
     }
 
     /// <summary>A package bound to an installation carries everything the host resolves a title to.</summary>
@@ -43,10 +57,8 @@ public sealed class TitleRegistryTests
         TitlePackage package = TitleCatalog.Titles.Get(GameTitle.Igi2);
         TitleBinding binding = package.Bind("D:/games/igi2");
 
-        Assert.Same(package.Runtime, binding.Runtime);
+        Assert.Same(package.Simulation, binding.Simulation);
         Assert.Same(package.Presentation, binding.Presentation);
-        Assert.Same(package.WorldBuilder, binding.WorldBuilder);
-        Assert.Same(package.Gameplay, binding.Gameplay);
         Assert.Equal("D:/games/igi2", binding.DataRoot);
     }
 }

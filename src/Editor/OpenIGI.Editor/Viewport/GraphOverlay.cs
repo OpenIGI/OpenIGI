@@ -13,7 +13,7 @@ namespace OpenIGI.Editor.Viewport;
 /// a node to pick it; the move gizmo then moves the node instead of the graph, and Ctrl+click on another links or unlinks
 /// the two.
 /// </summary>
-internal sealed class GraphOverlay
+internal sealed class GraphOverlay(GraphCoordinates coordinates)
 {
     // Nodes and links beyond this are not drawn, so the view stays responsive on the largest graphs.
     private const double DrawDistanceMetres = 400.0;
@@ -39,7 +39,7 @@ internal sealed class GraphOverlay
         {
             if (node.Id == id && node.PositionRecord >= 0)
             {
-                return MissionGraphs.ToWorldMetres(task, node.Position);
+                return coordinates.ToWorldMetres(task, node.Position);
             }
         }
 
@@ -71,13 +71,13 @@ internal sealed class GraphOverlay
     /// <param name="point">The point.</param>
     /// <param name="radius">The radius in pixels.</param>
     /// <returns>The node's id, or <see langword="null"/>.</returns>
-    public static int? NodeAt(ViewportProjector projector, MissionTask task, GraphDocument graph, UiVec2 point, float radius)
+    public int? NodeAt(ViewportProjector projector, MissionTask task, GraphDocument graph, UiVec2 point, float radius)
     {
         int? best = null;
         float bestDistance = radius;
         foreach (GraphDocumentNode node in graph.Nodes)
         {
-            if (node.PositionRecord >= 0 && projector.TryProject(MissionGraphs.ToWorldMetres(task, node.Position), out UiVec2 screen))
+            if (node.PositionRecord >= 0 && projector.TryProject(coordinates.ToWorldMetres(task, node.Position), out UiVec2 screen))
             {
                 float distance = UiVec2.Distance(screen, point);
                 if (distance < bestDistance)
@@ -107,7 +107,7 @@ internal sealed class GraphOverlay
                 continue;
             }
 
-            Vector3d world = MissionGraphs.ToWorldMetres(task, node.Position);
+            Vector3d world = coordinates.ToWorldMetres(task, node.Position);
             bool near = Vector3d.Distance(world, projector.Eye) < DrawDistanceMetres;
             bool visible = projector.TryProject(world, out UiVec2 screen) && near;
             placed[node.Id] = (screen, visible);

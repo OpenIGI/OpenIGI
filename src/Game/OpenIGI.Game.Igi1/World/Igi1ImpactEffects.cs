@@ -17,7 +17,7 @@ namespace OpenIGI.Game.Igi1.World;
 /// <remarks>The title's impact presenter draws <see cref="Runtime"/>; this steps it and feeds it on the fixed tick.</remarks>
 /// <param name="mission">The mission, whose player's marks and walls the effects use.</param>
 /// <param name="host">Whether the player wants blood.</param>
-public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost host) : IMissionImpacts
+public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost host)
 {
     /// <summary>The missile's and the grenade's scorch half-width: <c>0x428390</c> and <c>0x476AC0</c> hand <c>Explosion0</c> 6144.</summary>
     public const float MissileScorchHalfWidthInUnits = 6144f;
@@ -28,26 +28,17 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
     private Func<Camera3D> _eye = static () => default;
 
     /// <summary>Gets the effects as they move: the dust and chips, and the blood.</summary>
-    public ImpactEffectRuntime Runtime { get; } = new();
+    public ImpactEffectRuntime Runtime { get; } = new(mission.SoundRandom);
 
     /// <summary>Gets the level's explosions as the simulation runs them, a round's chips among them.</summary>
     /// <remarks>
-    /// They are <see cref="Runtime"/>'s: their smoke is made in its particle module, so the one particle drawer shows it, and
-    /// they draw from whatever stream it is handed (<see cref="ImpactEffectRuntime.UseRandom"/>).
+    /// Their smoke runs in the impact particle module. Explosion tasks and guard decisions share
+    /// the level stream from the moment the mission is created, including on a server.
     /// </remarks>
     public Igi1ExplosionRuntime Explosions => Runtime.Explosions;
 
     // What a droplet or a dust puff stops against.
     private WorldRayCast? Walls => mission.EffectWalls ?? mission.Player?.Body.Walls;
-
-    /// <summary>Empties the effects, and tells them how many frames the blood mist has.</summary>
-    /// <param name="mistFrames">The mist's frame count.</param>
-    public void Reset(int mistFrames)
-    {
-        Runtime.Clear();
-        Runtime.UseRandom(mission.SoundRandom);
-        Runtime.SetMistFrameCount(mistFrames);
-    }
 
     /// <summary>Lets the level's soldiers bleed: a round or a blade that meets a body throws its blood here.</summary>
     public void ConnectSoldiers()
@@ -55,7 +46,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
         // A round -- or a blade -- that meets a body bleeds before it does anything else (0x45F94A),
         // whoever struck it. The splash it throws onto the wall behind (0x463AD0) is the only mark a
         // knife leaves: KnifeStab itself never reaches the decal message.
-        if (mission.SoldierPresenter is { } soldiers)
+        if (mission.Soldiers is { } soldiers)
         {
             soldiers.BloodSpray = (owner, at, direction) => SpawnBlood(owner, at, direction);
         }
@@ -181,10 +172,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
             materials,
             probe: mission.Player?.MarkProbe,
             placement: struck);
-        if (host.ImpactEffectsWanted)
-        {
-            Runtime.SpawnSurfaceImpact(hit.Position, hit.Normal, along, material.Entry, struckHuman: false);
-        }
+        Runtime.SpawnSurfaceImpact(hit.Position, hit.Normal, along, material.Entry, struckHuman: false, visible: host.ImpactEffectsWanted);
     }
 
     /// <summary>Records a grenade's bounce this game heard, for a co-op server to send to every client to hear.</summary>
@@ -245,15 +233,10 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
     {
         // The explosions first: the particle systems their smoke made run after them, as tasks made later do.
         Explosions.Tick();
-        if (mission.Player is null)
-        {
-            return;
-        }
-
+        // Smoke must also age out on a server and while a guest player occupies the level.
         Runtime.BloodEnabled = host.ImpactEffectsWanted && host.BloodWanted;
         Runtime.Tick(mission.DropletWalls ?? Walls, mission.Player?.Marks, mission.Materials);
     }
-
 
     /// <summary>Runs the struck material's own <c>GunShotEffect</c> for whatever landed this tick.</summary>
     /// <param name="landed">This tick's impacts: the instant rays and the ballistic arrivals alike.</param>
@@ -272,7 +255,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
     public void SpawnSurfaceImpacts(IEnumerable<GunImpact> landed)
     {
         ArgumentNullException.ThrowIfNull(landed);
-        if (mission.Materials is not { } materials || !host.ImpactEffectsWanted)
+        if (mission.Materials is not { } materials)
         {
             return;
         }
@@ -291,7 +274,8 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
             }
 
             Record(blood: false, impact.Wall.Position, impact.Direction);
-            Runtime.SpawnSurfaceImpact(impact.Wall.Position, impact.Wall.Normal, impact.Direction, material.Entry, struckHuman: false);
+            Runtime.SpawnSurfaceImpact(impact.Wall.Position, impact.Wall.Normal, impact.Direction, material.Entry,
+                struckHuman: false, visible: host.ImpactEffectsWanted);
         }
     }
 
@@ -315,7 +299,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
 
         Runtime.BloodEnabled = host.BloodWanted;
         if (Runtime.BloodEnabled && owner is Player.SoldierView view
-            && mission.SoldierPresenter?.MarkWound(view, position, direction) == true)
+            && mission.Soldiers?.Effects?.MarkWound(view, position, direction) == true)
         {
             // The individual drops now mark the surfaces they actually reach.
             return new BloodReport(true, false, -1, false, 0);
@@ -360,7 +344,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
 
     private void KillForRagdollTest(ConsoleCommandContext context, IOpenIgiLogger logger)
     {
-        if (mission.SoldierPresenter?.Simulation is not { } soldiers || mission.WeaponTypes is not { } roster)
+        if (mission.Soldiers is not { } soldiers || mission.WeaponTypes is not { } roster)
         {
             context.Warn("No mission with soldiers is loaded.");
             return;
@@ -385,9 +369,7 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
 
         // "bleed <id>" fires a harmless round of the player's own at where that soldier lies, through the
         // player's shot path, so what a round through a corpse does can be captured.
-        if (context.Count > 0
-            && context[0].Equals("bleed", StringComparison.OrdinalIgnoreCase)
-            && mission.SoldierPresenter is { } presenter)
+        if (context.Count > 0 && context[0].Equals("bleed", StringComparison.OrdinalIgnoreCase))
         {
             Vector3d from = _eye().Position * WorldScene.UnitsPerMetre;
             Vector3f view = _eye().Orientation.Row3;
@@ -396,13 +378,13 @@ public sealed class Igi1ImpactEffects(MissionWorld mission, IImpactEffectsHost h
                 && int.TryParse(context[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int lying)
                 && soldiers.SoldierViews.FirstOrDefault(soldier => soldier.Soldier.Id == lying) is { } corpse)
             {
-                aim = (presenter.TryCorpseCentre(corpse, out Vector3d lies)
+                aim = (soldiers.TryCorpseCentre(corpse, out Vector3d lies)
                     ? lies
                     : corpse.Position + new Vector3d(0.0, 0.0, 0.25 * WorldScene.UnitsPerMetre)) - from;
             }
 
             Vector3d to = from + (aim * (80.0 * WorldScene.UnitsPerMetre / Math.Max(aim.Length, 1e-9)));
-            presenter.Shooter()(from, to, 0f, WeaponCategory.Gun, double.PositiveInfinity, alreadyHeard: true, out _);
+            soldiers.TryShoot(from, to, 0f, WeaponCategory.Gun, double.PositiveInfinity, alreadyHeard: true, out _);
             logger.Warning("Impact", "ragdoll_test: a harmless round fired.");
             return;
         }

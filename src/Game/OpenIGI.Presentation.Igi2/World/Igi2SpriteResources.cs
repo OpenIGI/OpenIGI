@@ -26,8 +26,7 @@ public sealed class Igi2SpriteResources : IDisposable
         _device = device;
         _logger = logger;
         // statusscreen.c StatusScreen_CreateHandler; scamera.c SCamera_Open; fontmanager.c FontManager_Open.
-        string[] archives = ["LOCAL:screens/game/status/status.res", "LOCAL:common/sprites/sprites.res", "LOCAL:common/fonts/fonts_med.res", "LOCAL:weapons/weapons.res", "LOCAL:computer/computer.res", "LOCAL:common/textures/textures.res"];
-        foreach (string path in archives)
+        foreach (string path in OpenIGI.Game.Igi2.World.Igi2ScreenResources.Archives)
         {
             if (!files.Exists(path)) { continue; }
             foreach (IresEntry entry in files.ReadArchive(path).Entries)

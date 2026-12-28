@@ -25,8 +25,14 @@ public sealed record Igi1Mission(
     LevelTask Level,
     WorldScene Scene,
     string Directory,
-    IReadOnlyDictionary<int, GraphFile> Graphs)
+    IReadOnlyDictionary<int, GraphFile> Graphs) : IDisposable
 {
+    /// <summary>Gets the running session when created by <see cref="MissionFixture"/>.</summary>
+    public Game.Hosting.SimulationSession? Simulation { get; internal init; }
+
+    /// <inheritdoc/>
+    public void Dispose() => Simulation?.Dispose();
+
     /// <summary>Gets the mission's terrain, or <see langword="null"/> where it has none it can use.</summary>
     public TerrainData? Terrain => Loaded.Terrain is { IsUsable: true } terrain ? terrain : null;
 

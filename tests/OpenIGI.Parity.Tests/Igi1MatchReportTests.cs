@@ -12,6 +12,7 @@ namespace OpenIGI.Parity.Tests;
 /// A dedicated server's result of a decided match, as the master is sent it: every player under the key they played
 /// under, their side, their kills and deaths, and the winners marked; nothing for a match still being played.
 /// </summary>
+[Collection(ParityGroup.Name)]
 public sealed class Igi1MatchReportTests
 {
     /// <summary>Two players, one kill, the match ended: the report names both by key and marks the leading team the winner.</summary>

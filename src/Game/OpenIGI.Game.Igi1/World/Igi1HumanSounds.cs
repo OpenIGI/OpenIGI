@@ -1,4 +1,3 @@
-using OpenIGI.Game.Hosting;
 using OpenIGI.Audio;
 using OpenIGI.Core.Numerics;
 using OpenIGI.Game.Igi1.Weapons;
@@ -14,10 +13,17 @@ namespace OpenIGI.Game.Igi1.World;
 /// player hearing it draws, or every guard's later throw of the dice would fall differently and a replay would part from the
 /// run it recorded. Only the playing is left out.
 /// </remarks>
-public sealed class Igi1HumanSounds(IIgi1SoundStage stage) : IMissionCries
+public sealed class Igi1HumanSounds(IIgi1SoundStage stage)
 {
     private int _impactQuietUntil;
     private int _ricochetQuietUntil;
+
+    // Both gates consume the level's random stream, including when there is no sound output.
+    internal void ResetWindows()
+    {
+        _impactQuietUntil = 0;
+        _ricochetQuietUntil = 0;
+    }
 
     /// <summary>
     /// Plays one of a human's numbered death variants, the way <c>0x4638A0</c> names them.
@@ -168,7 +174,7 @@ public sealed class Igi1HumanSounds(IIgi1SoundStage stage) : IMissionCries
     /// <remarks>The pitch a sound definition plays at is the sound layer's own; the original draws nothing for it from the level stream.</remarks>
     public void PlayMarchedRoundSound(string definition, Vector3d position)
     {
-        if (definition.Length == 0 || !GameplayCVars.ImpactSounds.Value || !stage.IsHeard)
+        if (definition.Length == 0 || !Igi1GameplayCVars.ImpactSounds.Value || !stage.IsHeard)
         {
             return;
         }
@@ -245,5 +251,5 @@ public sealed class Igi1HumanSounds(IIgi1SoundStage stage) : IMissionCries
     }
 
     // Whether a round's landing is played: there is sound out, and the player has the impact sounds on.
-    private bool Audible => stage.IsHeard && GameplayCVars.ImpactSounds.Value;
+    private bool Audible => stage.IsHeard && Igi1GameplayCVars.ImpactSounds.Value;
 }

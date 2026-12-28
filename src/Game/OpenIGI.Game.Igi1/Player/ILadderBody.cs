@@ -6,9 +6,7 @@ namespace OpenIGI.Game.Igi1.Player;
 
 /// <summary>The body a ladder climb plays its clips on and takes its root motion from.</summary>
 /// <remarks>
-/// The mission's own player climbs on the body the frame draws (<see cref="PresentedLadderBody"/>); a co-op partner, or any
-/// player of a server with nothing drawn, climbs on a body of its own that only the simulation keeps
-/// (<see cref="SimulatedLadderBody"/>). The climb itself is the same for both: <see cref="World.LadderClimb"/>.
+/// Both local and remote players take their root motion and events from simulation clips.
 /// </remarks>
 public interface ILadderBody
 {
@@ -48,38 +46,6 @@ public interface ILadderBody
     /// <param name="feet">The climber's feet, in world units.</param>
     /// <param name="facing">The ladder's facing.</param>
     void PlaceClimbing(Vector3d feet, float facing);
-}
-
-/// <summary>The mission's own player's ladder body: the one the frame draws.</summary>
-/// <param name="soldiers">The presenter that draws the player's body.</param>
-public sealed class PresentedLadderBody(ISoldierPresenter soldiers) : ILadderBody
-{
-    private readonly ISoldierPresenter _soldiers = soldiers ?? throw new ArgumentNullException(nameof(soldiers));
-
-    /// <inheritdoc/>
-    public void StartLadderClip(int animation, bool loops, bool backwards = false) =>
-        _soldiers.StartPlayerLadderAnimation(animation, loops, backwards);
-
-    /// <inheritdoc/>
-    public void StartInteractionClip(int animation, bool loops, float blendSeconds = 0f) =>
-        _soldiers.StartPlayerInteractionAnimation(animation, loops, blendSeconds);
-
-    /// <inheritdoc/>
-    public void SetInteractionProgress(float progress) =>
-        _soldiers.Simulation.PlayerBodyView?.SetInteractionProgress(progress);
-
-    /// <inheritdoc/>
-    public void SetLadderPlaybackDirection(int direction) => _soldiers.Simulation.SetPlayerLadderPlaybackDirection(direction);
-
-    /// <inheritdoc/>
-    public void AdvanceLadderClip(float facing, out Vector3d rootDelta, out float? eventTime, out bool ended) =>
-        _soldiers.AdvancePlayerLadderAnimation(facing, out rootDelta, out eventTime, out ended);
-
-    /// <inheritdoc/>
-    public bool CrossedEvent(int eventId) => _soldiers.Simulation.PlayerBodyCrossedEvent(eventId);
-
-    /// <inheritdoc/>
-    public void PlaceClimbing(Vector3d feet, float facing) => _soldiers.PlacePlayerBodyClimbing(feet, facing);
 }
 
 /// <summary>A ladder body only the simulation keeps: a co-op partner's, posed on the player's own animation set.</summary>
@@ -124,14 +90,8 @@ public sealed class SimulatedLadderBody : ILadderBody
     public void SetLadderPlaybackDirection(int direction) => _view.SetLadderPlaybackDirection(direction);
 
     /// <inheritdoc/>
-    public void AdvanceLadderClip(float facing, out Vector3d rootDelta, out float? eventTime, out bool ended)
-    {
-        _view.Tick();
-        Vector3f root = _view.RootMotion();
-        rootDelta = SoldierDeathFall.RotateAboutZ(new Vector3d(root.X, root.Y, root.Z), facing);
-        eventTime = _view.LadderBoundaryTime;
-        ended = _view.ClipEndedThisTick;
-    }
+    public void AdvanceLadderClip(float facing, out Vector3d rootDelta, out float? eventTime, out bool ended) =>
+        _view.AdvanceLadderClip(facing, out rootDelta, out eventTime, out ended);
 
     /// <inheritdoc/>
     public bool CrossedEvent(int eventId) => _view.CrossedEvent(eventId);

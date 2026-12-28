@@ -32,6 +32,7 @@ public sealed class ResourceRegistry
     private readonly Dictionary<string, ResourceEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ReadOnlyMemory<byte>> _shipped = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _overridden = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _layerFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _stamps = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _lastReapplied = [];
     private readonly VirtualFileSystem _fileSystem;
@@ -128,9 +129,13 @@ public sealed class ResourceRegistry
     /// <returns>The entry created for <paramref name="name"/> itself.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="EngineFatalException">The buffer looks like an archive but does not parse.</exception>
-    public ResourceEntry Register(string name, ReadOnlyMemory<byte> data, bool replaceExisting = false)
+    public ResourceEntry Register(string name, ReadOnlyMemory<byte> data, bool replaceExisting = false) =>
+        Register(name, data, replaceExisting, out _);
+
+    private ResourceEntry Register(string name, ReadOnlyMemory<byte> data, bool replaceExisting, out IresArchive? archive)
     {
         ArgumentNullException.ThrowIfNull(name);
+        archive = null;
         string key = ResourcePath.Normalize(name);
 
         if (IlffContainer.IsIlff(data.Span))
@@ -138,7 +143,7 @@ public sealed class ResourceRegistry
             IlffContainer container = ReadContainer(key, data);
             if (container.FormType == IlffTags.Ires)
             {
-                return RegisterArchive(key, data, container, replaceExisting);
+                return RegisterArchive(key, data, container, replaceExisting, out archive);
             }
 
             // A model or a font is a container too, but it is a single resource: nothing inside it is
@@ -172,12 +177,69 @@ public sealed class ResourceRegistry
     /// <remarks>A resource read from disk is registered, so the second load of a name never hits the disk.</remarks>
     public bool TryLoad(string name, out ReadOnlyMemory<byte> data)
     {
+        bool found = TryLoadEntry(name, replaceExisting: false, out ResourceEntry? entry, out _);
+        data = entry?.Data ?? default;
+        return found;
+    }
+
+    /// <summary>Reads an archive with replacements resolved against its actual device path, including through aliases.</summary>
+    /// <param name="name">The archive's resource name.</param>
+    /// <param name="archive">Receives the archive's own entries after applying mounted content.</param>
+    /// <param name="replaceExisting">Whether this archive takes ownership of duplicate names.</param>
+    /// <returns>Whether the archive exists.</returns>
+    public bool TryLoadArchive(string name, [NotNullWhen(true)] out IresArchive? archive, bool replaceExisting = false)
+    {
+        if (!TryLoadEntry(name, replaceExisting, out ResourceEntry? entry, out archive))
+        {
+            return false;
+        }
+
+        // A fresh mount has already parsed the archive and applied its registration policy. A
+        // cached pack may have lost names to another level and can reclaim them on request.
+        if (archive is null && replaceExisting)
+        {
+            Register(entry.Name, entry.Data, replaceExisting: true, out archive);
+        }
+
+        if (archive is null)
+        {
+            // Resolve again for a cached pack. The mounted layer may have changed since registration.
+            archive = _fileSystem.DecodeArchive(entry.Name, entry.Data);
+        }
+        else if (_fileSystem.Overlay is { } overlay)
+        {
+            archive = archive.WithBodies(body => EffectiveBody(entry.Name, body, overlay));
+        }
+
+        return true;
+    }
+
+    private ReadOnlyMemory<byte>? EffectiveBody(string parent, IresEntry body, IFileOverlay overlay)
+    {
+        // The global winner and this archive's own version may be different. Reuse an overridden
+        // buffer only for the exact shipped slice it replaced, including duplicate names in a pack.
+        if (ReferenceEquals(overlay, Overrides)
+            && _entries.TryGetValue(body.Name, out ResourceEntry? owner)
+            && string.Equals(parent, owner.Parent, StringComparison.OrdinalIgnoreCase)
+            && _shipped.TryGetValue(body.Name, out ReadOnlyMemory<byte> shipped)
+            && shipped.Equals(body.Data))
+        {
+            return owner.Data.Equals(shipped) ? (ReadOnlyMemory<byte>?)null : owner.Data;
+        }
+
+        return overlay.TryRead(OverridePath.For(parent, body.Name), out ReadOnlyMemory<byte> replacement)
+            ? replacement
+            : (ReadOnlyMemory<byte>?)null;
+    }
+
+    private bool TryLoadEntry(string name, bool replaceExisting, [NotNullWhen(true)] out ResourceEntry? entry, out IresArchive? archive)
+    {
+        archive = null;
         // Keep explicit in-memory registrations authoritative. Disk-backed alias loads are registered
         // under their resolved device path below, so rebinding MISSION: cannot return the previous
         // mission's file from this lookup.
-        if (TryGetEntry(name, out ResourceEntry? entry))
+        if (TryGetEntry(name, out entry))
         {
-            data = entry.Data;
             return true;
         }
 
@@ -191,20 +253,18 @@ public sealed class ResourceRegistry
             if (Overrides is { IsActive: true } loose
                 && loose.TryRead(OverridePath.For(candidate), out ReadOnlyMemory<byte> replaced, out string looseStamp))
             {
-                Add(candidate, ResourceKind.Body, replaced, parent: null, replaceExisting: true);
+                entry = Add(candidate, ResourceKind.Body, replaced, parent: null, replaceExisting: true);
                 MarkOverridden(ResourcePath.Normalize(candidate), looseStamp);
-                data = replaced;
                 return true;
             }
 
             if (!candidate.Equals(name, StringComparison.OrdinalIgnoreCase)
                 && TryGetEntry(candidate, out entry))
             {
-                data = entry.Data;
                 return true;
             }
 
-            if (!_fileSystem.TryOpenRead(candidate, out Stream? stream))
+            if (!_fileSystem.TryOpenRead(candidate, out Stream? stream, out bool fromLayer))
             {
                 continue;
             }
@@ -216,11 +276,16 @@ public sealed class ResourceRegistry
             }
 
             _logger.Debug(LogCategory, $"Loaded '{candidate}' from disk ({bytes.Length} bytes).");
-            data = Register(candidate, bytes).Data;
+            entry = Register(candidate, bytes, replaceExisting, out archive);
+            if (fromLayer)
+            {
+                _layerFiles.Add(entry.Name);
+            }
+
             return true;
         }
 
-        data = default;
+        entry = null;
         return false;
     }
 
@@ -248,11 +313,12 @@ public sealed class ResourceRegistry
         ArgumentNullException.ThrowIfNull(name);
         string key = ResourcePath.Normalize(name);
 
-        if (!_entries.Remove(key))
+        if (!RemoveEntry(key))
         {
             return false;
         }
 
+        _layerFiles.Remove(key);
         List<string> children = [];
         foreach (ResourceEntry entry in _entries.Values)
         {
@@ -264,7 +330,7 @@ public sealed class ResourceRegistry
 
         foreach (string child in children)
         {
-            _entries.Remove(child);
+            RemoveEntry(child);
         }
 
         _logger.Debug(LogCategory, $"Freed '{key}' and {children.Count} exploded entries.");
@@ -272,15 +338,30 @@ public sealed class ResourceRegistry
     }
 
     /// <summary>Removes every registered resource.</summary>
-    public void Clear() => _entries.Clear();
+    public void Clear()
+    {
+        _entries.Clear();
+        _shipped.Clear();
+        _overridden.Clear();
+        _layerFiles.Clear();
+        _stamps.Clear();
+        _lastReapplied.Clear();
+    }
+
+    private bool RemoveEntry(string name)
+    {
+        _shipped.Remove(name);
+        MarkShipped(name);
+        return _entries.Remove(name);
+    }
 
     private ResourceEntry RegisterArchive(
         string key,
         ReadOnlyMemory<byte> data,
         IlffContainer container,
-        bool replaceExisting)
+        bool replaceExisting,
+        out IresArchive archive)
     {
-        IresArchive archive;
         try
         {
             archive = IresArchive.FromContainer(container);
@@ -293,7 +374,7 @@ public sealed class ResourceRegistry
         ResourceEntry entry = Add(key, ResourceKind.Container, data, parent: null, replaceExisting);
         foreach (IresEntry item in archive.Entries)
         {
-            Add(item.Name, ToResourceKind(item.Kind), Substitute(key, item.Name, item.Data), key, replaceExisting);
+            Add(item.Name, ToResourceKind(item.Kind), Substitute(key, item.Name, item.Data, replaceExisting), key, replaceExisting);
         }
 
         int added = AddOverrideAdditions(key, archive.Entries, replaceExisting);
@@ -316,7 +397,7 @@ public sealed class ResourceRegistry
         ResourceEntry entry = Add(key, ResourceKind.Container, data, parent: null, replaceExisting);
         foreach (FlatResourceEntry item in archive.Entries)
         {
-            Add(item.Name, ResourceKind.Body, Substitute(key, item.Name, item.Data), key, replaceExisting);
+            Add(item.Name, ResourceKind.Body, Substitute(key, item.Name, item.Data, replaceExisting), key, replaceExisting);
         }
 
         _logger.Debug(LogCategory, $"Registered flat archive '{key}' with {archive.Entries.Count} entries.");
@@ -346,20 +427,27 @@ public sealed class ResourceRegistry
     /// <param name="archiveName">The archive being exploded.</param>
     /// <param name="entryName">The entry's resource name.</param>
     /// <param name="shipped">What the archive holds.</param>
+    /// <param name="replaceExisting">Whether this archive takes ownership of duplicate names.</param>
     /// <returns>The override's bytes, or the archive's.</returns>
     /// <remarks>
     /// The shipped bytes are remembered either way, so <see cref="ReapplyOverrides"/> can put them back
     /// when an override is deleted mid-session. They cost nothing to keep: an archive entry is a slice
     /// of a buffer the registry is already holding.
     /// </remarks>
-    private ReadOnlyMemory<byte> Substitute(string archiveName, string entryName, ReadOnlyMemory<byte> shipped)
+    private ReadOnlyMemory<byte> Substitute(string archiveName, string entryName, ReadOnlyMemory<byte> shipped, bool replaceExisting)
     {
         // FIRST wins, exactly as the registry itself does. A name carried by two archives is registered
         // once and keeps the earlier registration, so remembering the later archive's bytes here would
         // have a rescan "restore" a texture to a variant the game never used -- and this game has 79
         // names that two archives disagree about, so that is not a hypothetical.
         string key = ResourcePath.Normalize(entryName);
-        _shipped.TryAdd(key, shipped);
+        if (!replaceExisting && _entries.ContainsKey(key))
+        {
+            return shipped;
+        }
+
+        _shipped[key] = shipped;
+        MarkShipped(key);
 
         if (Overrides is not { IsActive: true } overrides)
         {
@@ -414,6 +502,12 @@ public sealed class ResourceRegistry
             }
 
             string name = directory + file;
+            if (!replaceExisting && _entries.ContainsKey(name))
+            {
+                continue;
+            }
+
+            _shipped.Remove(name);
             Add(name, ResourceKind.Body, bytes, key, replaceExisting);
             MarkOverridden(name, stamp);
             added++;
@@ -446,6 +540,16 @@ public sealed class ResourceRegistry
 
         foreach (ResourceEntry entry in _entries.Values.ToList())
         {
+            // A whole archive supplied only by a mounted map has no installed version. Its children
+            // came from that same layer, so none of their original bytes may outlive that mount.
+            if (_layerFiles.Contains(entry.Parent ?? entry.Name))
+            {
+                RemoveEntry(entry.Name);
+                _lastReapplied.Add(entry.Name);
+                changed++;
+                continue;
+            }
+
             if (entry.Parent is null)
             {
                 // A loose file -- a terrain atlas, a sky layer, a menu script. It was never exploded from
@@ -460,10 +564,9 @@ public sealed class ResourceRegistry
                 //
                 // Asked of the store rather than of Bypassed: a bypassed store still knows what it holds,
                 // which is what makes the "off" direction able to find the entries it has to drop.
-                if (Overrides is { } store && store.Has(OverridePath.For(entry.Name)))
+                if (_overridden.Contains(entry.Name) || (Overrides is { } store && store.Has(OverridePath.For(entry.Name))))
                 {
-                    _entries.Remove(entry.Name);
-                    MarkShipped(entry.Name);
+                    RemoveEntry(entry.Name);
                     _lastReapplied.Add(entry.Name);
                     changed++;
                 }
@@ -471,10 +574,7 @@ public sealed class ResourceRegistry
                 continue;
             }
 
-            if (!_shipped.TryGetValue(entry.Name, out ReadOnlyMemory<byte> shipped))
-            {
-                continue;
-            }
+            bool hasShipped = _shipped.TryGetValue(entry.Name, out ReadOnlyMemory<byte> shipped);
 
             string candidate = OverridePath.For(entry.Parent, entry.Name);
             ReadOnlyMemory<byte> wanted = shipped;
@@ -485,6 +585,14 @@ public sealed class ResourceRegistry
             {
                 wanted = replacement;
                 stamp = replacementStamp;
+            }
+            else if (!hasShipped)
+            {
+                // This child existed only in a layer. No shipped bytes remain when that layer is removed.
+                RemoveEntry(entry.Name);
+                _lastReapplied.Add(entry.Name);
+                changed++;
+                continue;
             }
 
             if (wanted.Length == entry.Data.Length && wanted.Span.SequenceEqual(entry.Data.Span))
@@ -502,7 +610,7 @@ public sealed class ResourceRegistry
             _lastReapplied.Add(entry.Name);
             changed++;
 
-            if (stamp is null || wanted.Span.SequenceEqual(shipped.Span))
+            if (stamp is null || (hasShipped && wanted.Span.SequenceEqual(shipped.Span)))
             {
                 MarkShipped(entry.Name);
             }
@@ -512,6 +620,7 @@ public sealed class ResourceRegistry
             }
         }
 
+        _layerFiles.Clear();
         return changed;
     }
 

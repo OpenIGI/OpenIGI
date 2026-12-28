@@ -176,6 +176,26 @@ public sealed class Mesh3DShaderTests
             binding => AssertBinding(binding, "uEnvironmentSampler", 1, 1, ShaderBindingKind.Sampler));
     }
 
+    /// <summary>The per-instance marker may differ between fragments of a quad on WebGPU.</summary>
+    [Fact]
+    public void Mapped_rigs_take_derivatives_before_material_branches()
+    {
+        string shader = Source;
+        string rig = shader[shader.IndexOf("float3 RigNormal(", StringComparison.Ordinal)..];
+        rig = rig[..rig.IndexOf("#if OPENIGI_MESH_GUIDES", StringComparison.Ordinal)];
+        Assert.Contains("uDetail.SampleGrad(", rig, StringComparison.Ordinal);
+        Assert.DoesNotContain("ddx(", rig, StringComparison.Ordinal);
+        Assert.DoesNotContain("ddy(", rig, StringComparison.Ordinal);
+
+        string[] passes = shader.Split("fragmentMain(Varyings input)", StringSplitOptions.None);
+        Assert.Equal(3, passes.Length);
+        foreach (string pass in passes.Skip(1))
+        {
+            int gradients = pass.IndexOf("SurfaceGradients(", StringComparison.Ordinal);
+            Assert.InRange(gradients, 0, pass.IndexOf("discard;", StringComparison.Ordinal) - 1);
+        }
+    }
+
     private static void AssertBinding(
         ShaderBinding binding,
         string name,

@@ -19,7 +19,7 @@ public sealed class MissionTwelveGondolaTests : IDisposable
     public void RiderStandsOnGondolaFloor()
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "12", "-lockstep", "-frames", "2000");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "12", "-lockstep", "-frames", "2000");
         host.Start();
         try
         {
@@ -67,7 +67,7 @@ public sealed class MissionTwelveGondolaTests : IDisposable
     public void PlayerStartsInTheParkedCabAfterIntro(int skipAt)
     {
         using RecordingGraphicsDevice device = new() { IsRecording = false };
-        GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "12", "-lockstep", "-frames", "2200");
+        using GameHost host = _support.Host(device, new HeadlessGameWindow(), "-mission", "12", "-lockstep", "-frames", "2200");
         host.Start();
         try
         {

@@ -1,3 +1,4 @@
+using OpenIGI.Game.World;
 using OpenIGI.Scripting.Vocabulary;
 
 namespace OpenIGI.Game.Igi1.World;
@@ -31,13 +32,13 @@ public static class Igi1TaskLists
             ["Switch", "Door", "GenericTBA", "PlaceExplosiveTBA", "Wire", "Fence", "Terminal", "AlarmControl", "SCameraControl", "Cabinet", "StationaryGun"])
         { Source = "Game_Init 0x415530, list 0", Reserve = 64 },
         new("fences and mines", 0x40, ["Fence"]) { Source = "Game_Init 0x415530, list 1", Reserve = 16 },
-        new("pickups", 0x100, ["GenericPickup", "GunPickup", "AmmoPickup"]) { Source = "Game_Init 0x415530, list 2", Reserve = 32 },
+        new("pickups", 0x100, [GenericPickupTask.TypeName, .. PickupTask.TypeNames]) { Source = "Game_Init 0x415530, list 2", Reserve = 32 },
         new("things an explosion can reach (people, vehicles, cameras, lights, terminals, explosives)", 0x100,
-            [.. Explodables, .. Humans, "AlarmLight", "Car", "Heli", "SCamera"])
+            [.. Explodables, .. Humans, "AlarmLight", CarTask.TypeName, HeliTask.TypeName, "SCamera"])
         { Source = "Game_Init 0x415530, list 3", Reserve = 32 },
-        new("cars and helicopters", 0x10, ["Car", "Heli"]) { Source = "Game_Init 0x415530, list 4" },
+        new("cars and helicopters", 0x10, [CarTask.TypeName, HeliTask.TypeName]) { Source = "Game_Init 0x415530, list 4" },
         new("people", 0x80, Humans) { Source = "Human_Init, gHumanList" },
-        new("map computer markers", 32, ["ComputerHilight"]) { Source = "ComputerHilight_Init, gHilightList" },
+        new("map computer markers", 32, [Igi1TaskTypes.ComputerHilight]) { Source = "ComputerHilight_Init, gHilightList" },
         new("security cameras", 0x40, ["SCamera"]) { Source = "SCamera_Init, gLensList" },
         new("spline path guides", 100, ["SplinePathGuideQTask"]) { Source = "gSplinePathGuides" },
     ];

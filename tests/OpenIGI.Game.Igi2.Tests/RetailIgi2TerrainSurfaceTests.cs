@@ -98,27 +98,18 @@ public sealed class RetailIgi2TerrainSurfaceTests
     /// <summary>The ground lands under the level's objects rather than somewhere else entirely.</summary>
     /// <remarks>
     /// <para>
-    /// A sanity check on the placement, and <b>deliberately not offered as proof of the sample
-    /// spacing</b>. Measured both ways: the binary's mapping puts the median object 12,064 world units
-    /// from the ground beneath it, and a naive corner grid — spacing from <c>Width - 1</c>, samples on
-    /// corners — puts it at 12,981. Seven per cent apart, which is far too close to tell the two apart
-    /// from data.
-    /// </para>
-    /// <para>
-    /// So the spacing is settled by the binary, in two functions read in opposite directions, and this
-    /// checks the class of error that data <em>can</em> catch: a wrong origin, a wrong unit scale, or
-    /// transposed axes would put the ground kilometres away or under no objects at all.
-    /// </para>
-    /// <para>
-    /// The offset is signed and its median is small because object origins sit above their footings
-    /// about as often as below; the absolute median of 12,064 units is about three metres, which is
-    /// where the middle of a crate sits when the crate is on the floor.
+    /// A wrong origin, unit scale or axis order can put the ground kilometres away or under no
+    /// objects at all. The median detects those errors. It cannot reliably distinguish a half-texel
+    /// shift, so the tests above check the exact sample positions separately.
     /// </para>
     /// </remarks>
     [RequiresTitleDataFact("igi2")]
     public void Placed_objects_sit_on_the_ground_the_tiles_describe()
     {
         List<double> offsets = [];
+        List<double> omitted = [];
+        int hiddenWaypoints = 0;
+        int destroyedOnly = 0;
 
         foreach (Igi2Level level in Igi2Level.All())
         {
@@ -130,34 +121,90 @@ public sealed class RetailIgi2TerrainSurfaceTests
 
             foreach (Igi2Placement placement in level.Scene.StaticPlacements)
             {
-                foreach (Igi2TerrainTile tile in surface.Tiles)
+                if (GroundOffset(surface, placement.Position) is { } offset)
                 {
-                    double left = tile.Centre.X - (tile.Width * tile.TexelWidth * 0.5);
-                    double top = tile.Centre.Y - (tile.Height * tile.TexelHeight * 0.5);
-                    int x = (int)((placement.Position.X - left) / tile.TexelWidth);
-                    int y = (int)((placement.Position.Y - top) / tile.TexelHeight);
+                    offsets.Add(offset);
+                }
+            }
 
-                    if (x < 0 || y < 0 || x >= tile.Width || y >= tile.Height)
+            // Count the original editor locations separately. Disabled spline waypoints have no
+            // object in play. The "none" model has no LODs. A task with a destroyed model still
+            // contributes a placement for the moment that model becomes visible.
+            foreach (GameTask task in level.Root.Descendants())
+            {
+                bool waypoint = Igi2WorldScene.IsHiddenWaypoint(task);
+                if (Igi2WorldScene.CharacterTypes.Contains(task.Type.Name)
+                    || (!waypoint && !Igi2Level.WearsNoModel(task)))
+                {
+                    continue;
+                }
+
+                Igi2PlacementBinding binding = Igi2WorldScene.Bindings.GetValueOrDefault(task.Type.Name, Igi2WorldScene.DefaultBinding);
+                if (!Igi2WorldScene.TryGetParameter(task, binding.Position, out object? raw)
+                    || raw is not Vector3d position || GroundOffset(surface, position) is not { } offset)
+                {
+                    continue;
+                }
+
+                if (waypoint)
+                {
+                    // A waypoint can also be just a position with no editor arrow.
+                    if (Igi2WorldScene.TryGetParameter(task, binding.Model, out object? arrow)
+                        && arrow is string marker && !string.IsNullOrWhiteSpace(marker))
                     {
-                        continue;
+                        Assert.Equal("ai-arrow", marker);
+                        hiddenWaypoints++;
+                        omitted.Add(offset);
                     }
-
-                    offsets.Add(placement.Position.Z - tile.HeightAt(x, y));
-                    break;
+                }
+                else if (Igi2WorldScene.TryGetParameter(task, Igi2WorldScene.DestroyedModelParameter, out object? model)
+                    && model is string name && !string.IsNullOrWhiteSpace(name) && !Igi2WorldScene.IsNoModel(name))
+                {
+                    Assert.Contains(level.Scene.StaticPlacements, p => p.LevelId == task.Id && p.IsHiddenUntilDestroyed);
+                    destroyedOnly++;
+                }
+                else
+                {
+                    omitted.Add(offset);
                 }
             }
         }
 
-        Assert.Equal(10_500, offsets.Count);
+        Assert.Equal(523, hiddenWaypoints);
+        Assert.Equal(163, omitted.Count - hiddenWaypoints);
+        Assert.Equal(5, destroyedOnly);
+        Assert.Equal(10_500, offsets.Count + omitted.Count);
+        AssertGroundOffsets(offsets);
+        AssertGroundOffsets([.. offsets, .. omitted]);
+    }
 
+    private static void AssertGroundOffsets(List<double> offsets)
+    {
         offsets.Sort();
         double median = offsets[offsets.Count / 2];
         double absoluteMedian = offsets.Select(Math.Abs).Order().ElementAt(offsets.Count / 2);
 
-        // Signed, so a ground placed systematically high or low would show; absolute, so a ground placed
-        // nowhere near the objects would too. Three metres is a crate's middle standing on a floor.
+        // A signed median catches a systematic shift. Absolute distances catch large errors
+        // balanced on either side of the ground, even when their signed median is small.
         Assert.InRange(median, -4096.0, 4096.0);
         Assert.InRange(absoluteMedian, 0.0, 5.0 * 4096.0);
+    }
+
+    private static double? GroundOffset(Igi2TerrainSurface surface, Vector3d position)
+    {
+        foreach (Igi2TerrainTile tile in surface.Tiles)
+        {
+            double left = tile.Centre.X - (tile.Width * tile.TexelWidth * 0.5);
+            double top = tile.Centre.Y - (tile.Height * tile.TexelHeight * 0.5);
+            int x = (int)((position.X - left) / tile.TexelWidth);
+            int y = (int)((position.Y - top) / tile.TexelHeight);
+            if (x >= 0 && y >= 0 && x < tile.Width && y < tile.Height)
+            {
+                return position.Z - tile.HeightAt(x, y);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>A sample is measured from the level's own terrain, not from zero.</summary>

@@ -598,7 +598,7 @@ public sealed class ElevatorRegistry : ILevelReset, Saves.ISavedStateSource
             GameTask? spline = splineId is int id ? FindById(root, id) : null;
             List<DeclaredTask> waypoints = spline?.Children
                 .OfType<DeclaredTask>()
-                .Where(static child => string.Equals(child.Type.Name, "SplineObjWaypoint", StringComparison.Ordinal))
+                .Where(static child => PlacementTaskTypes.KindOf(child) == PlacementKind.Waypoint)
                 .ToList() ?? [];
             List<ElevatorFloor> floors = [.. waypoints.Select((child, i) => new ElevatorFloor(
                 child.Id,
@@ -797,7 +797,7 @@ public sealed class ElevatorRegistry : ILevelReset, Saves.ISavedStateSource
 
     private static bool IsDoorTask(GameTask task) =>
         task is DeclaredTask declared
-        && string.Equals(declared.Type.Name, "Door", StringComparison.Ordinal);
+        && PlacementTaskTypes.KindOf(declared) == PlacementKind.Door;
 
     private static List<ExteriorSwitchCall> FindExteriorSwitchCalls(
         GameTask root,
@@ -808,7 +808,7 @@ public sealed class ElevatorRegistry : ILevelReset, Saves.ISavedStateSource
         string elevatorName = elevator.Name;
         string[] doorExpressions = root.Descendants()
             .OfType<DeclaredTask>()
-            .Where(static task => string.Equals(task.Type.Name, "Door", StringComparison.Ordinal))
+            .Where(static task => PlacementTaskTypes.KindOf(task) == PlacementKind.Door)
             .SelectMany(task =>
             {
                 string[] expressions =
@@ -827,7 +827,7 @@ public sealed class ElevatorRegistry : ILevelReset, Saves.ISavedStateSource
 
         List<DeclaredTask> switches = root.Descendants()
             .OfType<DeclaredTask>()
-            .Where(static task => string.Equals(task.Type.Name, "Switch", StringComparison.Ordinal))
+            .Where(static task => PlacementTaskTypes.KindOf(task) == PlacementKind.Switch)
             .ToList();
         Dictionary<DeclaredTask, int> floorsBySwitch = new(ReferenceEqualityComparer.Instance);
         for (int floor = 0; floor < wantedExpressions.Count; floor++)

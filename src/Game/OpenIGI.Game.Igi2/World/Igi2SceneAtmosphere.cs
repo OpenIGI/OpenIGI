@@ -1,5 +1,6 @@
 using OpenIGI.Core.Numerics;
 using OpenIGI.Engine.Tasks;
+using OpenIGI.Game.World;
 
 namespace OpenIGI.Game.Igi2.World;
 
@@ -78,7 +79,31 @@ public readonly record struct Igi2SceneAtmosphere(
     public const string TaskTypeName = "GlobalLight";
 
     /// <summary>The task type each of its keyframes is declared as.</summary>
-    public const string KeyframeTypeName = "GlobalLightKeyframe";
+    public const string KeyframeTypeName = LightKeyframes.Global;
+
+    /// <summary>At or below this directional-light luminance the level is fully dark.</summary>
+    public const float NightLuminance = 0.05f;
+
+    /// <summary>At or above this directional-light luminance the level is in full daylight.</summary>
+    public const float DayLuminance = 0.45f;
+
+    /// <summary>Above this night fraction the level's authored light represents the moon.</summary>
+    public const float NightBoundNightfall = 0.5f;
+
+    /// <summary>Reads the sequel's authored darkness from the directional light.</summary>
+    /// <param name="light">The level's light, if present.</param>
+    /// <returns>Zero through one. Levels without a directional light use daylight.</returns>
+    public static float Nightfall(DirectionalLightSettings? light)
+    {
+        if (light is not { } sun)
+        {
+            return 0f;
+        }
+
+        float luminance = (sun.Colour.X * 0.2126f) + (sun.Colour.Y * 0.7152f) + (sun.Colour.Z * 0.0722f);
+        float day = Math.Clamp((luminance - NightLuminance) / (DayLuminance - NightLuminance), 0f, 1f);
+        return 1f - (day * day * (3f - (2f * day)));
+    }
 
     /// <summary>What the authored density is multiplied by on its way to a per-metre extinction.</summary>
     /// <remarks>
@@ -109,7 +134,7 @@ public readonly record struct Igi2SceneAtmosphere(
     /// ships keyframes at 12, 1003, 1004 and 1005, and only the first is an hour. See
     /// <see cref="Game.World.DirectionalLightSettings.LatestHour"/>.
     /// </remarks>
-    public const float LatestHour = 24f;
+    public const float LatestHour = DirectionalLightSettings.LatestHour;
 
     /// <summary>Reads a level's atmosphere, if it declares one.</summary>
     /// <param name="levelRoot">The level's task tree.</param>
@@ -123,27 +148,28 @@ public readonly record struct Igi2SceneAtmosphere(
         atmosphere = default;
 
         // A typed light is keyed as the original keys it, at the hour the first frame's camera sees.
-        if (Find(levelRoot) is Igi2GlobalLightTask typed)
+        GameTask? light = levelRoot.DescendantsOfType(TaskTypeName, includeSelf: true).FirstOrDefault();
+        if (light is Igi2GlobalLightTask typed)
         {
-            typed.Prepare();
-            typed.SetTime(Flow.Igi2LevelFlowTask.StartingCameraTime(levelRoot));
-            if (!typed.Children.OfType<Igi2GlobalLightKeyframeTask>().Any())
+            float time = Flow.Igi2LevelFlowTask.StartingCameraTime(levelRoot);
+            Span<Igi2LightCategory> bands = stackalloc Igi2LightCategory[Igi2GlobalLightTask.Categories];
+            if (typed.Sample(time, bands) is not { } sample)
             {
                 return false;
             }
 
-            Igi2LightCategory terrain = typed.Category[0];
+            Igi2LightCategory terrain = bands[0];
             atmosphere = new Igi2SceneAtmosphere(
                 terrain.FogColour,
                 Math.Max(0f, terrain.FogDensity) * AuthoredDensityScale,
                 terrain.Ambient,
-                typed.SkyColour,
-                typed.Time,
-                typed.Category[1].Ambient);
+                sample.Sky,
+                time,
+                bands[1].Ambient);
             return true;
         }
 
-        if (Find(levelRoot) is not { } light || SelectKeyframe(light) is not { } keyframe)
+        if (light is null || LightKeyframes.FirstInDay(light, KeyframeTypeName) is not { } keyframe)
         {
             return false;
         }
@@ -157,49 +183,6 @@ public readonly record struct Igi2SceneAtmosphere(
             Colour(keyframe, "Ambient color object category 1", Vector3f.Zero));
 
         return true;
-    }
-
-    private static GameTask? SelectKeyframe(GameTask light)
-    {
-        GameTask? best = null;
-        float bestTime = float.MaxValue;
-
-        foreach (GameTask child in light.Children)
-        {
-            if (child is not { } candidate
-                || !string.Equals(candidate.Type.Name, KeyframeTypeName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            float time = Float(candidate, "Time", float.MaxValue);
-            if (time >= 0f && time <= LatestHour && time < bestTime)
-            {
-                best = candidate;
-                bestTime = time;
-            }
-        }
-
-        return best;
-    }
-
-    private static GameTask? Find(GameTask task)
-    {
-        if (task is { } candidate
-            && string.Equals(candidate.Type.Name, TaskTypeName, StringComparison.Ordinal))
-        {
-            return candidate;
-        }
-
-        foreach (GameTask child in task.Children)
-        {
-            if (Find(child) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 
     private static float Float(GameTask task, string name, float fallback) =>

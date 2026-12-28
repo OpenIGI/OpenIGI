@@ -65,27 +65,8 @@ public sealed class BitmapTextRenderer
     /// <param name="scaleX">The horizontal scale.</param>
     /// <param name="scaleY">The vertical scale.</param>
     /// <returns>The advance width and the line height, both in pixels.</returns>
-    public (float Width, float Height) Measure(ReadOnlySpan<char> text, float scaleX = 1.0f, float scaleY = 1.0f)
-    {
-        float width = 0.0f;
-        float lineWidth = 0.0f;
-        int lines = 1;
-
-        foreach (char c in text)
-        {
-            if (c == '\n')
-            {
-                width = Math.Max(width, lineWidth);
-                lineWidth = 0.0f;
-                lines++;
-                continue;
-            }
-
-            lineWidth += AdvanceOf(c) * scaleX;
-        }
-
-        return (Math.Max(width, lineWidth), lines * LineHeight * scaleY);
-    }
+    public (float Width, float Height) Measure(ReadOnlySpan<char> text, float scaleX = 1.0f, float scaleY = 1.0f) =>
+        _font.Asset.MeasureText(text, scaleX, scaleY);
 
     /// <summary>Measures the box a single line's glyphs actually cover, from the pen position, rather than its advance and line height.</summary>
     /// <param name="text">The text, one line.</param>
@@ -106,7 +87,7 @@ public sealed class BitmapTextRenderer
                 bottom = Math.Max(bottom, (glyph.OffsetY + glyph.Height) * scaleY);
             }
 
-            cursor += AdvanceOf(c) * scaleX;
+            cursor += _font.Asset.GlyphAdvance(c) * scaleX;
         }
 
         return left > right ? (0f, 0f, 0f, 0f) : (left, top, right - left, bottom - top);
@@ -149,7 +130,7 @@ public sealed class BitmapTextRenderer
 
             SpriteFrame glyph = _font.Asset.GetGlyph(c);
             _font.DrawFrame(batch, glyph, cursorX, cursorY, scaleX, scaleY, color, blend);
-            cursorX += AdvanceOf(c) * scaleX;
+            cursorX += _font.Asset.GlyphAdvance(c) * scaleX;
         }
 
         return (cursorX, cursorY);
@@ -178,21 +159,4 @@ public sealed class BitmapTextRenderer
         Draw(batch, text, centerX - (width / 2.0f), y, color, scaleX, scaleY, blend);
     }
 
-    /// <summary>
-    /// Gets how far the cursor moves after a character.
-    /// </summary>
-    /// <remarks>
-    /// Glyphs whose advance is zero fall back to their own width. Retail fonts do set an advance, but
-    /// the fallback keeps a font that does not from stacking every character on the same pixel.
-    /// </remarks>
-    private float AdvanceOf(char c)
-    {
-        SpriteFrame glyph = _font.Asset.GetGlyph(c);
-        if (glyph.Advance > 0)
-        {
-            return glyph.Advance;
-        }
-
-        return glyph.Width > 0 ? glyph.Width : _font.Asset.DefaultAdvance;
-    }
 }

@@ -40,12 +40,14 @@ public readonly record struct Igi2ComputerInput(
 /// screens; the map (<see cref="Igi2ComputerMap"/>) or the objectives behind it.
 /// </summary>
 /// <remarks>
-/// The original lays the screens out in the display's own pixels. Here they are laid out in a screen of <see cref="Width"/> by
-/// <see cref="Height"/> the presentation chooses, the casing's 480 lines high, so the menu's fonts sit on it as they sat on a 640 by
-/// 480 display.
+/// The tick supplies the display aspect ratio. The casing stays 480 lines high so that the menu's fonts and buttons
+/// occupy their authored positions on both the live screen and a replay.
 /// </remarks>
 public sealed partial class Igi2ComputerDisplay
 {
+    /// <summary>Height of the computer's layout in authored pixels.</summary>
+    public const float LayoutHeight = 480f;
+
     /// <summary>The font of the menu's items and the objectives' labels, <c>g_zFontName_1</c>.</summary>
     public const string LabelFont = "font3.fnt";
 
@@ -95,10 +97,20 @@ public sealed partial class Igi2ComputerDisplay
     public float Width { get; set; } = 640f;
 
     /// <summary>Gets or sets the screen's height.</summary>
-    public float Height { get; set; } = 480f;
+    public float Height { get; set; } = LayoutHeight;
 
     /// <summary>Gets or sets the fonts the text is measured in, or <see langword="null"/> to measure eight pixels a letter.</summary>
     public IComputerFonts? Fonts { get; set; }
+
+    /// <summary>Applies the recorded screen dimensions before opening or accepting a pointer command.</summary>
+    public void SetLayout(in OpenIGI.Game.Player.TitleComputerInput input, IComputerFonts? fonts)
+    {
+        Width = input is { DisplayWidth: > 0, DisplayHeight: > 0 }
+            ? input.DisplayWidth / (input.DisplayHeight / LayoutHeight)
+            : 640f;
+        Height = LayoutHeight;
+        Fonts = fonts;
+    }
 
     /// <summary>Gets or sets the localised text of a key, or <see langword="null"/> to show keys as they are.</summary>
     public Func<string, string>? Strings { get; set; }

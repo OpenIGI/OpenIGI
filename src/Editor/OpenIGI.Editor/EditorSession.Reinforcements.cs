@@ -30,7 +30,7 @@ internal sealed partial class EditorSession
         actions.Add(new EditorAction("ai.reinforcement", "Make Reinforcement", MakeReinforcements)
         {
             Category = "Tools",
-            CanExecute = () => _host.Title.Id == "igi1" && _workspace.Selection.Items.Any(IsPlainSoldier),
+            CanExecute = () => _host.Authoring.UsesGuardGenerators && _workspace.Selection.Items.Any(IsPlainSoldier),
         });
 
     // A soldier not already sent in by a generator.

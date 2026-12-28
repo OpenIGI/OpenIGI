@@ -30,7 +30,9 @@ public sealed partial class Igi2SoundGeneratorTask : Igi2Task, World.IIgi2WorldM
 
     /// <inheritdoc/>
     /// <remarks><c>SoundGenerator_RemoveHandler</c>: its sound is deleted; <c>isPlaying</c> is left as it was.</remarks>
-    public void RemoveFromWorld()
+    public void RemoveFromWorld() => ReleaseSound();
+
+    private void ReleaseSound()
     {
         _sound?.Delete();
         _sound = null;
@@ -119,8 +121,7 @@ public sealed partial class Igi2SoundGeneratorTask : Igi2Task, World.IIgi2WorldM
     /// <summary>Stops the sound it has.</summary>
     public void Stop()
     {
-        _sound?.Delete();
-        _sound = null;
+        ReleaseSound();
         _isPlaying = 0;
     }
 

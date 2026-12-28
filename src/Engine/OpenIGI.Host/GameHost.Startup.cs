@@ -202,22 +202,17 @@ public sealed partial class GameHost
         _missionState = new GameMissionState();
     }
 
-    /// <summary>Starts the player's damage, the screen effects and the capture switches from nothing.</summary>
-    private void ResetPlayerAndCaptures(FrameLoopState state)
+    /// <summary>Resets the view and capture settings at startup.</summary>
+    private void ResetViewAndCaptures(FrameLoopState state)
     {
         state.ReportedWorld = false;
-        _hosted.Tick.ResetReports();
 
-        // The mission's own difficulty, a replay's or a race's first: the profile's, read here, gave a run checked on another
-        // machine that machine's health, and its replay went another way within a second.
-        _mission.ResetPlayerLife((int)EffectiveDifficulty());
         _flashlight.Reset();
 
         // The camera the game hands the view to when the player dies -- it pulls back off the first-person eye
         // to a third-person shot of the body (HumanCamera death mode). The body it looks at is the player's
-        // own third-person rig, which SoldierRenderer loads and poses with the death fall.
+        // own third-person rig, posed by the mission's actor simulation.
         _viewpoint?.Renew();
-        _hosted.Tick.ResetClimbs();
         state.TemporalFrame = 0;
 
         // Test-only authored-cutscene capture harness. Set OPENIGI_CUTSCENE_CAPTURE_DIR to enable;
@@ -347,7 +342,7 @@ public sealed partial class GameHost
         // Started rather than done: at start-up the thing between the player and the first frame is this
         // thread, and the read needs nothing from it. The first mission waits for the result, by when it
         // has been sitting finished for several seconds.
-        _hosted.Prefetch();
+        Rigged?.Prefetch();
 
         // Re-graded for whatever is actually on screen: the mission being played, else the menu's
         // backdrop, else whatever -mission asked for. Reading `_options.StartMission` unconditionally
@@ -376,7 +371,6 @@ public sealed partial class GameHost
         _loadedMissionForWeapon = null;
         _arms = null;
         _soldiers = null;
-        _mission.AdoptSoldiers(null);
         _mission.ObjectsInWalk = false;
         _mission.PlayerInWalk = false;
         _mission.Terrain = null;
@@ -391,7 +385,7 @@ public sealed partial class GameHost
         _mission.AmmoTypes = null;
         _mission.WeaponTypes = null;
         _mission.ReleaseAlarmsAndDestructibles();
-        _hosted.Audio.ForgetSirens();
+        Rigged?.Audio.ForgetSirens();
         _playerMode = false;
 
         // The debug overlay (F3): the player's state and a crosshair "what am I looking at" readout. The
@@ -505,8 +499,7 @@ public sealed partial class GameHost
             _menuCameras = MenuCameraLibrary.Load(
                 Path.Combine(AppContext.BaseDirectory, "Assets", "menu-cameras.json"), _logger);
             state.MissionWarmer = new MissionWarmer(_gamePath, _missions, _logger, _work);
-            state.PreviewLoader = new MissionPreviewLoader(
-                _gamePath, _missions, _mission.MagicObjects, _baked.ProbeCache, _menuCameras, _previewContext, _logger, _work);
+            state.PreviewLoader = CreatePreviewLoader(_menuCameras);
 
             // The design's four faces — Barlow, Barlow Condensed in two weights, JetBrains Mono — the same
             // set the launcher draws with, uploaded once and shared by every page of the shell.
@@ -906,7 +899,6 @@ public sealed partial class GameHost
             string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Camera effects: r_motion_blur {PostCVars.MotionBlur.Value:0.###}, r_hdr {FrameCVars.OffscreenScene.Value}, r_deferred {LightingCVars.Deferred.Value}, r_taa {ReconstructionCVars.TemporalFeedback.Value:0.###}, r_smooth {FrameCVars.SmoothPresentation.Value}, r_scale {ReconstructionCVars.RenderScale.Value:0.###}."));
 
-        _window.CloseRequested += (_, _) => state.Running = false;
         _window.Show();
         _logger.Information(
             "Desktop",

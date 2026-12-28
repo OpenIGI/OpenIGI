@@ -19,7 +19,7 @@ public sealed class Igi2MissionFixtureTests
     [RequiresTitleDataFact("igi2")]
     public void Mission_one_stands_its_player_with_its_level_and_soldiers_brought_up()
     {
-        Igi2Mission mission = MissionFixture.Igi2(11);
+        using Igi2Mission mission = MissionFixture.Igi2(11);
 
         Igi2TitlePlayer player = Assert.IsType<Igi2TitlePlayer>(mission.Stand());
 
@@ -32,11 +32,11 @@ public sealed class Igi2MissionFixtureTests
     public void A_mods_level_system_runs_among_the_games_as_the_mission_is_stood()
     {
         MarkingMod mod = new();
-        Igi2Mission mission = MissionFixture.Igi2(11, ModHarness.Of(mod, titles: ["igi2"]));
+        using Igi2Mission mission = MissionFixture.Igi2(11, ModHarness.Of(mod, titles: ["igi2"]));
 
-        mission.Stand();
+        Assert.Same(mission.Stand(), mission.Stand());
 
-        Assert.True(mod.Ran);
+        Assert.Equal(["Shared", "Specialized", "Ready"], mod.Steps);
     }
 
     /// <summary>
@@ -46,7 +46,7 @@ public sealed class Igi2MissionFixtureTests
     [RequiresTitleDataFact("igi2")]
     public void Mission_twelves_trains_carry_their_switch_and_their_guards()
     {
-        Igi2Mission mission = MissionFixture.Igi2(12);
+        using Igi2Mission mission = MissionFixture.Igi2(12);
         Igi2TitlePlayer player = Assert.IsType<Igi2TitlePlayer>(mission.Stand());
         GameTask root = player.Level!.Root;
         Igi2TrainTask playerTrain = root.Descendants().OfType<Igi2TrainTask>().Single(static t => t.Id == 3989);
@@ -58,7 +58,7 @@ public sealed class Igi2MissionFixtureTests
         root.Descendants().OfType<EditVariableTask>().Single(static v => v.Id == 164).Value = 1;
         for (int tick = 0; tick < 60; tick++)
         {
-            player.Tick(default);
+            mission.Simulation!.Step();
         }
 
         Vector3d trainStart = playerTrain.CurrentPosition, guardTrainStart = guardTrain.CurrentPosition;
@@ -66,7 +66,7 @@ public sealed class Igi2MissionFixtureTests
         double guardOffset = Distance(guardTrain.CurrentPosition, guard.Position);
         for (int tick = 0; tick < 600; tick++)
         {
-            player.Tick(default);
+            mission.Simulation!.Step();
         }
 
         Assert.True(Distance(trainStart, playerTrain.CurrentPosition) > 4096 * 50, "the player's train runs");
@@ -82,7 +82,7 @@ public sealed class Igi2MissionFixtureTests
     [RequiresTitleDataFact("igi2")]
     public void An_exploding_object_throws_fire_and_smoke_and_lights_its_fire()
     {
-        Igi2Mission mission = MissionFixture.Igi2(14);
+        using Igi2Mission mission = MissionFixture.Igi2(14);
         Igi2TitlePlayer player = Assert.IsType<Igi2TitlePlayer>(mission.Stand());
         GameTask root = player.Level!.Root;
         Igi2ExplodeObjectTask tank = root.Descendants().OfType<Igi2ExplodeObjectTask>().Single(static e => e.Id == 4004);
@@ -91,12 +91,12 @@ public sealed class Igi2MissionFixtureTests
         int fireBefore = particles.Systems.Where(static s => s.Look.Sprite == "fireball.spr" && s.IsInWorld).Sum(static s => s.Count);
 
         tank.Explosive.WeaponHit(100000f);
-        player.Tick(default);
+        mission.Simulation!.Step();
         Assert.NotEmpty(player.Explosions!.FireBalls);
 
         for (int tick = 0; tick < 60; tick++)
         {
-            player.Tick(default);
+            mission.Simulation!.Step();
         }
 
         Assert.True(particles.Systems.Count(static s => s.Look.Sprite == Game.World.ExplosionSmoke.Sprite) > smokeBefore, "the explosion smokes");
@@ -106,12 +106,17 @@ public sealed class Igi2MissionFixtureTests
     private static double Distance(Vector3d a, Vector3d b) =>
         Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)) + ((a.Z - b.Z) * (a.Z - b.Z)));
 
-    // A mod that notes its system ran, just before the level's AI.
+    // Both setup APIs share the same ordered list, with AI starting between the last two probes.
     private sealed class MarkingMod : IOpenIgiMod
     {
-        public bool Ran { get; private set; }
+        public List<string> Steps { get; } = [];
 
-        public void Configure(IModBuilder builder) =>
-            builder.LevelSystems<Igi2LevelBuild>().InsertBefore(Igi2LevelSystems.Ai, "Test.Mark", _ => Ran = true);
+        public void Configure(IModBuilder builder)
+        {
+            builder.BeforeAI("Test.Shared", _ => Steps.Add("Shared"));
+            builder.LevelSystems<Igi2LevelBuild>()
+                .InsertBefore(Igi2LevelSystems.Ai, "Test.Mark", b => Steps.Add(b.Player.Ai is null ? "Specialized" : "Too late"))
+                .InsertAfter(Igi2LevelSystems.Ai, "Test.Ready", b => Steps.Add(b.Player.Ai is null ? "Missing" : "Ready"));
+        }
     }
 }

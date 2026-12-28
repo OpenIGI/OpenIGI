@@ -175,24 +175,6 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
     /// </summary>
     public bool Silenced { get; set; }
 
-    /// <summary>Gets or sets extra seconds every status message is held on screen for.</summary>
-    /// <remarks>
-    /// <para>
-    /// Added to each message's authored <c>Duration</c>. The authored values are short — two seconds is
-    /// the common case, and the hold does not begin until the last character has been typed, so a long
-    /// message can be fully readable for under a second before it goes.
-    /// </para>
-    /// <para>
-    /// <b>This is not free of consequences, which is why it is a setting and defaults to zero.</b> The
-    /// hold ending is what raises <c>isFinishedDisplay</c> and starts <c>nTicksSinceFinishedDisplay</c>,
-    /// and mission scripts gate on both — several LevelFlow expressions wait for a message to finish
-    /// before they complete a level. Extending the hold therefore delays those triggers by the same
-    /// amount. A delay is all it is: nothing is skipped and no expression changes its answer, the mission
-    /// simply reaches it a few seconds later. Left at zero the timing is the original's exactly.
-    /// </para>
-    /// </remarks>
-    public float ExtraMessageHoldSeconds { get; set; }
-
     /// <summary>
     /// Gets or sets whether this level takes its running state from a co-op server's rather than working it out: its counters,
     /// the messages sent and the mission's result. Everything else it works out as ever, from those.
@@ -365,7 +347,11 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
     /// than a list rebuilt thirty times a second for a renderer that usually draws nothing.
     /// </para>
     /// </remarks>
-    public IEnumerable<StatusMessageDisplay> DisplayedMessages => Silenced ? _messages.EventMessages : _messages.DisplayedMessages;
+    public IEnumerable<StatusMessageDisplay> DisplayedMessages => MessagesWithHistory(0);
+
+    /// <inheritdoc/>
+    public IEnumerable<StatusMessageDisplay> MessagesWithHistory(int historyTicks) =>
+        _messages.Displayed(Silenced, historyTicks);
 
     /// <summary>Empties every message slot, as the <c>StatusMessageScreen_ClearMessages</c> native does.</summary>
     /// <remarks>
@@ -640,7 +626,7 @@ public sealed class MissionObjectiveRuntime : IComputerObjectives, ILevelReset, 
     {
         PublishObjectives();
 
-        _messages.Tick(ExtraMessageHoldSeconds);
+        _messages.Tick();
 
         // A level flow runs itself where the level's walk reaches it (0x489290): its children first, then its verdicts.
 

@@ -9,14 +9,13 @@ namespace OpenIGI.Host;
 /// <content>The player's replays, as the menu lists them and watches one: read from the library, played back over the menu's level.</content>
 public sealed partial class GameHost
 {
-    /// <summary>Puts the menu away for a mission about to come up: shut, the game's own motion blur back.</summary>
+    /// <summary>Puts the menu away before starting a mission.</summary>
     /// <param name="state">The frame loop's state.</param>
     private void LeaveMenuForMission(FrameLoopState state)
     {
         state.Shell?.ClosePauseMenu();
         _menuFlow.MenuMode = false;
         _menuFlow.PauseMenu = false;
-        ApplyGameplayMotionBlur();
     }
 
     // A mission's kept replays as the menu lists them, newest first: the fastest completed at each difficulty and rules marked.

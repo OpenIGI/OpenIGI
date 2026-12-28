@@ -13,6 +13,7 @@ using static OpenIGI.Desktop.Tests.MeshHitRays;
 using static OpenIGI.Desktop.Tests.SoldierRendererProbe;
 using static OpenIGI.Desktop.Tests.SoldierRendererScenario;
 using Scenario = OpenIGI.Desktop.Tests.SoldierRendererScenario;
+using OpenIGI.TestSupport.Scenarios;
 
 namespace OpenIGI.Desktop.Tests;
 
@@ -155,8 +156,8 @@ public sealed class SoldierRendererStagingTests
         }
 
         // The squad's first tick is its creation (0x44F410's first pass); IDLE, and with it the patrol, is the next.
-        scenario.Renderer.Tick(enemyAlive: false);
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         Assert.Equal(725, brains[harrison].Route?.Path.Id);
         Assert.Equal(726, brains[escortOne].Route?.Path.Id);
         Assert.Equal(727, brains[escortTwo].Route?.Path.Id);
@@ -170,7 +171,7 @@ public sealed class SoldierRendererStagingTests
         {
             brains[friendly].EnterCombatForTesting(deadTarget.Soldier.Id);
         }
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         foreach (SoldierView friendly in new[] { harrison, escortOne, escortTwo })
         {
             Assert.NotEqual(AiSoldierActivity.Engaging, brains[friendly].Activity);
@@ -185,7 +186,7 @@ public sealed class SoldierRendererStagingTests
         HashSet<int> rescueArrivals = [];
         for (int tick = 0; tick < 5000 && rescueArrivals.Count < 3; tick++)
         {
-            scenario.Renderer.Tick(enemyAlive: false);
+            scenario.Renderer.Simulation.Step(enemyAlive: false);
             foreach (SoldierView view in squad)
             {
                 if (rescue.Contains(view.Position))
@@ -256,7 +257,7 @@ public sealed class SoldierRendererStagingTests
         // The next host tick consumes StatusMessage_977, advances team one's stage and registers the
         // three authored GuardGenerators beside Josip's building.
         cutscenes.Tick();
-        scenario.Renderer.Tick(enemyAlive: false);
+        scenario.Renderer.Simulation.Step(enemyAlive: false);
         objectives.SetSoldierOccupants(scenario.Renderer.Simulation.Occupants());
         objectives.TickLevelState(playerOutside, playerTeam: 0);
         cutscenes.FinishExpressionTick();

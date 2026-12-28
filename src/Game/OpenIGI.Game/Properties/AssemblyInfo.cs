@@ -4,3 +4,4 @@ using System.Runtime.CompilerServices;
 
 // The scenario harness reads a mission's cutscene state through the runtime's own testing accessors.
 [assembly: InternalsVisibleTo("OpenIGI.Desktop.Tests")]
+[assembly: InternalsVisibleTo("OpenIGI.Simulation.Tests")]

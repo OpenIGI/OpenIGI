@@ -1,0 +1,15 @@
+<Project Sdk="OpenIGI.Modding.Sdk/SDK_VERSION">
+  <PropertyGroup>
+    <ModTests>true</ModTests>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CustomCode/CustomCode.csproj" />
+    <ProjectReference Include="../DataPack/DataPack.csproj" />
+    <ProjectReference Include="../Census/Census.csproj" />
+    <ProjectReference Include="../Logbook/Logbook.csproj" />
+    <ProjectReference Include="../MyLook/MyLook.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

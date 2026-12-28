@@ -30,6 +30,9 @@ public sealed class BlockCompressedPackPictureTests
         Assert.True(frame.Compressed.IsCutout);
         Assert.Equal(stored.Levels.ToArray(), frame.Compressed.Levels.ToArray());
         Assert.Equal(proxy.GetLevel(0).ToArray(), frame.Image.GetLevel(0).ToArray());
+        TextureImage measured = TexFile.LoadLevelZero(file.AsMemory());
+        Assert.Equal(proxy.GetLevel(0).ToArray(), measured.GetLevel(0).ToArray());
+        Assert.Equal(measured.GetLevel(0).ToArray(), TexFile.LoadLevelZero(file.AsSpan()).GetLevel(0).ToArray());
     }
 
     [Fact]

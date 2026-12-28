@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Compile Include="..\Scenarios\SoldierSteps.cs" Link="Scenarios\SoldierSteps.cs" />
+    <Compile Include="..\Scenarios\ReplayComparison.cs" Link="Scenarios\ReplayComparison.cs" />
     <!-- The desktop app's own logic: the cameras, and the arithmetic the mission-entry shot is made of.
          None of it touches a graphics device, which is the whole reason it can be tested at all. -->
     <ProjectReference Include="..\..\apps\OpenIGI.Desktop\OpenIGI.Desktop.csproj" />
@@ -16,12 +18,6 @@
          copy of them that is free to drift. -->
     <None Include="..\..\apps\OpenIGI.Composition\Assets\weather\*.png"
           Link="Assets\weather\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
-
-    <!-- The lamps named by hand, for the same reason: the test has to read the file the game ships, or
-         it pins a copy that is free to drift away from it. -->
-    <None Include="..\..\apps\OpenIGI.Composition\Assets\lamps.json"
-          Link="Assets\lamps.json"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

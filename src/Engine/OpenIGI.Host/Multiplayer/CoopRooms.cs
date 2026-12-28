@@ -1,8 +1,8 @@
-﻿using System.Diagnostics;
-using System.Globalization;
+﻿using System.Globalization;
 using OpenIGI.Core.Titles;
 using OpenIGI.Core.Diagnostics;
 using OpenIGI.Frontend;
+using OpenIGI.Game.Hosting;
 using OpenIGI.Game.Multiplayer;
 using OpenIGI.Net;
 using OpenIGI.Net.Browsing;
@@ -24,7 +24,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     private const string LogCategory = "Room";
 
     private readonly IRtcPeerFactory _peers;
-    private readonly Func<string> _titleId;
+    private readonly Func<SimulationPackage> _package;
     private readonly Func<string> _playerName;
     private readonly Func<int> _difficulty;
     private readonly Func<string> _content;
@@ -33,7 +33,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     private readonly Action<float> _turn;
     private readonly IOpenIgiLogger _logger;
     private readonly string _version;
-    private IDisposable? _session;
+    private readonly MultiplayerLifetime _lifetime;
     private Task<RoomListing?>? _finding;
     private string? _findingCode;
 
@@ -47,8 +47,9 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     private string? _failure;
 
     public CoopRooms(
+        MultiplayerLifetime lifetime,
         IRtcPeerFactory peers,
-        Func<string> titleId,
+        Func<SimulationPackage> package,
         Func<string> playerName,
         Func<int> difficulty,
         Func<string> content,
@@ -58,8 +59,9 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         string version,
         IOpenIgiLogger logger)
     {
+        _lifetime = lifetime;
         _peers = peers;
-        _titleId = titleId;
+        _package = package;
         _playerName = playerName;
         _difficulty = difficulty;
         _content = content;
@@ -114,7 +116,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     private void PumpPrefetch()
     {
         double now = _clock.Elapsed.TotalSeconds;
-        if (_session is not null || _finding is not null || _waitingFor is not null)
+        if (_lifetime.Session is not null || _finding is not null || _waitingFor is not null)
         {
             // Joining or playing: the session fetches what it needs itself.
             EndPrefetch();
@@ -156,14 +158,14 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
             return null;
         }
 
-        JoinRequest request = new(_playerName(), _version, string.Empty, _content(), PlayerSkins.For(_titleId()).Own.Id, Avatar: Avatar());
+        JoinRequest request = new(_playerName(), _version, string.Empty, _content(), Profile.Looks.Own.Id, Avatar: Avatar());
         if (line.Address is { } address && line.Answered && OpenUdp is { } open)
         {
-            return new ServerFileFetch(open(0), ownsTransport: true, address, request, _titleId(), newSync(), MapFilesInPlace, _logger);
+            return new ServerFileFetch(open(0), ownsTransport: true, address, request, TitleId, newSync(), MapFilesInPlace, _logger);
         }
 
         return line.Room is { } room
-            ? new ServerFileFetch(RoomTransport.Join(RoomTransport.DefaultMaster, room, _peers, _logger), ownsTransport: true, RoomTransport.HostAddress, request, _titleId(), newSync(), MapFilesInPlace, _logger)
+            ? new ServerFileFetch(RoomTransport.Join(RoomTransport.DefaultMaster, room, _peers, _logger), ownsTransport: true, RoomTransport.HostAddress, request, TitleId, newSync(), MapFilesInPlace, _logger)
             : null;
     }
 
@@ -173,17 +175,13 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         _prefetch = null;
     }
 
-    // A joined server's mission, started once the server's files are in: the mission and difficulty, and whether the tables
-    // have been asked to be read again for it.
-    private (int Mission, int Difficulty, bool Reloaded)? _startWhenReady;
-
     // A client's mission started once its files are in, the game's tables read again first when the server's shared ones
     // went in: a frame for the reload to happen at the frame boundary, then the mission.
     private void StartWhenFilesReady()
     {
-        if (_startWhenReady is not { } start || _session is not SessionClient client)
+        if (_lifetime.StartWhenReady is not { } start || _lifetime.Session is not SessionClient client)
         {
-            _startWhenReady = null;
+            _lifetime.StartWhenReady = null;
             return;
         }
 
@@ -191,7 +189,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         {
             if (client.Ended is not null)
             {
-                _startWhenReady = null;
+                _lifetime.StartWhenReady = null;
             }
 
             return;
@@ -200,12 +198,12 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         if (!start.Reloaded && client.Files?.TakeChanges() is { Shared: true } && ReloadTables is { } reload)
         {
             _logger.Information(LogCategory, "The server's shared files are in; the game's tables are read again before the mission.");
-            _startWhenReady = start with { Reloaded = true };
+            _lifetime.StartWhenReady = start with { Reloaded = true };
             reload();
             return;
         }
 
-        _startWhenReady = null;
+        _lifetime.StartWhenReady = null;
         Shell?.StartMission(start.Mission, start.Difficulty);
     }
 
@@ -213,7 +211,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     public IShellHost? Shell { get; set; }
 
     /// <inheritdoc/>
-    public CoopStatus Status => _session switch
+    public CoopStatus Status => _lifetime.Session switch
     {
         HostedSession hosted when hosted.RoomCode is { } code => new CoopStatus(CoopPhase.Playing, code, Hosting: true),
         HostedSession => new CoopStatus(CoopPhase.Connecting, Hosting: true),
@@ -239,7 +237,12 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     /// <inheritdoc/>
     public string? ListingError => _listingError;
 
-    private string Protocol => MultiplayerProtocol.IdFor(_titleId()).ToString("x16", CultureInfo.InvariantCulture);
+    /// <inheritdoc/>
+    public MultiplayerProfile Profile => _package().Multiplayer;
+
+    private string TitleId => _package().Title.Id;
+
+    private string Protocol => MultiplayerProtocol.IdFor(TitleId).ToString("x16", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Gets or sets the Discord Activity this game runs in, or <see langword="null"/>: a room hosted from the menu is then
@@ -257,7 +260,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         SessionArguments arguments = new(
             Connect: null, Listen: false, Port: 0, PlayerName: _playerName(), ServerName: $"{_playerName()}'s game", MaxPlayers: versus ? 15 : 3,
             Password: string.Empty, Mode: versus ? mode : MatchModes.Coop, Host: true, Public: listed, Instance: Instance, Avatar: Avatar());
-        Begin(RoomSessions.Start(arguments, _titleId(), missionId, _version, _peers, _logger, _content()));
+        Begin(RoomSessions.Start(arguments, _package(), missionId, _version, _peers, _logger, _content()));
         Shell?.StartMission(missionId, difficulty);
     }
 
@@ -324,10 +327,10 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
             return;
         }
 
-        JoinRequest request = new(_playerName(), _version, string.Empty, _content(), PlayerSkins.For(_titleId()).Own.Id, Avatar: Avatar());
-        Begin(new SessionClient(open(0), address, request, _titleId(), _logger, reopen: () => open(0)) { Mode = line.Info.Mode });
+        JoinRequest request = new(_playerName(), _version, string.Empty, _content(), Profile.Looks.Own.Id, Avatar: Avatar());
+        Begin(new SessionClient(open(0), address, request, TitleId, _logger, reopen: () => open(0)) { Mode = line.Info.Mode });
         _logger.Information(LogCategory, $"Joining {line.Info.Name} at {address} on mission {mission} ({line.Info.Mode}).");
-        _startWhenReady = (mission, _difficulty(), false);
+        _lifetime.StartWhenReady = (mission, _difficulty(), false);
     }
 
     /// <summary>
@@ -355,27 +358,25 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         _findingCode = null;
         _findingServer = null;
         _failure = null;
-        _startWhenReady = null;
-        if (_session is not null)
+        if (_lifetime.Session is not null)
         {
             _observe(null);
-            _session.Dispose();
-            _session = null;
         }
+
+        _lifetime.Leave();
     }
 
     /// <inheritdoc/>
-    /// <inheritdoc/>
-    public IReadOnlyList<string> Players => (_session as HostedSession)?.Players ?? [];
+    public IReadOnlyList<string> Players => (_lifetime.Session as HostedSession)?.Players ?? [];
 
     /// <inheritdoc/>
-    public void Kick(string name) => (_session as HostedSession)?.Kick(name);
+    public void Kick(string name) => (_lifetime.Session as HostedSession)?.Kick(name);
 
     /// <inheritdoc/>
-    public bool CanRetryFromCheckpoint => (_session as HostedSession)?.CanRetryFromCheckpoint == true;
+    public bool CanRetryFromCheckpoint => (_lifetime.Session as HostedSession)?.CanRetryFromCheckpoint == true;
 
     /// <inheritdoc/>
-    public void RetryFromCheckpoint() => (_session as HostedSession)?.RetryFromCheckpoint();
+    public void RetryFromCheckpoint() => (_lifetime.Session as HostedSession)?.RetryFromCheckpoint();
 
     public void RefreshListing() => Browser().Refresh(_clock.Elapsed.TotalSeconds);
 
@@ -432,7 +433,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     // The browser of the game played now: made again when the player switches game, as each lists its own servers.
     private ServerBrowser Browser()
     {
-        string title = _titleId();
+        string title = TitleId;
         if (_browser is null || _browsing != title)
         {
             _browser?.Dispose();
@@ -453,8 +454,6 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
 
     // A dedicated server brings its level up before it answers: a minute, on a slow disk.
     private const double ServerStartSeconds = 60;
-    private Process? _server;
-    private DedicatedServerLaunch? _serverLaunch;
     private double _askedServerAt;
 
     /// <summary>Gets or sets where the game played now reads its data from, for a dedicated server started here to read the same.</summary>
@@ -464,10 +463,10 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     public bool CanHostServer => OpenUdp is not null && DedicatedServerLaunch.FindServer(Core.Configuration.SettingsPaths.ExecutableDirectory) is not null;
 
     /// <inheritdoc/>
-    public string? ServerStatus => _server is null || _serverLaunch is not { } launch
+    public string? ServerStatus => _lifetime.Server is not { } server || _lifetime.Launch is not { } launch
         ? null
-        : _server.HasExited
-            ? $"The server stopped (exit code {_server.ExitCode}); its log is in {ServerFolder(launch.Title)}."
+        : server.HasExited
+            ? $"The server stopped (exit code {server.ExitCode}); its log is in {ServerFolder(launch.Title)}."
             : string.Create(CultureInfo.InvariantCulture, $"Your server plays {launch.Mode.ToUpperInvariant()} on port {launch.Port}{(launch.Public ? ", listed" : string.Empty)}.");
 
     /// <inheritdoc/>
@@ -483,7 +482,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
 
         DedicatedServerLaunch launch = new()
         {
-            Title = _titleId(),
+            Title = TitleId,
             Name = $"{_playerName()}'s server",
             Mission = missionId,
             Mode = mode,
@@ -492,8 +491,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
         };
         try
         {
-            _server = launch.Start(executable, ServerFolder(launch.Title));
-            _serverLaunch = launch;
+            _lifetime.StartServer(launch, executable, ServerFolder(launch.Title));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -508,16 +506,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     }
 
     /// <inheritdoc/>
-    public void StopServer()
-    {
-        if (_server is { } server)
-        {
-            DedicatedServerLaunch.Stop(server);
-            server.Dispose();
-            _server = null;
-            _serverLaunch = null;
-        }
-    }
+    public void StopServer() => _lifetime.StopServer();
 
     private static string ServerFolder(string title) => DedicatedServerLaunch.FolderFor(title);
 
@@ -559,7 +548,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     {
         double now = _clock.Elapsed.TotalSeconds;
         // Only this game's servers: the saved and recent are both games', and one of the other never answers this one.
-        return [.. new BrowserFilter { Title = _titleId() }.Apply(_browser?.Servers ?? []).Select(s => new CoopRoomInfo(
+        return [.. new BrowserFilter { Title = TitleId }.Apply(_browser?.Servers ?? []).Select(s => new CoopRoomInfo(
             s.Key,
             s.Info.Name,
             int.TryParse(s.Info.Map, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mission) ? mission : 0,
@@ -593,7 +582,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
                 _waitingFor = null;
                 JoinServer(heard, at, udp);
             }
-            else if (_server is { HasExited: true } && waiting.Seconds == ServerStartSeconds)
+            else if (_lifetime.Server is { HasExited: true } && waiting.Seconds == ServerStartSeconds)
             {
                 _waitingFor = null;
                 _failure = ServerStatus;
@@ -644,7 +633,7 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
                 // A server listed with a room that is no longer: the player picked a server, and typed no code.
                 _failure = server is null ? $"no room with the code {code}" : $"{server} can't be joined from this build right now; its room has closed";
             }
-            else if (room.Protocol != Protocol || room.Title != _titleId())
+            else if (room.Protocol != Protocol || room.Title != TitleId)
             {
                 _failure = $"that room plays another game or version ({room.Title} {room.Version})";
             }
@@ -661,9 +650,9 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
                 SessionArguments arguments = new(
                     Connect: null, Listen: false, Port: 0, PlayerName: _playerName(), ServerName: string.Empty, MaxPlayers: 0,
                     Password: string.Empty, Mode: room.Mode, Join: code, Avatar: Avatar());
-                Begin(RoomSessions.Start(arguments, _titleId(), mission, _version, _peers, _logger, _content()));
+                Begin(RoomSessions.Start(arguments, _package(), mission, _version, _peers, _logger, _content()));
                 _logger.Information(LogCategory, $"Joining room {code} on mission {mission}.");
-                _startWhenReady = (mission, _difficulty(), false);
+                _lifetime.StartWhenReady = (mission, _difficulty(), false);
             }
         }
     }
@@ -677,14 +666,15 @@ internal sealed class CoopRooms : ICoopRooms, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        Leave();
-        StopServer();
+        EndPrefetch();
+        Shell = null;
         _browser?.Dispose();
+        _browser = null;
     }
 
-    private void Begin(IDisposable? session)
+    private void Begin(IMultiplayerSession? session)
     {
-        _session = session;
-        _observe(session as IHostTickObserver);
+        _lifetime.Join(session);
+        _observe(session);
     }
 }

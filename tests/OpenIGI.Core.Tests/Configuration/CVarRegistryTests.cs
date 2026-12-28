@@ -9,6 +9,26 @@ namespace OpenIGI.Core.Tests.Configuration;
 public sealed class CVarRegistryTests
 {
     [Fact]
+    public void Registration_during_reset_cannot_change_an_in_progress_iteration()
+    {
+        CVarRegistry registry = new();
+        NumericCVar<int> first = CVar.Int("a", 0, registry: registry);
+        NumericCVar<int> second = CVar.Int("b", 0, registry: registry);
+        first.Value = 2;
+        second.Value = 3;
+        IReadOnlyList<ICVar> initial = registry.All;
+        first.Changed += (_, _) => CVar.Bool("late", true, registry: registry);
+
+        registry.ResetAll();
+
+        Assert.Equal(0, first.Value);
+        Assert.Equal(0, second.Value);
+        Assert.Equal(["a", "b"], initial.Select(static variable => variable.Name));
+        Assert.Equal(["a", "b", "late"], registry.All.Select(static variable => variable.Name));
+        Assert.True(registry.Contains("late"));
+    }
+
+    [Fact]
     public void Add_RejectsADuplicateName()
     {
         CVarRegistry registry = new();

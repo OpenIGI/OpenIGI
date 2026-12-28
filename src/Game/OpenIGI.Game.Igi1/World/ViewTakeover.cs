@@ -18,3 +18,19 @@ public sealed record ViewTakeover(Func<float, Camera3D> Eye)
     /// <summary>Gets a value indicating whether the first-person HUD (crosshair, weapon and ammunition) is hidden while the view is taken.</summary>
     public bool HidesHud { get; init; } = true;
 }
+
+// A visual extension can fail during a draw. Its registration belongs to the view, so a failed
+// callback cannot be revived by restoring a simulation checkpoint.
+[Core.Simulation.NotSimulationState]
+internal sealed class ModCamera
+{
+    internal ViewTakeover? Current { get; set; }
+
+    internal void Reject(ViewTakeover failed)
+    {
+        if (ReferenceEquals(Current, failed))
+        {
+            Current = null;
+        }
+    }
+}

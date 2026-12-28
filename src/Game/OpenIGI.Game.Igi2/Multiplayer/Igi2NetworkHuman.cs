@@ -189,7 +189,7 @@ public sealed class Igi2NetworkHuman
         Igi2CommandStart? start = Igi2Command.Unpack(_command, _frame, out Igi2CommandEnd? end);
 
         // Over the shoulder its client's rounds go where its crosshair was, which only the command says (AimRayChannels).
-        Human.AimConvergence = start?.Aim;
+        Human.TakeCommandAim(start?.Aim);
         if (start is { } began)
         {
             if (!Human.IsDead)

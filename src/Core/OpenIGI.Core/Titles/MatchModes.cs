@@ -27,6 +27,12 @@ public static class MatchModes
     /// <summary>Gets every mode id, in the order a menu lists them.</summary>
     public static IReadOnlyList<string> All { get; } = [Coop, Objective, TeamDeathmatch, FreeForAll, Elimination, SearchAndDestroy];
 
+    /// <summary>Resolves command-line or operator input to the identifier sent over the wire.</summary>
+    /// <param name="name">The entered mode.</param>
+    /// <returns>The canonical mode, or <see langword="null"/> for an unknown name.</returns>
+    public static string? Named(string? name) =>
+        All.FirstOrDefault(id => id.Equals(name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Gets whether a mode plays players against each other on a level made an arena.</summary>
     /// <param name="id">The mode's id.</param>
     /// <returns><see langword="true"/> for the versus modes.</returns>

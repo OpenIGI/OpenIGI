@@ -1,34 +1,35 @@
 # Contributing to OpenIGI
 
-Thanks for helping build a faithful, open Project I.G.I. engine. Please read this before opening a PR.
+Thanks for helping build OpenIGI for Project I.G.I. and I.G.I. 2. Please read this before opening a PR.
 
 ## Golden rules
 
-1. **Preserve 1:1 behaviour.** The engine has a determinism contract: fixed 30 Hz ticks driven from
-   absolute time targets, truncate-toward-zero float→int conversion, a catch-up cap of 10, one render
-   per tick, `Last`-shadow edge detection, cursor-patching deletion, and `double` world positions. A
-   "cleaner" change that alters any of these is a **bug**, however much nicer it reads.
-2. **Keep the core backend-free.** `OpenIGI.Engine` and `OpenIGI.Game` may reference only the
-   abstraction projects — `Rendering`, `Audio`, `Input`, `Platform` — and never a concrete backend.
-   Backends are wired together in the app composition root.
+1. **Preserve deterministic behaviour.** Drive fixed 30 Hz ticks from absolute time targets. Keep the 10-tick
+   catch-up limit, truncation toward zero, `Last`-shadow edge detection, cursor-patching deletion and double
+   world positions. Zero, one or several views of the same tick must produce identical gameplay. Recreate
+   presentation resources without advancing or resetting a mission.
+2. **Keep simulation independent.** Follow the [engine boundaries](ARCHITECTURE.md). The gameplay packages,
+   sessions, dedicated server and verifier must be usable without client, window, GPU or presenter assemblies.
+   Keep game-specific definitions in the corresponding title project. Share mechanisms with the same behaviour
+   and test both titles when changing them.
 3. **Document every public member.** The build fails on missing XML docs (`CS1591` is an error) and on
    any warning at all. Run `dotnet build` before pushing.
-4. **The binary is the source of truth.** Behavioural facts come from the original executable, not
-   from what would be reasonable. Say where a fact came from — the address of the function you read,
-   or the measurement you took — in the code comment or the commit message that introduces it.
+4. **Record behavioural evidence.** Cite the corresponding title, build and function or measurement for
+   corrections. Preserve documented improvements, supported presets and multiplayer extensions. A correction
+   should include a focused regression test.
 
 ## Reverse-engineering workflow
 
-The original `IGI.exe` is the authority. Community reverse-engineering projects and the later I.G.I. 2
-binaries are useful for generating hypotheses and for naming things, but they are corroborators rather
-than sources: I.G.I. 2 is a later version of the same engine with whole systems rewritten, so a name
-from its symbols tells you what Innerloop called something in the sequel, not what this game does.
-Confirm against the real thing before relying on it.
+Use the correct executable and data for each title. A matching name in the other game's symbols helps locate
+a function. Confirm its inputs, order and effects independently in both games before sharing it. Numbers such
+as script opcodes, task parameters and flow requests can have different meanings. Record the original build
+alongside addresses. Where a reconstruction and an observed run disagree, investigate the build and measure
+the running original.
 
-Prefer confirming against **real game files** (`IGI_GAME_PATH`) over assumptions, and prefer measuring
-the running original over reading the decompiler when the two could disagree.
+Use `IGI_GAME_PATH` for the first game and `IGI2_GAME_PATH` for the sequel. Keep installations read-only and
+use separate profile directories and save copies for tests.
 
-### The binary the addresses refer to
+### Reference build for Project I.G.I. addresses
 
 Comments throughout the code cite addresses in the original executable — `0x416260`, `sub_44F410`.
 An address means nothing without the build it belongs to, and this game shipped **no version
@@ -117,8 +118,11 @@ components, the third kind of download, are neither.
 ## Tests
 
 - Add unit tests for logic, and **golden tests** for every format reader.
-- Golden tests that need real assets must read `IGI_GAME_PATH` and **skip**, not fail, when it is
-  unset. A checkout with no game data has to build and test green.
+- Use the title-specific game data fixtures for integration tests. Skip explicitly when required assets
+  are missing. An empty set of saves or replays does not demonstrate compatibility.
+- Run one focused filter at a time. Split multi-mission replay and multiplayer tests by scenario. Keep
+  the trace and architecture baseline update variables unset during acceptance runs. Investigate a difference
+  at its first changed tick before considering a baseline change.
 - **Never commit copyrighted game data.** Only tiny synthetic fixtures, or ones extracted from the
   executable at test time, under `tests/**/fixtures/`. This includes derived data: textures with a
   filter over them are still Innerloop's art.

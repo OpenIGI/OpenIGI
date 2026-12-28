@@ -301,6 +301,8 @@ public sealed partial class Igi2HumanSoldier : Igi2Human
     /// </remarks>
     public void RunDelayed()
     {
+        // A soldier traces bullets after firing. Age only the flashes it brought into this tick.
+        Weapon.Firing?.Flashes.Run();
         MainTimeStepReset();
         VisibilityFactor = Pose switch
         {
@@ -324,7 +326,7 @@ public sealed partial class Igi2HumanSoldier : Igi2Human
 
         Weapon.RunDelayed();
         // weapon.c Weapon_RunDelayedHandler runs the GunShot child after firing; gunshot.c GunShot_RunHandler.
-        Weapon.Firing?.RunGunShot();
+        Weapon.Firing?.TraceShots();
         TouchPose();
     }
 

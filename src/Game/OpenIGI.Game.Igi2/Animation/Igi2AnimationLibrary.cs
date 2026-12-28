@@ -1,3 +1,4 @@
+using OpenIGI.Core.Diagnostics;
 using OpenIGI.Engine.Resources;
 using OpenIGI.Formats.Animation;
 using OpenIGI.Formats.World;
@@ -38,7 +39,10 @@ public sealed class Igi2AnimationLibrary
     /// <param name="packs">The packs, in load order.</param>
     /// <param name="resources">Where the packs' archives registered the clips.</param>
     /// <returns>The library.</returns>
-    public static Igi2AnimationLibrary Load(IEnumerable<LoadedPack> packs, ResourceRegistry resources)
+    public static Igi2AnimationLibrary Load(IEnumerable<LoadedPack> packs, ResourceRegistry resources) =>
+        Load(packs, resources, NullLogger.Instance);
+
+    internal static Igi2AnimationLibrary Load(IEnumerable<LoadedPack> packs, ResourceRegistry resources, IOpenIgiLogger logger)
     {
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(resources);
@@ -54,12 +58,22 @@ public sealed class Igi2AnimationLibrary
                 }
             }
 
+            int missing = 0;
             foreach (string clip in pack.Pack.AnimationSetNames)
             {
                 if (resources.TryLoad(ClipResourceName(clip), out ReadOnlyMemory<byte> bytes))
                 {
                     library.Register(Igi2AnimationClip.Read(bytes));
                 }
+                else
+                {
+                    missing++;
+                }
+            }
+
+            if (missing > 0)
+            {
+                logger.Warning("Pack", $"'{pack.Name}' is missing {missing} of {pack.Pack.AnimationSetNames.Count} animation clips.");
             }
         }
 
@@ -69,7 +83,7 @@ public sealed class Igi2AnimationLibrary
     /// <summary>The resource a pack's clip is loaded from: <c>LOCAL:anims/&lt;name&gt;.iff</c>.</summary>
     /// <param name="clip">The name the pack's <c>BANM</c> chunk gives.</param>
     /// <returns>The resource name.</returns>
-    public static string ClipResourceName(string clip) => $"LOCAL:anims/{clip}.iff";
+    public static string ClipResourceName(string clip) => $"{LoadedPack.PackAnimationSetRoot}anims/{clip}.iff";
 
     /// <summary>Registers a rig, as a bone model does when it loads.</summary>
     /// <param name="rig">The model's hierarchy.</param>

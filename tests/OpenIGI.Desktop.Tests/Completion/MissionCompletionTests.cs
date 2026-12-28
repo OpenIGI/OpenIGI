@@ -15,8 +15,7 @@ namespace OpenIGI.Desktop.Tests.Completion;
 /// and does it through the game's own paths. A mission passes when the host reports it completed (<c>MissionEnded</c>), as
 /// it does before it loads the next one. Issue #44 was mission 11 failing this: its first objective never counted the
 /// rifle.
-/// <para>Each mission is a whole game. Run in one process, the fourteen reach about 9 GB, because a stopped host is not
-/// freed; filter by mission (<c>DisplayName~mission: 7)</c>) or run them in small batches.</para>
+/// <para>Run one assisted mission per process with <c>tools/test/verify-mission.ps1 -Title igi1 -Mission 7 -Check ClientOutcome</c>.</para>
 /// </remarks>
 [Collection(AiScenarioSupport.CollectionName)]
 public sealed class MissionCompletionTests : IDisposable
@@ -51,7 +50,7 @@ public sealed class MissionCompletionTests : IDisposable
         {
             // A run is tens of thousands of frames: what a frame drew is not kept, or the lists grow without end.
             using RecordingGraphicsDevice device = new() { IsRecording = false };
-            GameHost host = _support.Host(
+            using GameHost host = _support.Host(
                 device,
                 new HeadlessGameWindow(),
                 "-mission", mission.ToString(CultureInfo.InvariantCulture), "-skipcutscene", "-lockstep", "-frames", "100000000");

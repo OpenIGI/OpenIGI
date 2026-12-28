@@ -1,3 +1,5 @@
+using OpenIGI.Game.Modifiers;
+
 namespace OpenIGI.Game.Scoring;
 
 /// <summary>How a mission is being played, as its title hands it over: the player's score so far and the mission's requirements.</summary>
@@ -12,6 +14,30 @@ public sealed record MissionScoreSheet(MissionScore Score, MissionRankRequiremen
 /// </summary>
 public static class MissionScoring
 {
+    /// <summary>Returns the record to keep if this score improves on the player's previous best.</summary>
+    public static TitleMissionRecord? RecordFor(MissionScoreSheet sheet, TitleMissionRecord? best)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        MissionScore? kept = MissionScoreRecord.TryDecode(best, out MissionScore score, out _) ? score : null;
+        return sheet.Requirements.Improves(sheet.Score, kept) ? MissionScoreRecord.Encode(sheet.Score, sheet.Requirements) : null;
+    }
+
+    /// <summary>Calculates the points used for progression and for the score screen.</summary>
+    public static MissionPoints PointsFor(MissionScoreSheet sheet, MissionModifiers modifiers, string title)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(modifiers);
+        return MissionPoints.Of(sheet.Score, sheet.Requirements, sheet.Requirements.GetRank(sheet.Score),
+            ModifierCatalog.ScoreMultiplier(modifiers, title), modifiers.BountyScale);
+    }
+
+    /// <summary>Returns the squad's score for a participating player. Observers receive no score.</summary>
+    public static MissionScoreSheet? SquadSheet(SquadScore squad, int? ownEntity)
+    {
+        ArgumentNullException.ThrowIfNull(squad);
+        return squad.Members.Any(member => member.Entity == ownEntity) ? new MissionScoreSheet(squad.Squad, squad.Requirements) : null;
+    }
+
     /// <summary>Scores a mission just completed: its card, and the record to keep where it improves on the kept one.</summary>
     /// <param name="sheet">How it was played, and what it asks.</param>
     /// <param name="best">The best kept for it, or <see langword="null"/> for none.</param>
@@ -23,9 +49,7 @@ public static class MissionScoring
     /// </remarks>
     public static MissionScoreResult Score(MissionScoreSheet sheet, TitleMissionRecord? best, MissionScoreWords words)
     {
-        ArgumentNullException.ThrowIfNull(sheet);
-        MissionScore? kept = MissionScoreRecord.TryDecode(best, out MissionScore score, out _) ? score : null;
-        TitleMissionRecord? record = sheet.Requirements.Improves(sheet.Score, kept) ? MissionScoreRecord.Encode(sheet.Score, sheet.Requirements) : null;
+        TitleMissionRecord? record = RecordFor(sheet, best);
         return new MissionScoreResult(MissionScoreCardBuilder.Build(sheet.Requirements, sheet.Score, words), record);
     }
 
@@ -41,25 +65,10 @@ public static class MissionScoring
     /// <returns>The score, or <see langword="null"/> where the player is not one of the squad.</returns>
     public static MissionScoreResult? ForSquadMember(SquadScore squad, int? ownEntity, TitleMissionRecord? best, MissionScoreWords words)
     {
-        ArgumentNullException.ThrowIfNull(squad);
         ArgumentNullException.ThrowIfNull(words);
-        if (!squad.Members.Any(member => member.Entity == ownEntity))
-        {
-            return null;
-        }
-
-        MissionScoreResult result = Score(new MissionScoreSheet(squad.Squad, squad.Requirements), best, words);
-        MissionSquadLine[] lines =
-        [
-            .. squad.Members.Select(member => new MissionSquadLine(
-                member.Name,
-                member.Score.TimesSpotted,
-                MissionScoreCardBuilder.HealthText(member.Score),
-                MissionScoreCardBuilder.AccuracyText(member.Score, words),
-                member.Score.Kills,
-                member.Entity == ownEntity)),
-        ];
-        return result with { Card = result.Card with { Squad = lines } };
+        return SquadSheet(squad, ownEntity) is { } sheet
+            ? new MissionScoreResult(MissionScoreCardBuilder.BuildSquad(squad, ownEntity, words), RecordFor(sheet, best))
+            : null;
     }
 
     /// <summary>

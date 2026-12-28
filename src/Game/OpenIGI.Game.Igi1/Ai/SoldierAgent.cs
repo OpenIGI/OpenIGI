@@ -1,4 +1,5 @@
 ﻿using OpenIGI.Core.Numerics;
+using OpenIGI.Game.Igi1.Physics;
 using OpenIGI.Game.Igi1.Player;
 using OpenIGI.Game.Weapons;
 
@@ -8,14 +9,26 @@ namespace OpenIGI.Game.Igi1.Ai;
 /// <param name="view">The soldier's body and rig.</param>
 /// <param name="position">Where the level placed it.</param>
 /// <remarks>
-/// What its renderer draws it from is the renderer's own; what the renderer saw of it on the last frame -- whether it
-/// was drawn, and from which eye -- it hands back here, since retail's AI re-reads a soldier's view only when it was
-/// drawn.
+/// The simulation reproduces the original camera's visibility once each tick. The screen's frame rate and camera
+/// do not determine the eyes or collisions used by a soldier.
 /// </remarks>
 public sealed class SoldierAgent(SoldierView view, Vector3d position)
 {
     /// <summary>Gets the soldier's body and rig.</summary>
     public SoldierView View { get; } = view;
+
+    internal SoldierPoseHistory History { get; } = new();
+
+    internal RagdollBody? Ragdoll { get; set; }
+
+    internal IShootableBody? ShotBody { get; set; }
+
+    /// <summary>Gets or sets this soldier's simulation collider for rounds outside lag compensation.</summary>
+    /// <remarks>
+    /// Set this when the mission creates the soldier. Use simulation poses so the same shot works on a server and
+    /// in a client. Returning null delegates to the ordinary body. A handler that throws is detached.
+    /// </remarks>
+    public SoldierRoundOverride? RoundOverride { get; set; }
 
     /// <summary>Whether the last frame's main view drew this soldier -- retail's cue to re-skin it.</summary>
     public bool InView { get; set; }

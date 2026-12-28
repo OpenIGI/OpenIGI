@@ -42,6 +42,41 @@ public sealed class TitleScoreHandoverTests
     private const string MenuSounds = "LOCAL:menusystem/sound/sounds.res";
 
     [RequiresTitlesDataFact("igi1", "igi2")]
+    public void Simulation_sample_lengths_survive_unmounting_the_audio_archives()
+    {
+        var first = Snapshot(GameDataSource.Igi1);
+        var second = Snapshot(GameDataSource.Igi2);
+        Assert.NotEqual(first[MusicPlayer.MenuMusic], second[MusicPlayer.MenuMusic]);
+
+        static IReadOnlyDictionary<string, double> Snapshot(GameDataSource source)
+        {
+            SoundBank bank = Mount(source);
+            Assert.True(bank.TryGet(MusicPlayer.MenuMusic, out SoundEntry music));
+            Assert.True(bank.TryGet("menu_high", out SoundEntry click));
+
+            VirtualFileSystem files = new();
+            files.RegisterDevice(new LocalFileDevice(source.RequireRoot()));
+            SoundBank silent = SoundBank.ForSimulation(files);
+            Assert.Equal(bank.Count, silent.MountArchive(MenuSounds));
+            foreach (string key in bank.Names)
+            {
+                Assert.True(bank.TryGet(key, out SoundEntry sample));
+                Assert.True(silent.TryGet(key, out SoundEntry metadata));
+                Assert.Equal(sample.SampleSeconds, metadata.SampleSeconds);
+                Assert.True(metadata.Data.IsEmpty);
+            }
+
+            var lengths = silent.SampleLengths();
+            Assert.Equal(bank.Count, lengths.Count);
+            silent.Clear();
+            bank.Clear();
+            Assert.Equal(music.SampleSeconds, lengths["menu_music"]);
+            Assert.Equal(click.SampleSeconds, lengths["MENU_HIGH"]);
+            return lengths;
+        }
+    }
+
+    [RequiresTitlesDataFact("igi1", "igi2")]
     public void TheTwoGamesShipTheirMenuThemeInDifferentFormatsUnderTheSameName()
     {
         SoundBank first = Mount(GameDataSource.Igi1);

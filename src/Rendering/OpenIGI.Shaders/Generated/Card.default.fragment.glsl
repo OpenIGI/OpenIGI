@@ -9,7 +9,7 @@ const bool _45 = (cClipYDown != 0);
 #define SPIRV_CROSS_CONSTANT_ID_66 0
 #endif
 const int cSamplerDecodes = SPIRV_CROSS_CONSTANT_ID_66;
-const bool _286 = (cSamplerDecodes != 0);
+const bool _324 = (cSamplerDecodes != 0);
 
 layout(binding = 0, std140) uniform CardPush_std140
 {
@@ -20,8 +20,8 @@ layout(binding = 0, std140) uniform CardPush_std140
     vec4 material;
 } push;
 
-layout(binding = 0) uniform sampler2D _709;
-layout(binding = 1) uniform sampler2D _711;
+layout(binding = 0) uniform sampler2D _797;
+layout(binding = 1) uniform sampler2D _799;
 
 layout(location = 0) in vec2 input_diffuseUv;
 layout(location = 2) in vec3 input_modelNormal;
@@ -34,24 +34,24 @@ layout(location = 3) out vec4 entryPointParam_fragmentMain_depth;
 
 void main()
 {
-    vec4 sampled = texture(_709, input_diffuseUv);
+    vec4 sampled = texture(_797, input_diffuseUv);
     vec3 _155 = normalize(input_modelNormal);
     vec3 normal;
     vec2 finish;
     if (push.normal0.w > 0.5)
     {
-        vec4 sampled_1 = texture(_711, input_diffuseUv);
+        vec4 sampled_1 = texture(_799, input_diffuseUv);
         vec2 xy = (sampled_1.xy * 2.0) - vec2(1.0);
-        vec3 _551 = dFdx(input_modelPosition);
-        vec3 _554 = dFdy(input_modelPosition);
-        vec2 _557 = dFdx(input_diffuseUv);
-        vec2 _560 = dFdy(input_diffuseUv);
-        vec3 _530 = cross(_554, _155);
-        vec3 _531 = cross(_155, _551);
-        vec3 _536 = (_530 * _557.x) + (_531 * _560.x);
-        vec3 _541 = (_530 * _557.y) + (_531 * _560.y);
-        float _546 = inversesqrt(max(max(dot(_536, _536), dot(_541, _541)), 9.9999999392252902907785028219223e-09));
-        vec3 mapped = (((_536 * _546) * xy.x) + ((_541 * _546) * xy.y)) + (_155 * sqrt(clamp(1.0 - dot(xy, xy), 0.0, 1.0)));
+        vec3 _581 = dFdx(input_modelPosition);
+        vec3 _584 = dFdy(input_modelPosition);
+        vec2 _587 = dFdx(input_diffuseUv);
+        vec2 _590 = dFdy(input_diffuseUv);
+        vec3 _600 = cross(_584, _155);
+        vec3 _601 = cross(_155, _581);
+        vec3 _606 = (_600 * _587.x) + (_601 * _590.x);
+        vec3 _611 = (_600 * _587.y) + (_601 * _590.y);
+        float _616 = inversesqrt(max(max(dot(_606, _606), dot(_611, _611)), 9.9999999392252902907785028219223e-09));
+        vec3 mapped = (((_606 * _616) * xy.x) + ((_611 * _616) * xy.y)) + (_155 * sqrt(clamp(1.0 - dot(xy, xy), 0.0, 1.0)));
         if (dot(mapped, mapped) > 9.9999999392252902907785028219223e-09)
         {
             normal = normalize(mapped);
@@ -71,18 +71,18 @@ void main()
     {
         discard;
     }
-    vec3 _276 = sampled.xyz;
-    vec3 _561;
-    if (_286)
+    vec3 _314 = sampled.xyz;
+    vec3 _619;
+    if (_324)
     {
-        _561 = _276;
+        _619 = _314;
     }
     else
     {
-        _561 = mix(pow(max((_276 + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), _276 * vec3(0.077399380505084991455078125), step(_276, vec3(0.040449999272823333740234375)));
+        _619 = mix(pow(max((_314 + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), _314 * vec3(0.077399380505084991455078125), step(_314, vec3(0.040449999272823333740234375)));
     }
-    vec4 _682 = vec4((_561 * mix(pow(max((input_color.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), input_color.xyz * vec3(0.077399380505084991455078125), step(input_color.xyz, vec3(0.040449999272823333740234375)))) * (1.0 - push.material.w), 1.0);
-    vec4 _683 = vec4((normal * 0.5) + vec3(0.5), 1.0);
+    vec4 _770 = vec4((_619 * mix(pow(max((input_color.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), input_color.xyz * vec3(0.077399380505084991455078125), step(input_color.xyz, vec3(0.040449999272823333740234375)))) * (1.0 - push.material.w), 1.0);
+    vec4 _771 = vec4((normal * 0.5) + vec3(0.5), 1.0);
     bool _120;
     if (push.material.z > 0.0)
     {
@@ -94,76 +94,76 @@ void main()
     }
     if (_120)
     {
-        uint _354 = uint(push.normal0.x);
-        uint _357 = uint(push.normal0.y);
-        float _600 = float(_354 & 255u);
-        vec3 _593 = vec3(_600, float((_354 >> 8u) & 255u), float(_354 >> 16u));
-        float _608 = float(_357 & 255u);
-        vec3 _594 = vec3(_608, float((_357 >> 8u) & 255u), float(_357 >> 16u));
-        bool _615 = _600 > _608;
-        if (_615)
+        uint _392 = uint(push.normal0.x);
+        uint _395 = uint(push.normal0.y);
+        float _658 = float(_392 & 255u);
+        vec3 _651 = vec3(_658, float((_392 >> 8u) & 255u), float(_392 >> 16u));
+        float _666 = float(_395 & 255u);
+        vec3 _652 = vec3(_666, float((_395 >> 8u) & 255u), float(_395 >> 16u));
+        bool _673 = _658 > _666;
+        if (_673)
         {
-            vec3 _617 = _593;
-            vec3 _620 = _594;
-            vec3 _705 = _617;
-            _705.x = _620.x;
-            _593 = _705;
-            _620.x = _617.x;
-            _594 = _620;
+            vec3 _675 = _651;
+            vec3 _678 = _652;
+            vec3 _793 = _675;
+            _793.x = _678.x;
+            _651 = _793;
+            _678.x = _675.x;
+            _652 = _678;
         }
-        vec3 _595;
-        if (_615)
+        vec3 _653;
+        if (_673)
         {
-            _595 = input_diffuseUv.yxx;
-        }
-        else
-        {
-            _595 = input_diffuseUv.xyy;
-        }
-        vec3 _631 = fract(_595) * 255.0;
-        float _632 = _631.x;
-        bool _596;
-        if (_632 >= _593.x)
-        {
-            _596 = _632 <= _594.x;
+            _653 = input_diffuseUv.yxx;
         }
         else
         {
-            _596 = false;
+            _653 = input_diffuseUv.xyy;
         }
-        if (_596)
+        vec3 _689 = fract(_653) * 255.0;
+        float _690 = _689.x;
+        bool _654;
+        if (_690 >= _651.x)
         {
-            float _644 = _631.y;
-            if (_644 >= _593.y)
+            _654 = _690 <= _652.x;
+        }
+        else
+        {
+            _654 = false;
+        }
+        if (_654)
+        {
+            float _702 = _689.y;
+            if (_702 >= _651.y)
             {
-                _596 = _644 <= _594.y;
+                _654 = _702 <= _652.y;
             }
             else
             {
-                _596 = false;
+                _654 = false;
             }
-            if (_596)
+            if (_654)
             {
-                _596 = true;
+                _654 = true;
             }
             else
             {
-                float _657 = _631.z;
-                if (_657 >= _593.z)
+                float _715 = _689.z;
+                if (_715 >= _651.z)
                 {
-                    _596 = _657 <= _594.z;
+                    _654 = _715 <= _652.z;
                 }
                 else
                 {
-                    _596 = false;
+                    _654 = false;
                 }
             }
         }
         else
         {
-            _596 = false;
+            _654 = false;
         }
-        _120 = !_596;
+        _120 = !_654;
     }
     else
     {
@@ -178,8 +178,8 @@ void main()
     {
         emission = push.material.z;
     }
-    entryPointParam_fragmentMain_albedo = _682;
-    entryPointParam_fragmentMain_normal = _683;
+    entryPointParam_fragmentMain_albedo = _770;
+    entryPointParam_fragmentMain_normal = _771;
     entryPointParam_fragmentMain_material = vec4(finish, emission, 1.0);
     entryPointParam_fragmentMain_depth = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0);
 }
