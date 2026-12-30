@@ -537,6 +537,7 @@ internal sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         _vk.DeviceWaitIdle(_device.Device);
 
         _accelerationStructures?.Dispose();
+        ReleaseSwapchainScratch();
         DestroySubmissionState();
         DestroyFrameSync();
 

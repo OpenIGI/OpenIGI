@@ -131,6 +131,9 @@ internal sealed unsafe class VulkanRhiTexture : IRhiTexture
         Aspects = VulkanRhiTranslation.Aspects(descriptor.Format);
     }
 
+    /// <summary>Gets a value indicating whether the image is a swapchain's, which this only wraps.</summary>
+    public bool IsSwapchainImage => !_owned;
+
     /// <summary>Gets the image.</summary>
     public Image Image { get; }
 

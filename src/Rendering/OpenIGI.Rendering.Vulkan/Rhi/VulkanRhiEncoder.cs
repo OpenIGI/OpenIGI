@@ -283,6 +283,15 @@ internal sealed unsafe class VulkanRhiCommandEncoder : IRhiCommandEncoder
         VulkanRhiTexture from = (VulkanRhiTexture)source.Texture;
         VulkanRhiTexture to = (VulkanRhiTexture)destination.Texture;
 
+        if (_device.CopiesThroughScratch(from, to))
+        {
+            VulkanRhiTexture scratch = _device.SwapchainScratch(from);
+            RhiTextureRegion whole = new(scratch);
+            CopyTextureToTexture(new RhiTextureRegion(from), whole, new RhiExtent3D(from.Width, from.Height));
+            CopyTextureToTexture(whole with { Origin = source.Origin }, destination, size);
+            return;
+        }
+
         _device.Transition(_command, from, ImageLayout.TransferSrcOptimal);
         _device.Transition(_command, to, ImageLayout.TransferDstOptimal);
 
