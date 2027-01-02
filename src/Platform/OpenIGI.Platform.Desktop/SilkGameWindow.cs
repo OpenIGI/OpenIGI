@@ -448,6 +448,16 @@ public sealed class SilkGameWindow : IGameWindow
     public void Show()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // The settings are read after the window is made, so a saved fullscreen mode has put it on a monitor while
+        // it was still hidden, and GLFW ignores a request to show a window that is on one. On Wayland showing is
+        // what makes the toplevel, so the game ran and was heard with no window at all. Taken off the monitor it
+        // can be shown; ApplyMode below puts it back, and nothing is seen of it before the first frame.
+        if (_mode == WindowMode.ExclusiveFullscreen && _window.Native?.Wayland is not null && !_window.IsVisible)
+        {
+            _window.WindowState = WindowState.Normal;
+        }
+
         _window.IsVisible = true;
 
         if (OperatingSystem.IsMacOS() && _mode == WindowMode.Windowed)
